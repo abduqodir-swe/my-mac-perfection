@@ -12,7 +12,7 @@ extension KeyboardShortcuts.Name {
 }
 
 /// Модуль «Буфер»: история текста, картинок и файлов, панель по хоткею, поиск, закрепление, вставка без форматирования,
-/// чистка ссылок от трекинга. Привычные клавиши и настройки.
+/// чистка ссылок от трекинга.
 public final class ClipboardModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "clipboard", name: "Буфер",

@@ -17,9 +17,11 @@ let package = Package(
         .library(name: "TestModules", targets: ["TestModules"]),
         .library(name: "MacFixes", targets: ["MacFixes"]),
         .library(name: "Input", targets: ["Input"]),
+        .library(name: "Clipboard", targets: ["Clipboard"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
+        .package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0"),
     ],
     targets: [
         .target(
@@ -35,6 +37,11 @@ let package = Package(
         .target(
             name: "Input",
             dependencies: ["Core", "KeyboardShortcuts"],
+            swiftSettings: isolation
+        ),
+        .target(
+            name: "Clipboard",
+            dependencies: ["Core", "KeyboardShortcuts", .product(name: "GRDB", package: "GRDB.swift")],
             swiftSettings: isolation
         ),
         .target(

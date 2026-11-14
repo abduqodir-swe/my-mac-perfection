@@ -11,6 +11,10 @@ public final class FloatingPanelController {
     private var monitors: [Any] = []
     private var closeWork: DispatchWorkItem?
     public var onClose: (() -> Void)?
+    /// Закрывать по Esc. Панель, у которой Esc значит что-то своё (очистить поиск), обрабатывает его сама.
+    public var closesOnEscape = true
+
+    public enum Anchor { case topCenter, topLeft, center }
 
     /// Поля под тень вокруг содержимого.
     static let shadowMargin = NSEdgeInsets(top: 4, left: 40, bottom: 56, right: 40)
@@ -36,20 +40,30 @@ public final class FloatingPanelController {
 
     public var isVisible: Bool { panel.isVisible && state.visible }
 
+    /// Номер окна панели — чтобы свои обработчики клавиш реагировали только на неё.
+    public var windowNumber: Int { panel.windowNumber }
+
     /// Показать панель так, чтобы верх содержимого был в `topCenter` (глобальные координаты).
-    public func show(topCenter: NSPoint) {
+    public func show(topCenter: NSPoint) { show(at: topCenter, anchor: .topCenter) }
+
+    /// Показать панель в точке: по центру сверху, левым верхним углом или центром.
+    public func show(at point: NSPoint, anchor: Anchor) {
         if let other = Self.current, other !== self { other.close() }
         Self.current = self
         closeWork?.cancel()
         guard let host = panel.contentView else { return }
         let size = host.fittingSize
-        var origin = NSPoint(x: topCenter.x - size.width / 2,
-                             y: topCenter.y - size.height + Self.shadowMargin.top)
+        let m = Self.shadowMargin
+        var origin: NSPoint = switch anchor {
+        case .topCenter: NSPoint(x: point.x - size.width / 2, y: point.y - size.height + m.top)
+        case .topLeft: NSPoint(x: point.x - m.left, y: point.y - size.height + m.top)
+        case .center: NSPoint(x: point.x - size.width / 2, y: point.y - (size.height - m.top - m.bottom) / 2 - m.bottom)
+        }
         // Не вылезать за края экрана.
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(topCenter) }) ?? NSScreen.main {
-            let vf = screen.frame
-            origin.x = min(max(origin.x, vf.minX - Self.shadowMargin.left + 8),
-                           vf.maxX - size.width + Self.shadowMargin.right - 8)
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main {
+            let vf = screen.visibleFrame
+            origin.x = min(max(origin.x, vf.minX - m.left + 8), vf.maxX - size.width + m.right - 8)
+            origin.y = min(max(origin.y, vf.minY - m.bottom + 8), vf.maxY - size.height + m.top)
         }
         panel.setFrame(NSRect(origin: origin, size: size), display: false)
         panel.orderFrontRegardless()
@@ -80,10 +94,14 @@ public final class FloatingPanelController {
         }) { monitors.append(m) }
         let panelNumber = panel.windowNumber
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] event in
-            // Esc в панели закрывает её.
+            // Esc в панели закрывает её (если панель не обрабатывает Esc сама).
             guard event.windowNumber == panelNumber, event.keyCode == 53 else { return event }
-            MainActor.assumeIsolated { self?.close() }
-            return nil
+            let closed = MainActor.assumeIsolated { () -> Bool in
+                guard let self, self.closesOnEscape else { return false }
+                self.close()
+                return true
+            }
+            return closed ? nil : event
         }) { monitors.append(m) }
     }
 

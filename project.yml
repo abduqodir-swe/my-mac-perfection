@@ -41,6 +41,8 @@ targets:
         product: MacFixes
       - package: MMPKit
         product: Input
+      - package: MMPKit
+        product: Clipboard
     info:
       path: App/Resources/Info.plist
       properties:

@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import ApplicationServices
+import Clipboard
 import Core
 import Input
 import MacFixes
@@ -93,8 +94,35 @@ enum DebugCommands {
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.offer(volume: URL(fileURLWithPath: arg))
         case "dmgaction":
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.debugAction(arg)
+        case "clip":
+            (ModuleRegistry.shared.module("clipboard") as? ClipboardModule)?.openPanel()
         case "clean":
             (ModuleRegistry.shared.module("input") as? InputModule)?.startCleaning()
+        case "type":
+            // type <текст> — напечатать текст через систему (как с клавиатуры) в окно с фокусом.
+            let src = CGEventSource(stateID: .hidSystemState)
+            for ch in arg.utf16 {
+                for down in [true, false] {
+                    guard let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down) else { continue }
+                    var c = ch
+                    e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &c)
+                    e.post(tap: .cghidEventTap)
+                }
+            }
+        case "keycode":
+            // keycode <код> [opt|shift|cmd...] — нажать клавишу с модификаторами.
+            let a = arg.split(separator: " ").map(String.init)
+            guard let code = a.first.flatMap({ CGKeyCode($0) }) else { return }
+            var flags: CGEventFlags = []
+            if a.contains("opt") { flags.insert(.maskAlternate) }
+            if a.contains("shift") { flags.insert(.maskShift) }
+            if a.contains("cmd") { flags.insert(.maskCommand) }
+            let src = CGEventSource(stateID: .hidSystemState)
+            for down in [true, false] {
+                guard let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down) else { continue }
+                e.flags = flags
+                e.post(tap: .cghidEventTap)
+            }
         case "toggle":
             // toggle <id> on|off
             let a = arg.split(separator: " ").map(String.init)

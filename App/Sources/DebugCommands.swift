@@ -96,6 +96,8 @@ enum DebugCommands {
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.debugAction(arg)
         case "clip":
             (ModuleRegistry.shared.module("clipboard") as? ClipboardModule)?.openPanel()
+        case "cliplegacy":
+            (ModuleRegistry.shared.module("clipboard") as? ClipboardModule)?.importLegacy()
         case "clean":
             (ModuleRegistry.shared.module("input") as? InputModule)?.startCleaning()
         case "type":

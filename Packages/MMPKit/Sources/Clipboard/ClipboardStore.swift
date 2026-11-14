@@ -128,6 +128,34 @@ struct ClipContent {
         }
     }
 
+    /// Перенесённая запись: свои даты, счётчик и буква закрепления. Повтор склеивается. true — запись новая.
+    func insertImported(title: String, kind: ClipItem.Kind, app: String?, contents: [ClipContent],
+                        first: Date, last: Date, copies: Int, pin: String?, imageSize: CGSize?) -> Bool {
+        guard let db else { return false }
+        let hash = Self.hash(contents)
+        return (try? db.write { db -> Bool in
+            let used = Set(try String.fetchAll(db, sql: "SELECT pin FROM item WHERE pin IS NOT NULL"))
+            let freePin = pin.flatMap { used.contains($0) ? nil : $0 }
+            if let id = try Int64.fetchOne(db, sql: "SELECT id FROM item WHERE hash = ?", arguments: [hash]) {
+                try db.execute(sql: """
+                    UPDATE item SET firstCopiedAt = MIN(firstCopiedAt, ?), lastCopiedAt = MAX(lastCopiedAt, ?),
+                    copies = copies + ?, pin = COALESCE(pin, ?) WHERE id = ?
+                    """, arguments: [first, last, copies, freePin, id])
+                return false
+            }
+            try db.execute(sql: """
+                INSERT INTO item (firstCopiedAt, lastCopiedAt, copies, pin, app, title, kind, hash, imageWidth, imageHeight)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, arguments: [first, last, copies, freePin, app, title, kind.rawValue, hash,
+                                 imageSize.map { Double($0.width) }, imageSize.map { Double($0.height) }])
+            let id = db.lastInsertedRowID
+            for (i, c) in contents.enumerated() {
+                try db.execute(sql: "INSERT INTO content (itemId, position, type, value) VALUES (?, ?, ?, ?)", arguments: [id, i, c.type, c.data])
+            }
+            return true
+        }) ?? false
+    }
+
     func contents(of item: ClipItem) -> [ClipContent] {
         guard let db else { return [] }
         return (try? db.read { db in

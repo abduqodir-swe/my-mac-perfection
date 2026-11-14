@@ -94,6 +94,28 @@ public final class ClipboardModule: Module {
     }
 
     fileprivate func clear(all: Bool) { store.clear(includingPinned: all) }
+
+    /// Перенести историю из прежнего менеджера буфера. Чтение — в фоне (macOS может спросить о доступе).
+    public func importLegacy() {
+        let log = Log.logger("clipboard")
+        Toasts.shared.show("Переношу историю…", symbol: "arrow.down.doc", tint: ModuleColor.clipboard.color)
+        Task.detached {
+            let result = Result { try LegacyImport.read() }
+            await MainActor.run {
+                switch result {
+                case .success(let records):
+                    let added = self.store.importRecords(records)
+                    self.store.trim(to: max(ClipPrefs.historySize, self.store.items.count))
+                    log.notice("Перенесено записей: \(added) из \(records.count)")
+                    Toasts.shared.show("Перенесено: \(added) \(ModuleRegistry.plural(added, "запись", "записи", "записей"))",
+                                       symbol: "checkmark.circle.fill", tint: Palette.success)
+                case .failure(let error):
+                    log.error("Перенос не удался: \(error.localizedDescription, privacy: .public)")
+                    Toasts.shared.show(error.localizedDescription, symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+                }
+            }
+        }
+    }
 }
 
 // MARK: - Место появления панели
@@ -225,6 +247,13 @@ struct ClipboardSettingsView: View {
                     seg($searchMode, [("exact", "Точный"), ("fuzzy", "Нечёткий"), ("regexp", "Regex"), ("mixed", "Смешанный")], width: 340)
                 }
                 Row("Очищать при выходе", subtitle: "Закреплённое остаётся") { EmptyView() } trailing: { toggle($clearOnQuit) }
+                if LegacyImport.isAvailable {
+                    Row("Перенести историю", subtitle: "Из менеджера буфера, которым ты пользовался раньше: записи, даты и закреплённое. macOS спросит доступ к его данным") {
+                        EmptyView()
+                    } trailing: {
+                        Button("Перенести") { module.importLegacy() }.buttonStyle(.secondary)
+                    }
+                }
                 Row("Очистить историю", subtitle: "В панели: ⌥⌘⌫, вместе с закреплённым — ⇧⌥⌘⌫") { EmptyView() } trailing: {
                     HStack(spacing: Spacing.s) {
                         Button("Кроме закреплённого") { module.clear(all: false) }.buttonStyle(.secondary)

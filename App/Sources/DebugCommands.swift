@@ -125,6 +125,8 @@ enum DebugCommands {
                 e.flags = flags
                 e.post(tap: .cghidEventTap)
             }
+        case "autostart":
+            Autostart.shared.set(arg == "on")
         case "toggle":
             // toggle <id> on|off
             let a = arg.split(separator: " ").map(String.init)
@@ -145,6 +147,7 @@ enum DebugCommands {
             for m in r.modules {
                 log.notice("СТАТУС \(m.descriptor.id, privacy: .public): enabled=\(r.isEnabled(m.descriptor.id)) \(r.status(m.descriptor.id).title, privacy: .public) \(r.status(m.descriptor.id).reason ?? "", privacy: .public)")
             }
+            log.notice("СТАТУС autostart=\(Autostart.shared.status.rawValue)")
             log.notice("СТАТУС hub=\(String(describing: InputHub.shared.state), privacy: .public) restarts=\(InputHub.shared.restarts) ax=\(PermissionCenter.shared.isGranted(.accessibility))")
         case "close":
             FloatingPanelController.current?.close()

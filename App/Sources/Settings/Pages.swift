@@ -17,6 +17,13 @@ struct OverviewPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
             PageTitle("Обзор", registry.summary)
+                .task {
+                    // Пока страница открыта, следим за автозапуском: его могли поменять в Системных настройках.
+                    while !Task.isCancelled {
+                        autostart.refresh()
+                        try? await Task.sleep(for: .seconds(2))
+                    }
+                }
             Card {
                 Row("Запускать при входе в систему",
                     subtitle: autostart.needsApproval ? "Нужно подтвердить в Системных настройках → Объекты входа" : autostart.lastError) {

@@ -4,12 +4,20 @@ import ServiceManagement
 @Observable public final class Autostart {
     public static let shared = Autostart()
     public private(set) var lastError: String?
+    /// Хранимое состояние: интерфейс перерисовывается только при изменении наблюдаемых свойств.
+    public private(set) var status: SMAppService.Status = SMAppService.mainApp.status
 
     private init() {}
 
-    public var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
+    public var isEnabled: Bool { status == .enabled }
 
-    public var needsApproval: Bool { SMAppService.mainApp.status == .requiresApproval }
+    public var needsApproval: Bool { status == .requiresApproval }
+
+    /// Перечитать состояние у системы — его могли поменять в Системных настройках.
+    public func refresh() {
+        let s = SMAppService.mainApp.status
+        if s != status { status = s }
+    }
 
     public func set(_ on: Bool) {
         do {
@@ -19,6 +27,8 @@ import ServiceManagement
             lastError = error.localizedDescription
             Log.core.error("Автозапуск: \(error.localizedDescription, privacy: .public)")
         }
+        refresh()
+        Log.core.notice("Автозапуск \(on ? "включён" : "выключен", privacy: .public): состояние \(String(describing: self.status.rawValue), privacy: .public)")
     }
 
     public func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }

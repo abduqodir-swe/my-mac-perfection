@@ -1,6 +1,9 @@
 #if DEBUG
 import AppKit
+import ApplicationServices
 import Core
+import Input
+import MacFixes
 
 /// Только в dev-сборке: команды для самопроверки без мыши.
 /// Команда пишется в ~/Library/Caches/<bundle id>-cmd.txt, затем `kill -USR1 <pid>`.
@@ -41,6 +44,57 @@ enum DebugCommands {
             SettingsWindowController.shared.show(page)
         case "onboarding":
             OnboardingWindowController.shared.show()
+        case "key":
+            // key cut|copy|paste — ⌘X/⌘C/⌘V через HID: проходит через наш перехватчик, как нажатие пальцем.
+            let codes: [String: CGKeyCode] = ["cut": 7, "copy": 8, "paste": 9, "quit": 12, "close": 13]
+            guard let code = codes[arg] else { return }
+            let src = CGEventSource(stateID: .hidSystemState)
+            for down in [true, false] {
+                guard let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down) else { continue }
+                e.flags = .maskCommand
+                e.post(tap: .cghidEventTap)
+            }
+        case "hold":
+            // hold cut 1.3 — зажать ⌘X на 1,3 с (без автоповтора: проверяем, что хватает таймера).
+            let a = arg.split(separator: " ").map(String.init)
+            let codes: [String: CGKeyCode] = ["cut": 7, "copy": 8, "paste": 9, "quit": 12, "close": 13]
+            guard a.count == 2, let code = codes[a[0]], let secs = Double(a[1]) else { return }
+            let src = CGEventSource(stateID: .hidSystemState)
+            func post(_ down: Bool) {
+                guard let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down) else { return }
+                e.flags = .maskCommand
+                e.post(tap: .cghidEventTap)
+            }
+            post(true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + secs) { post(false) }
+        case "axwin":
+            // axwin — атрибуты переднего окна Finder: ищем, где лежит путь к папке.
+            guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else { return }
+            let app = AXUIElementCreateApplication(finder.processIdentifier)
+            var w: CFTypeRef?
+            let err = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &w)
+            guard err == .success, let win = w else { log.notice("axwin: окна нет (\(err.rawValue))"); return }
+            var target = win as! AXUIElement
+            if arg == "proxy" {
+                var p: CFTypeRef?
+                AXUIElementCopyAttributeValue(target, "AXProxy" as CFString, &p)
+                guard let px = p else { log.notice("axwin: AXProxy нет"); return }
+                target = px as! AXUIElement
+            }
+            var names: CFArray?
+            AXUIElementCopyAttributeNames(target, &names)
+            for n in (names as? [String]) ?? [] {
+                var v: CFTypeRef?
+                AXUIElementCopyAttributeValue(target, n as CFString, &v)
+                log.notice("axwin \(n, privacy: .public) = \(String(describing: v).prefix(140), privacy: .public)")
+            }
+        case "dmg":
+            // dmg <точка монтирования> — показать карточку установки для уже смонтированного образа.
+            (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.offer(volume: URL(fileURLWithPath: arg))
+        case "dmgaction":
+            (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.debugAction(arg)
+        case "clean":
+            (ModuleRegistry.shared.module("input") as? InputModule)?.startCleaning()
         case "toggle":
             // toggle <id> on|off
             let a = arg.split(separator: " ").map(String.init)

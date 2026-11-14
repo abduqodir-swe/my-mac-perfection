@@ -1,5 +1,7 @@
 import AppKit
 import Core
+import Input
+import MacFixes
 import KeyboardShortcuts
 import TestModules
 
@@ -28,7 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.notice("Запуск \(Bundle.main.bundleIdentifier ?? "?", privacy: .public) \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?", privacy: .public)")
 
         launchGuard = LaunchGuard()
-        registry = ModuleRegistry(modules: [KeyCounterModule(), CrashModule()])
+        var modules: [any Module] = [MacFixesModule(), InputModule()]
+        #if DEBUG
+        modules += [KeyCounterModule(), CrashModule()]
+        #endif
+        registry = ModuleRegistry(modules: modules)
         if let crashed = launchGuard.crashedModule {
             registry.disableByGuard(crashed, reason: "Выключен: приложение дважды подряд упало при его запуске")
             let name = registry.module(crashed)?.descriptor.name ?? crashed

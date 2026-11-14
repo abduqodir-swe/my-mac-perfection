@@ -12,6 +12,7 @@ struct MainMenuView: View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             header
             notices
+            quickActions
             modules
             footer
         }
@@ -65,6 +66,18 @@ struct MainMenuView: View {
         }
     }
 
+    /// Плитки быстрых действий работающих модулей, по четыре в ряд.
+    @ViewBuilder private var quickActions: some View {
+        let actions = registry.modules
+            .filter { registry.status($0.descriptor.id) == .running }
+            .flatMap(\.quickActions)
+        if !actions.isEmpty {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s), count: 4), spacing: Spacing.s) {
+                ForEach(actions) { a in QuickTile(action: a) }
+            }
+        }
+    }
+
     private var modules: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             SectionLabel("Модули")
@@ -93,6 +106,31 @@ struct MainMenuView: View {
         .background {
             Button("") { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command).hidden()
         }
+    }
+}
+
+struct QuickTile: View {
+    let action: QuickAction
+    @State private var hover = false
+
+    var body: some View {
+        Button {
+            FloatingPanelController.current?.close()
+            action.run()
+        } label: {
+            VStack(spacing: 6) {
+                IconTile(action.symbol, color: action.color.color, size: 32)
+                Text(action.title).font(Typo.caption).foregroundStyle(Palette.textPrimary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Spacing.s + 2)
+            .background(hover ? Palette.fillStrong : Palette.fill, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(Springs.control, value: hover)
+        .accessibilityLabel(action.title)
     }
 }
 

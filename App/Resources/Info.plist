@@ -24,6 +24,8 @@
 	<string>27.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Чтобы узнать, какая папка открыта в Finder, и сохранить туда картинку из буфера.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
 </dict>

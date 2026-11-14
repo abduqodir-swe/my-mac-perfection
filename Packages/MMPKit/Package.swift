@@ -15,6 +15,8 @@ let package = Package(
     products: [
         .library(name: "Core", targets: ["Core"]),
         .library(name: "TestModules", targets: ["TestModules"]),
+        .library(name: "MacFixes", targets: ["MacFixes"]),
+        .library(name: "Input", targets: ["Input"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
@@ -23,6 +25,16 @@ let package = Package(
         .target(
             name: "Core",
             dependencies: ["KeyboardShortcuts"],
+            swiftSettings: isolation
+        ),
+        .target(
+            name: "MacFixes",
+            dependencies: ["Core"],
+            swiftSettings: isolation
+        ),
+        .target(
+            name: "Input",
+            dependencies: ["Core", "KeyboardShortcuts"],
             swiftSettings: isolation
         ),
         .target(

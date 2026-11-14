@@ -37,6 +37,10 @@ targets:
         product: Core
       - package: MMPKit
         product: TestModules
+      - package: MMPKit
+        product: MacFixes
+      - package: MMPKit
+        product: Input
     info:
       path: App/Resources/Info.plist
       properties:
@@ -47,9 +51,11 @@ targets:
         LSUIElement: true
         LSMinimumSystemVersion: "27.0"
         NSHumanReadableCopyright: ""
+        NSAppleEventsUsageDescription: Чтобы узнать, какая папка открыта в Finder, и сохранить туда картинку из буфера.
     settings:
       base:
         GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: App/Resources/MyMacPerfection.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         # Dev-копия: свой идентификатор, чтобы не делить со стабильной хоткеи и разрешения.

@@ -101,6 +101,28 @@ public protocol Module: AnyObject {
     func deactivate()
     /// Экран настроек модуля.
     func settingsView() -> AnyView
+    /// Плитки быстрых действий для главного меню (пока модуль работает).
+    var quickActions: [QuickAction] { get }
+    /// Глобальные хоткеи модуля — для экрана «Хоткеи».
+    var hotkeys: [HotkeyItem] { get }
+}
+
+extension Module {
+    public var quickActions: [QuickAction] { [] }
+    public var hotkeys: [HotkeyItem] { [] }
+}
+
+/// Плитка быстрого действия в главном меню.
+public struct QuickAction: Identifiable {
+    public let id: String
+    public let title: String
+    public let symbol: String
+    public let color: ModuleColor
+    public let run: () -> Void
+
+    public init(id: String, title: String, symbol: String, color: ModuleColor, run: @escaping () -> Void) {
+        self.id = id; self.title = title; self.symbol = symbol; self.color = color; self.run = run
+    }
 }
 
 public struct ModuleError: LocalizedError, Sendable {

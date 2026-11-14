@@ -1,0 +1,503 @@
+import AppKit
+import ApplicationServices
+import Core
+import SwiftUI
+import os
+
+/// Раздел Mac Fixes «Finder»: ⌘X для файлов и переименование по F2.
+/// ⌘X в Finder превращается в ⌘C, следующий ⌘V — в ⌘⌥V: файлы перемещает сам Finder,
+/// с родной отменой. В текстовом поле (переименование, поиск, «Переход к папке») клавиши не трогаем.
+/// Проверено в фазе 0 (probes/KeyProbe).
+final class FinderFix {
+    let state = CutState()
+    private var defaults = ModuleDefaults(moduleID: "macfixes")
+    private var log = Log.logger("macfixes")
+
+    // Состояние перехвата. Меняется только на главном потоке (перехватчик живёт на главном run loop).
+    private var cutChangeCount = -1     // changeCount буфера после «копирования» Finder'ом
+    private var cutID = 0               // номер вырезания: старые отложенные проверки не трогают новое
+    private var cutURLs: [URL] = []     // что вырезано; переживает смену буфера
+    private var cutItems: [NSPasteboardItem] = []  // буфер Finder целиком, со служебными типами
+    private var remapXUp = false, remapVUp = false, swallowVUp = false, remapF2Up = false
+    private var restoring = false       // в буфере временно лежат подложенные файлы
+    private var xHeld = false           // ⌘X ещё зажата — удержание секунду отменяет вырезание
+    private var holdWork: DispatchWorkItem?
+    static let holdToCancel: Double = 1.0
+
+    func configure(defaults: ModuleDefaults, log: Logger) {
+        self.defaults = defaults
+        self.log = log
+    }
+
+    /// Раздел выключили или модуль остановлен.
+    func reset() {
+        endCut()
+        holdWork?.cancel(); holdWork = nil; xHeld = false
+        remapXUp = false; remapVUp = false; swallowVUp = false; remapF2Up = false
+    }
+
+    // MARK: Настройки
+
+    static let enabledKey = ModuleDefaults(moduleID: "macfixes").key("finder.enabled")
+    static let tagKey = ModuleDefaults(moduleID: "macfixes").key("finder.tagCutFiles")
+    static let f2Key = ModuleDefaults(moduleID: "macfixes").key("finder.f2Rename")
+    var isEnabled: Bool { defaults.value("finder.enabled") as? Bool ?? true }
+    private var tagEnabled: Bool { defaults.value("finder.tagCutFiles") as? Bool ?? true }
+    private var f2Enabled: Bool { defaults.value("finder.f2Rename") as? Bool ?? true }
+    static let copyToastKey = ModuleDefaults(moduleID: "macfixes").key("finder.copyToast")
+    static let imagePasteKey = ModuleDefaults(moduleID: "macfixes").key("finder.imagePaste")
+    private var imagePasteEnabled: Bool { defaults.value("finder.imagePaste") as? Bool ?? true }
+    private var copyToastEnabled: Bool { defaults.value("finder.copyToast") as? Bool ?? true }
+
+    // MARK: Перехват
+
+    private enum Key { static let x: Int64 = 7, c: Int64 = 8, v: Int64 = 9, f2: Int64 = 120, ret: Int64 = 36 }
+    private static let finderID = "com.apple.finder"
+    private static let fileOnly: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+
+    func handle(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
+        let code = event.getIntegerValueField(.keyboardEventKeycode)
+        let flags = event.flags
+
+        // Отпускания подменяем так же, как нажатия.
+        if type == .keyUp {
+            if code == Key.x { xHeld = false; holdWork?.cancel(); holdWork = nil }
+            if code == Key.x && remapXUp { remapXUp = false; event.setIntegerValueField(.keyboardEventKeycode, value: Key.c) }
+            if code == Key.v && swallowVUp { swallowVUp = false; return .swallow }
+            if code == Key.v && remapVUp { remapVUp = false; event.flags = flags.union(.maskAlternate) }
+            if code == Key.f2 && remapF2Up {
+                remapF2Up = false
+                event.setIntegerValueField(.keyboardEventKeycode, value: Key.ret)
+                event.flags = flags.subtracting(.maskSecondaryFn)
+            }
+            return .pass
+        }
+
+        // Вне Finder ничего не трогаем и вырезание не сбрасываем: файл ждёт вставки.
+        guard let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == Self.finderID else { return .pass }
+        let mods = flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
+
+        if code == Key.f2, mods.isEmpty, f2Enabled {
+            return renameOnF2(event, pid: app.processIdentifier)
+        }
+        guard mods == [.maskCommand], code == Key.x || code == Key.v || code == Key.c else { return .pass }
+        let repeatKey = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+
+        switch code {
+        case Key.x:
+            // Автоповтор при удержании: Finder уже скопировал, повторы глушим, ждём таймер отмены.
+            if repeatKey && xHeld { return .swallow }
+            let f = FinderFocus(pid: app.processIdentifier)
+            if f.isText { return .pass }
+            if f.selected == 0 {
+                // Ничего не выделено: ⌘X нечего вырезать, но удержание всё равно отменяет текущее вырезание.
+                if state.pending, !repeatKey { startHold() }
+                return .pass
+            }
+            event.setIntegerValueField(.keyboardEventKeycode, value: Key.c)
+            remapXUp = true
+            if !repeatKey {
+                beginCut()
+                startHold()
+            }
+        case Key.v:
+            return paste(event, flags: flags, pid: app.processIdentifier)
+        case Key.c:
+            // ⌘C просто копирует и вырезание не трогает (решение автора). Если потом ⌘V,
+            // вставятся скопированные файлы, а вырезание отменится — последнее действие главнее.
+            guard copyToastEnabled, !repeatKey else { return .pass }
+            let f = FinderFocus(pid: app.processIdentifier)
+            guard !f.isText, f.selected != 0 else { return .pass }
+            confirmCopy()
+        default: break
+        }
+        return .pass
+    }
+
+    /// F2 в Finder с выделенными файлами → Return (Finder начинает переименование).
+    private func renameOnF2(_ event: CGEvent, pid: pid_t) -> InputDecision {
+        let f = FinderFocus(pid: pid)
+        guard !f.isText, f.selected != 0 else { return .pass }
+        event.setIntegerValueField(.keyboardEventKeycode, value: Key.ret)
+        event.flags = event.flags.subtracting(.maskSecondaryFn)
+        remapF2Up = true
+        log.info("F2 → Return: переименование")
+        return .pass
+    }
+
+    /// Удержание ⌘X дольше секунды отменяет вырезание.
+    private func startHold() {
+        xHeld = true
+        holdWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.xHeld else { return }
+            self.holdWork = nil
+            Haptics.tap()
+            self.endCut(cancelled: "удержание ⌘X")
+        }
+        holdWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdToCancel, execute: work)
+    }
+
+    /// После ⌘C дождаться, пока Finder скопирует, и показать тост с числом файлов.
+    private func confirmCopy() {
+        let before = NSPasteboard.general.changeCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            let pb = NSPasteboard.general
+            guard let self, pb.changeCount != before,
+                  let urls = pb.readObjects(forClasses: [NSURL.self], options: Self.fileOnly) as? [URL], !urls.isEmpty else { return }
+            let n = urls.count
+            let text = "Скопировано \(n) \(ModuleRegistry.plural(n, "объект", "объекта", "объектов"))"
+            self.log.info("Скопировано объектов: \(n)")
+            Toasts.shared.show(text, symbol: "doc.on.doc", tint: ModuleColor.finder.color)
+        }
+    }
+
+    private func beginCut() {
+        endCut()
+        state.pending = true
+        cutChangeCount = -1
+        cutID += 1
+        let myID = cutID
+        let before = NSPasteboard.general.changeCount
+        // Побочная работа после решения: дождаться, пока Finder скопирует, и запомнить файлы.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, myID == self.cutID, self.state.pending else { return }
+            let pb = NSPasteboard.general
+            guard pb.changeCount != before else {
+                self.endCut(cancelled: "Finder ничего не скопировал")
+                return
+            }
+            self.cutChangeCount = pb.changeCount
+            self.cutURLs = (pb.readObjects(forClasses: [NSURL.self], options: Self.fileOnly) as? [URL]) ?? []
+            // ⌘⌥V перемещает только «родную» копию Finder: голой ссылки на файл ему мало (фаза 0, 13:28).
+            self.cutItems = Self.snapshot(pb)
+            self.state.count = self.cutURLs.count
+            if self.tagEnabled { CutTag.mark(self.cutURLs) }
+            let n = self.cutURLs.count
+            self.log.info("Вырезано объектов: \(n)")
+            Toasts.shared.show("Вырезано \(n) \(ModuleRegistry.plural(n, "объект", "объекта", "объектов"))",
+                               symbol: "scissors", tint: ModuleColor.finder.color)
+        }
+    }
+
+    private func paste(_ event: CGEvent, flags: CGEventFlags, pid: pid_t) -> InputDecision {
+        // Пока в буфере подложенные файлы, повторный ⌘V скопировал бы их ещё раз — глушим.
+        if restoring {
+            swallowVUp = true
+            return .swallow
+        }
+        if !state.pending, imagePasteEnabled, !FinderFocus(pid: pid).isText,
+           let png = ClipboardImage.png(from: NSPasteboard.general) {
+            // В буфере картинка, а не файлы: сохраняем её PNG-файлом в открытую папку.
+            let folder = FinderFocus.frontFolder(pid: pid)
+            swallowVUp = true
+            // Вопрос к Finder идёт в фоне: при первом запуске macOS спрашивает разрешение,
+            // и ожидание ответа не должно держать главный поток с перехватчиком.
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let dir = folder ?? FinderScript.insertionFolder()
+                DispatchQueue.main.async { self?.saveImage(png, to: dir) }
+            }
+            return .swallow
+        }
+        guard state.pending else { return .pass }
+        if FinderFocus(pid: pid).isText { return .pass }   // вставка в текстовое поле, вырезание ждёт дальше
+
+        let pb = NSPasteboard.general
+        let cc = pb.changeCount
+        if cutChangeCount != -1 && cc != cutChangeCount {
+            // В буфере уже другие файлы — пользователь скопировал новые, вставляем их.
+            if pb.canReadObject(forClasses: [NSURL.self], options: Self.fileOnly) {
+                endCut(cancelled: "в буфере другие файлы")
+                return .pass
+            }
+            let alive = cutURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
+            guard !alive.isEmpty else {
+                endCut(cancelled: "вырезанных файлов нет на месте")
+                return .pass
+            }
+            // В буфере текст или картинка: синхронно подкладываем вырезанные файлы, Finder перемещает их,
+            // через 0,6 с возвращаем буфер. Своих нажатий не отправляем — к настоящему ⌘V добавляем Option.
+            let saved = Self.snapshot(pb)
+            pb.clearContents()
+            let original = alive.count == cutURLs.count && !cutItems.isEmpty
+            if original {
+                pb.writeObjects(Self.copies(cutItems))
+            } else {
+                pb.writeObjects(alive as [NSURL])
+            }
+            log.info("⌘V: буфер сменился — вернул \(original ? "копию Finder целиком" : "только ссылки на файлы"), объектов: \(alive.count)")
+            endCut()
+            remapVUp = true
+            restoring = true
+            event.flags = flags.union(.maskAlternate)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                pb.clearContents()
+                pb.writeObjects(saved)
+                self?.restoring = false
+            }
+            return .pass
+        }
+        event.flags = flags.union(.maskAlternate)
+        remapVUp = true
+        log.info("⌘V → ⌘⌥V: перемещение, объектов: \(self.cutURLs.count)")
+        endCut()
+        return .pass
+    }
+
+    /// Записать картинку в папку (или на рабочий стол) с именем как у снимков macOS.
+    private func saveImage(_ png: Data, to folder: URL?) {
+        // AX путь не отдаёт (macOS 27.3), папку спросили у Finder; не ответил — рабочий стол.
+        let dir = folder ?? FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"
+        let base = "Картинка \(df.string(from: Date()))"
+        var url = dir.appendingPathComponent(base + ".png")
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = dir.appendingPathComponent("\(base) \(n).png"); n += 1
+        }
+        do {
+            try png.write(to: url, options: .withoutOverwriting)
+            log.info("Картинка из буфера сохранена: \(url.path, privacy: .public)")
+            Toasts.shared.show("Картинка сохранена в «\(dir.lastPathComponent)»", symbol: "photo", tint: ModuleColor.finder.color)
+        } catch {
+            log.error("Картинка не сохранена: \(error.localizedDescription, privacy: .public)")
+            Toasts.shared.show("Не сохранено: нет доступа к папке", symbol: "xmark.octagon.fill", tint: Palette.danger)
+        }
+    }
+
+    /// Вырезание закончилось (вставили, отменили, выключили) — снимаем метку.
+    /// С `cancelled` это отмена: тост, как при вырезании.
+    func endCut(cancelled reason: String? = nil) {
+        if let reason, state.pending {
+            log.info("Вырезание отменено: \(reason, privacy: .public)")
+            Toasts.shared.show("Вырезание отменено", symbol: "scissors", tint: ModuleColor.finder.color)
+        }
+        state.pending = false
+        state.count = 0
+        cutItems = []
+        if !cutURLs.isEmpty {
+            let urls = cutURLs
+            cutURLs = []
+            DispatchQueue.main.async { CutTag.unmark(urls) }
+        }
+    }
+
+    /// Элемент буфера можно положить только один раз — для повторной записи нужны копии.
+    private static func copies(_ items: [NSPasteboardItem]) -> [NSPasteboardItem] {
+        items.map { item in
+            let copy = NSPasteboardItem()
+            for t in item.types { if let d = item.data(forType: t) { copy.setData(d, forType: t) } }
+            return copy
+        }
+    }
+
+    private static func snapshot(_ pb: NSPasteboard) -> [NSPasteboardItem] {
+        (pb.pasteboardItems ?? []).map { item in
+            let copy = NSPasteboardItem()
+            for t in item.types { if let d = item.data(forType: t) { copy.setData(d, forType: t) } }
+            return copy
+        }
+    }
+}
+
+/// Что сейчас вырезано — для интерфейса.
+@Observable final class CutState {
+    var pending = false
+    var count = 0
+}
+
+// MARK: - Фокус Finder через Accessibility
+
+struct FinderFocus {
+    private static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
+
+    var role = "none", subrole = "-"
+    var rangeSettable = false
+    /// Сколько выделено: AXSelectedChildren (значки) или AXSelectedRows (список); -1 — атрибута нет.
+    var selected = -1
+
+    var isText: Bool { Self.textRoles.contains(role) || subrole == "AXSearchField" || rangeSettable }
+
+    init(pid: pid_t) {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.08)
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &v) == .success,
+              let raw = v, CFGetTypeID(raw) == AXUIElementGetTypeID() else { return }
+        let el = raw as! AXUIElement
+        role = Self.string(el, kAXRoleAttribute)
+        subrole = Self.string(el, kAXSubroleAttribute)
+        var settable = DarwinBoolean(false)
+        if AXUIElementIsAttributeSettable(el, kAXSelectedTextRangeAttribute as CFString, &settable) == .success {
+            rangeSettable = settable.boolValue
+        }
+        for attr in [kAXSelectedChildrenAttribute, kAXSelectedRowsAttribute] {
+            var sel: CFTypeRef?
+            if AXUIElementCopyAttributeValue(el, attr as CFString, &sel) == .success, let arr = sel as? [AnyObject] {
+                selected = arr.count
+                break
+            }
+        }
+    }
+
+    /// Папка переднего окна Finder (атрибут AXDocument окна). nil — окна нет, в фокусе рабочий стол.
+    static func frontFolder(pid: pid_t) -> URL? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        var w: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &w) == .success,
+              let win = w, CFGetTypeID(win) == AXUIElementGetTypeID() else { return nil }
+        let window = win as! AXUIElement
+        // У окон Finder AXDocument пуст (macOS 27.3), путь есть у иконки в заголовке: AXProxy → AXURL.
+        var doc: CFTypeRef?
+        if AXUIElementCopyAttributeValue(window, kAXDocumentAttribute as CFString, &doc) == .success,
+           let s = doc as? String, let url = URL(string: s), url.isFileURL { return url }
+        var proxy: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, "AXProxy" as CFString, &proxy) == .success,
+              let p = proxy, CFGetTypeID(p) == AXUIElementGetTypeID() else { return nil }
+        var u: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(p as! AXUIElement, kAXURLAttribute as CFString, &u) == .success else { return nil }
+        if let url = u as? URL, url.isFileURL { return url }
+        if let s = u as? String, let url = URL(string: s), url.isFileURL { return url }
+        return nil
+    }
+
+    private static func string(_ el: AXUIElement, _ attr: String) -> String {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, attr as CFString, &v) == .success else { return "-" }
+        return (v as? String) ?? "-"
+    }
+}
+
+// MARK: - Finder через AppleScript (нужно разрешение «Автоматизация → Finder», macOS спросит один раз)
+
+nonisolated enum FinderScript {
+    private static let log = Log.logger("macfixes")
+    private static let lock = NSLock()
+
+    /// Вызывать не с главного потока: при первом обращении macOS показывает вопрос о разрешении и ждёт.
+    static func insertionFolder() -> URL? {
+        lock.lock(); defer { lock.unlock() }
+        let src = "tell application \"Finder\" to get POSIX path of (insertion location as alias)"
+        var err: NSDictionary?
+        guard let out = NSAppleScript(source: src)?.executeAndReturnError(&err).stringValue else {
+            log.error("Finder не ответил на insertion location: \(String(describing: err?["NSAppleScriptErrorMessage"]), privacy: .public)")
+            return nil
+        }
+        return URL(fileURLWithPath: out, isDirectory: true)
+    }
+}
+
+// MARK: - Картинка в буфере
+
+enum ClipboardImage {
+    private static let fileOnly: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+
+    /// PNG картинки из буфера, если там картинка, а не файлы.
+    static func png(from pb: NSPasteboard) -> Data? {
+        if pb.canReadObject(forClasses: [NSURL.self], options: fileOnly) { return nil }
+        if let png = pb.data(forType: .png) { return png }
+        guard let tiff = pb.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) else { return nil }
+        return rep.representation(using: .png, properties: [:])
+    }
+}
+
+// MARK: - Метка «Вырезано»: серый тег Finder (xattr _kMDItemUserTags, «имя\nцвет», 1 = серый)
+
+enum CutTag {
+    static let name = "Вырезано"
+    private static let xattrName = "com.apple.metadata:_kMDItemUserTags"
+
+    static func mark(_ urls: [URL]) {
+        for u in urls {
+            let tags = read(u)
+            if !tags.contains(where: isCut) { write(u, tags + ["\(name)\n1"]) }
+        }
+    }
+
+    static func unmark(_ urls: [URL]) {
+        for u in urls {
+            let tags = read(u)
+            if tags.contains(where: isCut) { write(u, tags.filter { !isCut($0) }) }
+        }
+    }
+
+    private static func isCut(_ t: String) -> Bool { t == name || t.hasPrefix(name + "\n") }
+
+    private static func read(_ url: URL) -> [String] {
+        url.withUnsafeFileSystemRepresentation { path -> [String] in
+            guard let path else { return [] }
+            let size = getxattr(path, xattrName, nil, 0, 0, XATTR_NOFOLLOW)
+            guard size > 0 else { return [] }
+            var data = Data(count: size)
+            let got = data.withUnsafeMutableBytes { getxattr(path, xattrName, $0.baseAddress, size, 0, XATTR_NOFOLLOW) }
+            guard got == size else { return [] }
+            return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String] ?? []
+        }
+    }
+
+    private static func write(_ url: URL, _ tags: [String]) {
+        url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return }
+            if tags.isEmpty { removexattr(path, xattrName, XATTR_NOFOLLOW); return }
+            guard let data = try? PropertyListSerialization.data(fromPropertyList: tags, format: .binary, options: 0) else { return }
+            _ = data.withUnsafeBytes { setxattr(path, xattrName, $0.baseAddress, data.count, 0, XATTR_NOFOLLOW) }
+        }
+    }
+}
+
+// MARK: - Настройки
+
+struct FinderSection: View {
+    let fix: FinderFix
+    @AppStorage(FinderFix.tagKey) private var tag = true
+    @AppStorage(FinderFix.f2Key) private var f2 = true
+    @AppStorage(FinderFix.copyToastKey) private var copyToast = true
+    @AppStorage(FinderFix.imagePasteKey) private var imagePaste = true
+
+    var body: some View {
+        let tint = ModuleColor.finder.color
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Card {
+                Row("Сейчас вырезано", subtitle: fix.state.pending ? "Вставь в нужную папку: ⌘V. Отменить — удержи ⌘X" : "Ничего") {
+                    EmptyView()
+                } trailing: {
+                    if fix.state.pending {
+                        HStack(spacing: Spacing.s) {
+                            Text("\(fix.state.count)").font(Typo.numeric).foregroundStyle(Palette.textPrimary)
+                            Button("Отменить") { fix.endCut(cancelled: "кнопка в настройках") }.buttonStyle(.secondary)
+                        }
+                    }
+                }
+                Row("Помечать вырезанные файлы", subtitle: "Серый тег «Вырезано», снимается при вставке и отмене") {
+                    EmptyView()
+                } trailing: {
+                    Toggle("", isOn: $tag).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                }
+                Row("Тост при копировании", subtitle: "«Скопировано N объектов» после ⌘C по файлам") {
+                    EmptyView()
+                } trailing: {
+                    Toggle("", isOn: $copyToast).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                }
+                Row("Картинка из буфера — файлом", subtitle: "⌘V в папке Finder сохраняет скопированную картинку в PNG") {
+                    EmptyView()
+                } trailing: {
+                    Toggle("", isOn: $imagePaste).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                }
+                Row("Переименование по F2", subtitle: "Как Return, когда выделен файл. На клавиатуре MacBook — fn+F2") {
+                    EmptyView()
+                } trailing: {
+                    Toggle("", isOn: $f2).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                }
+            }
+            Card {
+                Row("⌘X, затем ⌘V", subtitle: "Finder перемещает файлы сам, ⌘Z возвращает их на место") { KeyHint("⌘X") }
+                Row("Отменить вырезание", subtitle: "Удержи ⌘X секунду. Если после ⌘X скопировать другие файлы, ⌘V вставит их, а вырезание отменится") { KeyHint("⌘X 1 с") }
+                Row("⌘C просто копирует", subtitle: "Вырезание при этом ждёт дальше") { KeyHint("⌘C") }
+                Row("Текст в буфере не мешает", subtitle: "Если после ⌘X скопировать текст, ⌘V в Finder всё равно переместит файлы, а текст вернётся в буфер") { KeyHint("⌘V") }
+            }
+        }
+    }
+}

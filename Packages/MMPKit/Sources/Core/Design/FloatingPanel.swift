@@ -42,6 +42,7 @@ public final class FloatingPanelController {
 
     /// Номер окна панели — чтобы свои обработчики клавиш реагировали только на неё.
     public var windowNumber: Int { panel.windowNumber }
+    public var isKey: Bool { panel.isKeyWindow }
 
     /// Показать панель так, чтобы верх содержимого был в `topCenter` (глобальные координаты).
     public func show(topCenter: NSPoint) { show(at: topCenter, anchor: .topCenter) }
@@ -78,8 +79,14 @@ public final class FloatingPanelController {
         case .bottomRight: .bottomTrailing
         case .center: .center
         }
-        panel.orderFrontRegardless()
-        panel.makeKey()
+        panel.becomesKeyOnlyIfNeeded = false
+        panel.makeKeyAndOrderFront(nil)
+        // У неактивного приложения-агента панель может не стать ключевой — тогда набор с клавиатуры
+        // уйдёт в чужое окно. В этом случае активируемся: панель по хоткею должна сразу принимать ввод.
+        if !panel.isKeyWindow {
+            NSApp.activate()
+            panel.makeKeyAndOrderFront(nil)
+        }
         state.visible = true
         installMonitors()
     }

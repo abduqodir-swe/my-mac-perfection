@@ -54,7 +54,7 @@ final class ClipboardPanelController {
         installKeys()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             guard let self else { return }
-            self.log.info("Панель буфера открыта: ключевое окно = \(NSApp.keyWindow?.windowNumber == self.panel.windowNumber), активно приложение = \(NSApp.isActive)")
+            self.log.info("Панель буфера открыта: ключевое окно = \(self.panel.isKey), активно приложение = \(NSApp.isActive)")
         }
     }
 
@@ -144,7 +144,7 @@ final class ClipboardPanelController {
             choose(item, model.action(for: m))
             return true
         case 51 where m == [.option]:                       // ⌥⌫ — наведённый чип или выбранная строка
-            if let item = model.target { store.delete(item); model.hoveredPin = nil; model.clamp() }
+            if let item = model.selectedItem { store.delete(item); model.clamp() }
             return true
         case 51 where m == [.option, .command]: model.confirmClear = .unpinned; return true
         case 51 where m == [.option, .command, .shift]: model.confirmClear = .all; return true
@@ -153,10 +153,10 @@ final class ClipboardPanelController {
         if m == [.control], ["n", "j"].contains(chars) { model.move(1); return true }
         if m == [.control], ["p", "k"].contains(chars) { model.move(-1); return true }
         if m == [.option], e.keyCode == 35 {                // ⌥P — наведённый чип или выбранная строка
-            if let item = model.target {
+            if let item = model.selectedItem {
                 withAnimation(Springs.gesture) { store.togglePin(item) }
-                model.hoveredPin = nil
-                model.clamp()
+                // Выбор едет вместе с записью: она перескочила в закреплённые или обратно.
+                if let i = model.results.firstIndex(where: { $0.item.id == item.id }) { model.selection = i }
             }
             return true
         }
@@ -184,29 +184,29 @@ final class ClipboardPanelController {
     var preview: ClipItem?
     var confirmClear: ClearScope?
     var opened = Date()
-    /// Чип закреплённого под курсором: ⌥P и ⌥⌫ действуют на него.
-    var hoveredPin: Int64?
     @ObservationIgnored private var previewWork: DispatchWorkItem?
 
     init(store: ClipboardStore) { self.store = store }
 
-    /// Пустой запрос: закреплённые — чипами сверху, в списке только остальные. С запросом — все совпадения.
+    /// Закреплённые — обычными строками своей группой (сверху или снизу), дальше остальные; группы делит разделитель.
     var results: [ClipSearch.Result] {
         let all = ClipSearch.run(query, in: store.items, mode: ClipPrefs.searchMode)
-        return query.isEmpty ? all.filter { $0.item.pin == nil } : all
+        let pinned = all.filter { $0.item.pin != nil }, rest = all.filter { $0.item.pin == nil }
+        return ClipPrefs.pinsAtTop ? pinned + rest : rest + pinned
     }
-    var pinned: [ClipItem] { ClipSearch.order(store.items).filter { $0.pin != nil } }
     var selectedItem: ClipItem? { results.indices.contains(selection) ? results[selection].item : nil }
-    var target: ClipItem? { hoveredPin.flatMap { id in store.items.first { $0.id == id } } ?? selectedItem }
 
-    func numbered(_ n: Int) -> ClipItem? { results.indices.contains(n - 1) ? results[n - 1].item : nil }
+    /// ⌘1–⌘9 — по порядку среди незакреплённых, как подписано в строках.
+    func numbered(_ n: Int) -> ClipItem? {
+        let rest = results.filter { $0.item.pin == nil }
+        return rest.indices.contains(n - 1) ? rest[n - 1].item : nil
+    }
 
     func prepare() {
         query = ""
         selection = 0
         preview = nil
         confirmClear = nil
-        hoveredPin = nil
         opened = Date()
     }
 
@@ -254,7 +254,6 @@ struct ClipboardPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             search
-            if !model.pinned.isEmpty && model.query.isEmpty { pins }
             Rectangle().fill(Palette.panelBorder).frame(height: 1)
             ZStack(alignment: .bottom) {
                 list
@@ -291,43 +290,21 @@ struct ClipboardPanelView: View {
         .frame(height: 48)
     }
 
-    private var pins: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Spacing.s) {
-                ForEach(model.pinned) { item in
-                    Button { choose(item, model.action(for: NSEvent.modifierFlags.intersection([.option, .shift]))) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(tint)
-                            Text(item.title).lineLimit(1).font(Typo.caption).foregroundStyle(Palette.textPrimary)
-                                .frame(maxWidth: 140, alignment: .leading)
-                            if let pin = item.pin { KeyHint("⌘\(pin.uppercased())") }
-                        }
-                        .padding(.leading, 10).padding(.trailing, 4).frame(height: 26)
-                        .background(Palette.fill, in: Capsule())
-                        .overlay(Capsule().strokeBorder(tint.opacity(0.35)))
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { model.hoveredPin = $0 ? item.id : (model.hoveredPin == item.id ? nil : model.hoveredPin) }
-                    .contextMenu { menu(for: item) }
-                    .help("⌥P — открепить, ⌥⌫ — удалить, правый клик — меню")
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
-            }
-            .padding(.horizontal, Spacing.m)
-            .animation(Springs.gesture, value: model.pinned.map(\.id))
-        }
-        .frame(height: 38)
-        .padding(.bottom, Spacing.xs)
-    }
-
     private var list: some View {
         let results = model.results
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
                     if results.isEmpty { empty }
+                    let rest = results.filter { $0.item.pin == nil }.map(\.item.id)
                     ForEach(Array(results.enumerated()), id: \.element.id) { i, r in
-                        ClipRow(result: r, index: i, selected: i == model.selection, store: model.store, opened: model.opened)
+                        // Разделитель между закреплёнными и остальными.
+                        if i > 0, (results[i - 1].item.pin == nil) != (r.item.pin == nil) {
+                            Rectangle().fill(Palette.panelBorder).frame(height: 1)
+                                .padding(.horizontal, Spacing.s).padding(.vertical, Spacing.xs)
+                        }
+                        let number = rest.firstIndex(of: r.item.id).map { $0 + 1 }
+                        ClipRow(result: r, index: i, number: number, selected: i == model.selection, store: model.store, opened: model.opened)
                             .id(r.id)
                             .onTapGesture {
                                 model.selection = i
@@ -402,6 +379,7 @@ struct ClipboardPanelView: View {
 struct ClipRow: View {
     let result: ClipSearch.Result
     let index: Int
+    let number: Int?          // ⌘1–⌘9 для незакреплённых
     let selected: Bool
     let store: ClipboardStore
     let opened: Date
@@ -424,8 +402,8 @@ struct ClipRow: View {
             Spacer(minLength: Spacing.s)
             if let pin = item.pin {
                 KeyHint("⌘\(pin.uppercased())")
-            } else if index < 9 {
-                KeyHint("⌘\(index + 1)")
+            } else if let number, number <= 9 {
+                KeyHint("⌘\(number)")
             }
         }
         .padding(.horizontal, Spacing.s + 2)

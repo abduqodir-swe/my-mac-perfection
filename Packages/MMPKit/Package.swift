@@ -1,0 +1,35 @@
+// swift-tools-version: 6.2
+// Локальный пакет приложения: Core и по одной цели на модуль.
+// Модули зависят только от Core и не знают друг о друге.
+
+import PackageDescription
+
+let isolation: [SwiftSetting] = [
+    .defaultIsolation(MainActor.self),
+]
+
+let package = Package(
+    name: "MMPKit",
+    defaultLocalization: "ru",
+    platforms: [.macOS("27.0")],
+    products: [
+        .library(name: "Core", targets: ["Core"]),
+        .library(name: "TestModules", targets: ["TestModules"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
+    ],
+    targets: [
+        .target(
+            name: "Core",
+            dependencies: ["KeyboardShortcuts"],
+            swiftSettings: isolation
+        ),
+        .target(
+            name: "TestModules",
+            dependencies: ["Core"],
+            swiftSettings: isolation
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)

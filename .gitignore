@@ -1,0 +1,10 @@
+.DS_Store
+build/
+DerivedData/
+.build/
+*.xcodeproj/
+xcuserdata/
+.swiftpm/
+probes/*/build/
+probes/NowPlaying/mediaremote-adapter/
+graphify-out/

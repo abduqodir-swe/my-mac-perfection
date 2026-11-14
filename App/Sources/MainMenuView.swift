@@ -1,0 +1,136 @@
+import Core
+import KeyboardShortcuts
+import SwiftUI
+
+/// Главное меню: пульт, а не список настроек. Шапка, предупреждения, модули, подвал.
+struct MainMenuView: View {
+    let registry: ModuleRegistry
+    let launchGuard: LaunchGuard
+    private let hub = InputHub.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            header
+            notices
+            modules
+            footer
+        }
+        .padding(Spacing.m)
+        .frame(width: 340)
+    }
+
+    private var appName: String { Bundle.main.infoDictionary?["CFBundleName"] as? String ?? "My Mac Perfection" }
+
+    private var header: some View {
+        HStack(spacing: Spacing.m) {
+            IconTile("rectangle.topthird.inset.filled", color: Palette.accent, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(appName).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
+                HStack(spacing: 6) {
+                    StatusDot(launchGuard.safeMode ? Palette.warning : (registry.problems.isEmpty ? Palette.success : Palette.warning))
+                    Text(launchGuard.safeMode ? "Безопасный режим" : registry.summary)
+                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                }
+            }
+            Spacer()
+            Button {
+                FloatingPanelController.current?.close()
+                SettingsWindowController.shared.show()
+            } label: {
+                Image(systemName: "gearshape").font(.system(size: 14, weight: .semibold))
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.secondary)
+            .help("Настройки")
+        }
+    }
+
+    @ViewBuilder private var notices: some View {
+        if launchGuard.safeMode {
+            Notice(symbol: "exclamationmark.triangle.fill", tint: Palette.warning,
+                   text: launchGuard.safeModeReason ?? "Модули не запущены", action: "Выйти") {
+                LaunchGuard.relaunch()
+            }
+        }
+        if hub.state == .suspended {
+            Notice(symbol: "hand.raised.fill", tint: Palette.warning,
+                   text: "Перехваты отключены (\(InputHub.panicTitle))", action: "Включить") {
+                hub.resume()
+                registry.retryProblems()
+            }
+        }
+        ForEach(Array(registry.disabledByGuard.keys.sorted()), id: \.self) { id in
+            Notice(symbol: "exclamationmark.octagon.fill", tint: Palette.danger,
+                   text: "«\(registry.module(id)?.descriptor.name ?? id)» выключен после двух падений", action: nil) {}
+        }
+    }
+
+    private var modules: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            SectionLabel("Модули")
+            Card {
+                ForEach(registry.modules, id: \.descriptor.id) { m in
+                    ModuleRow(module: m, registry: registry)
+                }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Button("Настройки") {
+                FloatingPanelController.current?.close()
+                SettingsWindowController.shared.show()
+            }
+            .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            if let s = KeyboardShortcuts.getShortcut(for: .openSettings) { KeyHint(s.description) }
+            Spacer()
+            Button("Выйти") { NSApp.terminate(nil) }
+                .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            KeyHint("⌘Q")
+        }
+        .padding(.horizontal, Spacing.xs)
+        .background {
+            Button("") { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command).hidden()
+        }
+    }
+}
+
+struct ModuleRow: View {
+    let module: any Module
+    let registry: ModuleRegistry
+
+    var body: some View {
+        let d = module.descriptor
+        let status = registry.status(d.id)
+        let on = registry.isEnabled(d.id)
+        Row(d.name, subtitle: on ? (status.reason ?? status.title) : "Выключен") {
+            IconTile(d.symbol, color: d.color.color, size: 32)
+        } trailing: {
+            Toggle("", isOn: Binding(get: { registry.isEnabled(d.id) }, set: { registry.setEnabled(d.id, $0) }))
+                .toggleStyle(TintedToggleStyle(tint: d.color.color))
+                .labelsHidden()
+                .accessibilityLabel(d.name)
+        }
+    }
+}
+
+struct Notice: View {
+    let symbol: String
+    let tint: Color
+    let text: String
+    let action: String?
+    let perform: () -> Void
+
+    var body: some View {
+        HStack(spacing: Spacing.s) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text(text).font(Typo.caption).foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Spacing.s)
+            if let action { Button(action, action: perform).buttonStyle(.secondary) }
+        }
+        .padding(Spacing.s + 2)
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
+    }
+}

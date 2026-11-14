@@ -23,7 +23,9 @@ final class ClipboardPanelController {
         self.model = model
         var choose: ((ClipItem, ClipPanelModel.Action) -> Void)?
         panel = FloatingPanelController {
-            ClipboardPanelView(model: model) { item, action in choose?(item, action) }
+            ClipboardPanelView(model: model, choose: { item, action in choose?(item, action) },
+                               pin: { item in withAnimation(Springs.gesture) { store.togglePin(item) }; model.clamp() },
+                               delete: { item in store.delete(item); model.clamp() })
         }
         panel.closesOnEscape = false
         panel.onClose = { [weak self] in self?.removeKeys() }
@@ -137,8 +139,8 @@ final class ClipboardPanelController {
             guard let item = model.selectedItem else { return true }
             choose(item, model.action(for: m))
             return true
-        case 51 where m == [.option]:                       // ⌥⌫
-            if let item = model.selectedItem { store.delete(item); model.clamp() }
+        case 51 where m == [.option]:                       // ⌥⌫ — наведённый чип или выбранная строка
+            if let item = model.target { store.delete(item); model.hoveredPin = nil; model.clamp() }
             return true
         case 51 where m == [.option, .command]: model.confirmClear = .unpinned; return true
         case 51 where m == [.option, .command, .shift]: model.confirmClear = .all; return true
@@ -146,8 +148,12 @@ final class ClipboardPanelController {
         }
         if m == [.control], ["n", "j"].contains(chars) { model.move(1); return true }
         if m == [.control], ["p", "k"].contains(chars) { model.move(-1); return true }
-        if m == [.option], e.keyCode == 35 {                // ⌥P
-            if let item = model.selectedItem { withAnimation(Springs.gesture) { store.togglePin(item) } }
+        if m == [.option], e.keyCode == 35 {                // ⌥P — наведённый чип или выбранная строка
+            if let item = model.target {
+                withAnimation(Springs.gesture) { store.togglePin(item) }
+                model.hoveredPin = nil
+                model.clamp()
+            }
             return true
         }
         if m.contains(.command), let n = Self.digits[e.keyCode], let item = model.numbered(n) {
@@ -174,6 +180,8 @@ final class ClipboardPanelController {
     var preview: ClipItem?
     var confirmClear: ClearScope?
     var opened = Date()
+    /// Чип закреплённого под курсором: ⌥P и ⌥⌫ действуют на него.
+    var hoveredPin: Int64?
     @ObservationIgnored private var previewWork: DispatchWorkItem?
 
     init(store: ClipboardStore) { self.store = store }
@@ -185,6 +193,7 @@ final class ClipboardPanelController {
     }
     var pinned: [ClipItem] { ClipSearch.order(store.items).filter { $0.pin != nil } }
     var selectedItem: ClipItem? { results.indices.contains(selection) ? results[selection].item : nil }
+    var target: ClipItem? { hoveredPin.flatMap { id in store.items.first { $0.id == id } } ?? selectedItem }
 
     func numbered(_ n: Int) -> ClipItem? { results.indices.contains(n - 1) ? results[n - 1].item : nil }
 
@@ -193,6 +202,7 @@ final class ClipboardPanelController {
         selection = 0
         preview = nil
         confirmClear = nil
+        hoveredPin = nil
         opened = Date()
     }
 
@@ -228,6 +238,8 @@ final class ClipboardPanelController {
 struct ClipboardPanelView: View {
     let model: ClipPanelModel
     let choose: (ClipItem, ClipPanelModel.Action) -> Void
+    let pin: (ClipItem) -> Void
+    let delete: (ClipItem) -> Void
     @FocusState private var searchFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -291,6 +303,9 @@ struct ClipboardPanelView: View {
                         .overlay(Capsule().strokeBorder(tint.opacity(0.35)))
                     }
                     .buttonStyle(.plain)
+                    .onHover { model.hoveredPin = $0 ? item.id : (model.hoveredPin == item.id ? nil : model.hoveredPin) }
+                    .contextMenu { menu(for: item) }
+                    .help("⌥P — открепить, ⌥⌫ — удалить, правый клик — меню")
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
@@ -315,6 +330,7 @@ struct ClipboardPanelView: View {
                                 choose(r.item, model.action(for: NSEvent.modifierFlags.intersection([.option, .shift])))
                             }
                             .onHover { if $0 { model.selection = i } }
+                            .contextMenu { menu(for: r.item) }
                     }
                 }
                 .padding(Spacing.s)
@@ -323,6 +339,15 @@ struct ClipboardPanelView: View {
                 if results.indices.contains(s) { proxy.scrollTo(results[s].id) }
             }
         }
+    }
+
+    @ViewBuilder private func menu(for item: ClipItem) -> some View {
+        Button("Копировать") { choose(item, .copy) }
+        Button("Вставить") { choose(item, .paste) }
+        Button("Вставить без форматирования") { choose(item, .pastePlain) }
+        Divider()
+        Button(item.pin == nil ? "Закрепить" : "Открепить") { pin(item) }
+        Button("Удалить", role: .destructive) { delete(item) }
     }
 
     private var empty: some View {

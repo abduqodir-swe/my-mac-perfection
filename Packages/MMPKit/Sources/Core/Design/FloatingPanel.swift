@@ -14,7 +14,7 @@ public final class FloatingPanelController {
     /// Закрывать по Esc. Панель, у которой Esc значит что-то своё (очистить поиск), обрабатывает его сама.
     public var closesOnEscape = true
 
-    public enum Anchor { case topCenter, topLeft, center }
+    public enum Anchor { case topCenter, topLeft, topRight, bottomLeft, bottomRight, center }
 
     /// Поля под тень вокруг содержимого.
     static let shadowMargin = NSEdgeInsets(top: 4, left: 40, bottom: 56, right: 40)
@@ -57,6 +57,9 @@ public final class FloatingPanelController {
         var origin: NSPoint = switch anchor {
         case .topCenter: NSPoint(x: point.x - size.width / 2, y: point.y - size.height + m.top)
         case .topLeft: NSPoint(x: point.x - m.left, y: point.y - size.height + m.top)
+        case .topRight: NSPoint(x: point.x - size.width + m.right, y: point.y - size.height + m.top)
+        case .bottomLeft: NSPoint(x: point.x - m.left, y: point.y - m.bottom)
+        case .bottomRight: NSPoint(x: point.x - size.width + m.right, y: point.y - m.bottom)
         case .center: NSPoint(x: point.x - size.width / 2, y: point.y - (size.height - m.top - m.bottom) / 2 - m.bottom)
         }
         // Не вылезать за края экрана.
@@ -66,6 +69,15 @@ public final class FloatingPanelController {
             origin.y = min(max(origin.y, vf.minY - m.bottom + 8), vf.maxY - size.height + m.top)
         }
         panel.setFrame(NSRect(origin: origin, size: size), display: false)
+        // Панель вырастает из той стороны, к которой привязана: из угла, сверху или из центра.
+        state.growFrom = switch anchor {
+        case .topCenter: .top
+        case .topLeft: .topLeading
+        case .topRight: .topTrailing
+        case .bottomLeft: .bottomLeading
+        case .bottomRight: .bottomTrailing
+        case .center: .center
+        }
         panel.orderFrontRegardless()
         panel.makeKey()
         state.visible = true
@@ -118,6 +130,7 @@ final class KeyablePanel: NSPanel {
 
 @Observable final class PanelState {
     var visible = false
+    var growFrom: UnitPoint = .top
 }
 
 struct PanelChrome<Content: View>: View {
@@ -138,7 +151,7 @@ struct PanelChrome<Content: View>: View {
             }
             .overlay(shape.strokeBorder(contrast == .increased ? Color.white.opacity(0.3) : Palette.panelBorder, lineWidth: 1))
             .shadow(color: .black.opacity(0.55), radius: 30, y: 24)
-            .scaleEffect(state.visible ? 1 : 0.94, anchor: .top)
+            .scaleEffect(state.visible ? 1 : 0.94, anchor: state.growFrom)
             .opacity(state.visible ? 1 : 0)
             .animation(Springs.panel, value: state.visible)
             .environment(\.colorScheme, .dark)

@@ -96,6 +96,59 @@ public final class ClipboardModule: Module {
     fileprivate func clear(all: Bool) { store.clear(includingPinned: all) }
 }
 
+// MARK: - Место появления панели
+
+struct PanelPosition {
+    let id: String
+    let title: String
+    /// Где панель на мини-экране: доли ширины и высоты от верхнего левого угла.
+    let spot: UnitPoint
+
+    static let all: [PanelPosition] = [
+        .init(id: "cursor", title: "У курсора", spot: UnitPoint(x: 0.42, y: 0.42)),
+        .init(id: "topRight", title: "Справа сверху", spot: .topTrailing),
+        .init(id: "topLeft", title: "Слева сверху", spot: .topLeading),
+        .init(id: "bottomRight", title: "Справа снизу", spot: .bottomTrailing),
+        .init(id: "bottomLeft", title: "Слева снизу", spot: .bottomLeading),
+        .init(id: "center", title: "По центру", spot: .center),
+    ]
+}
+
+/// Мини-экран: где появится панель. Клик по углу или центру выбирает место.
+struct PositionPreview: View {
+    @Binding var position: String
+    let tint: Color
+
+    var body: some View {
+        let w: CGFloat = 96, h: CGFloat = 62, pw: CGFloat = 26, ph: CGFloat = 22, pad: CGFloat = 5
+        let current = PanelPosition.all.first { $0.id == position } ?? PanelPosition.all[0]
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Palette.fill)
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Palette.panelBorder))
+            // Менюбар.
+            Rectangle().fill(Palette.fillStrong).frame(height: 5).clipShape(UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6))
+            // Точки-цели: углы и центр, клик выбирает.
+            ForEach(PanelPosition.all.filter { $0.id != "cursor" }, id: \.id) { p in
+                Circle().fill(Palette.textSecondary.opacity(0.35)).frame(width: 5, height: 5)
+                    .position(x: pad + pw / 2 + (w - 2 * pad - pw) * p.spot.x, y: 5 + pad + ph / 2 + (h - 5 - 2 * pad - ph) * p.spot.y)
+                    .onTapGesture { withAnimation(Springs.gesture) { position = p.id } }
+            }
+            if position == "cursor" {
+                Image(systemName: "cursorarrow").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.textPrimary)
+                    .position(x: w * 0.42 - 3, y: h * 0.42 - 4)
+            }
+            // Сама панель.
+            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(tint.opacity(0.85))
+                .frame(width: pw, height: ph)
+                .position(x: pad + pw / 2 + (w - 2 * pad - pw) * current.spot.x, y: 5 + pad + ph / 2 + (h - 5 - 2 * pad - ph) * current.spot.y)
+                .animation(Springs.gesture, value: position)
+        }
+        .frame(width: w, height: h)
+        .accessibilityElement()
+        .accessibilityLabel("Панель появится: \(current.title)")
+    }
+}
+
 // MARK: - Настройки
 
 struct ClipboardSettingsView: View {
@@ -132,8 +185,14 @@ struct ClipboardSettingsView: View {
                         Button("Открыть") { module.openPanel() }.buttonStyle(.secondary)
                     }
                 }
-                Row("Где открывать") { EmptyView() } trailing: {
-                    seg($position, [("cursor", "У курсора"), ("center", "По центру")], width: 220)
+                Row("Где открывать", subtitle: "Углы и центр — на экране, где сейчас курсор") { EmptyView() } trailing: {
+                    HStack(spacing: Spacing.m) {
+                        PositionPreview(position: $position, tint: tint)
+                        Picker("", selection: $position) {
+                            ForEach(PanelPosition.all, id: \.id) { Text($0.title).tag($0.id) }
+                        }
+                        .pickerStyle(.menu).labelsHidden().frame(width: 160)
+                    }
                 }
                 Row("↩ сразу вставляет", subtitle: "Иначе ↩ копирует, а ⌥↩ вставляет") { EmptyView() } trailing: { toggle($pasteByDefault) }
                 Row("Вставлять без форматирования", subtitle: "По умолчанию для ↩; ⌥⇧↩ — всегда без форматирования") { EmptyView() } trailing: { toggle($plainByDefault) }

@@ -41,11 +41,15 @@ final class ClipboardPanelController {
         if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
         model.prepare()
         let mouse = NSEvent.mouseLocation
-        if ClipPrefs.position == "center",
-           let s = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
-            panel.show(at: NSPoint(x: s.visibleFrame.midX, y: s.visibleFrame.midY + 40), anchor: .center)
-        } else {
-            panel.show(at: NSPoint(x: mouse.x + 4, y: mouse.y - 4), anchor: .topLeft)
+        let vf = (NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main)?.visibleFrame ?? .zero
+        let inset: CGFloat = 12
+        switch ClipPrefs.position {
+        case "topRight": panel.show(at: NSPoint(x: vf.maxX - inset, y: vf.maxY - inset), anchor: .topRight)
+        case "topLeft": panel.show(at: NSPoint(x: vf.minX + inset, y: vf.maxY - inset), anchor: .topLeft)
+        case "bottomRight": panel.show(at: NSPoint(x: vf.maxX - inset, y: vf.minY + inset), anchor: .bottomRight)
+        case "bottomLeft": panel.show(at: NSPoint(x: vf.minX + inset, y: vf.minY + inset), anchor: .bottomLeft)
+        case "center": panel.show(at: NSPoint(x: vf.midX, y: vf.midY + 40), anchor: .center)
+        default: panel.show(at: NSPoint(x: mouse.x + 4, y: mouse.y - 4), anchor: .topLeft)
         }
         installKeys()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in

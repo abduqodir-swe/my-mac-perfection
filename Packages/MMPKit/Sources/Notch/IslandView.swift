@@ -46,7 +46,7 @@ struct IslandContentView: View {
             switch model.content {
             case .idle:
                 if let live = model.live {
-                    LiveMusicView(info: live, notch: model.notch)
+                    LiveMusicView(info: live, notch: model.notch, nudge: model.nudge)
                         .transition(.reveal)
                 } else if model.shelfCount > 0 {
                     ShelfBadgeView(count: model.shelfCount, notch: model.notch)

@@ -85,6 +85,18 @@ enum IslandContent: Equatable {
 
     /// Размер тела острова (без «ушей» у верхнего края).
     var bodySize: CGSize {
+        let base = baseSize
+        guard content.isIdle, pull > 0 else { return base }
+        // Резинка: остров тянется за пальцами вширь и вниз, пока не отпустили.
+        return CGSize(width: base.width + 90 * pull, height: base.height + 34 * pull)
+    }
+
+    /// Насколько остров вытянут свайпом вниз (0 — покой, 1 — порог раскрытия, дальше тянется туже).
+    var pull: CGFloat = 0
+    /// Толчок обложки в сторону свайпа по трекам.
+    var nudge: CGFloat = 0
+
+    private var baseSize: CGSize {
         let w = notch.width, h = notch.height
         switch content {
         case .idle:
@@ -110,7 +122,7 @@ enum IslandContent: Equatable {
     /// Радиус нижних углов.
     var bottomRadius: CGFloat {
         switch content {
-        case .idle: (live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)
+        case .idle: ((live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
         case .wings, .banner: Radius.islandWings
         case .player, .shelf: Radius.islandExpanded
         }
@@ -119,7 +131,7 @@ enum IslandContent: Equatable {
     /// Радиус вогнутых «ушей», которыми остров переходит в верхний край экрана.
     var earRadius: CGFloat {
         switch content {
-        case .idle: (hovering || live != nil || shelfCount > 0) ? 6 : 0
+        case .idle: max((hovering || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
         case .wings, .banner: 7
         case .player, .shelf: 14
         }

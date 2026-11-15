@@ -107,6 +107,8 @@ public final class NotchModule: Module {
             if let w = c.window(for: screen) { w.dragMoved(NSPoint(x: w.model.geometry.notch.midX, y: w.model.geometry.screenFrame.maxY - 20)) }
         case "dragend": c.window(for: screen)?.dragEnded()
         case "shelfclear": shelf?.clear()
+        case let a where a.hasPrefix("pull "):
+            c.window(for: screen)?.model.pull = CGFloat(Double(a.dropFirst(5)) ?? 0)
         case let a where a.hasPrefix("add "):
             shelf?.add([URL(fileURLWithPath: String(a.dropFirst(4)))])
         case "vol": hud?.showVolume()

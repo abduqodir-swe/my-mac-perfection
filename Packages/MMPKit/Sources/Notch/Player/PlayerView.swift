@@ -70,6 +70,7 @@ struct PlayerView: View {
             if let info = player?.info {
                 HStack(alignment: .center, spacing: Spacing.l) {
                     ArtworkView(info: info, size: Self.artwork, radius: 18)
+                        .offset(x: model.nudge)
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .center, spacing: Spacing.s) {
                             MarqueeText(text: info.cleanTitle, font: .system(size: 16, weight: .semibold))
@@ -636,10 +637,12 @@ struct IslandPressStyle: ButtonStyle {
 struct LiveMusicView: View {
     let info: NowPlayingInfo
     let notch: CGSize
+    var nudge: CGFloat = 0
 
     var body: some View {
         HStack(spacing: 0) {
             ArtworkView(info: info, size: 20, radius: 6, glow: false)
+                .offset(x: nudge * 0.6)
                 .frame(width: IslandModel.liveSide, alignment: .center)
             Spacer(minLength: notch.width)
             Equalizer(playing: info.playing, colors: info.colors, barWidth: 2.5, height: 13)

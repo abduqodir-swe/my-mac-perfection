@@ -122,6 +122,89 @@ final class IslandWindow {
         if model.content.isExpanded, !bodyRect.insetBy(dx: -8, dy: -8).contains(p) { closeExpanded() }
     }
 
+    // MARK: Свайпы двумя пальцами
+
+    /// Свайп в процессе: накопленный путь пальцев (вниз и вправо — плюс) и что уже решили.
+    private var swipeY: CGFloat = 0
+    private var swipeX: CGFloat = 0
+    private var swipeAxis: Character = "?"   // "y", "x" или "?" — ось ещё не выбрана
+    private var swipeFired = false
+    private var crossed = false
+    /// Сколько пройти пальцами вниз до порога раскрытия.
+    static let pullDistance: CGFloat = 70
+    static let trackDistance: CGFloat = 60
+
+    /// Прокрутка трекпада над островом. Вниз в покое — остров тянется резинкой и раскрывается
+    /// за порогом; вверх по раскрытому — сворачивается; влево/вправо при музыке — трек вперёд/назад.
+    /// Возвращает true, если событие наше (его не надо отдавать дальше).
+    func scroll(_ e: NSEvent) -> Bool {
+        guard model.geometry.hasNotch, e.hasPreciseScrollingDeltas else { return false }
+        // Инерция после отрыва пальцев — не жест.
+        if !e.momentumPhase.isEmpty { return true }
+        // Направление пальцев, независимо от «естественной» прокрутки.
+        let sign: CGFloat = e.isDirectionInvertedFromDevice ? 1 : -1
+        let dy = e.scrollingDeltaY * sign
+        let dx = e.scrollingDeltaX * sign
+
+        if e.phase.contains(.began) || e.phase.contains(.mayBegin) {
+            swipeY = 0; swipeX = 0; swipeAxis = "?"; swipeFired = false; crossed = false
+        }
+        if e.phase.contains(.changed) || e.phase.contains(.began) {
+            swipeY += dy
+            swipeX += dx
+            if swipeAxis == "?", max(abs(swipeX), abs(swipeY)) > 6 {
+                swipeAxis = abs(swipeX) > abs(swipeY) ? "x" : "y"
+            }
+            if swipeAxis == "y" { pullChanged() }
+            if swipeAxis == "x" { trackSwipe() }
+        }
+        if e.phase.contains(.ended) || e.phase.contains(.cancelled) {
+            if swipeAxis == "y" { pullEnded(cancelled: e.phase.contains(.cancelled)) }
+            swipeAxis = "?"
+        }
+        return true
+    }
+
+    private func pullChanged() {
+        if model.content.isIdle {
+            let raw = max(swipeY, 0) / Self.pullDistance
+            // До порога — один к одному, дальше всё туже.
+            let p = raw <= 1 ? raw : 1 + log(raw) * 0.35
+            model.pull = p
+            if raw >= 1, !crossed { crossed = true; Haptics.tap() }
+            if raw < 1, crossed { crossed = false }
+        } else if model.content.isExpanded, swipeY < -Self.pullDistance * 0.6, !swipeFired {
+            swipeFired = true
+            closeExpanded()
+        }
+    }
+
+    private func pullEnded(cancelled: Bool) {
+        guard model.content.isIdle else { return }
+        if crossed, !cancelled {
+            model.pull = 0
+            openExpanded()
+        } else {
+            withAnimation(Springs.gesture) { model.pull = 0 }
+        }
+        crossed = false
+    }
+
+    private func trackSwipe() {
+        guard !swipeFired, abs(swipeX) > Self.trackDistance,
+              model.content.isIdle || model.content == .player,
+              let player = model.player, player.info != nil else { return }
+        swipeFired = true
+        let next = swipeX < 0
+        player.send(next ? .next : .previous)
+        Haptics.tap()
+        // Обложка коротко толкается в сторону свайпа и пружиной возвращается.
+        withAnimation(.spring(response: 0.18, dampingFraction: 0.9)) { model.nudge = next ? -10 : 10 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) { self?.model.nudge = 0 }
+        }
+    }
+
     // MARK: Перетаскивание файла к острову
 
     /// Файл тянут, курсор в зоне у верхнего края — раскрыть полку навстречу.
@@ -247,6 +330,15 @@ final class IslandController: ToastPresenter {
         if let u = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp], handler: { [weak self] _ in
             MainActor.assumeIsolated { self?.dragFinished() }
         }) { monitors.append(u) }
+        // Свайпы: прокрутка трекпада приходит в окно острова, когда курсор над ним.
+        if let s = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] e in
+            let box = UncheckedEvent(e)
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let self, let w = self.windows.values.first(where: { $0.panel === box.event.window }) else { return false }
+                return w.scroll(box.event)
+            }
+            return handled ? nil : e
+        }) { monitors.append(s) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] e in
             MainActor.assumeIsolated { self?.trackMouse() }
             return e
@@ -336,4 +428,10 @@ final class IslandController: ToastPresenter {
         w.show(.banner(banner), for: 2.2)
         return true
     }
+}
+
+/// Событие из обработчика монитора на главном потоке — передаём внутрь `assumeIsolated`.
+private struct UncheckedEvent: @unchecked Sendable {
+    let event: NSEvent
+    init(_ e: NSEvent) { event = e }
 }

@@ -44,25 +44,10 @@ struct CalendarView: View {
     }
 
     private func list(_ cal: IslandCalendar) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(Self.today.capitalized).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.textPrimary)
-                Spacer()
-                if cal.showingTomorrow {
-                    Text("Сегодня встреч больше нет").font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                }
-            }
-            if cal.events.isEmpty {
-                Text("Ни сегодня, ни завтра встреч нет")
-                    .font(Typo.body).foregroundStyle(Palette.textSecondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 4) {
-                        ForEach(cal.events) { e in EventRow(event: e, tomorrow: cal.showingTomorrow) }
-                    }
-                }
-            }
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            WeekHeader(cal: cal)
+            WeekStrip(cal: cal)
+            DayEvents(cal: cal)
         }
     }
 
@@ -94,6 +79,14 @@ struct CalendarView: View {
 struct EventRow: View {
     let event: IslandEvent
     let tomorrow: Bool
+    var onDay: Date? = nil
+
+    /// «через N мин» — только у сегодняшних; у других дней — просто время.
+    private var detail: String {
+        if let onDay, !IslandCalendar.calendar.isDateInToday(onDay) { return event.timeRange }
+        if event.end < Date() { return "\(event.timeRange) · прошла" }
+        return "\(event.timeRange) · \(event.relative(tomorrow: tomorrow))"
+    }
 
     var body: some View {
         let now = event.isNow()
@@ -101,7 +94,7 @@ struct EventRow: View {
             Capsule().fill(event.tint).frame(width: 3, height: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.title).font(Typo.body).foregroundStyle(Palette.textPrimary).lineLimit(1)
-                Text("\(event.timeRange) · \(event.relative(tomorrow: tomorrow))")
+                Text(detail)
                     .font(Typo.caption.monospacedDigit())
                     .foregroundStyle(now ? event.tint : Palette.textSecondary)
                     .lineLimit(1)
@@ -139,5 +132,133 @@ struct EventReminderBanner: View {
         .frame(height: IslandModel.downloadedBand)
         .frame(maxWidth: .infinity)
         .padding(.top, notchHeight)
+    }
+}
+
+/// Месяц недели и перелистывание: ‹ Сегодня ›.
+struct WeekHeader: View {
+    let cal: IslandCalendar
+
+    var body: some View {
+        HStack(spacing: Spacing.xs) {
+            Text(Self.month(cal.weekDays)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+                .contentTransition(.numericText())
+            Spacer()
+            if cal.weekOffset != 0 {
+                Button("Сегодня") { cal.goToday() }
+                    .buttonStyle(.plain).font(Typo.caption.weight(.semibold)).foregroundStyle(Palette.accent)
+                    .transition(.opacity)
+            }
+            SmallIslandButton(symbol: "chevron.left", active: false) { cal.shiftWeek(-1) }
+            SmallIslandButton(symbol: "chevron.right", active: false) { cal.shiftWeek(1) }
+        }
+        .frame(height: 24)
+        .animation(Springs.control, value: cal.weekOffset)
+    }
+
+    /// «Ноябрь 2026» или «Ноябрь – декабрь 2026», если неделя на стыке месяцев.
+    static func month(_ days: [Date]) -> String {
+        guard let a = days.first, let b = days.last else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.dateFormat = "LLLL"
+        let y = DateFormatter()
+        y.dateFormat = "yyyy"
+        let m1 = f.string(from: a), m2 = f.string(from: b)
+        let text = m1 == m2 ? "\(m1) \(y.string(from: b))" : "\(m1) – \(m2) \(y.string(from: b))"
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+}
+
+/// Семь дней недели: день недели, число в круге, точки встреч цветами календарей.
+/// Сегодня — кольцо, выбранный — заливка; при перелистывании неделя въезжает сбоку.
+struct WeekStrip: View {
+    let cal: IslandCalendar
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(cal.weekDays, id: \.self) { day in
+                DayCell(day: day, selected: day == cal.selectedDay, events: cal.week[day] ?? []) { cal.select(day) }
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .id(cal.weekOffset)
+        .transition(.asymmetric(
+            insertion: .move(edge: cal.lastShift >= 0 ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: cal.lastShift >= 0 ? .leading : .trailing).combined(with: .opacity)))
+        .animation(Springs.island, value: cal.weekOffset)
+        .clipped()
+    }
+}
+
+struct DayCell: View {
+    let day: Date
+    let selected: Bool
+    let events: [IslandEvent]
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let c = IslandCalendar.calendar
+        let today = c.isDateInToday(day)
+        let weekend = c.isDateInWeekend(day)
+        let colors = Array(Set(events.map { $0.color })).prefix(3)
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Text(Self.weekday(day)).font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(weekend ? Palette.textSecondary.opacity(0.7) : Palette.textSecondary)
+                Text("\(c.component(.day, from: day))")
+                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(selected ? Palette.onAccent : (today ? Palette.accent : Palette.textPrimary))
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(selected ? Palette.accent : Color.white.opacity(hovering ? 0.1 : 0)))
+                    .overlay(Circle().strokeBorder(today && !selected ? Palette.accent : .clear, lineWidth: 1.5))
+                HStack(spacing: 3) {
+                    ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
+                        Circle().fill(Color(nsColor: color)).frame(width: 5, height: 5)
+                    }
+                }
+                .frame(height: 5)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(IslandPressStyle())
+        .onHover { hovering = $0 }
+        .animation(Springs.control, value: selected)
+        .animation(Springs.control, value: hovering)
+    }
+
+    static func weekday(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.dateFormat = "EEEEEE"
+        return f.string(from: d)
+    }
+}
+
+/// Встречи и события выбранного дня.
+struct DayEvents: View {
+    let cal: IslandCalendar
+
+    var body: some View {
+        let events = cal.selectedEvents
+        Group {
+            if events.isEmpty {
+                Text(IslandCalendar.calendar.isDateInToday(cal.selectedDay) ? "Сегодня встреч нет" : "Встреч нет")
+                    .font(Typo.body).foregroundStyle(Palette.textSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 4) {
+                        ForEach(events) { e in
+                            EventRow(event: e, tomorrow: false, onDay: cal.selectedDay)
+                        }
+                    }
+                }
+            }
+        }
+        .id(cal.selectedDay)
+        .transition(.opacity.combined(with: .offset(y: 6)))
+        .animation(Springs.control, value: cal.selectedDay)
     }
 }

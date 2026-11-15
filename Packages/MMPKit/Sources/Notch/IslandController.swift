@@ -157,6 +157,8 @@ final class IslandWindow {
         guard model.geometry.hasNotch, e.hasPreciseScrollingDeltas else { return false }
         // На полке горизонтальная прокрутка листает плитки — её не трогаем.
         if model.content == .shelf, abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) { return false }
+        // В календаре: вертикально листается список встреч, горизонтально — недели.
+        if model.content == .calendar { return calendarSwipe(e) }
         // Инерция после отрыва пальцев — не жест.
         if !e.momentumPhase.isEmpty { return true }
         // Направление пальцев, независимо от «естественной» прокрутки.
@@ -180,6 +182,25 @@ final class IslandWindow {
             if swipeAxis == "y" { pullEnded(cancelled: e.phase.contains(.cancelled)) }
             swipeAxis = "?"
         }
+        return true
+    }
+
+    private var weekSwipe: CGFloat = 0
+    private var weekFired = false
+
+    private func calendarSwipe(_ e: NSEvent) -> Bool {
+        guard abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) || weekSwipe != 0 else { return false }
+        if !e.momentumPhase.isEmpty { return true }
+        let sign: CGFloat = e.isDirectionInvertedFromDevice ? 1 : -1
+        if e.phase.contains(.began) { weekSwipe = 0; weekFired = false }
+        weekSwipe += e.scrollingDeltaX * sign
+        if !weekFired, abs(weekSwipe) > 50, let cal = model.calendar {
+            weekFired = true
+            // Пальцы влево — следующая неделя, вправо — предыдущая.
+            cal.shiftWeek(weekSwipe < 0 ? 1 : -1)
+            Haptics.tap()
+        }
+        if e.phase.contains(.ended) || e.phase.contains(.cancelled) { weekSwipe = 0; weekFired = false }
         return true
     }
 

@@ -8,5 +8,8 @@
 	<!-- Hardened Runtime: доступ к Календарю (встречи в острове) -->
 	<key>com.apple.security.personal-information.calendars</key>
 	<true/>
+	<!-- Hardened Runtime: перехват системного звука для живого эквалайзера -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 </dict>
 </plist>

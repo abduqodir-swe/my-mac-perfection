@@ -561,10 +561,13 @@ struct Equalizer: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
+            // Живые уровни звука, если перехват работает; иначе — имитация.
+            let live = playing ? AudioLevels.shared.current() : nil
             HStack(alignment: .center, spacing: barWidth * 0.8) {
                 ForEach(0..<bars, id: \.self) { i in
+                    let level = live.map { CGFloat(max($0[i * AudioLevels.bandCount / bars], 0.12)) } ?? Self.level(i, t)
                     Capsule()
-                        .frame(width: barWidth, height: playing ? Self.level(i, t) * height : barWidth)
+                        .frame(width: barWidth, height: playing ? level * height : barWidth)
                 }
             }
             .frame(height: height)

@@ -22,6 +22,9 @@ public final class NotchModule: Module {
     private(set) var timer: IslandTimer?
     private(set) var downloads: DownloadWatcher?
     private(set) var calendar: IslandCalendar?
+    private var audioTap: SystemAudioTap?
+    private var tapStopWork: DispatchWorkItem?
+    static let liveEQKey = "module.notch.liveEQ"
     static let downloadsKey = "module.notch.downloads"
     private var log: Logger?
 
@@ -81,6 +84,15 @@ public final class NotchModule: Module {
         }
         np.start()
         nowPlaying = np
+        // Живой эквалайзер: перехват звука только пока играет музыка (остановка — через 3 с паузы).
+        UserDefaults.standard.register(defaults: [Self.liveEQKey: true])
+        audioTap = SystemAudioTap(log: context.log)
+        let refresh = np.onUpdate
+        np.onUpdate = { [weak self] in
+            refresh?()
+            self?.updateAudioTap()
+        }
+        updateAudioTap()
         switch context.input.state {
         case .running: return .running
         case .suspended: return .limited("HUD громкости и яркости выключен аварийной комбинацией")
@@ -101,6 +113,9 @@ public final class NotchModule: Module {
         downloads = nil
         calendar?.stop()
         calendar = nil
+        tapStopWork?.cancel()
+        audioTap?.stop()
+        audioTap = nil
         controller?.stop()
         controller = nil
     }
@@ -110,6 +125,23 @@ public final class NotchModule: Module {
     func setRoutesToasts(_ on: Bool) { controller?.routesToasts = on }
     func setLive(_ on: Bool) { controller?.liveEnabled = on }
     func setDownloads(_ on: Bool) { on ? downloads?.start() : downloads?.stop() }
+
+    func updateAudioTap() {
+        guard let tap = audioTap else { return }
+        let want = UserDefaults.standard.bool(forKey: Self.liveEQKey) && (nowPlaying?.info?.playing ?? false)
+        if want {
+            tapStopWork?.cancel()
+            tapStopWork = nil
+            tap.start()
+        } else if tap.running, tapStopWork == nil {
+            let work = DispatchWorkItem { [weak self] in
+                self?.tapStopWork = nil
+                self?.audioTap?.stop()
+            }
+            tapStopWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+        }
+    }
 
     /// Показ всех состояний подряд на экране с челкой — для настроек и самопроверки.
     public func demo() {
@@ -158,6 +190,18 @@ public final class NotchModule: Module {
         case "timer": c.window(for: screen)?.open(.timer)
         case "calendar": calendar?.reload(); c.window(for: screen)?.open(.calendar)
         case "remind": calendar?.debugRemind()
+        case let a where a.hasPrefix("testevent "):
+            calendar?.debugAddTestEvent(minutes: Double(a.dropFirst(10)) ?? 7)
+        case "testeventdel": calendar?.debugRemoveTestEvent()
+        case let a where a.hasPrefix("week "):
+            let v = Int(a.dropFirst(5)) ?? 0
+            if v == 0 { calendar?.goToday() } else { calendar?.shiftWeek(v) }
+        case let a where a.hasPrefix("day "):
+            // day <0…6> — выбрать день видимой недели
+            if let i = Int(a.dropFirst(4)), let days = calendar?.weekDays, days.indices.contains(i) { calendar?.select(days[i]) }
+        case "eq":
+            // Перехват звука вручную (без музыки) — проверка запуска и разрешения.
+            audioTap?.running == true ? audioTap?.stop() : audioTap?.start()
         case let a where a.hasPrefix("timer "):
             // timer <секунды> | timer stop | timer pause
             let v = String(a.dropFirst(6))
@@ -202,6 +246,7 @@ struct NotchSettings: View {
     @AppStorage(HUDController.deviceKey) private var deviceOn = true
     @AppStorage(NotchModule.liveKey) private var liveOn = true
     @AppStorage(NotchModule.downloadsKey) private var downloadsOn = true
+    @AppStorage(NotchModule.liveEQKey) private var liveEQ = true
     @AppStorage(IslandCalendar.reminderKey) private var reminderOn = true
     @AppStorage(IslandCalendar.leadKey) private var lead = 5
     @AppStorage(IslandPrefs.hoverOpenKey) private var hoverOpen = false
@@ -241,6 +286,11 @@ struct NotchSettings: View {
                           symbol: "music.note", isOn: $liveOn)
             }
             .onChange(of: liveOn) { _, on in module.setLive(on) }
+            Card {
+                toggleRow("Живой эквалайзер", "Полоски пляшут под настоящий звук. macOS спросит разрешение «Запись системного звука»; звук никуда не сохраняется. Выключено — имитация",
+                          symbol: "waveform", isOn: $liveEQ)
+            }
+            .onChange(of: liveEQ) { _, _ in module.updateAudioTap() }
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 SectionLabel("Календарь")
                 Card {

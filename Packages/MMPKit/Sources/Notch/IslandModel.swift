@@ -140,8 +140,11 @@ enum IslandContent: Equatable {
             let textW = Self.width(b.text, weight: .medium)
             let body = textW + 18 + Spacing.s + 2 * Spacing.xxl
             return CGSize(width: min(max(body, w + 120), Self.maxBannerWidth), height: h + Self.bannerBand)
-        case .player, .shelf, .timer, .calendar:
+        case .player, .shelf, .timer:
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.playerBand)
+        case .calendar:
+            // Неделя и список встреч дня — календарю нужно чуть больше высоты.
+            return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.calendarBand)
         case .event(let e):
             let textW = Self.width(e.title, weight: .medium)
             return CGSize(width: min(max(textW + (e.joinURL == nil ? 120 : 250), w + 220), Self.maxBannerWidth),
@@ -176,6 +179,7 @@ enum IslandContent: Equatable {
     static let liveSide: CGFloat = 40
     static let badgeSide: CGFloat = 28
     static let timerSide: CGFloat = 58
+    static let calendarBand: CGFloat = 200
     static let downloadSide: CGFloat = 64
     static let downloadedBand: CGFloat = 44
     static let bannerBand: CGFloat = 34

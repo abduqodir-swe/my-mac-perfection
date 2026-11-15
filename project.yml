@@ -61,6 +61,7 @@ targets:
         NSHumanReadableCopyright: ""
         NSAppleEventsUsageDescription: Чтобы узнать, какая папка открыта в Finder, и сохранить туда картинку из буфера.
         NSCalendarsFullAccessUsageDescription: Чтобы показывать ближайшие встречи в острове и напоминать о них.
+        NSAudioCaptureUsageDescription: Чтобы полоски эквалайзера в острове двигались под настоящую музыку. Звук никуда не записывается.
     settings:
       base:
         GENERATE_INFOPLIST_FILE: NO

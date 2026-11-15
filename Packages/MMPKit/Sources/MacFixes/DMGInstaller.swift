@@ -10,6 +10,7 @@ public final class DMGInstaller {
     private var defaults = ModuleDefaults(moduleID: "macfixes")
     private var log = Log.logger("macfixes")
     private var observer: NSObjectProtocol?
+    private var unmountObserver: NSObjectProtocol?
     private var card: DMGCardController?
 
     static let enabledKey = ModuleDefaults(moduleID: "macfixes").key("dmg.enabled")
@@ -27,19 +28,38 @@ public final class DMGInstaller {
         observer = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { [weak self] note in
             let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
-            MainActor.assumeIsolated { self?.mounted(url) }
+            MainActor.assumeIsolated { self?.mounted(url, fromSystem: true) }
+        }
+        // Образ отключили, так и не установив, — карточка уходит сама.
+        unmountObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main) { [weak self] note in
+            let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL
+            MainActor.assumeIsolated { self?.unmounted(url) }
+        }
+    }
+
+    private func unmounted(_ volume: URL?) {
+        guard let volume, let card, card.job.volume.standardizedFileURL == volume.standardizedFileURL else { return }
+        switch card.job.phase {
+        case .offer, .warning:
+            log.info("Образ отключён до установки — карточка убрана")
+            card.dismiss()
+            self.card = nil
+        default: break
         }
     }
 
     func stop() {
         if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        if let unmountObserver { NSWorkspace.shared.notificationCenter.removeObserver(unmountObserver) }
         observer = nil
+        unmountObserver = nil
         card?.dismiss()
         card = nil
     }
 
     /// Для самопроверки: предложить установку с уже смонтированного тома.
-    public func offer(volume: URL) { mounted(volume) }
+    public func offer(volume: URL) { mounted(volume, fromSystem: false) }
 
     /// Для самопроверки: нажать кнопку текущей карточки (install / force / open / close).
     public func debugAction(_ action: String) {
@@ -52,8 +72,13 @@ public final class DMGInstaller {
         }
     }
 
-    private func mounted(_ volume: URL?) {
+    private func mounted(_ volume: URL?, fromSystem: Bool) {
         guard isEnabled, let volume else { return }
+        // Предлагаем только то, что пользователь открыл сам: такие образы монтируются в /Volumes.
+        // Служебные подключения (установщики, тесты, -mountpoint в другом месте) не трогаем.
+        if fromSystem, !volume.path.hasPrefix("/Volumes/") { return }
+        // Этот образ уже предложен.
+        if let card, card.job.volume.standardizedFileURL == volume.standardizedFileURL { return }
         // Образ ли это и где его файл — спрашиваем hdiutil в фоне.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let image = DiskImages.imagePath(forMountPoint: volume.path)
@@ -127,7 +152,7 @@ public final class DMGInstaller {
                 switch result {
                 case .failure(let error):
                     self.log.error("Копирование не удалось: \(error.localizedDescription, privacy: .public)")
-                    self.phase = .failed("Не удалось скопировать: \(error.localizedDescription)")
+                    self.phase = .failed(self.explain(error))
                 case .success(let (dir, copy)):
                     self.stagingDir = dir
                     self.staged = copy
@@ -160,7 +185,9 @@ public final class DMGInstaller {
             let result = Result { try Self.stage(app) }
             DispatchQueue.main.async {
                 switch result {
-                case .failure(let error): self.phase = .failed("Не удалось скопировать: \(error.localizedDescription)")
+                case .failure(let error):
+                    self.log.error("Копирование не удалось: \(error.localizedDescription, privacy: .public)")
+                    self.phase = .failed(self.explain(error))
                 case .success(let (dir, copy)):
                     self.stagingDir = dir
                     self.staged = copy
@@ -189,10 +216,29 @@ public final class DMGInstaller {
                     self.finish()
                 case .failure(let error):
                     self.log.error("Установка не удалась: \(error.localizedDescription, privacy: .public)")
-                    self.phase = .failed("Не удалось перенести: \(error.localizedDescription)")
+                    self.phase = .failed(self.explain(error))
                 }
             }
         }
+    }
+
+    /// Ошибка простыми словами. Технические подробности — только в лог.
+    private func explain(_ error: Error) -> String {
+        let text = error.localizedDescription.lowercased()
+        let ns = error as NSError
+        if !FileManager.default.fileExists(atPath: app.path) || text.contains("real path") || text.contains("no such file") {
+            return "Образ отключили до конца установки. Открой .dmg ещё раз."
+        }
+        if ns.code == NSFileWriteOutOfSpaceError || text.contains("no space") {
+            return "Не хватает места на диске."
+        }
+        if ns.code == NSFileWriteNoPermissionError || text.contains("permission denied") || text.contains("not permitted") {
+            return "Нет прав на запись в «Программы»."
+        }
+        if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: app)?.bundleIdentifier ?? "-").first != nil {
+            return "«\(name)» сейчас открыто и не закрылось. Закрой его и попробуй ещё раз."
+        }
+        return "Не получилось установить «\(name)». Открой образ ещё раз и повтори."
     }
 
     /// Убрать временную копию (после переноса или если установку отменили).

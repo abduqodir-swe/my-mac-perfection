@@ -108,13 +108,13 @@ nonisolated enum WindowAnimator {
         case magnetic
     }
 
-    /// Кривая магнита: к 0.95 пути с торможением, затем отход назад до 0.91, затем резкий щелчок в 1.
+    /// Кривая магнита: к 0.9 пути с торможением, заметный отход назад до 0.8, затем резкий щелчок в 1.
     static func magnetic(_ t: Double) -> Double {
         func smooth(_ x: Double) -> Double { x * x * (3 - 2 * x) }
-        if t < 0.58 { return 0.95 * (1 - pow(1 - t / 0.58, 3)) }
-        if t < 0.76 { return 0.95 - 0.04 * smooth((t - 0.58) / 0.18) }
-        let x = (t - 0.76) / 0.24
-        return 0.91 + 0.09 * x * x * x
+        if t < 0.5 { return 0.9 * (1 - pow(1 - t / 0.5, 3)) }
+        if t < 0.72 { return 0.9 - 0.1 * smooth((t - 0.5) / 0.22) }
+        let x = (t - 0.72) / 0.28
+        return 0.8 + 0.2 * pow(x, 2.5)
     }
 
     static func animate(_ window: AXUIElement, from: CGRect, to: CGRect, duration: Double = 0.34, style: Style = .smooth) {

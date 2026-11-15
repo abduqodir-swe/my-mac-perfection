@@ -212,7 +212,9 @@ struct WindowsSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
             WindowSection(title: "Прилипание к краям", summary: "Тащишь окно к краю — проступает зона, отпустил — окно примагничивается. Углы — четверти, верх — весь экран. С ⌥ — не прилипает",
-                          symbol: "rectangle.inset.filled.and.cursorarrow", isOn: $snapOn) { EmptyView() }
+                          symbol: "rectangle.inset.filled.and.cursorarrow", isOn: $snapOn) {
+                SystemTilingNote()
+            }
             WindowSection(title: "Раскладки хоткеями", summary: "Половины, четверти, трети, центр, соседний монитор. Повторное нажатие половины: ½ → ⅔ → ⅓",
                           symbol: "rectangle.split.2x2", isOn: $layoutsOn) {
                 VStack(alignment: .leading, spacing: Spacing.m) {
@@ -314,5 +316,37 @@ struct FlowChips: View {
         .padding(.horizontal, 8)
         .frame(height: 26)
         .background(Capsule().fill(Palette.fill))
+    }
+}
+
+/// Подсказка: встроенное прилипание macOS мешает нашему (две рамки, двойная анимация).
+/// Меняет настройку сам пользователь — кнопка открывает нужный раздел.
+struct SystemTilingNote: View {
+    @State private var on = Snapping.systemTilingEnabled
+
+    var body: some View {
+        Group {
+            if on {
+                HStack(alignment: .top, spacing: Spacing.s) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("macOS тоже прилипает окна к краям — из-за этого две рамки и двойная анимация. Выключи в Системных настройках: Рабочий стол и Dock → Окна → «Перетаскивать окна к краям экрана для расположения мозаикой».")
+                            .font(Typo.caption).foregroundStyle(Palette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Открыть Системные настройки") { Snapping.openSystemSettings() }
+                            .buttonStyle(.secondary)
+                    }
+                }
+                .padding(Spacing.m)
+                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.warning.opacity(0.12)))
+            }
+        }
+        .task {
+            // Пока страница открыта — следим: пользователь выключит настройку и вернётся.
+            while !Task.isCancelled {
+                on = Snapping.systemTilingEnabled
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
     }
 }

@@ -22,6 +22,18 @@ final class Snapping {
 
     init(log: Logger) { self.log = log }
 
+    /// Встроенное прилипание macOS (с 15-й версии, включено по умолчанию): рисует свою рамку у края
+    /// и само двигает окно своей анимацией — вместе с нашим получаются две рамки и двойная анимация.
+    static var systemTilingEnabled: Bool {
+        UserDefaults(suiteName: "com.apple.WindowManager")?.object(forKey: "EnableTilingByEdgeDrag") as? Bool ?? true
+    }
+
+    static func openSystemSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     // Вызовы из перехватчика: только запоминаем, работа — на главной очереди следом.
 
     func mouseDown(at p: CGPoint, flags: CGEventFlags) {
@@ -62,8 +74,8 @@ final class Snapping {
         overlay.snap()
         self.zone = nil
         LayoutEngine.shared.remember(candidate.window, candidate.frame)
-        WindowAnimator.animate(candidate.window, from: f, to: target, duration: 0.46, style: .magnetic)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Haptics.tap() }
+        WindowAnimator.animate(candidate.window, from: f, to: target, duration: 0.56, style: .magnetic)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) { Haptics.tap() }
         log.info("Окна: прилипание \(zone.rawValue, privacy: .public)")
     }
 

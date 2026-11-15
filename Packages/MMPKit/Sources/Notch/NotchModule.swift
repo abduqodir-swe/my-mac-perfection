@@ -22,6 +22,8 @@ public final class NotchModule: Module {
     private(set) var timer: IslandTimer?
     private(set) var downloads: DownloadWatcher?
     private(set) var calendar: IslandCalendar?
+    private(set) var agents: AgentTracker?
+    static let agentsKey = "module.notch.agents"
     private var audioTap: SystemAudioTap?
     private var tapStopWork: DispatchWorkItem?
     static let liveEQKey = "module.notch.liveEQ"
@@ -65,6 +67,18 @@ public final class NotchModule: Module {
             Haptics.tap()
         }
         cal.start()
+        UserDefaults.standard.register(defaults: [Self.agentsKey: true])
+        let ag = AgentTracker(log: context.log)
+        c.agents = ag
+        agents = ag
+        // Агент ждёт ответа — строка держится, пока не ответишь (до 20 с); закончил — 4 с.
+        ag.onNotice = { [weak c] n in
+            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            w.show(.agent(n), for: n.waiting ? 20 : 4)
+            if n.waiting { NSSound(named: "Funk")?.play() }
+            Haptics.tap()
+        }
+        if UserDefaults.standard.bool(forKey: Self.agentsKey) { ag.start() }
         let t = IslandTimer(log: context.log)
         c.timer = t
         timer = t
@@ -116,6 +130,8 @@ public final class NotchModule: Module {
         tapStopWork?.cancel()
         audioTap?.stop()
         audioTap = nil
+        agents?.stop()
+        agents = nil
         controller?.stop()
         controller = nil
     }
@@ -125,6 +141,7 @@ public final class NotchModule: Module {
     func setRoutesToasts(_ on: Bool) { controller?.routesToasts = on }
     func setLive(_ on: Bool) { controller?.liveEnabled = on }
     func setDownloads(_ on: Bool) { on ? downloads?.start() : downloads?.stop() }
+    func setAgents(_ on: Bool) { on ? agents?.start() : agents?.stop() }
 
     func updateAudioTap() {
         guard let tap = audioTap else { return }
@@ -199,6 +216,13 @@ public final class NotchModule: Module {
         case let a where a.hasPrefix("day "):
             // day <0…6> — выбрать день видимой недели
             if let i = Int(a.dropFirst(4)), let days = calendar?.weekDays, days.indices.contains(i) { calendar?.select(days[i]) }
+        case let a where a.hasPrefix("agent "):
+            // agent <claude|codex> <Event> [tool]
+            let p = a.split(separator: " ").map(String.init)
+            if p.count >= 3, let ag = AgentHooks.Agent(rawValue: p[1]) {
+                agents?.debugEvent(ag, p[2], tool: p.count > 3 ? p[3] : nil,
+                                   message: p[2] == "Notification" ? "Claude needs your permission to use Bash" : nil)
+            }
         case "eq":
             // Перехват звука вручную (без музыки) — проверка запуска и разрешения.
             audioTap?.running == true ? audioTap?.stop() : audioTap?.start()
@@ -247,6 +271,11 @@ struct NotchSettings: View {
     @AppStorage(NotchModule.liveKey) private var liveOn = true
     @AppStorage(NotchModule.downloadsKey) private var downloadsOn = true
     @AppStorage(NotchModule.liveEQKey) private var liveEQ = true
+    @AppStorage(NotchModule.agentsKey) private var agentsOn = true
+    @AppStorage(AgentTracker.waitKey) private var agentWait = true
+    @AppStorage(AgentTracker.doneKey) private var agentDone = true
+    @State private var hooksTick = 0
+    @State private var hookError: String?
     @AppStorage(IslandCalendar.reminderKey) private var reminderOn = true
     @AppStorage(IslandCalendar.leadKey) private var lead = 5
     @AppStorage(IslandPrefs.hoverOpenKey) private var hoverOpen = false
@@ -292,6 +321,25 @@ struct NotchSettings: View {
             }
             .onChange(of: liveEQ) { _, _ in module.updateAudioTap() }
             VStack(alignment: .leading, spacing: Spacing.xs) {
+                SectionLabel("AI-агенты")
+                Card {
+                    toggleRow("Показывать агентов", "Claude Code и Codex у челки: думает, ждёт ответа, готово",
+                              symbol: "sparkles", isOn: $agentsOn)
+                    if agentsOn {
+                        ForEach(AgentHooks.Agent.allCases, id: \.rawValue) { agent in hookRow(agent) }
+                        toggleRow("Когда ждёт ответа", "Строка под вырезом со звуком: нужно разрешение или вопрос",
+                                  symbol: "hand.raised", isOn: $agentWait)
+                        toggleRow("Когда закончил", "Короткая строка «закончил» с кнопкой «Открыть»",
+                                  symbol: "checkmark.circle", isOn: $agentDone)
+                    }
+                }
+                .animation(Springs.control, value: agentsOn)
+                .onChange(of: agentsOn) { _, on in module.setAgents(on) }
+                if let hookError {
+                    Text(hookError).font(Typo.caption).foregroundStyle(Palette.danger)
+                }
+            }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 SectionLabel("Календарь")
                 Card {
                     toggleRow("Напоминать о встречах", "Строка под вырезом перед началом, со ссылкой на звонок, если она есть",
@@ -327,6 +375,33 @@ struct NotchSettings: View {
                 Button("Показать остров") { module.demo() }.buttonStyle(.secondary)
                 Text("На внешнем мониторе подтверждения остаются тостом.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+        }
+    }
+
+    private func hookRow(_ agent: AgentHooks.Agent) -> some View {
+        let _ = hooksTick
+        let installed = AgentHooks.isInstalled(agent)
+        let available = AgentHooks.isAvailable(agent)
+        return Row(agent.title, subtitle: !available ? "Не установлен"
+                   : installed ? "Подключено" : (agent == .codex ? "Codex один раз попросит доверять новым хукам" : "Хуки дописываются к существующим")) {
+            IconTile(agent.symbol, color: agent.tint, size: 28)
+        } trailing: {
+            if available {
+                let action = {
+                    do {
+                        installed ? try AgentHooks.uninstall(agent) : try AgentHooks.install(agent)
+                        hookError = nil
+                    } catch {
+                        hookError = "\(agent.title): \(error.localizedDescription)"
+                    }
+                    hooksTick += 1
+                }
+                if installed {
+                    Button("Отключить", action: action).buttonStyle(.secondary)
+                } else {
+                    Button("Подключить", action: action).buttonStyle(.primary)
+                }
             }
         }
     }

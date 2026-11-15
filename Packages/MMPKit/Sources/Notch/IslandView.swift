@@ -49,11 +49,17 @@ struct IslandContentView: View {
         ZStack(alignment: .top) {
             switch model.content {
             case .idle:
-                if model.timerLive, let timer = model.timer {
+                if model.agentWaiting, let agents = model.agents {
+                    AgentLiveView(tracker: agents, notch: model.notch)
+                        .transition(.reveal)
+                } else if model.timerLive, let timer = model.timer {
                     TimerLiveView(timer: timer, notch: model.notch)
                         .transition(.reveal)
                 } else if model.downloadLive, let downloads = model.downloads {
                     DownloadLiveView(watcher: downloads, notch: model.notch)
+                        .transition(.reveal)
+                } else if model.agentLive, let agents = model.agents {
+                    AgentLiveView(tracker: agents, notch: model.notch)
                         .transition(.reveal)
                 } else if let live = model.live {
                     LiveMusicView(info: live, notch: model.notch, nudge: model.nudge)
@@ -82,6 +88,10 @@ struct IslandContentView: View {
             case .calendar:
                 CalendarView(model: model)
                     .transition(.tab(from: .leading))
+            case .agent(let n):
+                AgentBanner(notice: n, notchHeight: model.notch.height)
+                    .id(model.revision)
+                    .transition(.reveal)
             case .event(let e):
                 EventReminderBanner(event: e, notchHeight: model.notch.height)
                     .id(model.revision)

@@ -78,7 +78,7 @@ final class IslandWindow {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let sticky: Bool = switch self.model.content {
-            case .downloaded, .event: true
+            case .downloaded, .event, .agent: true
             default: false
             }
             if sticky, self.model.hovering {
@@ -345,6 +345,7 @@ final class IslandController: ToastPresenter {
     weak var timer: IslandTimer?
     weak var downloads: DownloadWatcher?
     weak var calendar: IslandCalendar?
+    weak var agents: AgentTracker?
     /// changeCount буфера перетаскивания на момент нажатия кнопки мыши:
     /// изменился — значит, тянут не окно, а содержимое (файл, картинку, текст).
     private var dragBase = NSPasteboard(name: .drag).changeCount
@@ -364,6 +365,7 @@ final class IslandController: ToastPresenter {
         nowPlaying?.onUpdate = { [weak self] in self?.refresh() }
         shelf?.onChange = { [weak self] in self?.refresh() }
         calendar?.onChange = { [weak self] in self?.refresh() }
+        agents?.onChange = { [weak self] in self?.refresh() }
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sync("экраны изменились") }
@@ -437,6 +439,7 @@ final class IslandController: ToastPresenter {
                 w.model.timer = timer
                 w.model.downloads = downloads
                 w.model.calendar = calendar
+                w.model.agents = agents
                 w.model.liveEnabled = liveEnabled
                 w.model.onTap = { [weak w] in w?.openExpanded() }
                 windows[id] = w

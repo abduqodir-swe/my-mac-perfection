@@ -1,0 +1,232 @@
+import AppKit
+import Core
+import SwiftUI
+import os
+
+/// «Окна»: зелёная кнопка без отдельного стола, клик по Dock сворачивает, выход после последнего окна.
+/// Дальше (фаза 4b): раскладки хоткеями и прилипание к краям.
+public final class WindowsModule: Module {
+    public let descriptor = ModuleDescriptor(
+        id: "windows", name: "Окна",
+        summary: "Зелёная кнопка, клик по Dock, выход после последнего окна",
+        symbol: "macwindow.on.rectangle", color: .windows, permissions: [.accessibility])
+
+    private var zoom: GreenZoom?
+    private var dock: DockClick?
+    private var quit: QuitOnLastWindow?
+    private var token: InputHandlerToken?
+    private weak var hub: InputHub?
+    /// Нажатие забрали — отпускание той же кнопки тоже забираем, чтобы приложение не получило полклика.
+    private var swallowUp = false
+
+    public init() {}
+
+    public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
+        let z = GreenZoom(log: context.log), d = DockClick(log: context.log), q = QuitOnLastWindow(log: context.log)
+        zoom = z; dock = d; quit = q
+        q.start()
+        hub = context.input
+        token = context.input.register(owner: descriptor.id, priority: 90, events: [.leftMouseDown, .leftMouseUp]) { [unowned self] type, event in
+            self.handle(type, event)
+        }
+        switch context.input.state {
+        case .running: return .running
+        case .suspended: return .limited("Перехват отключён аварийной комбинацией")
+        case .noPermission: return .limited("Нужен «Универсальный доступ»")
+        default: return .limited("Перехватчик не создан")
+        }
+    }
+
+    public func deactivate() {
+        if let token { hub?.unregister(token) }
+        token = nil
+        quit?.stop()
+        zoom?.reset()
+        zoom = nil; dock = nil; quit = nil
+    }
+
+    public func settingsView() -> AnyView { AnyView(WindowsSettings(module: self)) }
+
+    func restartQuit() {
+        quit?.stop()
+        quit?.start()
+    }
+
+    /// Самопроверка: zoom | at <x> <y> | dock <minimize|hide|cycle> | restore | close — над передним приложением.
+    public func debug(_ arg: String, log: Logger) {
+        guard let front = NSWorkspace.shared.frontmostApplication else { return }
+        let pid = front.processIdentifier
+        let p = arg.split(separator: " ").map(String.init)
+        switch p.first {
+        case "zoom":
+            if let w = AX.windows(of: pid, visibleOnly: true).first { zoom?.debugToggle(w) }
+        case "at":
+            guard p.count == 3, let x = Double(p[1]), let y = Double(p[2]), let e = AX.element(at: CGPoint(x: x, y: y)) else { return }
+            log.notice("at: role=\(AX.string(e, kAXRoleAttribute) ?? "-", privacy: .public) sub=\(AX.string(e, kAXSubroleAttribute) ?? "-", privacy: .public) title=\(AX.string(e, kAXTitleAttribute) ?? "-", privacy: .public)")
+        case "frame":
+            if let w = AX.windows(of: pid).first, let f = AX.frame(w) {
+                log.notice("frame: \(front.bundleIdentifier ?? "?", privacy: .public) \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))")
+            }
+        case "dock":
+            dock?.debugPerform(DockClick.Action(rawValue: p.count > 1 ? p[1] : "minimize") ?? .minimize, pid: pid)
+        case "dockinfo":
+            guard let dockApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return }
+            let list = AX.elements(AXUIElementCreateApplication(dockApp.processIdentifier), kAXChildrenAttribute).first
+            for item in list.map({ AX.elements($0, kAXChildrenAttribute) })?.prefix(40) ?? [] {
+                var v: CFTypeRef?
+                AXUIElementCopyAttributeValue(item, kAXURLAttribute as CFString, &v)
+                let bid = (v as? URL).flatMap { Bundle(url: $0)?.bundleIdentifier } ?? "-"
+                if bid == front.bundleIdentifier {
+                    log.notice("dock: role=\(AX.string(item, kAXRoleAttribute) ?? "-", privacy: .public) sub=\(AX.string(item, kAXSubroleAttribute) ?? "-", privacy: .public) bid=\(bid, privacy: .public)")
+                }
+            }
+        case "list":
+            let app = AXUIElementCreateApplication(pid)
+            var v: CFTypeRef?
+            let r = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &v)
+            let ws = (v as? [AXUIElement]) ?? []
+            log.notice("list: \(front.bundleIdentifier ?? "?", privacy: .public) err=\(r.rawValue) окон=\(ws.count) \(ws.map { "\(AX.string($0, kAXSubroleAttribute) ?? "-") min=\(AX.bool($0, kAXMinimizedAttribute))" }.joined(separator: "; "), privacy: .public)")
+        case "restore":
+            AX.windows(of: pid).forEach { AX.set($0, kAXMinimizedAttribute, false) }
+        case "close":
+            if let w = AX.windows(of: pid).first, let b = AX.element(w, kAXCloseButtonAttribute) {
+                AXUIElementPerformAction(b, kAXPressAction as CFString)
+            }
+        default: break
+        }
+    }
+
+    private func handle(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
+        if type == .leftMouseUp {
+            if swallowUp { swallowUp = false; return .swallow }
+            return .pass
+        }
+        if zoom?.mouseDown(event) == true || dock?.mouseDown(event) == true {
+            swallowUp = true
+            return .swallow
+        }
+        return .pass
+    }
+}
+
+// MARK: - Настройки
+
+struct WindowSection<Content: View>: View {
+    let title: String
+    let summary: String
+    let symbol: String
+    @Binding var isOn: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let tint = ModuleColor.windows.color
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(spacing: Spacing.m) {
+                IconTile(symbol, color: tint, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
+                    Text(summary).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                }
+                Spacer()
+                Toggle("", isOn: $isOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                    .accessibilityLabel(title)
+            }
+            if isOn { content }
+        }
+    }
+}
+
+struct WindowsSettings: View {
+    let module: WindowsModule
+    @AppStorage(GreenZoom.enabledKey) private var zoomOn = true
+    @AppStorage(DockClick.enabledKey) private var dockOn = true
+    @AppStorage(DockClick.actionKey) private var dockAction = DockClick.Action.minimize.rawValue
+    @AppStorage(QuitOnLastWindow.enabledKey) private var quitOn = true
+    @State private var exceptions = QuitOnLastWindow.exceptions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xl) {
+            WindowSection(title: "Зелёная кнопка", summary: "Разворачивает окно на весь экран без отдельного стола. Ещё раз — прежний размер. С ⌥ — как в macOS",
+                          symbol: "arrow.up.left.and.arrow.down.right", isOn: $zoomOn) { EmptyView() }
+            WindowSection(title: "Клик по Dock", summary: "Клик по иконке активного приложения убирает его окна",
+                          symbol: "dock.rectangle", isOn: $dockOn) {
+                Picker("", selection: $dockAction) {
+                    ForEach(DockClick.Action.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 360)
+            }
+            WindowSection(title: "Выход после последнего окна", summary: "Закрыл последнее окно — приложение завершается. Кроме исключений",
+                          symbol: "xmark.rectangle", isOn: $quitOn) {
+                ExceptionsList(exceptions: $exceptions)
+            }
+            .onChange(of: quitOn) { _, _ in module.restartQuit() }
+        }
+    }
+}
+
+/// Исключения: чипы приложений с крестиком; «Добавить» — меню запущенных приложений.
+struct ExceptionsList: View {
+    @Binding var exceptions: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            FlowChips(items: exceptions) { id in
+                exceptions.removeAll { $0 == id }
+                QuitOnLastWindow.exceptions = exceptions
+            }
+            Menu("Добавить приложение") {
+                ForEach(candidates, id: \.bundleIdentifier) { app in
+                    Button(app.localizedName ?? app.bundleIdentifier ?? "?") {
+                        guard let id = app.bundleIdentifier else { return }
+                        exceptions.append(id)
+                        QuitOnLastWindow.exceptions = exceptions
+                    }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .font(Typo.caption)
+        }
+    }
+
+    private var candidates: [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil && !exceptions.contains($0.bundleIdentifier!) }
+            .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
+    }
+}
+
+/// Чипы приложений по строкам.
+struct FlowChips: View {
+    let items: [String]
+    let remove: (String) -> Void
+
+    var body: some View {
+        let rows = stride(from: 0, to: items.count, by: 4).map { Array(items[$0..<min($0 + 4, items.count)]) }
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(rows, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(row, id: \.self) { id in chip(id) }
+                }
+            }
+        }
+    }
+
+    private func chip(_ id: String) -> some View {
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+        let name = url.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? id
+        return HStack(spacing: 5) {
+            if let url {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 16, height: 16)
+            }
+            Text(name).font(Typo.caption).foregroundStyle(Palette.textPrimary).lineLimit(1)
+            Button { remove(id) } label: {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.textSecondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .background(Capsule().fill(Palette.fill))
+    }
+}

@@ -6,6 +6,7 @@ import Core
 import Input
 import MacFixes
 import Notch
+import Windows
 
 /// Только в dev-сборке: команды для самопроверки без мыши.
 /// Команда пишется в ~/Library/Caches/<bundle id>-cmd.txt, затем `kill -USR1 <pid>`.
@@ -113,6 +114,9 @@ enum DebugCommands {
                                    windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)?
                     .cgEvent?.post(tap: .cghidEventTap)
             }
+        case "win":
+            // win zoom | at x y | frame | dock minimize|hide|cycle | restore | close — над передним приложением
+            (ModuleRegistry.shared.module("windows") as? WindowsModule)?.debug(arg, log: log)
         case "toast":
             // toast <текст> — обычный тост (на экране с челкой уходит в остров).
             Toasts.shared.show(arg.isEmpty ? "Проверка тоста" : arg)

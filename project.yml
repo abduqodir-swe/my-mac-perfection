@@ -49,6 +49,8 @@ targets:
         product: Clipboard
       - package: MMPKit
         product: Notch
+      - package: MMPKit
+        product: Windows
     info:
       path: App/Resources/Info.plist
       properties:

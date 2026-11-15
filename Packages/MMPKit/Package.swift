@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "Input", targets: ["Input"]),
         .library(name: "Clipboard", targets: ["Clipboard"]),
         .library(name: "Notch", targets: ["Notch"]),
+        .library(name: "Windows", targets: ["Windows"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
@@ -47,6 +48,11 @@ let package = Package(
         ),
         .target(
             name: "Notch",
+            dependencies: ["Core"],
+            swiftSettings: isolation
+        ),
+        .target(
+            name: "Windows",
             dependencies: ["Core"],
             swiftSettings: isolation
         ),

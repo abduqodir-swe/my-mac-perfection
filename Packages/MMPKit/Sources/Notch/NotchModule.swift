@@ -9,11 +9,12 @@ public final class NotchModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "notch", name: "Остров",
         summary: "Остров в челке: подтверждения, HUD, плеер, полка",
-        symbol: "rectangle.topthird.inset.filled", color: .notch)
+        symbol: "rectangle.topthird.inset.filled", color: .notch, permissions: [.accessibility])
 
     static let toastsKey = "module.notch.toasts"
 
     private(set) var controller: IslandController?
+    private(set) var hud: HUDController?
 
     public init() {}
 
@@ -23,10 +24,20 @@ public final class NotchModule: Module {
         c.routesToasts = UserDefaults.standard.bool(forKey: Self.toastsKey)
         c.start()
         controller = c
-        return .running
+        let h = HUDController(island: c, log: context.log)
+        h.start(input: context.input)
+        hud = h
+        switch context.input.state {
+        case .running: return .running
+        case .suspended: return .limited("HUD громкости и яркости выключен аварийной комбинацией")
+        case .noPermission: return .limited("HUD громкости и яркости ждёт «Универсального доступа»")
+        default: return .limited("Перехватчик не создан: HUD громкости и яркости не работает")
+        }
     }
 
     public func deactivate() {
+        hud?.stop()
+        hud = nil
         controller?.stop()
         controller = nil
     }
@@ -65,6 +76,11 @@ public final class NotchModule: Module {
         case "cut": c.show(.wings(Wings(symbol: "scissors", tint: ModuleColor.finder.color, leading: "Вырезано", trailing: .text("3 объекта"))), on: screen, for: 4)
         case "banner": c.show(.banner(Banner(symbol: "photo", tint: ModuleColor.finder.color, text: "Картинка сохранена в «Загрузки»")), on: screen, for: 4)
         case "hover": c.window(for: screen)?.model.hovering.toggle()
+        case "vol": hud?.showVolume()
+        case "bright": hud?.showBrightness()
+        case "device": hud?.showDevice(force: true)
+        case "power": hud?.debugPower("charge")
+        case "low": hud?.debugPower("low")
         default: demo()
         }
     }
@@ -73,10 +89,21 @@ public final class NotchModule: Module {
 struct NotchSettings: View {
     let module: NotchModule
     @AppStorage(NotchModule.toastsKey) private var toastsOn = true
+    @AppStorage(HUDController.keysKey) private var keysOn = true
+    @AppStorage(HUDController.powerKey) private var powerOn = true
+    @AppStorage(HUDController.deviceKey) private var deviceOn = true
 
     var body: some View {
         let tint = ModuleColor.notch.color
         VStack(alignment: .leading, spacing: Spacing.l) {
+            Card {
+                toggleRow("Громкость и яркость", "Свой индикатор вместо системного. С ⌥ — полшага, с ⌥⇧ — четверть шага",
+                          symbol: "speaker.wave.2", isOn: $keysOn)
+                toggleRow("Зарядка", "Подключение зарядки, полный заряд и низкий заряд (20% и 10%)",
+                          symbol: "bolt", isOn: $powerOn)
+                toggleRow("Устройство звука", "Подключились наушники или колонка — название и громкость",
+                          symbol: "headphones", isOn: $deviceOn)
+            }
             Card {
                 Row("Подтверждения в острове",
                     subtitle: "«Скопировано», «Вырезано» и другие сообщения появляются из челки, а не тостом") {
@@ -92,6 +119,16 @@ struct NotchSettings: View {
                 Text("На внешнем мониторе подтверждения остаются тостом.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
+        }
+    }
+
+    private func toggleRow(_ title: String, _ subtitle: String, symbol: String, isOn: Binding<Bool>) -> some View {
+        let tint = ModuleColor.notch.color
+        return Row(title, subtitle: subtitle) {
+            IconTile(symbol, color: tint, size: 28)
+        } trailing: {
+            Toggle("", isOn: isOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                .accessibilityLabel(title)
         }
     }
 }

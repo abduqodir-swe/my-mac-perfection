@@ -59,7 +59,8 @@ final class IslandWindow {
     /// Показать содержимое; новое событие сразу заменяет предыдущее.
     func show(_ content: IslandContent, for seconds: TimeInterval) {
         let sameKind: Bool = switch (model.content, content) {
-        case (.wings(let a), .wings(let b)): a.symbol == b.symbol && a.leading == b.leading
+        case (.wings(let a), .wings(let b)):
+            a.kind.isEmpty ? a.symbol == b.symbol && a.leading == b.leading : a.kind == b.kind
         default: false
         }
         // То же событие (громкость ещё раз) обновляет значение на месте, новое — проигрывает появление.

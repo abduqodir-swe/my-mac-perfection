@@ -102,6 +102,17 @@ enum DebugCommands {
         case "island":
             // island [demo|volume|charge|cut|banner|hover] — показать состояние острова.
             (ModuleRegistry.shared.module("notch") as? NotchModule)?.debugShow(arg)
+        case "media":
+            // media up|down|mute|bup|bdown — медиа-клавиша через HID (проходит через наш перехватчик).
+            let keys: [String: Int] = ["up": 0, "down": 1, "bup": 2, "bdown": 3, "mute": 7]
+            guard let key = keys[arg] else { return }
+            for down in [true, false] {
+                let flags = NSEvent.ModifierFlags(rawValue: down ? 0xA00 : 0xB00)
+                let data1 = (key << 16) | ((down ? 0xA : 0xB) << 8)
+                NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: flags, timestamp: 0,
+                                   windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)?
+                    .cgEvent?.post(tap: .cghidEventTap)
+            }
         case "toast":
             // toast <текст> — обычный тост (на экране с челкой уходит в остров).
             Toasts.shared.show(arg.isEmpty ? "Проверка тоста" : arg)

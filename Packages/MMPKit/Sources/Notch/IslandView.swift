@@ -91,7 +91,8 @@ struct WingsView: View {
                 Image(systemName: wings.symbol)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(wings.tint)
-                    .frame(width: 18)
+                    .fixedSize()
+                    .frame(minWidth: 18)
                     .symbolEffect(.bounce, value: wings.symbol)
                 if let leading = wings.leading {
                     Text(leading).font(.system(size: 13, weight: .semibold))

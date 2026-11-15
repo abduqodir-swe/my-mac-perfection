@@ -1,0 +1,224 @@
+import AppKit
+import ApplicationServices
+import Core
+import SwiftUI
+import os
+
+/// Прилипание окон: тащишь окно за заголовок к краю экрана — проступает зона будущего места
+/// (половина, четверть в углу, весь экран у верхнего края), между зонами она перетекает пружиной;
+/// отпустил — окно примагничивается. С ⌥ — не прилипает.
+final class Snapping {
+    static let enabledKey = ModuleDefaults(moduleID: "windows").key("snap.enabled")
+    var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+
+    private let log: Logger
+    private let overlay = SnapOverlay()
+    /// Окно под курсором при нажатии и его рамка.
+    private var candidate: (window: AXUIElement, frame: CGRect, mouse: CGPoint)?
+    /// Окно действительно едет за мышью.
+    private var dragging = false
+    private var zone: WindowLayout?
+    private var lastCheck = Date.distantPast
+
+    init(log: Logger) { self.log = log }
+
+    // Вызовы из перехватчика: только запоминаем, работа — на главной очереди следом.
+
+    func mouseDown(at p: CGPoint, flags: CGEventFlags) {
+        guard isEnabled, !flags.contains(.maskAlternate),
+              let e = AX.element(at: p) else { candidate = nil; return }
+        // Что именно под курсором, не важно (в Chrome и Electron заголовки нестандартные):
+        // прилипание включится, только если окно поедет за мышью, не меняя размера.
+        let role = AX.string(e, kAXRoleAttribute)
+        guard let w = role == kAXWindowRole ? e : AX.element(e, kAXWindowAttribute),
+              AX.string(w, kAXSubroleAttribute) == kAXStandardWindowSubrole,
+              let f = AX.frame(w) else { candidate = nil; return }
+        candidate = (w, f, p)
+        dragging = false
+        zone = nil
+    }
+
+    func mouseDragged(at p: CGPoint, flags: CGEventFlags) {
+        guard let candidate else { return }
+        if flags.contains(.maskAlternate) { hideZone(); return }
+        // AX дорогой — не чаще 40 раз в секунду.
+        guard Date().timeIntervalSince(lastCheck) > 0.025 else { return }
+        lastCheck = Date()
+        if !dragging {
+            guard hypot(p.x - candidate.mouse.x, p.y - candidate.mouse.y) > 6,
+                  let f = AX.frame(candidate.window),
+                  abs(f.minX - candidate.frame.minX) > 2 || abs(f.minY - candidate.frame.minY) > 2,
+                  // Растягивание за левый или верхний край тоже двигает начало окна — его не трогаем.
+                  abs(f.width - candidate.frame.width) < 2, abs(f.height - candidate.frame.height) < 2 else { return }
+            dragging = true
+        }
+        update(zoneAt: p)
+    }
+
+    func mouseUp(at p: CGPoint) {
+        defer { candidate = nil; dragging = false }
+        guard dragging, let zone, let candidate, let f = AX.frame(candidate.window) else { hideZone(); return }
+        let target = overlay.zoneRect
+        overlay.snap()
+        self.zone = nil
+        LayoutEngine.shared.remember(candidate.window, candidate.frame)
+        WindowAnimator.animate(candidate.window, from: f, to: target, duration: 0.46, style: .magnetic)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Haptics.tap() }
+        log.info("Окна: прилипание \(zone.rawValue, privacy: .public)")
+    }
+
+    func debugZone(_ name: String) {
+        guard let l = WindowLayout(rawValue: name), let screen = NSScreen.main, let primary = NSScreen.screens.first else {
+            overlay.hide(); return
+        }
+        let v = screen.visibleFrame
+        let ax = CGRect(x: v.minX, y: primary.frame.maxY - v.maxY, width: v.width, height: v.height)
+        overlay.show(l.rect(in: ax, current: ax), on: screen)
+    }
+
+    // MARK: Зоны
+
+    private func update(zoneAt p: CGPoint) {
+        guard let (screen, v) = Self.screen(at: p) else { return }
+        let next = Self.zone(at: p, screen: screen)
+        guard next != zone else { return }
+        zone = next
+        if let next {
+            let rect = next.rect(in: v, current: candidate?.frame ?? v)
+            overlay.show(rect, on: screen)
+            Haptics.tap()
+        } else {
+            overlay.hide()
+        }
+    }
+
+    private func hideZone() {
+        zone = nil
+        overlay.hide()
+    }
+
+    /// Экран под точкой (AX) и его видимая область в координатах AX.
+    private static func screen(at p: CGPoint) -> (NSScreen, CGRect)? {
+        guard let primary = NSScreen.screens.first else { return nil }
+        let cocoa = CGPoint(x: p.x, y: primary.frame.maxY - p.y)
+        guard let s = NSScreen.screens.first(where: { NSMouseInRect(cocoa, $0.frame, false) }) else { return nil }
+        let v = s.visibleFrame
+        return (s, CGRect(x: v.minX, y: primary.frame.maxY - v.maxY, width: v.width, height: v.height))
+    }
+
+    /// Зона по положению курсора у краёв экрана: углы — четверти, бока — половины, верх — весь экран.
+    private static func zone(at p: CGPoint, screen: NSScreen) -> WindowLayout? {
+        guard let primary = NSScreen.screens.first else { return nil }
+        let f = screen.frame
+        let top = primary.frame.maxY - f.maxY, left = f.minX
+        let x = p.x - left, y = p.y - top, w = f.width, h = f.height
+        let edge: CGFloat = 4, corner: CGFloat = 70
+        let atLeft = x <= edge, atRight = x >= w - edge - 1
+        let atTop = y <= edge + 1, atBottom = y >= h - edge - 1
+        if (atLeft && y < corner) || (atTop && x < corner) { return .topLeft }
+        if (atRight && y < corner) || (atTop && x > w - corner) { return .topRight }
+        if (atLeft && y > h - corner) || (atBottom && x < corner) { return .bottomLeft }
+        if (atRight && y > h - corner) || (atBottom && x > w - corner) { return .bottomRight }
+        if atLeft { return .leftHalf }
+        if atRight { return .rightHalf }
+        if atTop { return .maximize }
+        return nil
+    }
+}
+
+// MARK: - Зона на экране
+
+@Observable final class SnapZoneModel {
+    /// Рамка зоны в координатах окна-подложки (SwiftUI, начало сверху слева).
+    var rect: CGRect = .zero
+    var visible = false
+    /// Миг прилипания: зона вспыхивает и гаснет.
+    var snapped = false
+}
+
+/// Прозрачное окно на весь экран поверх обычных окон: рисует зону будущего места.
+final class SnapOverlay {
+    private var panel: NSPanel?
+    private let model = SnapZoneModel()
+    private var screenFrame: CGRect = .zero
+    private(set) var zoneRect: CGRect = .zero
+
+    func show(_ axRect: CGRect, on screen: NSScreen) {
+        zoneRect = axRect
+        let panel = self.panel ?? makePanel()
+        self.panel = panel
+        if screen.frame != screenFrame {
+            screenFrame = screen.frame
+            panel.setFrame(screen.frame, display: true)
+        }
+        // Из координат AX (сверху слева от главного экрана) — в координаты окна (сверху слева этого экрана).
+        let primaryTop = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
+        let local = CGRect(x: axRect.minX - screen.frame.minX, y: axRect.minY - (primaryTop - screen.frame.maxY),
+                           width: axRect.width, height: axRect.height).insetBy(dx: 6, dy: 6)
+        let appearing = !model.visible
+        if appearing {
+            // Появляется из центра будущей зоны, а не из прошлой.
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) {
+                model.rect = local.insetBy(dx: local.width * 0.04, dy: local.height * 0.04)
+                model.snapped = false
+            }
+        }
+        panel.orderFrontRegardless()
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+            model.rect = local
+            model.visible = true
+        }
+    }
+
+    func hide() {
+        withAnimation(.easeOut(duration: 0.15)) { model.visible = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, !self.model.visible else { return }
+            self.panel?.orderOut(nil)
+        }
+    }
+
+    /// Окно отпустили: зона коротко вспыхивает и гаснет, пока окно примагничивается.
+    func snap() {
+        withAnimation(.easeOut(duration: 0.12)) { model.snapped = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in self?.hide() }
+    }
+
+    private func makePanel() -> NSPanel {
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.ignoresMouseEvents = true
+        p.level = .floating
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        let host = NSHostingView(rootView: SnapZoneView(model: model))
+        host.sizingOptions = []
+        p.contentView = host
+        return p
+    }
+}
+
+struct SnapZoneView: View {
+    let model: SnapZoneModel
+
+    var body: some View {
+        let tint = ModuleColor.windows.color
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            shape
+                .fill(tint.opacity(model.snapped ? 0.32 : 0.16))
+                .overlay(shape.strokeBorder(tint.opacity(model.snapped ? 0.95 : 0.6), lineWidth: 2))
+                .background(shape.fill(.ultraThinMaterial).opacity(0.5))
+                .frame(width: max(model.rect.width, 1), height: max(model.rect.height, 1))
+                .offset(x: model.rect.minX, y: model.rect.minY)
+                .opacity(model.visible ? 1 : 0)
+                .scaleEffect(model.visible ? 1 : 0.97)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .environment(\.colorScheme, .dark)
+    }
+}

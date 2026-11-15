@@ -101,7 +101,23 @@ nonisolated enum WindowAnimator {
     private static let queue = DispatchQueue(label: "mmp.window-animator", qos: .userInteractive)
     nonisolated(unsafe) private static var generations: [Int: Int] = [:]   // только на `queue`
 
-    static func animate(_ window: AXUIElement, from: CGRect, to: CGRect, duration: Double = 0.34) {
+    enum Style: Sendable {
+        /// Мягкий разгон и долгое торможение (зелёная кнопка, хоткеи).
+        case smooth
+        /// Магнит: быстро к цели, у самой цели чуть отходит назад — и защёлкивается без колебаний.
+        case magnetic
+    }
+
+    /// Кривая магнита: к 0.95 пути с торможением, затем отход назад до 0.91, затем резкий щелчок в 1.
+    static func magnetic(_ t: Double) -> Double {
+        func smooth(_ x: Double) -> Double { x * x * (3 - 2 * x) }
+        if t < 0.58 { return 0.95 * (1 - pow(1 - t / 0.58, 3)) }
+        if t < 0.76 { return 0.95 - 0.04 * smooth((t - 0.58) / 0.18) }
+        let x = (t - 0.76) / 0.24
+        return 0.91 + 0.09 * x * x * x
+    }
+
+    static func animate(_ window: AXUIElement, from: CGRect, to: CGRect, duration: Double = 0.34, style: Style = .smooth) {
         let box = AnimatedWindow(window)
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         queue.async {
@@ -117,7 +133,8 @@ nonisolated enum WindowAnimator {
                 guard generations[key] == gen else { return }   // пришла новая анимация этого окна
                 let t = min(Date().timeIntervalSince(start) / duration, 1)
                 // Плавный разгон и долгое мягкое торможение (easeInOut с перекосом к концу).
-                let e = t < 0.3 ? 4.6 * t * t * t : 1 - pow(1 - t, 3.2) * (1 - 0.124 * (1 - t))
+                let e = style == .magnetic ? magnetic(t)
+                    : (t < 0.3 ? 4.6 * t * t * t : 1 - pow(1 - t, 3.2) * (1 - 0.124 * (1 - t)))
                 let p = CGFloat(min(max(e, 0), 1))
                 let r = CGRect(x: from.minX + (to.minX - from.minX) * p, y: from.minY + (to.minY - from.minY) * p,
                                width: from.width + (to.width - from.width) * p,

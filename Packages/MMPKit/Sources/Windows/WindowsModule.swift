@@ -15,6 +15,7 @@ public final class WindowsModule: Module {
     private var zoom: GreenZoom?
     private var dock: DockClick?
     private var quit: QuitOnLastWindow?
+    private var snapping: Snapping?
     private var token: InputHandlerToken?
     private weak var hub: InputHub?
     /// Нажатие забрали — отпускание той же кнопки тоже забираем, чтобы приложение не получило полклика.
@@ -32,6 +33,7 @@ public final class WindowsModule: Module {
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         let z = GreenZoom(log: context.log), d = DockClick(log: context.log), q = QuitOnLastWindow(log: context.log)
         zoom = z; dock = d; quit = q
+        snapping = Snapping(log: context.log)
         q.start()
         LayoutEngine.shared.log = context.log
         running = true
@@ -46,7 +48,7 @@ public final class WindowsModule: Module {
             }
         }
         hub = context.input
-        token = context.input.register(owner: descriptor.id, priority: 90, events: [.leftMouseDown, .leftMouseUp]) { [unowned self] type, event in
+        token = context.input.register(owner: descriptor.id, priority: 90, events: [.leftMouseDown, .leftMouseUp, .leftMouseDragged]) { [unowned self] type, event in
             self.handle(type, event)
         }
         switch context.input.state {
@@ -63,7 +65,7 @@ public final class WindowsModule: Module {
         token = nil
         quit?.stop()
         zoom?.reset()
-        zoom = nil; dock = nil; quit = nil
+        zoom = nil; dock = nil; quit = nil; snapping = nil
     }
 
     public func settingsView() -> AnyView { AnyView(WindowsSettings(module: self)) }
@@ -107,6 +109,21 @@ public final class WindowsModule: Module {
             let r = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &v)
             let ws = (v as? [AXUIElement]) ?? []
             log.notice("list: \(front.bundleIdentifier ?? "?", privacy: .public) err=\(r.rawValue) окон=\(ws.count) \(ws.map { "\(AX.string($0, kAXSubroleAttribute) ?? "-") min=\(AX.bool($0, kAXMinimizedAttribute))" }.joined(separator: "; "), privacy: .public)")
+        case "magnet":
+            // magnet <layout> — магнитом в раскладку и замеры рамки по ходу
+            guard p.count > 1, let l = WindowLayout(rawValue: p[1]), let w = AX.windows(of: pid, visibleOnly: true).first,
+                  let f = AX.frame(w), let v = AX.visibleFrame(containing: f) else { return }
+            let target = l.rect(in: v, current: f)
+            WindowAnimator.animate(w, from: f, to: target, duration: 0.46, style: .magnetic)
+            let box = UncheckedAX(w)
+            for ms in [80, 160, 240, 300, 340, 380, 420, 520] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) {
+                    if let r = AX.frame(box.element) { log.notice("magnet \(ms) мс: x=\(Int(r.minX)) w=\(Int(r.width))") }
+                }
+            }
+        case "zone":
+            // zone <layout> | zone off — показать зону прилипания на экране под курсором
+            snapping?.debugZone(p.count > 1 ? p[1] : "off")
         case "hktest":
             KeyboardShortcuts.setShortcut(.init(.leftArrow, modifiers: [.control, .option]), for: WindowLayout.centerThird.shortcutName)
             KeyboardShortcuts.setShortcut(.init(.rightArrow, modifiers: [.control]), for: WindowLayout.nextDisplay.shortcutName)
@@ -133,14 +150,24 @@ public final class WindowsModule: Module {
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
-        if type == .leftMouseUp {
-            if swallowUp { swallowUp = false; return .swallow }
+        let p = event.location, flags = event.flags
+        // Прилипание ничего не решает в перехватчике — только наблюдает, работа идёт следом на главной очереди.
+        switch type {
+        case .leftMouseDragged:
+            DispatchQueue.main.async { [weak self] in self?.snapping?.mouseDragged(at: p, flags: flags) }
             return .pass
+        case .leftMouseUp:
+            if swallowUp { swallowUp = false; return .swallow }
+            DispatchQueue.main.async { [weak self] in self?.snapping?.mouseUp(at: p) }
+            return .pass
+        default:
+            break
         }
         if zoom?.mouseDown(event) == true || dock?.mouseDown(event) == true {
             swallowUp = true
             return .swallow
         }
+        DispatchQueue.main.async { [weak self] in self?.snapping?.mouseDown(at: p, flags: flags) }
         return .pass
     }
 }
@@ -180,9 +207,12 @@ struct WindowsSettings: View {
     @AppStorage(QuitOnLastWindow.enabledKey) private var quitOn = true
     @State private var exceptions = QuitOnLastWindow.exceptions
     @AppStorage(WindowsModule.layoutsKey) private var layoutsOn = true
+    @AppStorage(Snapping.enabledKey) private var snapOn = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
+            WindowSection(title: "Прилипание к краям", summary: "Тащишь окно к краю — проступает зона, отпустил — окно примагничивается. Углы — четверти, верх — весь экран. С ⌥ — не прилипает",
+                          symbol: "rectangle.inset.filled.and.cursorarrow", isOn: $snapOn) { EmptyView() }
             WindowSection(title: "Раскладки хоткеями", summary: "Половины, четверти, трети, центр, соседний монитор. Повторное нажатие половины: ½ → ⅔ → ⅓",
                           symbol: "rectangle.split.2x2", isOn: $layoutsOn) {
                 VStack(alignment: .leading, spacing: Spacing.m) {

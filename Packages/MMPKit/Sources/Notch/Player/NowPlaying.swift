@@ -18,6 +18,10 @@ struct NowPlayingInfo: Equatable {
     var artworkID: Int
     /// Цвета левого и правого края обложки, осветлённые: градиент эквалайзера и полосы.
     var palette: [NSColor]
+    /// Повтор: 1 — выкл, 2 — трек, 3 — список; nil — источник не поддерживает (браузеры).
+    var repeatMode: Int?
+    /// Перемешивание: 1 — выкл, 2 — альбомы, 3 — треки; nil — не поддерживает.
+    var shuffleMode: Int?
 
     /// Позиция сейчас: от последней отметки плюс прошедшее время, если играет.
     func position(at now: Date = Date()) -> Double? {
@@ -31,6 +35,7 @@ struct NowPlayingInfo: Equatable {
         a.title == b.title && a.artist == b.artist && a.album == b.album && a.bundleID == b.bundleID
             && a.playing == b.playing && a.duration == b.duration && a.elapsed == b.elapsed
             && a.timestamp == b.timestamp && a.artworkID == b.artworkID
+            && a.repeatMode == b.repeatMode && a.shuffleMode == b.shuffleMode
     }
 }
 
@@ -214,7 +219,9 @@ struct NowPlayingInfo: Equatable {
             rate: (d["playbackRate"] as? NSNumber)?.doubleValue ?? 1,
             artwork: artwork,
             artworkID: artworkID,
-            palette: palette)
+            palette: palette,
+            repeatMode: (d["repeatMode"] as? NSNumber)?.intValue,
+            shuffleMode: (d["shuffleMode"] as? NSNumber)?.intValue)
     }
 
     // MARK: Управление
@@ -224,6 +231,24 @@ struct NowPlayingInfo: Equatable {
     func send(_ c: Command) {
         guard let dir = Self.adapterDir else { return }
         Task.detached(priority: .userInitiated) { _ = Self.run(dir, ["send", String(c.rawValue)]) }
+    }
+
+    /// Перемешивание вкл/выкл (сразу показываем, источник подтвердит потоком).
+    func toggleShuffle() {
+        guard let dir = Self.adapterDir, var i = info, let mode = i.shuffleMode else { return }
+        let next = mode == 1 ? 3 : 1
+        i.shuffleMode = next
+        info = i
+        Task.detached(priority: .userInitiated) { _ = Self.run(dir, ["shuffle", String(next)]) }
+    }
+
+    /// Повтор по кругу: выкл → весь список → один трек → выкл.
+    func cycleRepeat() {
+        guard let dir = Self.adapterDir, var i = info, let mode = i.repeatMode else { return }
+        let next = switch mode { case 1: 3; case 3: 2; default: 1 }
+        i.repeatMode = next
+        info = i
+        Task.detached(priority: .userInitiated) { _ = Self.run(dir, ["repeat", String(next)]) }
     }
 
     func seek(to seconds: Double) {

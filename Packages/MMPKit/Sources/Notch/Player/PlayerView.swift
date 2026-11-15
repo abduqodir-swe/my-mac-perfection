@@ -303,47 +303,87 @@ struct MarqueeText: View {
     }
 }
 
-/// Нижняя строка плеера: кнопки слева, звук справа.
+/// Нижняя строка плеера: слева перемешивание и повтор, по центру ◀◀ ❚❚ ▶▶, справа звук.
+/// Динамик меняет всю строку на полосу громкости (повторный клик возвращает кнопки).
 struct BottomRow: View {
     let info: NowPlayingInfo
     let player: NowPlaying?
     let openDevices: () -> Void
+    @State private var volume = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            Controls(playing: info.playing) { player?.send($0) }
-                .padding(.leading, -8)
-            Spacer(minLength: Spacing.s)
-            OutputControls(tint: info.colors.last ?? Palette.accent, openDevices: openDevices)
+        let tint = info.colors.last ?? Palette.accent
+        ZStack {
+            if volume {
+                HStack(spacing: Spacing.s) {
+                    VolumeSlider(tint: tint, wide: true)
+                    SmallIslandButton(symbol: "speaker.wave.2.fill", active: true) { volume = false }
+                }
+                .transition(.reveal)
+            } else {
+                ZStack {
+                    Controls(playing: info.playing) { player?.send($0) }
+                    HStack(spacing: 2) {
+                        ModeButton(symbol: "shuffle", on: (info.shuffleMode ?? 1) != 1,
+                                   supported: info.shuffleMode != nil, tint: tint) { player?.toggleShuffle() }
+                        ModeButton(symbol: info.repeatMode == 2 ? "repeat.1" : "repeat", on: (info.repeatMode ?? 1) != 1,
+                                   supported: info.repeatMode != nil, tint: tint) { player?.cycleRepeat() }
+                        Spacer(minLength: 0)
+                        OutputControls(openDevices: openDevices) { volume = true }
+                    }
+                }
+                .transition(.reveal)
+            }
         }
         .frame(height: 34)
+        .animation(Springs.island, value: volume)
     }
 }
 
-/// Звук в плеере: значок динамика выдвигает ползунок громкости (по умолчанию спрятан),
-/// рядом — кнопка устройства вывода (переворачивает остров на «Выход звука»).
-struct OutputControls: View {
+/// Кнопка режима (перемешивание, повтор): включённая — цветом обложки с подложкой;
+/// если источник не поддерживает (браузер), приглушена и не нажимается.
+struct ModeButton: View {
+    let symbol: String
+    let on: Bool
+    let supported: Bool
     let tint: Color
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(on ? tint : Palette.textSecondary)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(on ? tint.opacity(0.18) : Color.white.opacity(hovering && supported ? 0.1 : 0)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(IslandPressStyle())
+        .disabled(!supported)
+        .opacity(supported ? 1 : 0.3)
+        .help(supported ? "" : "Источник не поддерживает")
+        .onHover { hovering = $0 }
+        .animation(Springs.control, value: on)
+        .animation(Springs.control, value: hovering)
+    }
+}
+
+/// Звук в плеере: динамик (открывает полосу громкости) и устройство вывода (переворачивает остров
+/// на «Выход звука»).
+struct OutputControls: View {
     let openDevices: () -> Void
-    @State private var expanded = false
+    let openVolume: () -> Void
     @State private var deviceSymbol = AudioOutput.currentSymbol
 
     var body: some View {
-        HStack(spacing: 2) {
-            if expanded {
-                VolumeSlider(tint: tint, wide: false)
-                    .padding(.trailing, 4)
-                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
-                                            removal: .opacity))
-            }
-            SmallIslandButton(symbol: expanded ? "speaker.wave.2.fill" : "speaker.wave.2", active: expanded) {
-                expanded.toggle()
-            }
-            .disabled(!AudioOutput.hasVolume)
-            .opacity(AudioOutput.hasVolume ? 1 : 0.4)
+        HStack(spacing: 0) {
+            SmallIslandButton(symbol: "speaker.wave.2", active: false, action: openVolume)
+                .disabled(!AudioOutput.hasVolume)
+                .opacity(AudioOutput.hasVolume ? 1 : 0.4)
             SmallIslandButton(symbol: deviceSymbol, active: false, action: openDevices)
         }
-        .animation(Springs.island, value: expanded)
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             deviceSymbol = AudioOutput.currentSymbol
         }

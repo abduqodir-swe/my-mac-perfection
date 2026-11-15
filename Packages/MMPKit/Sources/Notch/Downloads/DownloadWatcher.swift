@@ -1,5 +1,4 @@
 import AppKit
-import SQLite3
 import os
 
 /// Загрузка в процессе.
@@ -21,7 +20,8 @@ struct Download: Identifiable, Equatable {
 /// Загрузки браузеров в «Загрузках». Браузер пишет недокачанный файл с особым окончанием
 /// (Chromium — .crdownload, Firefox — .part, Safari — пакет .download) и переименовывает его в конце.
 /// За папкой следит источник событий ФС; пока что-то качается — замер раз в 0,5 с (размер, скорость).
-/// Полный размер: у Safari — в Info.plist пакета, у Chromium-браузеров — в их истории загрузок (SQLite).
+/// Полный размер знает только Safari (Info.plist пакета). Chromium (Vivaldi, Chrome) держит незавершённую
+/// загрузку в памяти и пишет её в историю лишь в конце (проверено 15.11.2026) — для них объём и дуга без процентов.
 @Observable final class DownloadWatcher {
     private(set) var active: [Download] = []
     /// Файл скачался.
@@ -36,7 +36,6 @@ struct Download: Identifiable, Equatable {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastSample: [String: (bytes: Int64, at: Date)] = [:]
     @ObservationIgnored private var totals: [String: Int64] = [:]
-    /// Сколько раз и когда искали полный размер (история Chromium пишется на диск пачками, раз в ~10 с).
     @ObservationIgnored private var totalLookups: [String: (count: Int, at: Date)] = [:]
 
     static let suffixes = ["crdownload", "part", "download"]
@@ -150,70 +149,6 @@ struct Download: Identifiable, Equatable {
             }
             return
         }
-        guard ext == "crdownload" else { return }
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let total = ChromiumHistory.totalBytes(forPartialPath: path)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    if let total, total > 0 { self?.totals[path] = total }
-                }
-            }
-        }
-    }
-}
-
-/// История загрузок Chromium-браузеров (Vivaldi, Chrome, Brave, Arc, Edge, Яндекс): таблица `downloads`,
-/// `current_path` — путь к .crdownload, `total_bytes` — полный размер. База занята браузером —
-/// читаем копию. Из базы берём только размер этой одной загрузки.
-nonisolated enum ChromiumHistory {
-    static let browsers = ["Vivaldi", "Google/Chrome", "BraveSoftware/Brave-Browser", "Arc/User Data",
-                           "Microsoft Edge", "Yandex/YandexBrowser", "Chromium"]
-
-    static func totalBytes(forPartialPath path: String) -> Int64? {
-        let fm = FileManager.default
-        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        var histories: [URL] = []
-        for b in browsers {
-            let root = support.appendingPathComponent(b)
-            guard let profiles = try? fm.contentsOfDirectory(atPath: root.path) else { continue }
-            for p in profiles where p == "Default" || p.hasPrefix("Profile ") {
-                let h = root.appendingPathComponent(p).appendingPathComponent("History")
-                if fm.fileExists(atPath: h.path) { histories.append(h) }
-            }
-        }
-        // Свежая история — первой: загрузку пишет браузер, которым пользуются сейчас.
-        histories.sort {
-            let a = (try? fm.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date) ?? .distantPast
-            let b = (try? fm.attributesOfItem(atPath: $1.path)[.modificationDate] as? Date) ?? .distantPast
-            return a > b
-        }
-        for h in histories.prefix(3) {
-            if let t = query(h, path) { return t }
-        }
-        return nil
-    }
-
-    private static func query(_ history: URL, _ path: String) -> Int64? {
-        let fm = FileManager.default
-        let dir = fm.temporaryDirectory.appendingPathComponent("mmp-history-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: dir) }
-        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return nil }
-        let copy = dir.appendingPathComponent("History")
-        guard (try? fm.copyItem(at: history, to: copy)) != nil else { return nil }
-        let journal = history.path + "-journal"
-        if fm.fileExists(atPath: journal) { try? fm.copyItem(atPath: journal, toPath: copy.path + "-journal") }
-        var db: OpaquePointer?
-        guard sqlite3_open_v2(copy.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return nil }
-        defer { sqlite3_close(db) }
-        var stmt: OpaquePointer?
-        let sql = "SELECT total_bytes FROM downloads WHERE current_path = ? ORDER BY start_time DESC LIMIT 1"
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
-        defer { sqlite3_finalize(stmt) }
-        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-        sqlite3_bind_text(stmt, 1, path, -1, transient)
-        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
-        let t = sqlite3_column_int64(stmt, 0)
-        return t > 0 ? t : nil
     }
 }
 

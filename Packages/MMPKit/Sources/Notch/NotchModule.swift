@@ -21,6 +21,7 @@ public final class NotchModule: Module {
     private(set) var shelf: ShelfStore?
     private(set) var timer: IslandTimer?
     private(set) var downloads: DownloadWatcher?
+    private(set) var calendar: IslandCalendar?
     static let downloadsKey = "module.notch.downloads"
     private var log: Logger?
 
@@ -50,6 +51,17 @@ public final class NotchModule: Module {
             Haptics.tap()
         }
         if UserDefaults.standard.bool(forKey: Self.downloadsKey) { dw.start() }
+        let cal = IslandCalendar(log: context.log)
+        c.calendar = cal
+        calendar = cal
+        // За N минут до встречи — строка под вырезом (поверх развёрнутого острова — тоже, потом вернётся).
+        cal.onReminder = { [weak c] e in
+            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            w.show(.event(e), for: 12)
+            NSSound(named: "Tink")?.play()
+            Haptics.tap()
+        }
+        cal.start()
         let t = IslandTimer(log: context.log)
         c.timer = t
         timer = t
@@ -87,6 +99,8 @@ public final class NotchModule: Module {
         timer = nil
         downloads?.stop()
         downloads = nil
+        calendar?.stop()
+        calendar = nil
         controller?.stop()
         controller = nil
     }
@@ -142,6 +156,8 @@ public final class NotchModule: Module {
         case let a where a.hasPrefix("downloaded "):
             c.window(for: screen)?.show(.downloaded(URL(fileURLWithPath: String(a.dropFirst(11)))), for: 5)
         case "timer": c.window(for: screen)?.open(.timer)
+        case "calendar": calendar?.reload(); c.window(for: screen)?.open(.calendar)
+        case "remind": calendar?.debugRemind()
         case let a where a.hasPrefix("timer "):
             // timer <секунды> | timer stop | timer pause
             let v = String(a.dropFirst(6))
@@ -186,6 +202,8 @@ struct NotchSettings: View {
     @AppStorage(HUDController.deviceKey) private var deviceOn = true
     @AppStorage(NotchModule.liveKey) private var liveOn = true
     @AppStorage(NotchModule.downloadsKey) private var downloadsOn = true
+    @AppStorage(IslandCalendar.reminderKey) private var reminderOn = true
+    @AppStorage(IslandCalendar.leadKey) private var lead = 5
     @AppStorage(IslandPrefs.hoverOpenKey) private var hoverOpen = false
     @AppStorage(IslandPrefs.openDelayKey) private var openDelay = 1.0
     @AppStorage(IslandPrefs.closeDelayKey) private var closeDelay = 1.0
@@ -223,6 +241,17 @@ struct NotchSettings: View {
                           symbol: "music.note", isOn: $liveOn)
             }
             .onChange(of: liveOn) { _, on in module.setLive(on) }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                SectionLabel("Календарь")
+                Card {
+                    toggleRow("Напоминать о встречах", "Строка под вырезом перед началом, со ссылкой на звонок, если она есть",
+                              symbol: "calendar.badge.clock", isOn: $reminderOn)
+                    if reminderOn {
+                        stepperRow("Напоминать за", symbol: "clock", value: $lead, range: 1...30, unit: "мин")
+                    }
+                }
+                .animation(Springs.control, value: reminderOn)
+            }
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 SectionLabel("Помодоро")
                 Card {

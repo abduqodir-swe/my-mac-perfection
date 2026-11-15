@@ -193,16 +193,19 @@ struct EmptyDropZone: View {
     }
 }
 
-/// Вкладки развёрнутого острова — в полосе по бокам от выреза камеры: «Плеер» слева, «Полка» и
-/// «Таймер» справа. Подпись у выбранной вкладки выезжает, у остальных — значок (и число или время).
+/// Вкладки развёрнутого острова — в полосе по бокам от выреза камеры: «Плеер» и «Календарь» слева,
+/// «Полка» и «Таймер» справа. Подпись у выбранной вкладки выезжает, у остальных — значок (и число или время).
 struct IslandTabs: View {
     let model: IslandModel
 
     var body: some View {
         let count = model.shelf?.items.count ?? 0
         HStack(spacing: 0) {
-            tab(.player, symbol: "music.note", title: "Плеер", badge: nil)
-                .frame(maxWidth: .infinity)
+            HStack(spacing: 2) {
+                tab(.player, symbol: "music.note", title: "Плеер", badge: nil)
+                tab(.calendar, symbol: "calendar", title: "Календарь", badge: nil)
+            }
+            .frame(maxWidth: .infinity)
             Color.clear.frame(width: model.notch.width)
             HStack(spacing: 2) {
                 tab(.shelf, symbol: "tray", title: "Полка", badge: count > 0 ? "\(count)" : nil)

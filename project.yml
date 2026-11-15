@@ -60,6 +60,7 @@ targets:
         LSMinimumSystemVersion: "27.0"
         NSHumanReadableCopyright: ""
         NSAppleEventsUsageDescription: Чтобы узнать, какая папка открыта в Finder, и сохранить туда картинку из буфера.
+        NSCalendarsFullAccessUsageDescription: Чтобы показывать ближайшие встречи в острове и напоминать о них.
     settings:
       base:
         GENERATE_INFOPLIST_FILE: NO

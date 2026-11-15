@@ -5,5 +5,8 @@
 	<!-- Hardened Runtime: без этого Apple Events (AppleScript к Finder) запрещены -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- Hardened Runtime: доступ к Календарю (встречи в острове) -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
 </dict>
 </plist>

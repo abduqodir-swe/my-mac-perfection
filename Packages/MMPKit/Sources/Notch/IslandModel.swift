@@ -38,10 +38,14 @@ enum IslandContent: Equatable {
     case timer
     /// Файл скачался: строка под вырезом.
     case downloaded(URL)
+    /// Развёрнутый календарь.
+    case calendar
+    /// Напоминание о встрече: строка под вырезом.
+    case event(IslandEvent)
 
     var isIdle: Bool { self == .idle }
     /// Развёрнутый остров со вкладками.
-    var isExpanded: Bool { self == .player || self == .shelf || self == .timer }
+    var isExpanded: Bool { self == .player || self == .shelf || self == .timer || self == .calendar }
 }
 
 /// Состояние острова на одном экране. Вид рисует размер и содержимое по нему;
@@ -65,6 +69,7 @@ enum IslandContent: Equatable {
     @ObservationIgnored weak var shelf: ShelfStore?
     @ObservationIgnored weak var timer: IslandTimer?
     @ObservationIgnored weak var downloads: DownloadWatcher?
+    @ObservationIgnored weak var calendar: IslandCalendar?
 
     /// Что-то качается — в покое показываем прогресс (после таймера, раньше музыки).
     var downloadLive: Bool { geometry.hasNotch && !timerLive && !(downloads?.active.isEmpty ?? true) }
@@ -135,8 +140,12 @@ enum IslandContent: Equatable {
             let textW = Self.width(b.text, weight: .medium)
             let body = textW + 18 + Spacing.s + 2 * Spacing.xxl
             return CGSize(width: min(max(body, w + 120), Self.maxBannerWidth), height: h + Self.bannerBand)
-        case .player, .shelf, .timer:
+        case .player, .shelf, .timer, .calendar:
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.playerBand)
+        case .event(let e):
+            let textW = Self.width(e.title, weight: .medium)
+            return CGSize(width: min(max(textW + (e.joinURL == nil ? 120 : 250), w + 220), Self.maxBannerWidth),
+                          height: h + Self.downloadedBand)
         case .downloaded(let url):
             let textW = Self.width(url.lastPathComponent, weight: .medium)
             return CGSize(width: min(max(textW + 260, w + 220), Self.maxBannerWidth), height: h + Self.downloadedBand)
@@ -147,8 +156,8 @@ enum IslandContent: Equatable {
     var bottomRadius: CGFloat {
         switch content {
         case .idle: ((timerLive || downloadLive || live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
-        case .wings, .banner, .downloaded: Radius.islandWings
-        case .player, .shelf, .timer: Radius.islandExpanded
+        case .wings, .banner, .downloaded, .event: Radius.islandWings
+        case .player, .shelf, .timer, .calendar: Radius.islandExpanded
         }
     }
 
@@ -156,8 +165,8 @@ enum IslandContent: Equatable {
     var earRadius: CGFloat {
         switch content {
         case .idle: max((hovering || timerLive || downloadLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
-        case .wings, .banner, .downloaded: 7
-        case .player, .shelf, .timer: 14
+        case .wings, .banner, .downloaded, .event: 7
+        case .player, .shelf, .timer, .calendar: 14
         }
     }
 

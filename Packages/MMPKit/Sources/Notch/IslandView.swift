@@ -79,6 +79,13 @@ struct IslandContentView: View {
             case .timer:
                 TimerView(model: model)
                     .transition(.tab(from: .trailing))
+            case .calendar:
+                CalendarView(model: model)
+                    .transition(.tab(from: .leading))
+            case .event(let e):
+                EventReminderBanner(event: e, notchHeight: model.notch.height)
+                    .id(model.revision)
+                    .transition(.reveal)
             case .downloaded(let url):
                 DownloadedBanner(url: url, notchHeight: model.notch.height, shelf: model.shelf)
                     .id(model.revision)

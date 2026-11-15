@@ -1,0 +1,191 @@
+import AppKit
+import ApplicationServices
+import os
+
+/// Уведомление macOS, перенесённое в остров.
+struct MirroredNote: Equatable, Identifiable {
+    let id: String
+    let appName: String
+    let title: String
+    let subtitle: String?
+    let body: String?
+    let bundleID: String?
+
+    var icon: NSImage? {
+        bundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+            .map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+}
+
+/// Уведомления macOS в острове. Баннеры читаются через Accessibility из процесса NotificationCenter
+/// (проверено на macOS 27.3: элемент `AXNotificationCenterBanner`, поля с id title/subtitle/body,
+/// действия «Показать» и «Закрыть»). Системный баннер можно закрыть — тогда виден только наш.
+/// Список уведомлений (открытый Центр уведомлений) не трогаем.
+final class NotificationMirror {
+    var onNote: ((MirroredNote) -> Void)?
+
+    private let log: Logger
+    private var observer: AXObserver?
+    private var pid: pid_t = 0
+    private var seen: [String: Date] = [:]
+    private var launchObserver: NSObjectProtocol?
+
+    static let enabledKey = "module.notch.notifications"
+    static let dismissKey = "module.notch.notifications.dismiss"
+    static let bundleID = "com.apple.notificationcenterui"
+
+    init(log: Logger) {
+        self.log = log
+        UserDefaults.standard.register(defaults: [Self.enabledKey: true, Self.dismissKey: true])
+    }
+
+    func start() {
+        attach()
+        // NotificationCenter перезапускается системой — переподключаемся.
+        launchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            MainActor.assumeIsolated { if id == Self.bundleID { self?.attach() } }
+        }
+    }
+
+    func stop() {
+        detach()
+        if let launchObserver { NSWorkspace.shared.notificationCenter.removeObserver(launchObserver) }
+        launchObserver = nil
+    }
+
+    private func attach() {
+        detach()
+        guard AXIsProcessTrusted(),
+              let nc = NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).first else { return }
+        pid = nc.processIdentifier
+        var obs: AXObserver?
+        let callback: AXObserverCallback = { _, _, _, refcon in
+            guard let refcon else { return }
+            let me = Unmanaged<NotificationMirror>.fromOpaque(refcon).takeUnretainedValue()
+            MainActor.assumeIsolated { me.scan() }
+        }
+        guard AXObserverCreate(pid, callback, &obs) == .success, let obs else { return }
+        let app = AXUIElementCreateApplication(pid)
+        let ref = Unmanaged.passUnretained(self).toOpaque()
+        for n in [kAXWindowCreatedNotification, kAXCreatedNotification] {
+            AXObserverAddNotification(obs, app, n as CFString, ref)
+        }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
+        observer = obs
+        log.info("Уведомления: слежу за NotificationCenter")
+    }
+
+    private func detach() {
+        if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode) }
+        observer = nil
+    }
+
+    // MARK: Разбор
+
+    /// Новые баннеры в окнах NotificationCenter. Список уведомлений (много баннеров, большое окно) пропускаем.
+    private func scan() {
+        let app = AXUIElementCreateApplication(pid)
+        var windows: CFTypeRef?
+        AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows)
+        let now = Date()
+        seen = seen.filter { now.timeIntervalSince($0.value) < 600 }
+        for w in (windows as? [AXUIElement]) ?? [] {
+            guard Self.string(w, kAXSubroleAttribute) == "AXSystemDialog" else { continue }
+            var banners: [AXUIElement] = []
+            Self.collect(w, into: &banners, depth: 0)
+            log.debug("Уведомления: окно \(Int(Self.height(w))) pt, баннеров \(banners.count)")
+            // Открытый Центр уведомлений — это список, а не всплывший баннер: несколько баннеров
+            // сразу не трогаем (новые уведомления приходят по одному).
+            if banners.count > 1 { continue }
+            for b in banners {
+                guard let id = Self.string(b, kAXIdentifierAttribute), seen[id] == nil else { continue }
+                seen[id] = now
+                guard let note = Self.read(b, id: id) else { continue }
+                log.info("Уведомления: новое от \(note.appName, privacy: .public)")
+                if UserDefaults.standard.bool(forKey: Self.dismissKey) { Self.close(b) }
+                onNote?(note)
+            }
+        }
+    }
+
+    private static func collect(_ e: AXUIElement, into out: inout [AXUIElement], depth: Int) {
+        guard depth < 8 else { return }
+        if string(e, kAXSubroleAttribute) == "AXNotificationCenterBanner" {
+            out.append(e)
+            return
+        }
+        var children: CFTypeRef?
+        AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &children)
+        for c in (children as? [AXUIElement]) ?? [] { collect(c, into: &out, depth: depth + 1) }
+    }
+
+    private static func read(_ banner: AXUIElement, id: String) -> MirroredNote? {
+        var fields: [String: String] = [:]
+        var children: CFTypeRef?
+        AXUIElementCopyAttributeValue(banner, kAXChildrenAttribute as CFString, &children)
+        for c in (children as? [AXUIElement]) ?? [] {
+            if let key = string(c, kAXIdentifierAttribute), let value = string(c, kAXValueAttribute) { fields[key] = value }
+        }
+        // Имя приложения — первое поле описания: «Telegram, Заголовок, …».
+        let desc = string(banner, kAXDescriptionAttribute) ?? ""
+        let appName = desc.components(separatedBy: ", ").first ?? ""
+        guard let title = fields["title"] ?? (appName.isEmpty ? nil : appName) else { return nil }
+        let bundle = NSWorkspace.shared.runningApplications.first { $0.localizedName == appName }?.bundleIdentifier
+            ?? bundleForName(appName)
+        return MirroredNote(id: id, appName: appName.isEmpty ? title : appName, title: title,
+                            subtitle: fields["subtitle"], body: fields["body"], bundleID: bundle)
+    }
+
+    /// Приложение по отображаемому имени (если не запущено): ищем в «Программах».
+    private static func bundleForName(_ name: String) -> String? {
+        guard !name.isEmpty else { return nil }
+        for dir in ["/Applications", "/System/Applications", "/System/Applications/Utilities"] {
+            guard let items = try? FileManager.default.contentsOfDirectory(atPath: dir) else { continue }
+            for item in items where item.hasSuffix(".app") {
+                let url = URL(fileURLWithPath: dir).appendingPathComponent(item)
+                if FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "") == name {
+                    return Bundle(url: url)?.bundleIdentifier
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Закрыть системный баннер его же действием «Закрыть» (название действия локализовано).
+    private static func close(_ banner: AXUIElement) {
+        var names: CFArray?
+        AXUIElementCopyActionNames(banner, &names)
+        for action in (names as? [String]) ?? [] where action.contains("Name:Закрыть") || action.contains("Name:Close") {
+            AXUIElementPerformAction(banner, action as CFString)
+            return
+        }
+    }
+
+    private static func string(_ e: AXUIElement, _ attr: String) -> String? {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(e, attr as CFString, &v) == .success else { return nil }
+        let s = v as? String
+        return s?.isEmpty == true ? nil : s
+    }
+
+    private static func height(_ e: AXUIElement) -> CGFloat {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(e, kAXSizeAttribute as CFString, &v) == .success, let v,
+              CFGetTypeID(v) == AXValueGetTypeID() else { return 0 }
+        var size = CGSize.zero
+        AXValueGetValue(v as! AXValue, .cgSize, &size)
+        return size.height
+    }
+
+    /// Открыть приложение уведомления.
+    static func open(_ note: MirroredNote) {
+        guard let id = note.bundleID else { return }
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first {
+            app.activate()
+        } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+            NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        }
+    }
+}

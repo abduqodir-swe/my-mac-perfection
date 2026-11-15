@@ -61,6 +61,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SettingsTransfer.shared.startAutoBackup()
         #if DEBUG
         DebugCommands.install { [weak self] in self?.statusItem.toggleMenu() }
+        // Напоминание автору (только dev-копия, один раз): проверки острова на внешнем мониторе
+        // отложены до его подключения (15.11.2026).
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Self.remindExternalChecks() }
+        }
+        Self.remindExternalChecks()
         #endif
 
         if launchGuard.safeMode {
@@ -73,6 +79,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             OnboardingWindowController.shared.show()
         }
     }
+
+    #if DEBUG
+    static let externalReminderKey = "dev.reminder.externalMonitor"
+
+    static func remindExternalChecks() {
+        guard !UserDefaults.standard.bool(forKey: externalReminderKey),
+              NSScreen.screens.contains(where: { $0.safeAreaInsets.top == 0 }) else { return }
+        UserDefaults.standard.set(true, forKey: externalReminderKey)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            Toasts.shared.show("Монитор подключён: проверь на нём пилюлю острова, HUD и тосты",
+                               symbol: "display", tint: Palette.accent)
+        }
+    }
+    #endif
 
     func applicationWillTerminate(_ notification: Notification) {
         registry?.stopAll()

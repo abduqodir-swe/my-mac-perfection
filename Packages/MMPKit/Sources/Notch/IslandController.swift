@@ -78,7 +78,7 @@ final class IslandWindow {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let sticky: Bool = switch self.model.content {
-            case .downloaded, .event, .agent: true
+            case .downloaded, .event, .agent, .notification: true
             default: false
             }
             if sticky, self.model.hovering {

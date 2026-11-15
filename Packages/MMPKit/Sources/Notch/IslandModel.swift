@@ -44,6 +44,8 @@ enum IslandContent: Equatable {
     case event(IslandEvent)
     /// AI-агент ждёт ответа или закончил: строка под вырезом.
     case agent(AgentNotice)
+    /// Уведомление macOS: строка под вырезом.
+    case notification(MirroredNote)
 
     var isIdle: Bool { self == .idle }
     /// Развёрнутый остров со вкладками.
@@ -163,6 +165,10 @@ enum IslandContent: Equatable {
             let textW = max(Self.width(n.message ?? "Можно смотреть результат", weight: .medium),
                             Self.width("\(n.session.name) ждёт ответа · \(n.session.project)", weight: .semibold) * 0.92)
             return CGSize(width: min(max(textW + 190, w + 220), Self.maxBannerWidth), height: h + Self.downloadedBand)
+        case .notification(let n):
+            let line = [n.subtitle, n.body].compactMap { $0 }.joined(separator: " — ")
+            let textW = max(Self.width(n.title + " · " + n.appName, weight: .semibold), min(Self.width(line, weight: .regular), 380))
+            return CGSize(width: min(max(textW + 90, w + 200), 500), height: h + Self.noteBand)
         case .event(let e):
             let textW = Self.width(e.title, weight: .medium)
             return CGSize(width: min(max(textW + (e.joinURL == nil ? 120 : 250), w + 220), Self.maxBannerWidth),
@@ -177,7 +183,7 @@ enum IslandContent: Equatable {
     var bottomRadius: CGFloat {
         switch content {
         case .idle: ((agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
-        case .wings, .banner, .downloaded, .event, .agent: Radius.islandWings
+        case .wings, .banner, .downloaded, .event, .agent, .notification: Radius.islandWings
         case .player, .shelf, .timer, .calendar: Radius.islandExpanded
         }
     }
@@ -186,7 +192,7 @@ enum IslandContent: Equatable {
     var earRadius: CGFloat {
         switch content {
         case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
-        case .wings, .banner, .downloaded, .event, .agent: 7
+        case .wings, .banner, .downloaded, .event, .agent, .notification: 7
         case .player, .shelf, .timer, .calendar: 14
         }
     }
@@ -199,6 +205,7 @@ enum IslandContent: Equatable {
     static let timerSide: CGFloat = 58
     static let calendarBand: CGFloat = 200
     static let agentSide: CGFloat = 64
+    static let noteBand: CGFloat = 56
     static let downloadSide: CGFloat = 64
     static let downloadedBand: CGFloat = 44
     static let bannerBand: CGFloat = 34

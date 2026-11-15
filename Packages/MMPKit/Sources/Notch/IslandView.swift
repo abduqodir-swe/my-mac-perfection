@@ -88,6 +88,10 @@ struct IslandContentView: View {
             case .calendar:
                 CalendarView(model: model)
                     .transition(.tab(from: .leading))
+            case .notification(let n):
+                NotificationBanner(note: n, notchHeight: model.notch.height)
+                    .id(model.revision)
+                    .transition(.reveal)
             case .agent(let n):
                 AgentBanner(notice: n, notchHeight: model.notch.height)
                     .id(model.revision)

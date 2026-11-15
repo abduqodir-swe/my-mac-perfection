@@ -23,6 +23,7 @@ public final class NotchModule: Module {
     private(set) var downloads: DownloadWatcher?
     private(set) var calendar: IslandCalendar?
     private(set) var agents: AgentTracker?
+    private var notifications: NotificationMirror?
     static let agentsKey = "module.notch.agents"
     private var audioTap: SystemAudioTap?
     private var tapStopWork: DispatchWorkItem?
@@ -79,6 +80,15 @@ public final class NotchModule: Module {
             Haptics.tap()
         }
         if UserDefaults.standard.bool(forKey: Self.agentsKey) { ag.start() }
+        let nm = NotificationMirror(log: context.log)
+        notifications = nm
+        // Уведомление macOS — строкой из-под выреза (на экране с челкой; поверх развёрнутого — тоже).
+        nm.onNote = { [weak c] note in
+            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            w.show(.notification(note), for: 6)
+            Haptics.tap()
+        }
+        if UserDefaults.standard.bool(forKey: NotificationMirror.enabledKey) { nm.start() }
         let t = IslandTimer(log: context.log)
         c.timer = t
         timer = t
@@ -132,6 +142,8 @@ public final class NotchModule: Module {
         audioTap = nil
         agents?.stop()
         agents = nil
+        notifications?.stop()
+        notifications = nil
         controller?.stop()
         controller = nil
     }
@@ -142,6 +154,7 @@ public final class NotchModule: Module {
     func setLive(_ on: Bool) { controller?.liveEnabled = on }
     func setDownloads(_ on: Bool) { on ? downloads?.start() : downloads?.stop() }
     func setAgents(_ on: Bool) { on ? agents?.start() : agents?.stop() }
+    func setNotifications(_ on: Bool) { on ? notifications?.start() : notifications?.stop() }
 
     func updateAudioTap() {
         guard let tap = audioTap else { return }
@@ -223,6 +236,8 @@ public final class NotchModule: Module {
                 agents?.debugEvent(ag, p[2], tool: p.count > 3 ? p[3] : nil,
                                    message: p[2] == "Notification" ? "Claude needs your permission to use Bash" : nil)
             }
+        case "notes on": notifications?.start()
+        case "notes off": notifications?.stop()
         case "eq":
             // Перехват звука вручную (без музыки) — проверка запуска и разрешения.
             audioTap?.running == true ? audioTap?.stop() : audioTap?.start()
@@ -272,6 +287,8 @@ struct NotchSettings: View {
     @AppStorage(NotchModule.downloadsKey) private var downloadsOn = true
     @AppStorage(NotchModule.liveEQKey) private var liveEQ = true
     @AppStorage(NotchModule.agentsKey) private var agentsOn = true
+    @AppStorage(NotificationMirror.enabledKey) private var notesOn = true
+    @AppStorage(NotificationMirror.dismissKey) private var notesDismiss = true
     @AppStorage(AgentTracker.waitKey) private var agentWait = true
     @AppStorage(AgentTracker.doneKey) private var agentDone = true
     @State private var hooksTick = 0
@@ -320,6 +337,19 @@ struct NotchSettings: View {
                           symbol: "waveform", isOn: $liveEQ)
             }
             .onChange(of: liveEQ) { _, _ in module.updateAudioTap() }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                SectionLabel("Уведомления")
+                Card {
+                    toggleRow("Уведомления в острове", "Сообщения приложений появляются из челки. Читаются через «Универсальный доступ»",
+                              symbol: "bell.badge", isOn: $notesOn)
+                    if notesOn {
+                        toggleRow("Убирать системный баннер", "Чтобы не было двойного уведомления справа сверху. Уведомление при этом закрывается",
+                                  symbol: "rectangle.badge.xmark", isOn: $notesDismiss)
+                    }
+                }
+                .animation(Springs.control, value: notesOn)
+                .onChange(of: notesOn) { _, on in module.setNotifications(on) }
+            }
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 SectionLabel("AI-агенты")
                 Card {

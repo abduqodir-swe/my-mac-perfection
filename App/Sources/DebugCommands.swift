@@ -113,6 +113,12 @@ enum DebugCommands {
                                    windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)?
                     .cgEvent?.post(tap: .cghidEventTap)
             }
+        case "notifprobe":
+            NotificationProbe.start()
+        case "notifdump":
+            NotificationProbe.dumpNow()
+        case "nctoggle":
+            NotificationProbe.toggleCenter()
         case "toast":
             // toast <текст> — обычный тост (на экране с челкой уходит в остров).
             Toasts.shared.show(arg.isEmpty ? "Проверка тоста" : arg)

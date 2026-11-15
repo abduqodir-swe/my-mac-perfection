@@ -100,6 +100,9 @@ public final class NotchModule: Module {
         case "device": hud?.showDevice(force: true)
         case "power": hud?.debugPower("charge")
         case "low": hud?.debugPower("low")
+        case "devices":
+            let list = AudioOutput.outputDevices.map { "\($0.id == AudioOutput.device ? "●" : "○") \($0.shortName) [\($0.symbol)]" }
+            log?.notice("devices: \(list.joined(separator: ", "), privacy: .public)")
         case "np":
             let i = nowPlaying?.info
             let line = "np state=\(String(describing: nowPlaying?.state)) title=\(i?.title ?? "-") pos=\(i?.position() ?? -1)/\(i?.duration ?? -1) art=\(i?.artwork != nil)"

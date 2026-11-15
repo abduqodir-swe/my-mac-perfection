@@ -79,6 +79,75 @@ enum AudioOutput {
         return t == kAudioDeviceTransportTypeBluetooth || t == kAudioDeviceTransportTypeBluetoothLE
     }
 
+    /// Устройство вывода для выбора в плеере.
+    struct Device: Identifiable, Equatable {
+        let id: AudioDeviceID
+        let name: String
+        let transport: UInt32
+
+        var isBuiltIn: Bool { transport == kAudioDeviceTransportTypeBuiltIn }
+
+        var symbol: String {
+            switch transport {
+            case kAudioDeviceTransportTypeBuiltIn: "laptopcomputer"
+            case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
+                name.localizedCaseInsensitiveContains("airpods") ? "airpods" : "headphones"
+            case kAudioDeviceTransportTypeAirPlay: "airplayaudio"
+            case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: "tv"
+            case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate: "waveform"
+            default: "hifispeaker.fill"
+            }
+        }
+
+        /// Короткое имя для чипа: встроенные динамики — «Динамики Mac».
+        var shortName: String {
+            if isBuiltIn { return "Динамики Mac" }
+            return name.count > 20 ? String(name.prefix(19)) + "…" : name
+        }
+    }
+
+    /// Когда устройство переключили из плеера — HUD смены устройства в это время не нужен.
+    static var lastManualSwitch: Date?
+
+    /// Все устройства с выходом звука, кроме скрытых.
+    static var outputDevices: [Device] {
+        var addr = address(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &ids)
+        return ids.compactMap { id in
+            var streams = address(kAudioDevicePropertyStreams, kAudioDevicePropertyScopeOutput)
+            var ssize: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &ssize) == noErr, ssize > 0 else { return nil }
+            var hidden = UInt32(0)
+            var hsize = UInt32(MemoryLayout<UInt32>.size)
+            var haddr = address(kAudioDevicePropertyIsHidden)
+            AudioObjectGetPropertyData(id, &haddr, 0, nil, &hsize, &hidden)
+            guard hidden == 0 else { return nil }
+            var name: Unmanaged<CFString>?
+            var nsize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            var naddr = address(kAudioObjectPropertyName)
+            AudioObjectGetPropertyData(id, &naddr, 0, nil, &nsize, &name)
+            var t = UInt32(0)
+            var tsize = UInt32(MemoryLayout<UInt32>.size)
+            var taddr = address(kAudioDevicePropertyTransportType)
+            AudioObjectGetPropertyData(id, &taddr, 0, nil, &tsize, &t)
+            return Device(id: id, name: (name?.takeRetainedValue() as String?) ?? "?", transport: t)
+        }
+        // Встроенные — первыми, остальные по имени.
+        .sorted { ($0.isBuiltIn ? 0 : 1, $0.name) < ($1.isBuiltIn ? 0 : 1, $1.name) }
+    }
+
+    /// Сделать устройство выходом по умолчанию.
+    static func select(_ id: AudioDeviceID) {
+        var dev = id
+        var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
+        lastManualSwitch = Date()
+        AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil,
+                                   UInt32(MemoryLayout<AudioDeviceID>.size), &dev)
+    }
+
     /// Слушать смену устройства вывода по умолчанию. Возвращает функцию отписки.
     static func observeDefaultDevice(_ changed: @escaping @MainActor () -> Void) -> () -> Void {
         var addr = address(kAudioHardwarePropertyDefaultOutputDevice)

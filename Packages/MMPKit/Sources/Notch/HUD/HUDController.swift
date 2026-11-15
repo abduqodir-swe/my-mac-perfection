@@ -172,7 +172,9 @@ final class HUDController {
 
     func showDevice(force: Bool) {
         let id = AudioOutput.device
-        guard force || (id != lastDevice && deviceOn) else { lastDevice = id; return }
+        // Переключили из плеера — чип уже подсвечен, крылья поверх плеера не нужны.
+        let manual = AudioOutput.lastManualSwitch.map { Date().timeIntervalSince($0) < 2 } ?? false
+        guard force || (id != lastDevice && deviceOn && !manual) else { lastDevice = id; return }
         lastDevice = id
         let name = AudioOutput.isBuiltIn ? "Динамики Mac" : Self.short(AudioOutput.name)
         let symbol = AudioOutput.isBuiltIn ? "laptopcomputer"

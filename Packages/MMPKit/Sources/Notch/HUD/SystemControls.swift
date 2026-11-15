@@ -106,6 +106,11 @@ enum AudioOutput {
         }
     }
 
+    /// Значок текущего устройства вывода.
+    static var currentSymbol: String {
+        outputDevices.first { $0.id == device }?.symbol ?? "hifispeaker.fill"
+    }
+
     /// Когда устройство переключили из плеера — HUD смены устройства в это время не нужен.
     static var lastManualSwitch: Date?
 

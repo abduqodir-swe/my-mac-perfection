@@ -40,7 +40,8 @@ extension NowPlayingInfo {
 }
 
 /// Развёрнутый плеер в две колонки: крупная обложка слева, справа название, исполнитель,
-/// перемотка, кнопки и громкость — без пустот.
+/// перемотка, кнопки и звук. Кнопка устройства переворачивает остров карточкой:
+/// на обороте — экран «Выход звука».
 struct PlayerView: View {
     let model: IslandModel
     static let artwork: CGFloat = 86
@@ -49,11 +50,26 @@ struct PlayerView: View {
     private var notchHeight: CGFloat { model.notch.height }
 
     var body: some View {
+        let tint = player?.info?.colors.last ?? Palette.accent
+        FlipView(angle: model.devicesOpen ? 180 : 0) {
+            front
+        } back: {
+            SoundPanel(tint: tint, notch: model.notch) { model.setDevicesOpen(false) }
+        }
+        .animation(Self.flipAnimation, value: model.devicesOpen)
+        .onDisappear { model.setDevicesOpen(false) }
+    }
+
+    static var flipAnimation: Animation {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            ? .easeOut(duration: 0.15) : .spring(response: 0.55, dampingFraction: 0.78)
+    }
+
+    private var front: some View {
         Group {
             if let info = player?.info {
-                HStack(alignment: .top, spacing: Spacing.l) {
+                HStack(alignment: .center, spacing: Spacing.l) {
                     ArtworkView(info: info, size: Self.artwork, radius: 18)
-                        .padding(.top, 4)
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .center, spacing: Spacing.s) {
                             MarqueeText(text: info.cleanTitle, font: .system(size: 16, weight: .semibold))
@@ -79,14 +95,8 @@ struct PlayerView: View {
                             }
                         }
                         .padding(.top, Spacing.s)
-                        BottomRow(info: info, player: player,
-                                  showDevices: Binding(get: { model.devicesOpen }, set: { model.setDevicesOpen($0) }))
+                        BottomRow(info: info, player: player) { model.setDevicesOpen(true) }
                             .padding(.top, 4)
-                        if model.devicesOpen {
-                            DeviceList(tint: info.colors.last ?? Palette.accent) { model.setDevicesOpen(false) }
-                                .padding(.top, Spacing.s)
-                                .transition(.reveal)
-                        }
                     }
                     .id(info.trackKey)
                     .transition(.blurReplace)
@@ -106,8 +116,137 @@ struct PlayerView: View {
         .padding(.horizontal, Spacing.l + 2)
         .padding(.top, notchHeight + 8)
         .padding(.bottom, Spacing.m + 2)
-        .onDisappear { model.setDevicesOpen(false) }
-        .animation(Springs.island, value: model.devicesOpen)
+    }
+}
+
+/// Переворот карточкой вокруг горизонтальной оси. Сторона выбирается по текущему (анимируемому) углу:
+/// до 90° видна лицевая, после — оборотная, развёрнутая на 180°, чтобы читалась нормально.
+struct FlipView<Front: View, Back: View>: View, Animatable {
+    var angle: Double
+    @ViewBuilder let front: Front
+    @ViewBuilder let back: Back
+
+    init(angle: Double, @ViewBuilder front: () -> Front, @ViewBuilder back: () -> Back) {
+        self.angle = angle
+        self.front = front()
+        self.back = back()
+    }
+
+    nonisolated var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+
+    var body: some View {
+        let showBack = angle >= 90
+        ZStack {
+            front
+                .opacity(showBack ? 0 : 1)
+                .allowsHitTesting(!showBack)
+            back
+                .rotation3DEffect(.degrees(180), axis: (x: 1, y: 0, z: 0))
+                .opacity(showBack ? 1 : 0)
+                .allowsHitTesting(showBack)
+        }
+        // Чем ближе к ребру, тем сильнее затемнение — у карточки появляется объём.
+        .brightness(-0.35 * sin(angle * .pi / 180))
+        .rotation3DEffect(.degrees(angle), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
+    }
+}
+
+/// Оборот острова: «Выход звука». Сверху слева от выреза — «‹ Выход звука», по центру плитки
+/// устройств (кольцо цвета обложки у текущего перелетает к выбранному), внизу громкость во всю ширину.
+struct SoundPanel: View {
+    let tint: Color
+    let notch: CGSize
+    let back: () -> Void
+    @State private var devices = AudioOutput.outputDevices
+    @State private var current = AudioOutput.device
+    @Namespace private var ring
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Верхняя полоса: слева от выреза камеры — возврат и заголовок.
+            HStack(spacing: 2) {
+                Button(action: back) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold))
+                        Text("Выход звука").font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(Palette.textPrimary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(IslandPressStyle())
+                Spacer(minLength: notch.width + Spacing.l)
+            }
+            .padding(.leading, Spacing.l + 4)
+            .frame(height: notch.height)
+
+            GeometryReader { g in
+                let count = max(devices.count, 1)
+                let tile = min(124, g.size.width / CGFloat(count))
+                HStack(spacing: 0) {
+                    ForEach(devices) { d in
+                        DeviceTile(device: d, selected: d.id == current, tint: tint, ring: ring)
+                            .frame(width: tile)
+                            .onTapGesture { choose(d) }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .frame(height: 70)
+            .padding(.top, 6)
+
+            Spacer(minLength: Spacing.s)
+            VolumeSlider(tint: tint, wide: true)
+                .frame(height: 34)
+        }
+        .padding(.horizontal, Spacing.l + 2)
+        .padding(.bottom, Spacing.m + 2)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .onAppear {
+            devices = AudioOutput.outputDevices
+            current = AudioOutput.device
+        }
+    }
+
+    private func choose(_ d: AudioOutput.Device) {
+        guard d.id != current else { back(); return }
+        AudioOutput.select(d.id)
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { current = d.id }
+        Haptics.tap()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { back() }
+    }
+}
+
+/// Плитка устройства: круг со значком и подпись под ним; у выбранного — кольцо и заливка цветом обложки.
+struct DeviceTile: View {
+    let device: AudioOutput.Device
+    let selected: Bool
+    let tint: Color
+    let ring: Namespace.ID
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ZStack {
+                Circle().fill(selected ? tint.opacity(0.28) : Color.white.opacity(hovering ? 0.13 : 0.08))
+                if selected {
+                    Circle().strokeBorder(tint, lineWidth: 2)
+                        .matchedGeometryEffect(id: "ring", in: ring)
+                }
+                Image(systemName: device.symbol).font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(selected ? Palette.textPrimary : Palette.textSecondary)
+            }
+            .frame(width: 46, height: 46)
+            .scaleEffect(hovering ? 1.06 : 1)
+            Text(device.shortName).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                .foregroundStyle(selected ? Palette.textPrimary : Palette.textSecondary)
+                .padding(.horizontal, 4)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .animation(Springs.control, value: hovering)
     }
 }
 
@@ -167,73 +306,103 @@ struct MarqueeText: View {
 struct BottomRow: View {
     let info: NowPlayingInfo
     let player: NowPlaying?
-    @Binding var showDevices: Bool
+    let openDevices: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             Controls(playing: info.playing) { player?.send($0) }
                 .padding(.leading, -8)
             Spacer(minLength: Spacing.s)
-            OutputControls(tint: info.colors.last ?? Palette.accent, devicesOpen: showDevices) { showDevices.toggle() }
+            OutputControls(tint: info.colors.last ?? Palette.accent, openDevices: openDevices)
         }
         .frame(height: 34)
     }
 }
 
 /// Звук в плеере: значок динамика выдвигает ползунок громкости (по умолчанию спрятан),
-/// рядом — кнопка устройства вывода.
+/// рядом — кнопка устройства вывода (переворачивает остров на «Выход звука»).
 struct OutputControls: View {
     let tint: Color
-    let devicesOpen: Bool
     let openDevices: () -> Void
     @State private var expanded = false
-    @State private var value: Double = Double(AudioOutput.volume ?? 0)
-    @State private var muted = AudioOutput.muted
-    @State private var dragging = false
-    @State private var hovering = false
-    @State private var deviceSymbol = AudioOutput.outputDevices.first { $0.id == AudioOutput.device }?.symbol ?? "hifispeaker.fill"
+    @State private var deviceSymbol = AudioOutput.currentSymbol
 
     var body: some View {
         HStack(spacing: 2) {
             if expanded {
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.18))
-                        Capsule().fill(muted ? Palette.textSecondary : tint)
-                            .frame(width: max(g.size.width * value, 4))
-                    }
-                    .frame(height: hovering || dragging ? 7 : 4)
-                    .frame(maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { v in
-                            dragging = true
-                            value = min(max(v.location.x / g.size.width, 0), 1)
-                            if muted { AudioOutput.setMuted(false); muted = false }
-                            AudioOutput.setVolume(Float(value))
-                        }
-                        .onEnded { _ in dragging = false })
-                    .onHover { hovering = $0 }
-                }
-                .frame(width: 76, height: 16)
-                .padding(.trailing, 4)
-                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
-                                        removal: .opacity))
+                VolumeSlider(tint: tint, wide: false)
+                    .padding(.trailing, 4)
+                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                            removal: .opacity))
             }
-            SmallIslandButton(symbol: HUDController.volumeSymbol(value, muted: muted), active: expanded) {
+            SmallIslandButton(symbol: expanded ? "speaker.wave.2.fill" : "speaker.wave.2", active: expanded) {
                 expanded.toggle()
             }
             .disabled(!AudioOutput.hasVolume)
             .opacity(AudioOutput.hasVolume ? 1 : 0.4)
-            SmallIslandButton(symbol: deviceSymbol, active: devicesOpen, action: openDevices)
+            SmallIslandButton(symbol: deviceSymbol, active: false, action: openDevices)
         }
         .animation(Springs.island, value: expanded)
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            deviceSymbol = AudioOutput.currentSymbol
+        }
+    }
+}
+
+/// Полоса громкости: тянется мышью, подтягивает значение с устройства раз в полсекунды
+/// (видно и изменения с клавиш). Широкая — со значками тише/громче по краям.
+struct VolumeSlider: View {
+    let tint: Color
+    let wide: Bool
+    @State private var value: Double = Double(AudioOutput.volume ?? 0)
+    @State private var muted = AudioOutput.muted
+    @State private var dragging = false
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: Spacing.s) {
+            if wide {
+                Image(systemName: HUDController.volumeSymbol(value, muted: muted))
+                    .font(.system(size: 13, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(width: 22)
+                    .onTapGesture { AudioOutput.setMuted(!muted); muted = AudioOutput.muted }
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.18))
+                    Capsule().fill(muted ? Palette.textSecondary : tint)
+                        .frame(width: max(g.size.width * value, 4))
+                }
+                .frame(height: hovering || dragging ? 7 : 4)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        dragging = true
+                        value = min(max(v.location.x / g.size.width, 0), 1)
+                        if muted { AudioOutput.setMuted(false); muted = false }
+                        AudioOutput.setVolume(Float(value))
+                    }
+                    .onEnded { _ in dragging = false })
+                .onHover { hovering = $0 }
+            }
+            .frame(width: wide ? nil : 76, height: 16)
+            if wide {
+                Text("\(Int((muted ? 0 : value) * 100))%")
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(width: 38, alignment: .trailing)
+                    .contentTransition(.numericText())
+            }
+        }
         .animation(Springs.control, value: hovering || dragging)
+        .opacity(AudioOutput.hasVolume ? 1 : 0.4)
         .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
             guard !dragging else { return }
             value = Double(AudioOutput.volume ?? 0)
             muted = AudioOutput.muted
-            deviceSymbol = AudioOutput.outputDevices.first { $0.id == AudioOutput.device }?.symbol ?? "hifispeaker.fill"
         }
     }
 }
@@ -259,58 +428,6 @@ struct SmallIslandButton: View {
         .onHover { hovering = $0 }
         .animation(Springs.control, value: hovering)
         .animation(Springs.control, value: active)
-    }
-}
-
-/// Выпадающий список устройств вывода: по строке на устройство, у текущего — галочка.
-/// Выбрал — звук переключается сразу, список сворачивается.
-struct DeviceList: View {
-    let tint: Color
-    let close: () -> Void
-    @State private var devices = AudioOutput.outputDevices
-    @State private var current = AudioOutput.device
-    @State private var hovered: AudioDeviceID?
-    static let row: CGFloat = 30
-
-    static func height(for count: Int) -> CGFloat { CGFloat(max(count, 1)) * row + 8 }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(devices) { d in
-                let on = d.id == current
-                Button {
-                    AudioOutput.select(d.id)
-                    current = d.id
-                    Haptics.tap()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { close() }
-                } label: {
-                    HStack(spacing: Spacing.s) {
-                        Image(systemName: d.symbol).font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(on ? tint : Palette.textSecondary)
-                            .frame(width: 20)
-                        Text(d.isBuiltIn ? "Динамики Mac" : d.name).font(Typo.body).lineLimit(1)
-                            .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
-                        Spacer(minLength: Spacing.s)
-                        if on {
-                            Image(systemName: "checkmark").font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(tint)
-                                .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: Self.row)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(hovered == d.id ? 0.08 : 0)))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(IslandPressStyle())
-                .onHover { hovered = $0 ? d.id : (hovered == d.id ? nil : hovered) }
-            }
-        }
-        .padding(4)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
-        .animation(Springs.control, value: current)
-        .animation(Springs.control, value: hovered)
     }
 }
 

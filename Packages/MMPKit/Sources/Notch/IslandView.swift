@@ -56,7 +56,6 @@ struct IslandRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Springs.island, value: model.content)
         .animation(Springs.island, value: model.hovering)
-        .animation(Springs.island, value: model.playerExtra)
         .animation(Springs.island, value: model.live?.trackKey)
         .environment(\.colorScheme, .dark)
     }

@@ -90,6 +90,7 @@ final class IslandWindow {
         guard model.geometry.hasNotch, !model.content.isExpanded else { return }
         var tab = model.lastTab
         if tab == .player, model.player?.info == nil, model.shelfCount > 0 { tab = .shelf }
+        if model.timer?.state == .finished { tab = .timer }
         open(tab)
         Haptics.tap()
     }
@@ -140,6 +141,8 @@ final class IslandWindow {
     /// Возвращает true, если событие наше (его не надо отдавать дальше).
     func scroll(_ e: NSEvent) -> Bool {
         guard model.geometry.hasNotch, e.hasPreciseScrollingDeltas else { return false }
+        // На полке горизонтальная прокрутка листает плитки — её не трогаем.
+        if model.content == .shelf, abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) { return false }
         // Инерция после отрыва пальцев — не жест.
         if !e.momentumPhase.isEmpty { return true }
         // Направление пальцев, независимо от «естественной» прокрутки.
@@ -304,6 +307,7 @@ final class IslandController: ToastPresenter {
     }
     weak var nowPlaying: NowPlaying?
     weak var shelf: ShelfStore?
+    weak var timer: IslandTimer?
     /// changeCount буфера перетаскивания на момент нажатия кнопки мыши:
     /// изменился — значит, тянут не окно, а содержимое (файл, картинку, текст).
     private var dragBase = NSPasteboard(name: .drag).changeCount
@@ -383,6 +387,7 @@ final class IslandController: ToastPresenter {
                 let w = IslandWindow(id: id, geometry: g)
                 w.model.player = nowPlaying
                 w.model.shelf = shelf
+                w.model.timer = timer
                 w.model.liveEnabled = liveEnabled
                 w.model.onTap = { [weak w] in w?.openExpanded() }
                 windows[id] = w

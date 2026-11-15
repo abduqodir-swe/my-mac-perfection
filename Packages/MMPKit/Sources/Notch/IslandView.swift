@@ -33,6 +33,7 @@ struct IslandRootView: View {
         .animation(Springs.island, value: model.content)
         .animation(Springs.island, value: model.hovering)
         .animation(Springs.island, value: model.live?.trackKey)
+        .animation(Springs.island, value: model.timerLive)
         .environment(\.colorScheme, .dark)
     }
 }
@@ -45,7 +46,10 @@ struct IslandContentView: View {
         ZStack(alignment: .top) {
             switch model.content {
             case .idle:
-                if let live = model.live {
+                if model.timerLive, let timer = model.timer {
+                    TimerLiveView(timer: timer, notch: model.notch)
+                        .transition(.reveal)
+                } else if let live = model.live {
                     LiveMusicView(info: live, notch: model.notch, nudge: model.nudge)
                         .transition(.reveal)
                 } else if model.shelfCount > 0 {
@@ -65,6 +69,9 @@ struct IslandContentView: View {
                     .transition(.tab(from: .leading))
             case .shelf:
                 ShelfView(model: model)
+                    .transition(.tab(from: .trailing))
+            case .timer:
+                TimerView(model: model)
                     .transition(.tab(from: .trailing))
             }
         }

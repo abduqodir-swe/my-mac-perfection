@@ -19,6 +19,7 @@ public final class NotchModule: Module {
     private(set) var hud: HUDController?
     private(set) var nowPlaying: NowPlaying?
     private(set) var shelf: ShelfStore?
+    private(set) var timer: IslandTimer?
     private var log: Logger?
 
     public init() {}
@@ -35,6 +36,14 @@ public final class NotchModule: Module {
         let shelfStore = ShelfStore(log: context.log)
         c.shelf = shelfStore
         shelf = shelfStore
+        let t = IslandTimer(log: context.log)
+        c.timer = t
+        timer = t
+        // Время вышло — остров с челкой сам раскрывается на вкладке таймера.
+        t.onFinish = { [weak c] in
+            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            w.open(.timer)
+        }
         c.start()
         controller = c
         let h = HUDController(island: c, log: context.log)
@@ -60,6 +69,8 @@ public final class NotchModule: Module {
         nowPlaying?.stop()
         nowPlaying = nil
         shelf = nil
+        timer?.suspend()
+        timer = nil
         controller?.stop()
         controller = nil
     }
@@ -108,6 +119,15 @@ public final class NotchModule: Module {
             if let w = c.window(for: screen) { w.dragMoved(NSPoint(x: w.model.geometry.notch.midX, y: w.model.geometry.screenFrame.maxY - 20)) }
         case "dragend": c.window(for: screen)?.dragEnded()
         case "shelfclear": shelf?.clear()
+        case "timer": c.window(for: screen)?.open(.timer)
+        case let a where a.hasPrefix("timer "):
+            // timer <секунды> | timer stop | timer pause
+            let v = String(a.dropFirst(6))
+            switch v {
+            case "stop": timer?.stop()
+            case "pause": timer?.toggle()
+            default: timer?.start(Double(v) ?? 60)
+            }
         case let a where a.hasPrefix("pull "):
             c.window(for: screen)?.model.pull = CGFloat(Double(a.dropFirst(5)) ?? 0)
         case let a where a.hasPrefix("add "):

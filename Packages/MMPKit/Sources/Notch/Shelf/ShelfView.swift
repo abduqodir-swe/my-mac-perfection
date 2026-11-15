@@ -193,38 +193,56 @@ struct EmptyDropZone: View {
     }
 }
 
-/// Вкладки развёрнутого острова — в полосе по бокам от выреза камеры: «Плеер» слева, «Полка N» справа.
+/// Вкладки развёрнутого острова — в полосе по бокам от выреза камеры: «Плеер» слева, «Полка» и
+/// «Таймер» справа. Подпись у выбранной вкладки выезжает, у остальных — значок (и число или время).
 struct IslandTabs: View {
     let model: IslandModel
 
     var body: some View {
         let count = model.shelf?.items.count ?? 0
         HStack(spacing: 0) {
-            tab("Плеер", symbol: "music.note", selected: model.content == .player) { model.switchTab(.player) }
+            tab(.player, symbol: "music.note", title: "Плеер", badge: nil)
                 .frame(maxWidth: .infinity)
             Color.clear.frame(width: model.notch.width)
-            tab(count > 0 ? "Полка \(count)" : "Полка", symbol: "tray", selected: model.content == .shelf) {
-                model.switchTab(.shelf)
+            HStack(spacing: 2) {
+                tab(.shelf, symbol: "tray", title: "Полка", badge: count > 0 ? "\(count)" : nil)
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    tab(.timer, symbol: "timer", title: "Таймер", badge: timerBadge(ctx.date))
+                }
             }
             .frame(maxWidth: .infinity)
         }
         .frame(height: model.notch.height)
+        .animation(Springs.control, value: model.content)
     }
 
-    private func tab(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
+    private func timerBadge(_ now: Date) -> String? {
+        guard let t = model.timer, t.isActive else { return nil }
+        return t.state == .finished ? "0:00" : IslandTimer.format(t.remaining(at: now))
+    }
+
+    private func tab(_ which: IslandContent, symbol: String, title: String, badge: String?) -> some View {
+        let selected = model.content == which
+        return Button { model.switchTab(which) } label: {
+            HStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-                Text(title).font(.system(size: 12, weight: .semibold)).contentTransition(.numericText())
+                if selected {
+                    Text(title).font(.system(size: 12, weight: .semibold))
+                        .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))
+                }
+                if let badge {
+                    Text(badge).font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .contentTransition(.numericText())
+                }
             }
             .foregroundStyle(selected ? Palette.textPrimary : Palette.textSecondary)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, selected ? 10 : 7)
             .frame(height: 22)
             .background(Capsule().fill(Color.white.opacity(selected ? 0.13 : 0)))
             .contentShape(Capsule())
+            .fixedSize()
         }
         .buttonStyle(IslandPressStyle())
-        .animation(Springs.control, value: selected)
     }
 }
 

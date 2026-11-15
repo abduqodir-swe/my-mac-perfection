@@ -43,6 +43,8 @@ targets:
         product: Input
       - package: MMPKit
         product: Clipboard
+      - package: MMPKit
+        product: Notch
     info:
       path: App/Resources/Info.plist
       properties:

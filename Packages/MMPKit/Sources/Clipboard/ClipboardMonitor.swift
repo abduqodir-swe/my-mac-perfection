@@ -152,7 +152,15 @@ final class ClipboardMonitor {
         case .color: "Скопирован цвет \(item.title)"
         default: "Скопировано"
         }
-        Toasts.shared.show(text, symbol: "doc.on.clipboard", tint: ModuleColor.clipboard.color)
+        // В крыльях острова: слева «Скопировано», справа что именно (файлы — строкой под вырезом).
+        let wings: ToastWings? = switch item.kind {
+        case .image: ToastWings("Скопировано", "картинка")
+        case .link: ToastWings("Скопировано", "ссылка")
+        case .color: ToastWings("Скопировано", item.title)
+        case .file: nil
+        default: ToastWings("Скопировано")
+        }
+        Toasts.shared.show(text, symbol: "doc.on.clipboard", tint: ModuleColor.clipboard.color, wings: wings)
     }
 }
 

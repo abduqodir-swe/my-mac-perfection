@@ -18,6 +18,7 @@ let package = Package(
         .library(name: "MacFixes", targets: ["MacFixes"]),
         .library(name: "Input", targets: ["Input"]),
         .library(name: "Clipboard", targets: ["Clipboard"]),
+        .library(name: "Notch", targets: ["Notch"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
@@ -42,6 +43,11 @@ let package = Package(
         .target(
             name: "Clipboard",
             dependencies: ["Core", "KeyboardShortcuts", .product(name: "GRDB", package: "GRDB.swift")],
+            swiftSettings: isolation
+        ),
+        .target(
+            name: "Notch",
+            dependencies: ["Core"],
             swiftSettings: isolation
         ),
         .target(

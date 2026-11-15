@@ -3,6 +3,7 @@ import Clipboard
 import Core
 import Input
 import MacFixes
+import Notch
 import KeyboardShortcuts
 import TestModules
 
@@ -31,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.notice("Запуск \(Bundle.main.bundleIdentifier ?? "?", privacy: .public) \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?", privacy: .public)")
 
         launchGuard = LaunchGuard()
-        var modules: [any Module] = [ClipboardModule(), MacFixesModule(), InputModule()]
+        var modules: [any Module] = [NotchModule(), ClipboardModule(), MacFixesModule(), InputModule()]
         #if DEBUG
         modules += [KeyCounterModule(), CrashModule()]
         #endif

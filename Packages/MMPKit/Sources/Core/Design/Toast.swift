@@ -1,10 +1,33 @@
 import AppKit
 import SwiftUI
 
+/// Короткая форма тоста для крыльев острова: слева подпись, справа значение.
+public struct ToastWings: Sendable {
+    public let leading: String
+    public let trailing: String?
+    public init(_ leading: String, _ trailing: String? = nil) { self.leading = leading; self.trailing = trailing }
+}
+
+public struct ToastMessage: Sendable {
+    public let text: String
+    public let symbol: String
+    public let tint: Color
+    public let wings: ToastWings?
+}
+
+/// Кто может показать тост вместо панели — остров на экране с челкой.
+/// Возвращает false, если на этом экране показать не может.
+public protocol ToastPresenter: AnyObject {
+    func present(_ message: ToastMessage, on screen: NSScreen) -> Bool
+}
+
 /// Тост: пилюля-панель со значком и короткой фразой у верхнего края активного экрана.
-/// В фазе 3 подтверждения на экране с челкой переедут в «крылья» острова.
+/// На экране с челкой тост показывает остров (если модуль «Остров» работает).
 public final class Toasts {
     public static let shared = Toasts()
+
+    /// Ставит модуль «Остров» на время своей работы.
+    public weak var presenter: ToastPresenter?
 
     private let panel: NSPanel
     private let model = ToastModel()
@@ -24,8 +47,16 @@ public final class Toasts {
     }
 
     /// Новое сообщение сразу заменяет предыдущее.
-    public func show(_ text: String, symbol: String = "checkmark.circle.fill", tint: Color = Palette.success) {
+    public func show(_ text: String, symbol: String = "checkmark.circle.fill", tint: Color = Palette.success,
+                     wings: ToastWings? = nil) {
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let message = ToastMessage(text: text, symbol: symbol, tint: tint, wings: wings)
+        if let s = screen, let presenter, presenter.present(message, on: s) {
+            hideWork?.cancel()
+            model.visible = false
+            panel.orderOut(nil)
+            return
+        }
         if let s = screen {
             panel.setFrameOrigin(NSPoint(x: s.frame.midX - Self.size.width / 2, y: s.visibleFrame.maxY - Self.size.height - 4))
         }

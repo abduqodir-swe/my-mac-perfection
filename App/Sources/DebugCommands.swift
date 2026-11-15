@@ -5,6 +5,7 @@ import Clipboard
 import Core
 import Input
 import MacFixes
+import Notch
 
 /// Только в dev-сборке: команды для самопроверки без мыши.
 /// Команда пишется в ~/Library/Caches/<bundle id>-cmd.txt, затем `kill -USR1 <pid>`.
@@ -98,6 +99,12 @@ enum DebugCommands {
             (ModuleRegistry.shared.module("clipboard") as? ClipboardModule)?.openPanel()
         case "cliplegacy":
             (ModuleRegistry.shared.module("clipboard") as? ClipboardModule)?.importLegacy()
+        case "island":
+            // island [demo|volume|charge|cut|banner|hover] — показать состояние острова.
+            (ModuleRegistry.shared.module("notch") as? NotchModule)?.debugShow(arg)
+        case "toast":
+            // toast <текст> — обычный тост (на экране с челкой уходит в остров).
+            Toasts.shared.show(arg.isEmpty ? "Проверка тоста" : arg)
         case "clean":
             (ModuleRegistry.shared.module("input") as? InputModule)?.startCleaning()
         case "type":

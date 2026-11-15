@@ -147,9 +147,10 @@ final class FinderFix {
             guard let self, pb.changeCount != before,
                   let urls = pb.readObjects(forClasses: [NSURL.self], options: Self.fileOnly) as? [URL], !urls.isEmpty else { return }
             let n = urls.count
-            let text = "Скопировано \(n) \(ModuleRegistry.plural(n, "объект", "объекта", "объектов"))"
+            let count = "\(n) \(ModuleRegistry.plural(n, "объект", "объекта", "объектов"))"
             self.log.info("Скопировано объектов: \(n)")
-            Toasts.shared.show(text, symbol: "doc.on.doc", tint: ModuleColor.finder.color)
+            Toasts.shared.show("Скопировано \(count)", symbol: "doc.on.doc", tint: ModuleColor.finder.color,
+                               wings: ToastWings("Скопировано", count))
         }
     }
 
@@ -176,8 +177,9 @@ final class FinderFix {
             if self.tagEnabled { CutTag.mark(self.cutURLs) }
             let n = self.cutURLs.count
             self.log.info("Вырезано объектов: \(n)")
-            Toasts.shared.show("Вырезано \(n) \(ModuleRegistry.plural(n, "объект", "объекта", "объектов"))",
-                               symbol: "scissors", tint: ModuleColor.finder.color)
+            let count = "\(n) \(ModuleRegistry.plural(n, "объект", "объекта", "объектов"))"
+            Toasts.shared.show("Вырезано \(count)", symbol: "scissors", tint: ModuleColor.finder.color,
+                               wings: ToastWings("Вырезано", count))
         }
     }
 

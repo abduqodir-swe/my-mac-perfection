@@ -32,6 +32,10 @@ targets:
     sources:
       - path: App/Sources
       - path: App/Resources
+      # «Сейчас играет»: адаптер грузится системным perl, в приложение не линкуется (BSD-3).
+      - path: Vendor/MediaRemoteAdapter
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: MMPKit
         product: Core

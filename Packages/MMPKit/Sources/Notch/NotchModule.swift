@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import SwiftUI
+import os
 
 /// «Остров»: живой остров в челке и пилюля на внешнем мониторе.
 /// Сейчас: крылья и строка под вырезом для подтверждений других модулей.
@@ -15,11 +16,14 @@ public final class NotchModule: Module {
 
     private(set) var controller: IslandController?
     private(set) var hud: HUDController?
+    private(set) var nowPlaying: NowPlaying?
+    private var log: Logger?
 
     public init() {}
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         UserDefaults.standard.register(defaults: [Self.toastsKey: true])
+        log = context.log
         let c = IslandController(log: context.log)
         c.routesToasts = UserDefaults.standard.bool(forKey: Self.toastsKey)
         c.start()
@@ -27,6 +31,13 @@ public final class NotchModule: Module {
         let h = HUDController(island: c, log: context.log)
         h.start(input: context.input)
         hud = h
+        let np = NowPlaying(log: context.log)
+        np.onChange = { old, new in
+            guard old?.title != new?.title || old?.playing != new?.playing else { return }
+            context.log.info("Сейчас играет: \(new.map { "\($0.playing ? "▶" : "⏸") \($0.title) — \($0.artist) [\($0.bundleID)]" } ?? "ничего", privacy: .public)")
+        }
+        np.start()
+        nowPlaying = np
         switch context.input.state {
         case .running: return .running
         case .suspended: return .limited("HUD громкости и яркости выключен аварийной комбинацией")
@@ -38,6 +49,8 @@ public final class NotchModule: Module {
     public func deactivate() {
         hud?.stop()
         hud = nil
+        nowPlaying?.stop()
+        nowPlaying = nil
         controller?.stop()
         controller = nil
     }
@@ -81,6 +94,10 @@ public final class NotchModule: Module {
         case "device": hud?.showDevice(force: true)
         case "power": hud?.debugPower("charge")
         case "low": hud?.debugPower("low")
+        case "np":
+            let i = nowPlaying?.info
+            let line = "np state=\(String(describing: nowPlaying?.state)) title=\(i?.title ?? "-") pos=\(i?.position() ?? -1)/\(i?.duration ?? -1) art=\(i?.artwork != nil)"
+            log?.notice("\(line, privacy: .public)")
         default: demo()
         }
     }

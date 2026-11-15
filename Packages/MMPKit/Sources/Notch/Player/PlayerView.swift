@@ -15,6 +15,27 @@ extension NowPlayingInfo {
 
     /// Ключ трека: смена — новая анимация обложки.
     var trackKey: String { title + "\u{1F}" + artist }
+
+    var appName: String {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+            .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? bundleID
+    }
+
+    /// Название без мусора видеосайтов: повтор исполнителя в начале, «(Official Music Video)»,
+    /// «[Copyright Free]», «No.158» и подобное.
+    var cleanTitle: String {
+        var t = title
+        if !artist.isEmpty {
+            for sep in [" - ", " – ", " — "] where t.lowercased().hasPrefix(artist.lowercased() + sep) {
+                t = String(t.dropFirst(artist.count + sep.count))
+            }
+        }
+        let junk = #"(?i)\s*[\(\[][^\)\]]*(official|video|audio|lyric|lyrics|clip|copyright|visualizer|hd|4k|mv|премьера|клип)[^\)\]]*[\)\]]"#
+        t = t.replacingOccurrences(of: junk, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"(?i)\s*No\.\s*\d+\s*$"#, with: "", options: .regularExpression)
+        t = t.trimmingCharacters(in: .whitespaces)
+        return t.isEmpty ? title : t
+    }
 }
 
 /// Развёрнутый плеер: обложка, название, эквалайзер, перемотка, управление.
@@ -29,7 +50,7 @@ struct PlayerView: View {
                     HStack(spacing: Spacing.m) {
                         ArtworkView(info: info, size: 58, radius: 14)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(info.title).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
+                            Text(info.cleanTitle).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
                                 .lineLimit(1)
                             Text(info.artist.isEmpty ? info.album : info.artist).font(Typo.caption)
                                 .foregroundStyle(Palette.textSecondary).lineLimit(1)
@@ -40,7 +61,18 @@ struct PlayerView: View {
                         Equalizer(playing: info.playing, colors: info.colors, barWidth: 3, height: 22)
                     }
                     HStack(spacing: Spacing.m) {
-                        Scrubber(info: info) { player?.seek(to: $0) }
+                        if info.duration ?? 0 > 0 {
+                            Scrubber(info: info) { player?.seek(to: $0) }
+                        } else {
+                            // Источник не отдаёт длительность (видео в браузере) — вместо пустой полосы откуда звук.
+                            HStack(spacing: 6) {
+                                if let icon = info.appIcon {
+                                    Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+                                }
+                                Text(info.appName).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                                Spacer(minLength: 0)
+                            }
+                        }
                         Controls(playing: info.playing) { player?.send($0) }
                     }
                 }

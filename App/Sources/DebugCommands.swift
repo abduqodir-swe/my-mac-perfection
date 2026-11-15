@@ -45,7 +45,7 @@ enum DebugCommands {
             }
             SettingsWindowController.shared.show(page)
         case "onboarding":
-            OnboardingWindowController.shared.show()
+            OnboardingWindowController.shared.debugStep(arg)
         case "key":
             // key cut|copy|paste — ⌘X/⌘C/⌘V через HID: проходит через наш перехватчик, как нажатие пальцем.
             let codes: [String: CGKeyCode] = ["cut": 7, "copy": 8, "paste": 9, "quit": 12, "close": 13]

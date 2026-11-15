@@ -74,7 +74,7 @@ struct ShelfView: View {
     }
 
     static func summary(_ n: Int) -> String {
-        "\(n) \(ModuleRegistry.plural(n, "файл", "файла", "файлов")) · перетащи в любое окно"
+        "\(n) \(ModuleRegistry.plural(n, "файл", "файла", "файлов"))"
     }
 }
 

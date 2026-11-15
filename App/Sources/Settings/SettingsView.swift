@@ -13,6 +13,8 @@ final class SettingsWindowController {
         if let page { nav.page = page }
         window.show()
     }
+
+    func close() { window.close() }
 }
 
 enum SettingsPage: Hashable {

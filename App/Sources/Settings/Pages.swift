@@ -44,6 +44,15 @@ struct OverviewPage: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 240)
                 }
+                Row("Знакомство", subtitle: "Остров покажет приветствие и разрешения ещё раз") {
+                    EmptyView()
+                } trailing: {
+                    Button("Показать") {
+                        SettingsWindowController.shared.close()
+                        OnboardingWindowController.shared.show()
+                    }
+                    .buttonStyle(.secondary)
+                }
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 SectionLabel("Эта копия")

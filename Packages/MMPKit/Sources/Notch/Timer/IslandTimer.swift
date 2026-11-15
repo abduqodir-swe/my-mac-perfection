@@ -28,7 +28,11 @@ import os
         }
     }
 
-    private(set) var state: State = .idle
+    private(set) var state: State = .idle {
+        didSet { if state != oldValue { onStateChange?() } }
+    }
+    /// Состояние сменилось (старт, пауза, конец).
+    @ObservationIgnored var onStateChange: (() -> Void)?
     var mode: Mode = .simple {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey) }
     }

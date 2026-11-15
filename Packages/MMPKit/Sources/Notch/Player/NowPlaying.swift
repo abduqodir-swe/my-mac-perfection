@@ -51,6 +51,8 @@ struct NowPlayingInfo: Equatable {
     }
     /// Вызывается при смене трека или паузы (для острова).
     @ObservationIgnored var onChange: ((NowPlayingInfo?, NowPlayingInfo?) -> Void)?
+    /// Любое обновление данных (для перерисовки острова).
+    @ObservationIgnored var onUpdate: (() -> Void)?
 
     @ObservationIgnored private var process: Process?
     @ObservationIgnored private var payload: [String: Any] = [:]
@@ -186,6 +188,7 @@ struct NowPlayingInfo: Equatable {
         let old = info
         info = new
         onChange?(old, new)
+        onUpdate?()
     }
 
     private static func parse(_ d: [String: Any], previous: NowPlayingInfo?) -> NowPlayingInfo? {

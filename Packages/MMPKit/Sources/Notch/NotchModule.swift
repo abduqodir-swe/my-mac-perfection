@@ -20,6 +20,8 @@ public final class NotchModule: Module {
     private(set) var nowPlaying: NowPlaying?
     private(set) var shelf: ShelfStore?
     private(set) var timer: IslandTimer?
+    private(set) var downloads: DownloadWatcher?
+    static let downloadsKey = "module.notch.downloads"
     private var log: Logger?
 
     public init() {}
@@ -36,6 +38,18 @@ public final class NotchModule: Module {
         let shelfStore = ShelfStore(log: context.log)
         c.shelf = shelfStore
         shelf = shelfStore
+        UserDefaults.standard.register(defaults: [Self.downloadsKey: true])
+        let dw = DownloadWatcher(log: context.log)
+        c.downloads = dw
+        downloads = dw
+        // Скачалось — строка под вырезом на экране с челкой.
+        dw.onFinish = { [weak c] url in
+            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            if w.model.content.isExpanded { return }
+            w.show(.downloaded(url), for: 5)
+            Haptics.tap()
+        }
+        if UserDefaults.standard.bool(forKey: Self.downloadsKey) { dw.start() }
         let t = IslandTimer(log: context.log)
         c.timer = t
         timer = t
@@ -71,6 +85,8 @@ public final class NotchModule: Module {
         shelf = nil
         timer?.suspend()
         timer = nil
+        downloads?.stop()
+        downloads = nil
         controller?.stop()
         controller = nil
     }
@@ -79,6 +95,7 @@ public final class NotchModule: Module {
 
     func setRoutesToasts(_ on: Bool) { controller?.routesToasts = on }
     func setLive(_ on: Bool) { controller?.liveEnabled = on }
+    func setDownloads(_ on: Bool) { on ? downloads?.start() : downloads?.stop() }
 
     /// Показ всех состояний подряд на экране с челкой — для настроек и самопроверки.
     public func demo() {
@@ -119,6 +136,11 @@ public final class NotchModule: Module {
             if let w = c.window(for: screen) { w.dragMoved(NSPoint(x: w.model.geometry.notch.midX, y: w.model.geometry.screenFrame.maxY - 20)) }
         case "dragend": c.window(for: screen)?.dragEnded()
         case "shelfclear": shelf?.clear()
+        case "dl":
+            let m = c.window(for: screen)?.model
+            log?.notice("dl: watcher=\(m?.downloads != nil) active=\(m?.downloads?.active.count ?? -1) live=\(m?.downloadLive ?? false) timerLive=\(m?.timerLive ?? false) content=\(String(describing: m?.content), privacy: .public)")
+        case let a where a.hasPrefix("downloaded "):
+            c.window(for: screen)?.show(.downloaded(URL(fileURLWithPath: String(a.dropFirst(11)))), for: 5)
         case "timer": c.window(for: screen)?.open(.timer)
         case let a where a.hasPrefix("timer "):
             // timer <секунды> | timer stop | timer pause
@@ -163,6 +185,7 @@ struct NotchSettings: View {
     @AppStorage(HUDController.powerKey) private var powerOn = true
     @AppStorage(HUDController.deviceKey) private var deviceOn = true
     @AppStorage(NotchModule.liveKey) private var liveOn = true
+    @AppStorage(NotchModule.downloadsKey) private var downloadsOn = true
     @AppStorage(IslandPrefs.hoverOpenKey) private var hoverOpen = false
     @AppStorage(IslandPrefs.openDelayKey) private var openDelay = 1.0
     @AppStorage(IslandPrefs.closeDelayKey) private var closeDelay = 1.0
@@ -191,7 +214,10 @@ struct NotchSettings: View {
                           symbol: "bolt", isOn: $powerOn)
                 toggleRow("Устройство звука", "Подключились наушники или колонка — название и громкость",
                           symbol: "headphones", isOn: $deviceOn)
+                toggleRow("Загрузки", "Прогресс скачивания у челки, по окончании — файл можно утащить или положить на полку",
+                          symbol: "arrow.down.circle", isOn: $downloadsOn)
             }
+            .onChange(of: downloadsOn) { _, on in module.setDownloads(on) }
             Card {
                 toggleRow("Музыка в покое", "Пока играет музыка, у челки видны обложка и эквалайзер. Клик по острову открывает плеер",
                           symbol: "music.note", isOn: $liveOn)

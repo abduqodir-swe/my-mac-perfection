@@ -69,8 +69,18 @@ final class IslandWindow {
         if model.content.isExpanded { returnToTab = model.content }
         model.content = content
         hideWork?.cancel()
+        scheduleHide(after: seconds)
+    }
+
+    /// Убрать показанное через `seconds`. Строка «Скачано» не уходит, пока курсор над ней.
+    private func scheduleHide(after seconds: TimeInterval) {
+        hideWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
+            if case .downloaded = self.model.content, self.model.hovering {
+                self.scheduleHide(after: 1.5)
+                return
+            }
             let back = self.model.hovering ? self.returnToTab : nil
             self.returnToTab = nil
             self.model.content = back ?? .idle
@@ -308,6 +318,7 @@ final class IslandController: ToastPresenter {
     weak var nowPlaying: NowPlaying?
     weak var shelf: ShelfStore?
     weak var timer: IslandTimer?
+    weak var downloads: DownloadWatcher?
     /// changeCount буфера перетаскивания на момент нажатия кнопки мыши:
     /// изменился — значит, тянут не окно, а содержимое (файл, картинку, текст).
     private var dragBase = NSPasteboard(name: .drag).changeCount
@@ -315,8 +326,17 @@ final class IslandController: ToastPresenter {
 
     init(log: Logger) { self.log = log }
 
+    /// Сдвинуть счётчик обновлений у всех островов (см. `IslandModel.tick`).
+    func refresh() {
+        windows.values.forEach { $0.model.tick &+= 1 }
+    }
+
     func start() {
         sync("старт")
+        downloads?.onChange = { [weak self] in self?.refresh() }
+        timer?.onStateChange = { [weak self] in self?.refresh() }
+        nowPlaying?.onUpdate = { [weak self] in self?.refresh() }
+        shelf?.onChange = { [weak self] in self?.refresh() }
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sync("экраны изменились") }
@@ -388,6 +408,7 @@ final class IslandController: ToastPresenter {
                 w.model.player = nowPlaying
                 w.model.shelf = shelf
                 w.model.timer = timer
+                w.model.downloads = downloads
                 w.model.liveEnabled = liveEnabled
                 w.model.onTap = { [weak w] in w?.openExpanded() }
                 windows[id] = w

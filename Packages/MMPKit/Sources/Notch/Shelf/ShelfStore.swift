@@ -21,7 +21,10 @@ struct ShelfItem: Identifiable, Codable, Equatable {
 
 /// Полка острова: список, сохранение в JSON, превью, проверка оригиналов.
 @Observable final class ShelfStore {
-    private(set) var items: [ShelfItem] = []
+    private(set) var items: [ShelfItem] = [] {
+        didSet { onChange?() }
+    }
+    @ObservationIgnored var onChange: (() -> Void)?
     /// Оригинал удалён или недоступен.
     private(set) var missing: Set<UUID> = []
     private(set) var thumbnails: [UUID: NSImage] = [:]

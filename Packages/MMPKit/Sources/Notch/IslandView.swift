@@ -6,6 +6,7 @@ struct IslandRootView: View {
     let model: IslandModel
 
     var body: some View {
+        let _ = model.tick
         let size = model.bodySize
         let ear = model.earRadius
         let expanded = model.content.isExpanded
@@ -34,6 +35,7 @@ struct IslandRootView: View {
         .animation(Springs.island, value: model.hovering)
         .animation(Springs.island, value: model.live?.trackKey)
         .animation(Springs.island, value: model.timerLive)
+        .animation(Springs.island, value: model.downloadLive)
         .environment(\.colorScheme, .dark)
     }
 }
@@ -43,11 +45,15 @@ struct IslandContentView: View {
     let model: IslandModel
 
     var body: some View {
+        let _ = model.tick
         ZStack(alignment: .top) {
             switch model.content {
             case .idle:
                 if model.timerLive, let timer = model.timer {
                     TimerLiveView(timer: timer, notch: model.notch)
+                        .transition(.reveal)
+                } else if model.downloadLive, let downloads = model.downloads {
+                    DownloadLiveView(watcher: downloads, notch: model.notch)
                         .transition(.reveal)
                 } else if let live = model.live {
                     LiveMusicView(info: live, notch: model.notch, nudge: model.nudge)
@@ -73,6 +79,10 @@ struct IslandContentView: View {
             case .timer:
                 TimerView(model: model)
                     .transition(.tab(from: .trailing))
+            case .downloaded(let url):
+                DownloadedBanner(url: url, notchHeight: model.notch.height, shelf: model.shelf)
+                    .id(model.revision)
+                    .transition(.reveal)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -36,6 +36,8 @@ enum IslandContent: Equatable {
     case shelf
     /// Развёрнутый таймер.
     case timer
+    /// Файл скачался: строка под вырезом.
+    case downloaded(URL)
 
     var isIdle: Bool { self == .idle }
     /// Развёрнутый остров со вкладками.
@@ -50,6 +52,9 @@ enum IslandContent: Equatable {
     /// Номер показа: новое событие того же вида заново проигрывает появление содержимого.
     var revision = 0
     var hovering = false
+    /// Счётчик внешних изменений (загрузки, таймер, плеер, полка). Остров перерисовывается надёжно,
+    /// только когда меняется его собственное состояние; изменения в чужих объектах сдвигают этот счётчик.
+    var tick = 0
     /// Плеер перевёрнут на экран «Выход звука».
     private(set) var devicesOpen = false
 
@@ -59,6 +64,10 @@ enum IslandContent: Equatable {
     @ObservationIgnored weak var player: NowPlaying?
     @ObservationIgnored weak var shelf: ShelfStore?
     @ObservationIgnored weak var timer: IslandTimer?
+    @ObservationIgnored weak var downloads: DownloadWatcher?
+
+    /// Что-то качается — в покое показываем прогресс (после таймера, раньше музыки).
+    var downloadLive: Bool { geometry.hasNotch && !timerLive && !(downloads?.active.isEmpty ?? true) }
 
     /// Таймер идёт (или время вышло) — в покое он важнее музыки и полки.
     var timerLive: Bool { geometry.hasNotch && (timer?.isActive ?? false) }
@@ -110,6 +119,9 @@ enum IslandContent: Equatable {
             if timerLive {
                 return CGSize(width: w + 2 * Self.timerSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
+            if downloadLive {
+                return CGSize(width: w + 2 * Self.downloadSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
+            }
             if live != nil {
                 return CGSize(width: w + 2 * Self.liveSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
@@ -125,14 +137,17 @@ enum IslandContent: Equatable {
             return CGSize(width: min(max(body, w + 120), Self.maxBannerWidth), height: h + Self.bannerBand)
         case .player, .shelf, .timer:
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.playerBand)
+        case .downloaded(let url):
+            let textW = Self.width(url.lastPathComponent, weight: .medium)
+            return CGSize(width: min(max(textW + 260, w + 220), Self.maxBannerWidth), height: h + Self.downloadedBand)
         }
     }
 
     /// Радиус нижних углов.
     var bottomRadius: CGFloat {
         switch content {
-        case .idle: ((timerLive || live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
-        case .wings, .banner: Radius.islandWings
+        case .idle: ((timerLive || downloadLive || live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
+        case .wings, .banner, .downloaded: Radius.islandWings
         case .player, .shelf, .timer: Radius.islandExpanded
         }
     }
@@ -140,8 +155,8 @@ enum IslandContent: Equatable {
     /// Радиус вогнутых «ушей», которыми остров переходит в верхний край экрана.
     var earRadius: CGFloat {
         switch content {
-        case .idle: max((hovering || timerLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
-        case .wings, .banner: 7
+        case .idle: max((hovering || timerLive || downloadLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
+        case .wings, .banner, .downloaded: 7
         case .player, .shelf, .timer: 14
         }
     }
@@ -152,6 +167,8 @@ enum IslandContent: Equatable {
     static let liveSide: CGFloat = 40
     static let badgeSide: CGFloat = 28
     static let timerSide: CGFloat = 58
+    static let downloadSide: CGFloat = 64
+    static let downloadedBand: CGFloat = 44
     static let bannerBand: CGFloat = 34
     static let playerWidth: CGFloat = 420
     static let playerBand: CGFloat = 126

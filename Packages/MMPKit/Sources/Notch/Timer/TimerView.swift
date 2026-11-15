@@ -4,6 +4,27 @@ import SwiftUI
 extension IslandTimer {
     static let tint = Palette.accent
     static let presets: [Int] = [1, 5, 10, 15, 25, 45]
+
+    /// Цвет текущего отсчёта: обычный таймер — акцент, помодоро — цвет этапа.
+    var tint: Color { mode == .pomodoro ? phase.tint : Self.tint }
+}
+
+extension IslandTimer.Phase {
+    var tint: Color {
+        switch self {
+        case .focus: Color(hex: 0xFF6B5B)
+        case .shortBreak: Palette.success
+        case .longBreak: Color(hex: 0x4C9DFF)
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .focus: "brain.head.profile"
+        case .shortBreak: "cup.and.saucer.fill"
+        case .longBreak: "figure.walk"
+        }
+    }
 }
 
 /// Вкладка «Таймер»: настройка → отсчёт с кольцом → «время вышло».
@@ -14,7 +35,16 @@ struct TimerView: View {
         Group {
             if let timer = model.timer {
                 switch timer.state {
-                case .idle: TimerSetup(timer: timer).transition(.reveal)
+                case .idle:
+                    VStack(spacing: 0) {
+                        ModeSwitch(timer: timer)
+                        if timer.mode == .pomodoro {
+                            PomodoroSetup(timer: timer).transition(.reveal)
+                        } else {
+                            TimerSetup(timer: timer).transition(.reveal)
+                        }
+                    }
+                    .animation(Springs.island, value: timer.mode)
                 case .running, .paused: TimerRunning(timer: timer).transition(.reveal)
                 case .finished: TimerFinished(timer: timer).transition(.reveal)
                 }
@@ -22,7 +52,7 @@ struct TimerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, Spacing.l + 2)
-        .padding(.top, model.notch.height + 8)
+        .padding(.top, model.notch.height + 4)
         .padding(.bottom, Spacing.m + 2)
         .animation(Springs.island, value: model.timer?.state)
     }
@@ -70,11 +100,21 @@ struct TimerRunning: View {
 
     var body: some View {
         let paused = { if case .paused = timer.state { return true }; return false }()
+        let pomodoro = timer.mode == .pomodoro
         TimelineView(.periodic(from: .now, by: 0.2)) { ctx in
             HStack(spacing: Spacing.xl) {
-                TimerRing(progress: timer.progress(at: ctx.date), lineWidth: 6, paused: paused)
-                    .frame(width: 70, height: 70)
-                VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    TimerRing(progress: timer.progress(at: ctx.date), lineWidth: 6, paused: paused, tint: timer.tint)
+                    if pomodoro {
+                        Image(systemName: timer.phase.symbol).font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(timer.tint.opacity(paused ? 0.5 : 1))
+                    }
+                }
+                .frame(width: 70, height: 70)
+                VStack(alignment: .leading, spacing: 4) {
+                    if pomodoro {
+                        PhaseCaption(timer: timer)
+                    }
                     Text(IslandTimer.format(timer.remaining(at: ctx.date)))
                         .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(paused ? Palette.textSecondary : Palette.textPrimary)
@@ -82,8 +122,8 @@ struct TimerRunning: View {
                         .animation(.spring(response: 0.3, dampingFraction: 0.9), value: Int(timer.remaining(at: ctx.date)))
                     HStack(spacing: Spacing.xs) {
                         IslandButton(symbol: paused ? "play.fill" : "pause.fill", size: 15) { timer.toggle() }
-                        Button { timer.add(60) } label: {
-                            Text("+1 мин").font(.system(size: 12, weight: .semibold))
+                        Button { pomodoro ? timer.skipPhase() : timer.add(60) } label: {
+                            Text(pomodoro ? "Пропустить" : "+1 мин").font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(Palette.textPrimary)
                                 .padding(.horizontal, 10).frame(height: 28)
                                 .background(Capsule().fill(Color.white.opacity(0.1)))
@@ -104,13 +144,14 @@ struct TimerRing: View {
     let progress: Double
     let lineWidth: CGFloat
     var paused = false
+    var tint: Color = IslandTimer.tint
 
     var body: some View {
         ZStack {
             Circle().stroke(Color.white.opacity(0.14), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: max(0.001, min(progress, 1)))
-                .stroke(IslandTimer.tint.opacity(paused ? 0.45 : 1),
+                .stroke(tint.opacity(paused ? 0.45 : 1),
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 0.2), value: progress)
@@ -124,17 +165,27 @@ struct TimerFinished: View {
     @State private var ring = 0
 
     var body: some View {
+        let ended = timer.mode == .pomodoro ? timer.finishedPhase : nil
         HStack(spacing: Spacing.l) {
-            Image(systemName: "bell.fill")
+            Image(systemName: ended.map { _ in timer.phase.symbol } ?? "bell.fill")
                 .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(IslandTimer.tint)
+                .foregroundStyle(ended != nil ? timer.phase.tint : IslandTimer.tint)
                 .symbolEffect(.wiggle, options: .repeat(.continuous), value: ring)
                 .frame(width: 70)
             VStack(alignment: .leading, spacing: Spacing.s) {
-                Text("Время вышло").font(.system(size: 22, weight: .bold)).foregroundStyle(Palette.textPrimary)
+                Text(ended.map { $0 == .focus ? "Фокус завершён" : "Перерыв окончен" } ?? "Время вышло")
+                    .font(.system(size: 22, weight: .bold)).foregroundStyle(Palette.textPrimary)
                 HStack(spacing: Spacing.s) {
-                    Button("Готово") { timer.acknowledge() }.buttonStyle(.primary)
-                    Button("+5 мин") { timer.add(5 * 60) }.buttonStyle(.secondary)
+                    if ended != nil {
+                        Button("\(timer.phase == .focus ? "Начать фокус" : "Начать \(timer.phase.title.lowercased())") · \(timer.minutes(timer.phase)) мин") {
+                            timer.startPhase()
+                        }
+                        .buttonStyle(.primary)
+                        Button("Стоп") { timer.stop() }.buttonStyle(.secondary)
+                    } else {
+                        Button("Готово") { timer.acknowledge() }.buttonStyle(.primary)
+                        Button("+5 мин") { timer.add(5 * 60) }.buttonStyle(.secondary)
+                    }
                 }
             }
         }
@@ -155,11 +206,12 @@ struct TimerLiveView: View {
                 Group {
                     if finished {
                         Image(systemName: "bell.fill").font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(IslandTimer.tint)
+                            .foregroundStyle(timer.tint)
                             .symbolEffect(.wiggle, options: .repeat(.continuous), value: finished)
                     } else {
                         TimerRing(progress: timer.progress(at: ctx.date), lineWidth: 2.5,
-                                  paused: { if case .paused = timer.state { return true }; return false }())
+                                  paused: { if case .paused = timer.state { return true }; return false }(),
+                                  tint: timer.tint)
                             .frame(width: 15, height: 15)
                     }
                 }
@@ -167,12 +219,97 @@ struct TimerLiveView: View {
                 Spacer(minLength: notch.width)
                 Text(IslandTimer.format(timer.remaining(at: ctx.date)))
                     .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(finished ? IslandTimer.tint : Palette.textPrimary)
+                    .foregroundStyle(finished ? timer.tint : Palette.textPrimary)
                     .opacity(finished && Int(ctx.date.timeIntervalSinceReferenceDate * 2) % 2 == 0 ? 0.35 : 1)
                     .contentTransition(.numericText(countsDown: true))
                     .frame(width: IslandModel.timerSide)
             }
             .frame(height: notch.height)
         }
+    }
+}
+
+/// Переключатель «Таймер · Помодоро» над настройкой.
+struct ModeSwitch: View {
+    let timer: IslandTimer
+    @Namespace private var pill
+
+    var body: some View {
+        HStack(spacing: 2) {
+            item(.simple, "Таймер")
+            item(.pomodoro, "Помодоро")
+        }
+        .padding(2)
+        .background(Capsule().fill(Color.white.opacity(0.06)))
+        .animation(Springs.control, value: timer.mode)
+    }
+
+    private func item(_ m: IslandTimer.Mode, _ title: String) -> some View {
+        let on = timer.mode == m
+        return Button { timer.mode = m } label: {
+            Text(title).font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
+                .padding(.horizontal, 12).frame(height: 22)
+                .background {
+                    if on { Capsule().fill(Color.white.opacity(0.14)).matchedGeometryEffect(id: "pill", in: pill) }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(IslandPressStyle())
+    }
+}
+
+/// «Фокус · 2 из 4» цветом этапа и точки цикла.
+struct PhaseCaption: View {
+    let timer: IslandTimer
+
+    var body: some View {
+        HStack(spacing: Spacing.s) {
+            Text(timer.phase.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(timer.tint)
+            CycleDots(timer: timer)
+        }
+    }
+}
+
+/// Точки цикла: закрашены пройденные фокусы, текущий фокус — с ободком.
+struct CycleDots: View {
+    let timer: IslandTimer
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<timer.cycle, id: \.self) { i in
+                let done = i < timer.completed
+                let current = timer.phase == .focus && i == timer.completed
+                Circle()
+                    .fill(done ? IslandTimer.Phase.focus.tint : Color.white.opacity(0.15))
+                    .overlay(Circle().strokeBorder(current ? IslandTimer.Phase.focus.tint : .clear, lineWidth: 1.5))
+                    .frame(width: 7, height: 7)
+            }
+        }
+        .animation(Springs.control, value: timer.completed)
+    }
+}
+
+/// Помодоро до запуска: этап, точки цикла, крупное время этапа и «Старт».
+struct PomodoroSetup: View {
+    let timer: IslandTimer
+
+    var body: some View {
+        HStack(spacing: Spacing.xl) {
+            ZStack {
+                Circle().fill(timer.tint.opacity(0.16))
+                Image(systemName: timer.phase.symbol).font(.system(size: 24, weight: .semibold)).foregroundStyle(timer.tint)
+            }
+            .frame(width: 62, height: 62)
+            VStack(alignment: .leading, spacing: 2) {
+                PhaseCaption(timer: timer)
+                Text(IslandTimer.format(timer.remaining()))
+                    .font(.system(size: 36, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Palette.textPrimary)
+            }
+            Spacer(minLength: Spacing.s)
+            Button("Старт") { timer.startPhase() }.buttonStyle(.primary)
+        }
+        .padding(.top, Spacing.s)
     }
 }

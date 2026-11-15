@@ -124,7 +124,14 @@ public final class NotchModule: Module {
             // timer <секунды> | timer stop | timer pause
             let v = String(a.dropFirst(6))
             switch v {
-            case "stop": timer?.stop()
+            case "stop": timer?.stop(); timer?.debugSeconds = nil
+            case "simple": timer?.mode = .simple
+            case "pomomode": timer?.mode = .pomodoro
+            case let v where v.hasPrefix("pomo"):
+                // timer pomo <сек> — помодоро с этапами по <сек> секунд
+                timer?.mode = .pomodoro
+                timer?.debugSeconds = Double(v.dropFirst(5)) ?? 3
+                timer?.startPhase()
             case "pause": timer?.toggle()
             default: timer?.start(Double(v) ?? 60)
             }
@@ -159,6 +166,11 @@ struct NotchSettings: View {
     @AppStorage(IslandPrefs.hoverOpenKey) private var hoverOpen = false
     @AppStorage(IslandPrefs.openDelayKey) private var openDelay = 1.0
     @AppStorage(IslandPrefs.closeDelayKey) private var closeDelay = 1.0
+    @AppStorage(IslandTimer.focusKey) private var focus = 25
+    @AppStorage(IslandTimer.shortKey) private var shortBreak = 5
+    @AppStorage(IslandTimer.longKey) private var longBreak = 15
+    @AppStorage(IslandTimer.everyKey) private var every = 4
+    @AppStorage(IslandTimer.autoNextKey) private var autoNext = false
 
     var body: some View {
         let tint = ModuleColor.notch.color
@@ -185,6 +197,17 @@ struct NotchSettings: View {
                           symbol: "music.note", isOn: $liveOn)
             }
             .onChange(of: liveOn) { _, on in module.setLive(on) }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                SectionLabel("Помодоро")
+                Card {
+                    stepperRow("Фокус", symbol: "brain.head.profile", value: $focus, range: 5...90, unit: "мин")
+                    stepperRow("Короткий перерыв", symbol: "cup.and.saucer", value: $shortBreak, range: 1...30, unit: "мин")
+                    stepperRow("Длинный перерыв", symbol: "figure.walk", value: $longBreak, range: 5...60, unit: "мин")
+                    stepperRow("Длинный перерыв после", symbol: "repeat", value: $every, range: 2...8, unit: "фокусов")
+                    toggleRow("Следующий этап начинается сам", "Без нажатия «Начать»: фокус → перерыв → фокус",
+                              symbol: "forward.end", isOn: $autoNext)
+                }
+            }
             Card {
                 Row("Подтверждения в острове",
                     subtitle: "«Скопировано», «Вырезано» и другие сообщения появляются из челки, а не тостом") {
@@ -199,6 +222,18 @@ struct NotchSettings: View {
                 Button("Показать остров") { module.demo() }.buttonStyle(.secondary)
                 Text("На внешнем мониторе подтверждения остаются тостом.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+        }
+    }
+
+    private func stepperRow(_ title: String, symbol: String, value: Binding<Int>, range: ClosedRange<Int>, unit: String) -> some View {
+        let tint = ModuleColor.notch.color
+        return Row(title) {
+            IconTile(symbol, color: tint, size: 28)
+        } trailing: {
+            HStack(spacing: Spacing.s) {
+                Text("\(value.wrappedValue) \(unit)").font(Typo.numeric).foregroundStyle(Palette.textSecondary)
+                Stepper("", value: value, in: range).labelsHidden()
             }
         }
     }

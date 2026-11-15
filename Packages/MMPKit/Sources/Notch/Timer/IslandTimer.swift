@@ -13,7 +13,31 @@ import os
         case finished
     }
 
+    enum Mode: String { case simple, pomodoro }
+
+    /// Этап помодоро.
+    enum Phase: String {
+        case focus, shortBreak, longBreak
+
+        var title: String {
+            switch self {
+            case .focus: "Фокус"
+            case .shortBreak: "Перерыв"
+            case .longBreak: "Длинный перерыв"
+            }
+        }
+    }
+
     private(set) var state: State = .idle
+    var mode: Mode = .simple {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey) }
+    }
+    /// Текущий (или следующий, если таймер стоит) этап помодоро.
+    private(set) var phase: Phase = .focus
+    /// Сколько фокусов пройдено в текущем цикле до длинного перерыва.
+    private(set) var completed = 0
+    /// Этап, который только что закончился, — для экрана «время вышло».
+    private(set) var finishedPhase: Phase?
     /// Выбранная длительность (секунды) — с неё стартует таймер, её же показывает экран до запуска.
     var duration: TimeInterval = 25 * 60 {
         didSet { UserDefaults.standard.set(duration, forKey: Self.durationKey) }
@@ -30,11 +54,36 @@ import os
     static let endKey = "module.notch.timer.end"
     static let totalKey = "module.notch.timer.total"
     static let pausedKey = "module.notch.timer.paused"
+    static let modeKey = "module.notch.timer.mode"
+    static let phaseKey = "module.notch.timer.phase"
+    static let completedKey = "module.notch.timer.completed"
+    static let focusKey = "module.notch.pomodoro.focus"
+    static let shortKey = "module.notch.pomodoro.short"
+    static let longKey = "module.notch.pomodoro.long"
+    static let everyKey = "module.notch.pomodoro.every"
+    static let autoNextKey = "module.notch.pomodoro.autoNext"
+
+    static func registerDefaults() {
+        UserDefaults.standard.register(defaults: [focusKey: 25, shortKey: 5, longKey: 15, everyKey: 4, autoNextKey: false])
+    }
+
+    /// Сколько фокусов до длинного перерыва.
+    var cycle: Int { max(UserDefaults.standard.integer(forKey: Self.everyKey), 1) }
+
+    func minutes(_ p: Phase) -> Int {
+        let key = switch p { case .focus: Self.focusKey; case .shortBreak: Self.shortKey; case .longBreak: Self.longKey }
+        return max(UserDefaults.standard.integer(forKey: key), 1)
+    }
 
     init(log: Logger) {
         self.log = log
+        Self.registerDefaults()
         let d = UserDefaults.standard.double(forKey: Self.durationKey)
         if d > 0 { duration = d }
+        let ud = UserDefaults.standard
+        mode = Mode(rawValue: ud.string(forKey: Self.modeKey) ?? "") ?? .simple
+        phase = Phase(rawValue: ud.string(forKey: Self.phaseKey) ?? "") ?? .focus
+        completed = ud.integer(forKey: Self.completedKey)
         restore()
     }
 
@@ -43,7 +92,7 @@ import os
     /// Сколько осталось сейчас.
     func remaining(at now: Date = Date()) -> TimeInterval {
         switch state {
-        case .idle: duration
+        case .idle: mode == .pomodoro ? Double(minutes(phase) * 60) : duration
         case .running(let end): max(end.timeIntervalSince(now), 0)
         case .paused(let r): r
         case .finished: 0
@@ -83,9 +132,51 @@ import os
         switch state {
         case .running: pause()
         case .paused: resume()
-        case .idle: start()
+        case .idle: mode == .pomodoro ? startPhase() : start()
         case .finished: break
         }
+    }
+
+    // MARK: Помодоро
+
+    /// Самопроверка: этапы длиной в секунды вместо минут.
+    @ObservationIgnored var debugSeconds: Double?
+
+    /// Запустить текущий этап помодоро.
+    func startPhase() {
+        mode = .pomodoro
+        finishedPhase = nil
+        let d = debugSeconds ?? Double(minutes(phase) * 60)
+        total = d
+        run(until: Date().addingTimeInterval(d))
+        log.info("Помодоро: \(self.phase.rawValue, privacy: .public) на \(Int(d)) с")
+    }
+
+    /// Пропустить этап: перейти к следующему (без сигнала) и сразу запустить его.
+    func skipPhase() {
+        guard mode == .pomodoro else { return }
+        advance()
+        startPhase()
+    }
+
+    /// Следующий этап: после фокуса — перерыв (каждый N-й длинный), после перерыва — фокус.
+    private func advance() {
+        switch phase {
+        case .focus:
+            completed += 1
+            phase = completed >= cycle ? .longBreak : .shortBreak
+        case .shortBreak:
+            phase = .focus
+        case .longBreak:
+            phase = .focus
+            completed = 0
+        }
+        savePomodoro()
+    }
+
+    private func savePomodoro() {
+        UserDefaults.standard.set(phase.rawValue, forKey: Self.phaseKey)
+        UserDefaults.standard.set(completed, forKey: Self.completedKey)
     }
 
     /// +N секунд к идущему таймеру (или новый отсчёт, если время уже вышло).
@@ -104,14 +195,29 @@ import os
         }
     }
 
+    /// Стоп. В помодоро — сброс цикла к первому фокусу.
     func stop() {
         state = .idle
+        finishedPhase = nil
+        if mode == .pomodoro {
+            phase = .focus
+            completed = 0
+            savePomodoro()
+        }
         stopTick()
         save()
     }
 
-    /// Отметить окончание («Готово»).
-    func acknowledge() { stop() }
+    /// Отметить окончание («Готово»). В помодоро цикл не сбрасывается — следующий этап ждёт старта.
+    func acknowledge() {
+        if mode == .pomodoro {
+            state = .idle
+            finishedPhase = nil
+            save()
+        } else {
+            stop()
+        }
+    }
 
     // MARK: Внутреннее
 
@@ -128,11 +234,26 @@ import os
     private func check() {
         guard case .running(let end) = state, Date() >= end else { return }
         stopTick()
+        if mode == .pomodoro {
+            let ended = phase
+            advance()
+            log.info("Помодоро: закончился \(ended.rawValue, privacy: .public), дальше \(self.phase.rawValue, privacy: .public)")
+            NSSound(named: ended == .focus ? "Glass" : "Hero")?.play()
+            Haptics.tap()
+            if UserDefaults.standard.bool(forKey: Self.autoNextKey) {
+                startPhase()
+                finishedPhase = ended
+                onFinish?()
+                return
+            }
+            finishedPhase = ended
+        } else {
+            log.info("Таймер: время вышло")
+            NSSound(named: "Glass")?.play()
+            Haptics.tap()
+        }
         state = .finished
         save()
-        log.info("Таймер: время вышло")
-        NSSound(named: "Glass")?.play()
-        Haptics.tap()
         onFinish?()
     }
 
@@ -166,6 +287,11 @@ import os
             if end > Date() {
                 run(until: end)
             } else {
+                if mode == .pomodoro {
+                    let ended = phase
+                    advance()
+                    finishedPhase = ended
+                }
                 state = .finished
                 save()
             }

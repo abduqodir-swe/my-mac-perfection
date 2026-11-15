@@ -20,6 +20,12 @@ final class GreenZoom {
               let e = AX.element(at: event.location),
               AX.string(e, kAXSubroleAttribute) == kAXFullScreenButtonSubrole,
               let w = AX.element(e, kAXWindowAttribute) ?? AX.element(e, kAXParentAttribute) else { return false }
+        // Окно, которому нельзя менять размер, — клик не трогаем: пусть решает macOS.
+        var settable: DarwinBoolean = false
+        guard AXUIElementIsAttributeSettable(w, kAXSizeAttribute as CFString, &settable) == .success, settable.boolValue else {
+            log.info("Окна: зелёная кнопка — размер не меняется, клик обычный")
+            return false
+        }
         let box = UncheckedAX(w)
         DispatchQueue.main.async { [weak self] in self?.toggle(box.element) }
         return true
@@ -32,14 +38,22 @@ final class GreenZoom {
         let i = saved.firstIndex { CFEqual($0.window, w) }
         let zoomed = abs(f.minX - target.minX) < 8 && abs(f.minY - target.minY) < 8
             && abs(f.width - target.width) < 16 && abs(f.height - target.height) < 16
+        let app = NSRunningApplication(processIdentifier: AX.pid(w))?.bundleIdentifier ?? "?"
         if zoomed, let i {
-            AX.setFrame(w, saved[i].frame)
+            WindowAnimator.animate(w, from: f, to: saved[i].frame)
             saved.remove(at: i)
+            log.info("Окна: \(app, privacy: .public) — прежний размер")
+        } else if zoomed {
+            // Окно уже на весь экран, а прежнего размера нет — уменьшаем до 75 % по центру.
+            let r = target.insetBy(dx: target.width * 0.125, dy: target.height * 0.125)
+            WindowAnimator.animate(w, from: f, to: r)
+            log.info("Окна: \(app, privacy: .public) — уже было на весь экран, уменьшено до 75 %")
         } else {
             if let i { saved.remove(at: i) }
             saved.append((w, f))
             if saved.count > 50 { saved.removeFirst() }
-            AX.setFrame(w, target)
+            WindowAnimator.animate(w, from: f, to: target)
+            log.info("Окна: \(app, privacy: .public) — на весь экран \(Int(f.width))×\(Int(f.height)) → \(Int(target.width))×\(Int(target.height))")
         }
         Haptics.tap()
     }
@@ -152,8 +166,11 @@ final class QuitOnLastWindow {
         unwatch()
     }
 
-    private func watch(_ pid: pid_t) {
+    private var retry: DispatchWorkItem?
+
+    private func watch(_ pid: pid_t, attempt: Int = 0) {
         guard pid != watchedPid else { return }
+        retry?.cancel()
         unwatch()
         guard isEnabled, pid > 0, pid != getpid() else { return }
         var obs: AXObserver?
@@ -168,6 +185,19 @@ final class QuitOnLastWindow {
         let ref = Unmanaged.passUnretained(self).toOpaque()
         let app = AXUIElementCreateApplication(pid)
         let r1 = AXObserverAddNotification(obs, app, kAXWindowCreatedNotification as CFString, ref)
+        // Только что запущенное приложение ещё не отвечает AX — подписка не встаёт. Повторяем
+        // каждые полсекунды до 3 с, иначе закрытие его окон останется незамеченным.
+        guard r1 == .success || r1 == .notificationAlreadyRegistered else {
+            if attempt < 6 {
+                let work = DispatchWorkItem { [weak self] in
+                    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+                    self?.watch(pid, attempt: attempt + 1)
+                }
+                retry = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+            }
+            return
+        }
         var codes: [Int32] = []
         for w in AX.windows(of: pid) {
             codes.append(AXObserverAddNotification(obs, w, kAXUIElementDestroyedNotification as CFString, ref).rawValue)

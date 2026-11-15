@@ -93,3 +93,57 @@ enum AX {
         return CGRect(x: v.minX, y: primary.frame.maxY - v.maxY, width: v.width, height: v.height)
     }
 }
+
+/// Плавная смена рамки чужого окна: кадры через AX (позиция и размер) на своей очереди, 60 к/с,
+/// кривая с мягким торможением. Медленное приложение просто пропускает кадры — в конце рамка ставится
+/// точно. Новая анимация того же окна прерывает старую. «Уменьшить движение» — сразу в конечную рамку.
+nonisolated enum WindowAnimator {
+    private static let queue = DispatchQueue(label: "mmp.window-animator", qos: .userInteractive)
+    nonisolated(unsafe) private static var generations: [Int: Int] = [:]   // только на `queue`
+
+    static func animate(_ window: AXUIElement, from: CGRect, to: CGRect, duration: Double = 0.34) {
+        let box = AnimatedWindow(window)
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        queue.async {
+            let key = Int(CFHash(box.window))
+            let gen = (generations[key] ?? 0) + 1
+            generations[key] = gen
+            if reduce || duration <= 0 {
+                place(box.window, to)
+                return
+            }
+            let start = Date()
+            while true {
+                guard generations[key] == gen else { return }   // пришла новая анимация этого окна
+                let t = min(Date().timeIntervalSince(start) / duration, 1)
+                // Плавный разгон и долгое мягкое торможение (easeInOut с перекосом к концу).
+                let e = t < 0.3 ? 4.6 * t * t * t : 1 - pow(1 - t, 3.2) * (1 - 0.124 * (1 - t))
+                let p = CGFloat(min(max(e, 0), 1))
+                let r = CGRect(x: from.minX + (to.minX - from.minX) * p, y: from.minY + (to.minY - from.minY) * p,
+                               width: from.width + (to.width - from.width) * p,
+                               height: from.height + (to.height - from.height) * p)
+                place(box.window, r, final: t >= 1)
+                if t >= 1 { return }
+                Thread.sleep(forTimeInterval: 1.0 / 60)
+            }
+        }
+    }
+
+    /// Растёт — сначала позиция, потом размер; уменьшается — наоборот: окно не вылезает за экран.
+    private static func place(_ w: AXUIElement, _ r: CGRect, final: Bool = true) {
+        var p = r.origin, s = r.size
+        guard let pos = AXValueCreate(.cgPoint, &p), let size = AXValueCreate(.cgSize, &s) else { return }
+        AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, pos)
+        AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, size)
+        if final {
+            // Часть приложений обрезает размер по старой позиции — в конце ставим ещё раз.
+            AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, pos)
+            AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, size)
+        }
+    }
+}
+
+nonisolated private struct AnimatedWindow: @unchecked Sendable {
+    let window: AXUIElement
+    init(_ w: AXUIElement) { window = w }
+}

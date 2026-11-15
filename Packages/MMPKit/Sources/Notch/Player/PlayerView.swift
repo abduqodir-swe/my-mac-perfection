@@ -38,43 +38,53 @@ extension NowPlayingInfo {
     }
 }
 
-/// Развёрнутый плеер: обложка, название, эквалайзер, перемотка, управление.
+/// Развёрнутый плеер в две колонки: крупная обложка слева, справа название, исполнитель,
+/// перемотка, кнопки и громкость — без пустот.
 struct PlayerView: View {
     let player: NowPlaying?
     let notchHeight: CGFloat
+    static let artwork: CGFloat = 86
 
     var body: some View {
         Group {
             if let info = player?.info {
-                VStack(spacing: Spacing.m) {
-                    HStack(spacing: Spacing.m) {
-                        ArtworkView(info: info, size: 58, radius: 14)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(info.cleanTitle).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
-                                .lineLimit(1)
-                            Text(info.artist.isEmpty ? info.album : info.artist).font(Typo.caption)
-                                .foregroundStyle(Palette.textSecondary).lineLimit(1)
+                HStack(alignment: .center, spacing: Spacing.l) {
+                    ArtworkView(info: info, size: Self.artwork, radius: 18)
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .center, spacing: Spacing.s) {
+                            MarqueeText(text: info.cleanTitle, font: .system(size: 16, weight: .semibold))
+                                .foregroundStyle(Palette.textPrimary)
+                            Equalizer(playing: info.playing, colors: info.colors, barWidth: 3, height: 18)
                         }
-                        .id(info.trackKey)
-                        .transition(.blurReplace)
-                        Spacer(minLength: Spacing.s)
-                        Equalizer(playing: info.playing, colors: info.colors, barWidth: 3, height: 22)
-                    }
-                    HStack(spacing: Spacing.m) {
-                        if info.duration ?? 0 > 0 {
-                            Scrubber(info: info) { player?.seek(to: $0) }
-                        } else {
-                            // Источник не отдаёт длительность (видео в браузере) — вместо пустой полосы откуда звук.
-                            HStack(spacing: 6) {
-                                if let icon = info.appIcon {
-                                    Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+                        Text(info.artist.isEmpty ? (info.album.isEmpty ? info.appName : info.album) : info.artist)
+                            .font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                            .padding(.top, 2)
+                        Group {
+                            if info.duration ?? 0 > 0 {
+                                Scrubber(info: info) { player?.seek(to: $0) }
+                            } else {
+                                // Источник не отдаёт длительность (Firefox) — вместо пустой полосы откуда звук.
+                                HStack(spacing: 6) {
+                                    if let icon = info.appIcon {
+                                        Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+                                    }
+                                    Text(info.appName).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                                    Spacer(minLength: 0)
                                 }
-                                Text(info.appName).font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                                Spacer(minLength: 0)
+                                .frame(height: 16)
                             }
                         }
-                        Controls(playing: info.playing) { player?.send($0) }
+                        .padding(.top, Spacing.s)
+                        HStack(spacing: 0) {
+                            Controls(playing: info.playing) { player?.send($0) }
+                                .padding(.leading, -8)
+                            Spacer(minLength: Spacing.s)
+                            VolumeControl(tint: info.colors.last ?? Palette.accent)
+                        }
+                        .padding(.top, 4)
                     }
+                    .id(info.trackKey)
+                    .transition(.blurReplace)
                 }
                 .animation(Springs.island, value: info.trackKey)
             } else {
@@ -88,9 +98,112 @@ struct PlayerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(.horizontal, Spacing.xl)
-        .padding(.top, notchHeight + 10)
-        .padding(.bottom, Spacing.l)
+        .padding(.horizontal, Spacing.l + 2)
+        .padding(.top, notchHeight + 8)
+        .padding(.bottom, Spacing.m + 2)
+    }
+}
+
+/// Длинное название не обрезается, а медленно уезжает влево и возвращается по кругу:
+/// пауза 2.5 с в начале, 30 pt в секунду, края плавно гаснут.
+struct MarqueeText: View {
+    let text: String
+    let font: Font
+    @State private var textWidth: CGFloat = 0
+    static let gap: CGFloat = 36
+    static let speed: Double = 30
+    static let pause: Double = 2.5
+
+    var body: some View {
+        GeometryReader { g in
+            let overflow = textWidth > g.size.width + 1
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !overflow)) { ctx in
+                let offset = overflow ? Self.offset(at: ctx.date, width: textWidth) : 0
+                HStack(spacing: Self.gap) {
+                    label
+                    if overflow { label }
+                }
+                .offset(x: -offset)
+            }
+            .frame(width: g.size.width, alignment: .leading)
+            .clipped()
+            .mask(
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: overflow ? 10 : 0)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: overflow ? 14 : 0)
+                })
+        }
+        .frame(height: 21)
+        .background(label.hidden().fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 })
+    }
+
+    private var label: some View {
+        Text(text).font(font).lineLimit(1).fixedSize()
+    }
+
+    static func offset(at date: Date, width: CGFloat) -> CGFloat {
+        let distance = Double(width + gap)
+        let cycle = pause + distance / speed
+        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+        return t < pause ? 0 : CGFloat((t - pause) * speed)
+    }
+}
+
+/// Громкость в плеере: значок (клик — выключить звук) и тонкая полоса, тянется мышью.
+/// Значение подтягивается с устройства раз в полсекунды — видно и изменения с клавиш.
+struct VolumeControl: View {
+    let tint: Color
+    @State private var value: Double = Double(AudioOutput.volume ?? 0)
+    @State private var muted = AudioOutput.muted
+    @State private var dragging = false
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button {
+                AudioOutput.setMuted(!muted)
+                muted = AudioOutput.muted
+            } label: {
+                Image(systemName: HUDController.volumeSymbol(value, muted: muted))
+                    .font(.system(size: 13, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(IslandPressStyle())
+            .disabled(!AudioOutput.hasVolume)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.18))
+                    Capsule().fill(muted ? Palette.textSecondary : tint)
+                        .frame(width: max(g.size.width * value, 4))
+                }
+                .frame(height: hovering || dragging ? 7 : 4)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        dragging = true
+                        value = min(max(v.location.x / g.size.width, 0), 1)
+                        if muted { AudioOutput.setMuted(false); muted = false }
+                        AudioOutput.setVolume(Float(value))
+                    }
+                    .onEnded { _ in dragging = false })
+                .onHover { hovering = $0 }
+            }
+            .frame(width: 72, height: 16)
+        }
+        .animation(Springs.control, value: hovering || dragging)
+        .opacity(AudioOutput.hasVolume ? 1 : 0.4)
+        .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
+            guard !dragging else { return }
+            value = Double(AudioOutput.volume ?? 0)
+            muted = AudioOutput.muted
+        }
     }
 }
 
@@ -211,7 +324,7 @@ struct Scrubber: View {
             let pos = dragValue ?? info.position(at: ctx.date) ?? 0
             let progress = duration > 0 ? min(max(pos / duration, 0), 1) : 0
             HStack(spacing: Spacing.s) {
-                Text(Self.time(pos)).frame(width: 40, alignment: .trailing)
+                Text(Self.time(pos)).frame(width: 34, alignment: .leading)
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.18))
@@ -235,7 +348,7 @@ struct Scrubber: View {
                     .animation(Springs.control, value: hovering)
                 }
                 .frame(height: 16)
-                Text(duration > 0 ? Self.time(duration) : "–:––").frame(width: 40, alignment: .leading)
+                Text(duration > 0 ? Self.time(duration) : "–:––").frame(width: 34, alignment: .trailing)
             }
             .font(.system(size: 12, weight: .medium).monospacedDigit())
             .foregroundStyle(Palette.textSecondary)

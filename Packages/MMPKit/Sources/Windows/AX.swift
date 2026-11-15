@@ -120,12 +120,17 @@ nonisolated enum WindowAnimator {
     static func animate(_ window: AXUIElement, from: CGRect, to: CGRect, duration: Double = 0.34, style: Style = .smooth) {
         let box = AnimatedWindow(window)
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // Своё окно (например, настройки приложения): AX уходит прямо в наш AppKit, а он меняет рамку
+        // окна только на главном потоке — иначе приложение падает (так было 15.11.2026).
+        var pid: pid_t = 0
+        AXUIElementGetPid(window, &pid)
+        let own = pid == ProcessInfo.processInfo.processIdentifier
         queue.async {
             let key = Int(CFHash(box.window))
             let gen = (generations[key] ?? 0) + 1
             generations[key] = gen
             if reduce || duration <= 0 {
-                place(box.window, to)
+                place(box.window, to, own: own)
                 return
             }
             let start = Date()
@@ -139,7 +144,7 @@ nonisolated enum WindowAnimator {
                 let r = CGRect(x: from.minX + (to.minX - from.minX) * p, y: from.minY + (to.minY - from.minY) * p,
                                width: from.width + (to.width - from.width) * p,
                                height: from.height + (to.height - from.height) * p)
-                place(box.window, r, final: t >= 1)
+                place(box.window, r, final: t >= 1, own: own)
                 if t >= 1 { return }
                 Thread.sleep(forTimeInterval: 1.0 / 60)
             }
@@ -147,7 +152,12 @@ nonisolated enum WindowAnimator {
     }
 
     /// Растёт — сначала позиция, потом размер; уменьшается — наоборот: окно не вылезает за экран.
-    private static func place(_ w: AXUIElement, _ r: CGRect, final: Bool = true) {
+    private static func place(_ w: AXUIElement, _ r: CGRect, final: Bool = true, own: Bool) {
+        if own {
+            let box = AnimatedWindow(w)
+            DispatchQueue.main.sync { place(box.window, r, final: final, own: false) }
+            return
+        }
         var p = r.origin, s = r.size
         guard let pos = AXValueCreate(.cgPoint, &p), let size = AXValueCreate(.cgSize, &s) else { return }
         AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, pos)

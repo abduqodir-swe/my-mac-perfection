@@ -121,6 +121,16 @@ public final class WindowsModule: Module {
                     if let r = AX.frame(box.element) { log.notice("magnet \(ms) мс: x=\(Int(r.minX)) w=\(Int(r.width))") }
                 }
             }
+        case "magnetself":
+            // Магнитом — окно самого приложения (проверка, что своё окно не роняет приложение).
+            guard let w = AX.windows(of: ProcessInfo.processInfo.processIdentifier).first, let f = AX.frame(w),
+                  let v = AX.visibleFrame(containing: f) else { log.notice("magnetself: окна нет"); return }
+            WindowAnimator.animate(w, from: f, to: WindowLayout.leftHalf.rect(in: v, current: f), duration: 0.56, style: .magnetic)
+            let box = UncheckedAX(w)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                if let r = AX.frame(box.element) { log.notice("magnetself: x=\(Int(r.minX)) w=\(Int(r.width))") }
+                WindowAnimator.animate(box.element, from: AX.frame(box.element) ?? f, to: f, duration: 0.3)
+            }
         case "zone":
             // zone <layout> | zone off — показать зону прилипания на экране под курсором
             snapping?.debugZone(p.count > 1 ? p[1] : "off")

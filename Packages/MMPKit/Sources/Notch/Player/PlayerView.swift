@@ -166,7 +166,7 @@ struct SoundPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Верхняя полоса: слева от выреза камеры — возврат и заголовок.
+            // Под вырезом камеры: возврат и заголовок (в полосе рядом с вырезом заголовок не помещается).
             HStack(spacing: 2) {
                 Button(action: back) {
                     HStack(spacing: 4) {
@@ -177,10 +177,10 @@ struct SoundPanel: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(IslandPressStyle())
-                Spacer(minLength: notch.width + Spacing.l)
+                Spacer(minLength: 0)
             }
-            .padding(.leading, Spacing.l + 4)
-            .frame(height: notch.height)
+            .frame(height: 20)
+            .padding(.top, notch.height + 2)
 
             GeometryReader { g in
                 let count = max(devices.count, 1)
@@ -194,12 +194,12 @@ struct SoundPanel: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .frame(height: 70)
-            .padding(.top, 6)
+            .frame(height: 62)
+            .padding(.top, 2)
 
-            Spacer(minLength: Spacing.s)
+            Spacer(minLength: 2)
             VolumeSlider(tint: tint, wide: true)
-                .frame(height: 34)
+                .frame(height: 28)
         }
         .padding(.horizontal, Spacing.l + 2)
         .padding(.bottom, Spacing.m + 2)
@@ -228,17 +228,17 @@ struct DeviceTile: View {
     @State private var hovering = false
 
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 4) {
             ZStack {
                 Circle().fill(selected ? tint.opacity(0.28) : Color.white.opacity(hovering ? 0.13 : 0.08))
                 if selected {
                     Circle().strokeBorder(tint, lineWidth: 2)
                         .matchedGeometryEffect(id: "ring", in: ring)
                 }
-                Image(systemName: device.symbol).font(.system(size: 19, weight: .semibold))
+                Image(systemName: device.symbol).font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(selected ? Palette.textPrimary : Palette.textSecondary)
             }
-            .frame(width: 46, height: 46)
+            .frame(width: 42, height: 42)
             .scaleEffect(hovering ? 1.06 : 1)
             Text(device.shortName).font(.system(size: 12, weight: .medium)).lineLimit(1)
                 .foregroundStyle(selected ? Palette.textPrimary : Palette.textSecondary)

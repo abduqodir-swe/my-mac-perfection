@@ -109,7 +109,7 @@ enum IslandContent: Equatable {
     static let liveSide: CGFloat = 40
     static let bannerBand: CGFloat = 34
     static let playerWidth: CGFloat = 420
-    static let playerBand: CGFloat = 122
+    static let playerBand: CGFloat = 126
     static let maxBannerWidth: CGFloat = 620
     static let wingPadding: CGFloat = 14
     static let meterWidth: CGFloat = 84

@@ -74,10 +74,10 @@ final class Snapping {
         overlay.snap()
         self.zone = nil
         LayoutEngine.shared.remember(candidate.window, candidate.frame)
-        // Отход назад — от края зоны, 40 pt: заметен, даже если окно уже почти у края.
-        let back = Self.backVector(for: zone, from: f.origin, to: target.origin)
-        MagnetMove.run(candidate.window, size: target.size, from: f.origin, to: target.origin, back: back)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.74) { Haptics.tap() }
+        // Сразу — размер и положение по второй оси; анимируется только движение к краю, по одной линии.
+        let (start, back) = Self.magnetPath(for: zone, from: f.origin, to: target.origin)
+        MagnetMove.run(candidate.window, size: target.size, from: start, to: target.origin, back: back)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Haptics.tap() }
         log.info("Окна: прилипание \(zone.rawValue, privacy: .public)")
     }
 
@@ -90,20 +90,22 @@ final class Snapping {
         overlay.show(l.rect(in: ax, current: ax), on: screen)
     }
 
-    /// Куда отойти перед прилипанием: прочь от края зоны (от цели), 40 pt.
-    static func backVector(for zone: WindowLayout, from start: CGPoint, to target: CGPoint) -> CGVector {
-        var dx = start.x - target.x, dy = start.y - target.y
-        let len = hypot(dx, dy)
-        if len < 12 {
-            // Окно уже почти на месте — отходим от края зоны.
-            switch zone {
-            case .leftHalf, .topLeft, .bottomLeft: (dx, dy) = (1, 0)
-            case .rightHalf, .topRight, .bottomRight: (dx, dy) = (-1, 0)
-            default: (dx, dy) = (0, 1)
-            }
-            return CGVector(dx: dx * 40, dy: dy * 40)
+    /// Путь магнита: окно сразу встаёт по второй оси (для боков и углов — по вертикали, для верха — по горизонтали),
+    /// а движется только к краю, по одной оси. Отход назад — на 31 pt против направления щелчка
+    /// (если окно уже у самого края — от края).
+    static func magnetPath(for zone: WindowLayout, from origin: CGPoint, to target: CGPoint) -> (start: CGPoint, back: CGVector) {
+        let horizontal = zone != .maximize && zone != .topHalf && zone != .bottomHalf
+        if horizontal {
+            let start = CGPoint(x: origin.x, y: target.y)
+            var dir: CGFloat = target.x - start.x
+            if abs(dir) < 4 { dir = [.rightHalf, .topRight, .bottomRight, .rightThird, .rightTwoThirds].contains(zone) ? 1 : -1 }
+            return (start, CGVector(dx: dir > 0 ? -31 : 31, dy: 0))
+        } else {
+            let start = CGPoint(x: target.x, y: origin.y)
+            var dir: CGFloat = target.y - start.y
+            if abs(dir) < 4 { dir = zone == .bottomHalf ? 1 : -1 }
+            return (start, CGVector(dx: 0, dy: dir > 0 ? -31 : 31))
         }
-        return CGVector(dx: dx / len * 40, dy: dy / len * 40)
     }
 
     // MARK: Зоны

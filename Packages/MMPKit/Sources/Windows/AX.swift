@@ -182,14 +182,16 @@ nonisolated enum MagnetMove {
     private static let queue = DispatchQueue(label: "mmp.magnet-move", qos: .userInteractive)
 
     static func run(_ window: AXUIElement, size: CGSize, from start: CGPoint, to target: CGPoint,
-                    back: CGVector, duration: Double = 0.7) {
+                    back: CGVector, duration: Double = 0.55) {
         let box = MovedWindow(window)
         var pid: pid_t = 0
         AXUIElementGetPid(window, &pid)
         let own = pid == ProcessInfo.processInfo.processIdentifier
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         queue.async {
-            // 1. Размер — сразу, на месте; даём приложению перерисоваться.
+            // 1. Сразу: сначала на место по второй оси, потом размер (внизу экрана macOS не даст растянуть
+            // окно за край — размер встанет только в конце, и щелчок потеряется), и ещё раз положение.
+            apply(box.window, origin: start, own: own)
             apply(box.window, size: size, own: own)
             apply(box.window, origin: start, own: own)
             if reduce {
@@ -197,19 +199,20 @@ nonisolated enum MagnetMove {
                 return
             }
             Thread.sleep(forTimeInterval: 0.06)
-            // 2. Движение: 40 % времени — плавный отход назад, затем разгон к краю и резкая остановка.
+            // 2. Движение: 55 % времени — плавный отход назад, затем резкий разгон к краю (4-я степень:
+            // почти весь путь — в последние доли секунды, как притянуло магнитом) и резкая остановка.
             let backPoint = CGPoint(x: start.x + back.dx, y: start.y + back.dy)
             let t0 = Date()
             while true {
                 let t = min(Date().timeIntervalSince(t0) / duration, 1)
                 let p: CGPoint
-                if t < 0.4 {
-                    let x = t / 0.4
+                if t < 0.55 {
+                    let x = t / 0.55
                     let e = 1 - (1 - x) * (1 - x)
                     p = CGPoint(x: start.x + (backPoint.x - start.x) * e, y: start.y + (backPoint.y - start.y) * e)
                 } else {
-                    let x = (t - 0.4) / 0.6
-                    let e = pow(x, 3)
+                    let x = (t - 0.55) / 0.45
+                    let e = pow(x, 4)
                     p = CGPoint(x: backPoint.x + (target.x - backPoint.x) * e, y: backPoint.y + (target.y - backPoint.y) * e)
                 }
                 apply(box.window, origin: p, own: own)

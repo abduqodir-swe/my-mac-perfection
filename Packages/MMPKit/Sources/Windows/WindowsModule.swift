@@ -114,12 +114,12 @@ public final class WindowsModule: Module {
             guard p.count > 1, let l = WindowLayout(rawValue: p[1]), let w = AX.windows(of: pid, visibleOnly: true).first,
                   let f = AX.frame(w), let v = AX.visibleFrame(containing: f) else { return }
             let target = l.rect(in: v, current: f)
-            MagnetMove.run(w, size: target.size, from: f.origin, to: target.origin,
-                           back: Snapping.backVector(for: l, from: f.origin, to: target.origin))
+            let path = Snapping.magnetPath(for: l, from: f.origin, to: target.origin)
+            MagnetMove.run(w, size: target.size, from: path.start, to: target.origin, back: path.back)
             let box = UncheckedAX(w)
             for ms in [40, 120, 200, 280, 360, 440, 520, 600, 680, 800] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) {
-                    if let r = AX.frame(box.element) { log.notice("magnet \(ms) мс: x=\(Int(r.minX)) w=\(Int(r.width))") }
+                    if let r = AX.frame(box.element) { log.notice("magnet \(ms) мс: x=\(Int(r.minX)) y=\(Int(r.minY)) \(Int(r.width))×\(Int(r.height))") }
                 }
             }
         case "magnetself":

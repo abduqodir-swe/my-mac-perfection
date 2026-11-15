@@ -25,6 +25,7 @@ public final class NotchModule: Module {
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         UserDefaults.standard.register(defaults: [Self.toastsKey: true, Self.liveKey: true])
+        IslandPrefs.registerDefaults()
         log = context.log
         let np = NowPlaying(log: context.log)
         let c = IslandController(log: context.log)
@@ -135,10 +136,22 @@ struct NotchSettings: View {
     @AppStorage(HUDController.powerKey) private var powerOn = true
     @AppStorage(HUDController.deviceKey) private var deviceOn = true
     @AppStorage(NotchModule.liveKey) private var liveOn = true
+    @AppStorage(IslandPrefs.hoverOpenKey) private var hoverOpen = false
+    @AppStorage(IslandPrefs.openDelayKey) private var openDelay = 1.0
+    @AppStorage(IslandPrefs.closeDelayKey) private var closeDelay = 1.0
 
     var body: some View {
         let tint = ModuleColor.notch.color
         VStack(alignment: .leading, spacing: Spacing.l) {
+            Card {
+                toggleRow("Открывать при наведении", "Без клика и свайпа: подержи курсор на челке",
+                          symbol: "cursorarrow.rays", isOn: $hoverOpen)
+                if hoverOpen {
+                    delayRow("Задержка открытия", symbol: "timer", value: $openDelay, range: 0...2)
+                }
+                delayRow("Задержка закрытия", symbol: "arrow.down.right.and.arrow.up.left", value: $closeDelay, range: 0.1...2)
+            }
+            .animation(Springs.control, value: hoverOpen)
             Card {
                 toggleRow("Громкость и яркость", "Свой индикатор вместо системного. С ⌥ — полшага, с ⌥⇧ — четверть шага",
                           symbol: "speaker.wave.2", isOn: $keysOn)
@@ -166,6 +179,20 @@ struct NotchSettings: View {
                 Button("Показать остров") { module.demo() }.buttonStyle(.secondary)
                 Text("На внешнем мониторе подтверждения остаются тостом.")
                     .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+        }
+    }
+
+    private func delayRow(_ title: String, symbol: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        let tint = ModuleColor.notch.color
+        return Row(title) {
+            IconTile(symbol, color: tint, size: 28)
+        } trailing: {
+            HStack(spacing: Spacing.m) {
+                Slider(value: value, in: range, step: 0.1).tint(tint).frame(width: 180)
+                Text(String(format: "%.1f с", value.wrappedValue).replacingOccurrences(of: ".", with: ","))
+                    .font(Typo.numeric).foregroundStyle(Palette.textSecondary)
+                    .frame(width: 44, alignment: .trailing)
             }
         }
     }

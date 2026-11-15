@@ -80,6 +80,7 @@ final class IslandWindow {
     }
 
     private var returnToTab: IslandContent?
+    private var openWork: DispatchWorkItem?
     private var closeWork: DispatchWorkItem?
     /// Полку раскрыл перетаскиваемый файл (а не клик): после броска или ухода — свернуть.
     private var openedByDrag = false
@@ -258,6 +259,17 @@ final class IslandWindow {
         if inside != model.hovering {
             model.hovering = inside
             if inside, model.content.isIdle { Haptics.tap() }
+            // Открытие наведением (если включено): курсор надо подержать на челке.
+            openWork?.cancel()
+            openWork = nil
+            if inside, model.content.isIdle, IslandPrefs.hoverOpen {
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, self.model.hovering, self.model.content.isIdle else { return }
+                    self.openExpanded()
+                }
+                openWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + IslandPrefs.openDelay, execute: work)
+            }
         }
         // Развёрнутый остров закрывается не сразу: короткая пауза прощает случайный выход курсора.
         // Пока тянут файл, полку не сворачиваем.
@@ -272,7 +284,7 @@ final class IslandWindow {
                     if !self.model.hovering, !self.model.dropArmed { self.closeExpanded() }
                 }
                 closeWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+                DispatchQueue.main.asyncAfter(deadline: .now() + IslandPrefs.closeDelay, execute: work)
             }
         }
     }
@@ -434,4 +446,19 @@ final class IslandController: ToastPresenter {
 private struct UncheckedEvent: @unchecked Sendable {
     let event: NSEvent
     init(_ e: NSEvent) { event = e }
+}
+
+/// Настройки открытия и закрытия острова.
+enum IslandPrefs {
+    static let hoverOpenKey = "module.notch.hoverOpen"
+    static let openDelayKey = "module.notch.openDelay"
+    static let closeDelayKey = "module.notch.closeDelay"
+
+    static func registerDefaults() {
+        UserDefaults.standard.register(defaults: [hoverOpenKey: false, openDelayKey: 1.0, closeDelayKey: 1.0])
+    }
+
+    static var hoverOpen: Bool { UserDefaults.standard.bool(forKey: hoverOpenKey) }
+    static var openDelay: Double { UserDefaults.standard.double(forKey: openDelayKey) }
+    static var closeDelay: Double { max(UserDefaults.standard.double(forKey: closeDelayKey), 0.1) }
 }

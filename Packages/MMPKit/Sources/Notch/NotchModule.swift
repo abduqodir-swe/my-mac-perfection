@@ -13,6 +13,7 @@ public final class NotchModule: Module {
         symbol: "rectangle.topthird.inset.filled", color: .notch, permissions: [.accessibility])
 
     static let toastsKey = "module.notch.toasts"
+    static let liveKey = "module.notch.live"
 
     private(set) var controller: IslandController?
     private(set) var hud: HUDController?
@@ -22,16 +23,18 @@ public final class NotchModule: Module {
     public init() {}
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
-        UserDefaults.standard.register(defaults: [Self.toastsKey: true])
+        UserDefaults.standard.register(defaults: [Self.toastsKey: true, Self.liveKey: true])
         log = context.log
+        let np = NowPlaying(log: context.log)
         let c = IslandController(log: context.log)
         c.routesToasts = UserDefaults.standard.bool(forKey: Self.toastsKey)
+        c.liveEnabled = UserDefaults.standard.bool(forKey: Self.liveKey)
+        c.nowPlaying = np
         c.start()
         controller = c
         let h = HUDController(island: c, log: context.log)
         h.start(input: context.input)
         hud = h
-        let np = NowPlaying(log: context.log)
         np.onChange = { old, new in
             guard old?.title != new?.title || old?.playing != new?.playing else { return }
             context.log.info("Сейчас играет: \(new.map { "\($0.playing ? "▶" : "⏸") \($0.title) — \($0.artist) [\($0.bundleID)]" } ?? "ничего", privacy: .public)")
@@ -58,6 +61,7 @@ public final class NotchModule: Module {
     public func settingsView() -> AnyView { AnyView(NotchSettings(module: self)) }
 
     func setRoutesToasts(_ on: Bool) { controller?.routesToasts = on }
+    func setLive(_ on: Bool) { controller?.liveEnabled = on }
 
     /// Показ всех состояний подряд на экране с челкой — для настроек и самопроверки.
     public func demo() {
@@ -89,6 +93,8 @@ public final class NotchModule: Module {
         case "cut": c.show(.wings(Wings(symbol: "scissors", tint: ModuleColor.finder.color, leading: "Вырезано", trailing: .text("3 объекта"))), on: screen, for: 4)
         case "banner": c.show(.banner(Banner(symbol: "photo", tint: ModuleColor.finder.color, text: "Картинка сохранена в «Загрузки»")), on: screen, for: 4)
         case "hover": c.window(for: screen)?.model.hovering.toggle()
+        case "player": c.window(for: screen)?.openPlayer()
+        case "close": c.window(for: screen)?.closePlayer()
         case "vol": hud?.showVolume()
         case "bright": hud?.showBrightness()
         case "device": hud?.showDevice(force: true)
@@ -109,6 +115,7 @@ struct NotchSettings: View {
     @AppStorage(HUDController.keysKey) private var keysOn = true
     @AppStorage(HUDController.powerKey) private var powerOn = true
     @AppStorage(HUDController.deviceKey) private var deviceOn = true
+    @AppStorage(NotchModule.liveKey) private var liveOn = true
 
     var body: some View {
         let tint = ModuleColor.notch.color
@@ -121,6 +128,11 @@ struct NotchSettings: View {
                 toggleRow("Устройство звука", "Подключились наушники или колонка — название и громкость",
                           symbol: "headphones", isOn: $deviceOn)
             }
+            Card {
+                toggleRow("Музыка в покое", "Пока играет музыка, у челки видны обложка и эквалайзер. Клик по острову открывает плеер",
+                          symbol: "music.note", isOn: $liveOn)
+            }
+            .onChange(of: liveOn) { _, on in module.setLive(on) }
             Card {
                 Row("Подтверждения в острове",
                     subtitle: "«Скопировано», «Вырезано» и другие сообщения появляются из челки, а не тостом") {

@@ -37,21 +37,26 @@ struct IslandRootView: View {
     var body: some View {
         let size = model.bodySize
         let ear = model.earRadius
+        let expanded = model.content == .player
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 IslandShape(ear: ear, bottom: model.bottomRadius)
                     .fill(Palette.island)
-                    .shadow(color: .black.opacity(model.content.isIdle ? 0 : 0.35), radius: 10, y: 4)
+                    .shadow(color: .black.opacity(expanded ? 0.55 : (model.content.isIdle ? 0 : 0.35)),
+                            radius: expanded ? 24 : 10, y: expanded ? 12 : 4)
                 IslandContentView(model: model)
                     .padding(.horizontal, ear)
             }
             .frame(width: size.width + 2 * ear, height: size.height)
+            .contentShape(IslandShape(ear: ear, bottom: model.bottomRadius))
+            .onTapGesture { model.onTap?() }
             .opacity(model.visible ? 1 : 0)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Springs.island, value: model.content)
         .animation(Springs.island, value: model.hovering)
+        .animation(Springs.island, value: model.live?.trackKey)
         .environment(\.colorScheme, .dark)
     }
 }
@@ -64,7 +69,10 @@ struct IslandContentView: View {
         ZStack(alignment: .top) {
             switch model.content {
             case .idle:
-                Color.clear
+                if let live = model.live {
+                    LiveMusicView(info: live, notch: model.notch)
+                        .transition(.reveal)
+                }
             case .wings(let wings):
                 WingsView(wings: wings, notch: model.notch, side: IslandModel.side(for: wings))
                     .id(model.revision)
@@ -72,6 +80,9 @@ struct IslandContentView: View {
             case .banner(let banner):
                 BannerView(banner: banner, notchHeight: model.notch.height)
                     .id(model.revision)
+                    .transition(.reveal)
+            case .player:
+                PlayerView(player: model.player, notchHeight: model.notch.height)
                     .transition(.reveal)
             }
         }
@@ -93,7 +104,7 @@ struct WingsView: View {
                     .foregroundStyle(wings.tint)
                     .fixedSize()
                     .frame(minWidth: 18)
-                    .symbolEffect(.bounce, value: wings.symbol)
+                    .contentTransition(.symbolEffect(.replace))
                 if let leading = wings.leading {
                     Text(leading).font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.textPrimary)
@@ -114,7 +125,7 @@ struct WingsView: View {
                         .lineLimit(1).fixedSize()
                         .contentTransition(.numericText())
                 case .meter(let v):
-                    WingMeter(value: v, tint: wings.tint)
+                    SegmentedMeter(value: v, tint: wings.tint)
                 case .symbol(let s):
                     Image(systemName: s).font(.system(size: 15, weight: .semibold)).foregroundStyle(wings.tint)
                 case nil:
@@ -128,18 +139,31 @@ struct WingsView: View {
     }
 }
 
-/// Шкала в правом крыле: громкость, яркость.
-struct WingMeter: View {
+/// Шкала из 16 сегментов: громкость, яркость. Крайний заполненный сегмент чуть выше и светится —
+/// видно, куда сдвинулось значение. Части сегмента заполняются долей (шаги ½ и ¼).
+struct SegmentedMeter: View {
     let value: Double
     let tint: Color
+    static let count = 16
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            Capsule().fill(Color.white.opacity(0.2))
-            Capsule().fill(tint).frame(width: 58 * max(0, min(1, value)))
+        let v = max(0, min(1, value)) * Double(Self.count)
+        let lead = Int(v.rounded(.up)) - 1
+        HStack(spacing: 1.5) {
+            ForEach(0..<Self.count, id: \.self) { i in
+                let fill = min(max(v - Double(i), 0), 1)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.16))
+                    GeometryReader { g in
+                        Capsule().fill(tint).frame(width: g.size.width * fill)
+                    }
+                }
+                .frame(height: i == lead ? 9 : 6)
+                .shadow(color: i == lead ? tint.opacity(0.9) : .clear, radius: 4)
+            }
         }
-        .frame(width: 58, height: 5)
-        .animation(Springs.control, value: value)
+        .frame(width: IslandModel.meterWidth, height: 10)
+        .animation(.spring(response: 0.22, dampingFraction: 0.75), value: value)
     }
 }
 
@@ -163,13 +187,14 @@ struct BannerView: View {
 }
 
 extension AnyTransition {
-    /// Проявление содержимого острова: из лёгкого размытия и чуть меньшего масштаба, с задержкой
+    /// Проявление содержимого острова: из размытия и чуть меньшего масштаба, с задержкой
     /// после раскрытия контура. Уходит быстро, чтобы контур сжимался уже пустым.
     static var reveal: AnyTransition {
         .asymmetric(
             insertion: .modifier(active: RevealModifier(progress: 0), identity: RevealModifier(progress: 1))
                 .animation(Springs.island.delay(0.07)),
-            removal: .opacity.animation(.easeOut(duration: 0.12)))
+            removal: .modifier(active: RevealModifier(progress: 0), identity: RevealModifier(progress: 1))
+                .animation(.easeOut(duration: 0.12)))
     }
 }
 
@@ -179,6 +204,6 @@ struct RevealModifier: ViewModifier {
         content
             .opacity(progress)
             .scaleEffect(0.85 + 0.15 * progress, anchor: .top)
-            .blur(radius: (1 - progress) * 6)
+            .blur(radius: (1 - progress) * 8)
     }
 }

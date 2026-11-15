@@ -65,11 +65,41 @@ final class IslandWindow {
         }
         // То же событие (громкость ещё раз) обновляет значение на месте, новое — проигрывает появление.
         if !sameKind { model.revision += 1 }
+        // Событие поверх открытого плеера: после него вернуться к плееру, если курсор ещё на острове.
+        if model.content == .player { returnToPlayer = true }
         model.content = content
         hideWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.model.content = .idle }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let back = self.returnToPlayer && self.model.hovering
+            self.returnToPlayer = false
+            self.model.content = back ? .player : .idle
+        }
         hideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    private var returnToPlayer = false
+    private var closeWork: DispatchWorkItem?
+
+    func openPlayer() {
+        guard model.geometry.hasNotch, model.content != .player else { return }
+        hideWork?.cancel()
+        returnToPlayer = false
+        model.revision += 1
+        model.content = .player
+        Haptics.tap()
+    }
+
+    func closePlayer() {
+        closeWork?.cancel()
+        guard model.content == .player else { return }
+        model.content = .idle
+    }
+
+    /// Клик вне острова закрывает плеер.
+    func clicked(at p: NSPoint) {
+        if model.content == .player, !bodyRect.insetBy(dx: -8, dy: -8).contains(p) { closePlayer() }
     }
 
     /// Рамка тела острова в глобальных координатах — для наведения.
@@ -85,13 +115,34 @@ final class IslandWindow {
             panel.ignoresMouseEvents = true
             return
         }
-        // Зона наведения в покое — сам вырез, чуть шире; в раскрытом — тело острова.
-        let zone = model.content.isIdle && !model.hovering
-            ? model.geometry.notch.insetBy(dx: -6, dy: 0)
-            : bodyRect.insetBy(dx: -4, dy: -4)
-        let inside = zone.contains(p) && p.y <= model.geometry.screenFrame.maxY
-        panel.ignoresMouseEvents = !inside
-        if inside != model.hovering { model.hovering = inside }
+        // Гистерезис: войти — в вырез с запасом 10 pt (или в тело острова), остаться — с запасом 8 pt,
+        // у открытого плеера — 24 pt. Узкая зона наведения в покое мешает попасть в остров.
+        let top = model.geometry.screenFrame.maxY
+        let enter = model.geometry.notch.insetBy(dx: -10, dy: 0).union(bodyRect)
+        let margin: CGFloat = model.content == .player ? 24 : 8
+        let stay = bodyRect.insetBy(dx: -margin, dy: -margin)
+        let inside = (model.hovering ? stay.contains(p) : enter.contains(p)) && p.y <= top + 1
+        // Мышь ловим только над самим островом, а не над запасом вокруг.
+        panel.ignoresMouseEvents = !(bodyRect.insetBy(dx: -2, dy: -2).contains(p) && p.y <= top + 1)
+        if inside != model.hovering {
+            model.hovering = inside
+            if inside, model.content.isIdle { Haptics.tap() }
+        }
+        // Плеер закрывается не сразу: короткая пауза прощает случайный выход курсора.
+        if model.content == .player {
+            if inside {
+                closeWork?.cancel()
+                closeWork = nil
+            } else if closeWork == nil {
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.closeWork = nil
+                    if !self.model.hovering { self.closePlayer() }
+                }
+                closeWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+            }
+        }
     }
 }
 
@@ -103,6 +154,11 @@ final class IslandController: ToastPresenter {
     private let log: Logger
     /// Показывать подтверждения других модулей в острове.
     var routesToasts = true
+    /// Музыка в покое.
+    var liveEnabled = true {
+        didSet { windows.values.forEach { $0.model.liveEnabled = liveEnabled } }
+    }
+    weak var nowPlaying: NowPlaying?
 
     init(log: Logger) { self.log = log }
 
@@ -124,6 +180,12 @@ final class IslandController: ToastPresenter {
         if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
             MainActor.assumeIsolated { self?.trackMouse() }
         }) { monitors.append(g) }
+        if let c = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
+            MainActor.assumeIsolated {
+                let p = NSEvent.mouseLocation
+                self?.windows.values.forEach { $0.clicked(at: p) }
+            }
+        }) { monitors.append(c) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] e in
             MainActor.assumeIsolated { self?.trackMouse() }
             return e
@@ -153,7 +215,11 @@ final class IslandController: ToastPresenter {
             if let w = windows[id] {
                 if w.model.geometry != g { w.place(g) }
             } else {
-                windows[id] = IslandWindow(id: id, geometry: g)
+                let w = IslandWindow(id: id, geometry: g)
+                w.model.player = nowPlaying
+                w.model.liveEnabled = liveEnabled
+                w.model.onTap = { [weak w] in w?.openPlayer() }
+                windows[id] = w
             }
         }
         let summary = windows.values.map { "\($0.model.geometry.hasNotch ? "челка" : "без челки") \(Int($0.model.notch.width))×\(Int($0.model.notch.height))" }

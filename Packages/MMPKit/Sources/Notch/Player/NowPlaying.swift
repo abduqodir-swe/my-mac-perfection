@@ -16,6 +16,8 @@ struct NowPlayingInfo: Equatable {
     var rate: Double
     var artwork: NSImage?
     var artworkID: Int
+    /// Цвета левого и правого края обложки, осветлённые: градиент эквалайзера и полосы.
+    var palette: [NSColor]
 
     /// Позиция сейчас: от последней отметки плюс прошедшее время, если играет.
     func position(at now: Date = Date()) -> Double? {
@@ -39,6 +41,9 @@ struct NowPlayingInfo: Equatable {
 
     private(set) var state: State = .off
     private(set) var info: NowPlayingInfo?
+    var unavailableReason: String? {
+        if case .unavailable(let r) = state { r } else { nil }
+    }
     /// Вызывается при смене трека или паузы (для острова).
     @ObservationIgnored var onChange: ((NowPlayingInfo?, NowPlayingInfo?) -> Void)?
 
@@ -184,15 +189,18 @@ struct NowPlayingInfo: Equatable {
         func seconds(_ key: String) -> Double? { (d[key] as? NSNumber).map { $0.doubleValue / 1_000_000 } }
         var artwork = previous?.artwork
         var artworkID = previous?.artworkID ?? 0
+        var palette = previous?.palette ?? []
         if let b64 = d["artworkData"] as? String {
             let id = b64.hashValue
             if id != artworkID {
                 artworkID = id
                 artwork = Data(base64Encoded: b64).flatMap(NSImage.init(data:))
+                palette = artwork.map(ArtworkPalette.edges) ?? []
             }
         } else {
             artwork = nil
             artworkID = 0
+            palette = []
         }
         return NowPlayingInfo(
             title: title,
@@ -205,7 +213,8 @@ struct NowPlayingInfo: Equatable {
             timestamp: (d["timestampEpochMicros"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1_000_000) },
             rate: (d["playbackRate"] as? NSNumber)?.doubleValue ?? 1,
             artwork: artwork,
-            artworkID: artworkID)
+            artworkID: artworkID,
+            palette: palette)
     }
 
     // MARK: Управление
@@ -221,5 +230,31 @@ struct NowPlayingInfo: Equatable {
         guard let dir = Self.adapterDir else { return }
         let micros = String(Int(max(0, seconds) * 1_000_000))
         Task.detached(priority: .userInitiated) { _ = Self.run(dir, ["seek", micros]) }
+    }
+}
+
+/// Цвета обложки: средний цвет левой и правой половины, не темнее 0.5 по яркости,
+/// почти чёрный и почти серый становятся мягким серым — чтобы на чёрном острове было видно.
+enum ArtworkPalette {
+    static func edges(_ image: NSImage) -> [NSColor] {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let ctx = CGContext(data: nil, width: 2, height: 1, bitsPerComponent: 8, bytesPerRow: 8,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 2, height: 1))
+        guard let data = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return [] }
+        return (0..<2).map { i in
+            let c = NSColor(srgbRed: CGFloat(data[i * 4]) / 255, green: CGFloat(data[i * 4 + 1]) / 255,
+                            blue: CGFloat(data[i * 4 + 2]) / 255, alpha: 1)
+            return lift(c)
+        }
+    }
+
+    private static func lift(_ c: NSColor) -> NSColor {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        if s < 0.12 { return NSColor(white: max(b, 0.7), alpha: 1) }
+        return NSColor(hue: h, saturation: min(max(s, 0.45), 0.85), brightness: max(b, 0.75), alpha: 1)
     }
 }

@@ -1,0 +1,281 @@
+import AppKit
+import Core
+import SwiftUI
+
+/// Цвета трека для SwiftUI: обложка или, без неё, цвет модуля.
+extension NowPlayingInfo {
+    var colors: [Color] {
+        palette.count == 2 ? palette.map(Color.init(nsColor:)) : [ModuleColor.notch.color, Palette.accent]
+    }
+
+    /// Значок приложения-источника — запасная «обложка» (Firefox, например, обложку не отдаёт).
+    var appIcon: NSImage? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+
+    /// Ключ трека: смена — новая анимация обложки.
+    var trackKey: String { title + "\u{1F}" + artist }
+}
+
+/// Развёрнутый плеер: обложка, название, эквалайзер, перемотка, управление.
+struct PlayerView: View {
+    let player: NowPlaying?
+    let notchHeight: CGFloat
+
+    var body: some View {
+        Group {
+            if let info = player?.info {
+                VStack(spacing: Spacing.m) {
+                    HStack(spacing: Spacing.m) {
+                        ArtworkView(info: info, size: 58, radius: 14)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(info.title).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
+                                .lineLimit(1)
+                            Text(info.artist.isEmpty ? info.album : info.artist).font(Typo.caption)
+                                .foregroundStyle(Palette.textSecondary).lineLimit(1)
+                        }
+                        .id(info.trackKey)
+                        .transition(.blurReplace)
+                        Spacer(minLength: Spacing.s)
+                        Equalizer(playing: info.playing, colors: info.colors, barWidth: 3, height: 22)
+                    }
+                    HStack(spacing: Spacing.m) {
+                        Scrubber(info: info) { player?.seek(to: $0) }
+                        Controls(playing: info.playing) { player?.send($0) }
+                    }
+                }
+                .animation(Springs.island, value: info.trackKey)
+            } else {
+                VStack(spacing: 6) {
+                    Image(systemName: "music.note").font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(ModuleColor.notch.color)
+                    Text("Сейчас ничего не играет").font(Typo.body).foregroundStyle(Palette.textPrimary)
+                    Text(player?.unavailableReason ?? "Включите музыку или видео в любом приложении")
+                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(.horizontal, Spacing.xl)
+        .padding(.top, notchHeight + 10)
+        .padding(.bottom, Spacing.l)
+    }
+}
+
+/// Обложка с мягким свечением своих же цветов; на паузе уменьшается и темнеет.
+/// Новый трек: старая обложка сжимается в полоску, новая проявляется из размытия.
+struct ArtworkView: View {
+    let info: NowPlayingInfo
+    let size: CGFloat
+    let radius: CGFloat
+    var glow = true
+
+    var body: some View {
+        ZStack {
+            if glow, let art = info.artwork {
+                Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: size, height: size)
+                    .blur(radius: size * 0.28)
+                    .scaleEffect(1.3)
+                    .opacity(info.playing ? 0.5 : 0.2)
+            }
+            tile
+                .id(info.trackKey)
+                .transition(.artworkSwap)
+        }
+        .frame(width: size, height: size)
+        .scaleEffect(info.playing ? 1 : 0.86)
+        .animation(Springs.island, value: info.playing)
+    }
+
+    @ViewBuilder private var tile: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if let art = info.artwork {
+            Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
+                .frame(width: size, height: size)
+                .clipShape(shape)
+                .overlay(shape.fill(.black.opacity(info.playing ? 0 : 0.3)))
+                .overlay(shape.strokeBorder(.white.opacity(0.08)))
+        } else {
+            ZStack {
+                shape.fill(LinearGradient(colors: info.colors.map { $0.opacity(0.35) },
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                if let icon = info.appIcon {
+                    Image(nsImage: icon).resizable().frame(width: size * 0.62, height: size * 0.62)
+                } else {
+                    Image(systemName: "music.note").font(.system(size: size * 0.4, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: size, height: size)
+            .overlay(shape.strokeBorder(.white.opacity(0.08)))
+        }
+    }
+}
+
+extension AnyTransition {
+    static var artworkSwap: AnyTransition {
+        .asymmetric(
+            insertion: .modifier(active: SwapModifier(scale: 0.55, blur: 12, opacity: 0),
+                                 identity: SwapModifier(scale: 1, blur: 0, opacity: 1))
+                .animation(.spring(response: 0.42, dampingFraction: 0.66).delay(0.12)),
+            removal: .modifier(active: SwapModifier(scale: 1, blur: 10, opacity: 0, squeeze: 0.12),
+                               identity: SwapModifier(scale: 1, blur: 0, opacity: 1))
+                .animation(.easeIn(duration: 0.18)))
+    }
+}
+
+struct SwapModifier: ViewModifier {
+    let scale: CGFloat
+    let blur: CGFloat
+    let opacity: Double
+    var squeeze: CGFloat = 1
+    func body(content: Content) -> some View {
+        content.scaleEffect(x: scale * squeeze, y: scale).blur(radius: blur).opacity(opacity)
+    }
+}
+
+/// Эквалайзер: полоски дышат, пока играет; на паузе ложатся точками. Цвета — с краёв обложки.
+struct Equalizer: View {
+    let playing: Bool
+    let colors: [Color]
+    let barWidth: CGFloat
+    let height: CGFloat
+    var bars = 4
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .center, spacing: barWidth * 0.8) {
+                ForEach(0..<bars, id: \.self) { i in
+                    Capsule()
+                        .frame(width: barWidth, height: playing ? Self.level(i, t) * height : barWidth)
+                }
+            }
+            .frame(height: height)
+            .foregroundStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+            .animation(Springs.control, value: playing)
+        }
+    }
+
+    /// Высота полоски: сумма двух синусоид с разными частотами — без повторяющегося рисунка.
+    static func level(_ i: Int, _ t: Double) -> CGFloat {
+        let f1 = [3.1, 4.3, 2.7, 3.7, 4.9][i % 5], f2 = [7.3, 5.9, 8.1, 6.7, 9.2][i % 5]
+        let v = 0.55 + 0.3 * sin(t * f1 + Double(i) * 1.3) + 0.15 * sin(t * f2 + Double(i) * 0.7)
+        return CGFloat(min(max(v, 0.18), 1))
+    }
+}
+
+/// Полоса перемотки: время слева и справа, тянется пальцем.
+struct Scrubber: View {
+    let info: NowPlayingInfo
+    let seek: (Double) -> Void
+    @State private var dragValue: Double?
+    @State private var hovering = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            let duration = info.duration ?? 0
+            let pos = dragValue ?? info.position(at: ctx.date) ?? 0
+            let progress = duration > 0 ? min(max(pos / duration, 0), 1) : 0
+            HStack(spacing: Spacing.s) {
+                Text(Self.time(pos)).frame(width: 40, alignment: .trailing)
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.18))
+                        Capsule()
+                            .fill(LinearGradient(colors: info.colors, startPoint: .leading, endPoint: .trailing))
+                            .frame(width: max(g.size.width * progress, 4))
+                    }
+                    .frame(height: hovering || dragValue != nil ? 7 : 4)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { v in
+                            guard duration > 0 else { return }
+                            dragValue = min(max(v.location.x / g.size.width, 0), 1) * duration
+                        }
+                        .onEnded { _ in
+                            if let d = dragValue { seek(d) }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { dragValue = nil }
+                        })
+                    .onHover { hovering = $0 }
+                    .animation(Springs.control, value: hovering)
+                }
+                .frame(height: 16)
+                Text(duration > 0 ? Self.time(duration) : "–:––").frame(width: 40, alignment: .leading)
+            }
+            .font(.system(size: 12, weight: .medium).monospacedDigit())
+            .foregroundStyle(Palette.textSecondary)
+            .opacity(duration > 0 ? 1 : 0.5)
+        }
+    }
+
+    static func time(_ s: Double) -> String {
+        let t = Int(max(s, 0).rounded(.down))
+        return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
+            : String(format: "%d:%02d", t / 60, t % 60)
+    }
+}
+
+struct Controls: View {
+    let playing: Bool
+    let send: (NowPlaying.Command) -> Void
+
+    var body: some View {
+        HStack(spacing: Spacing.xs) {
+            IslandButton(symbol: "backward.fill", size: 14) { send(.previous) }
+            IslandButton(symbol: playing ? "pause.fill" : "play.fill", size: 20) { send(.toggle) }
+            IslandButton(symbol: "forward.fill", size: 14) { send(.next) }
+        }
+    }
+}
+
+/// Кнопка на острове: подложка проявляется под курсором, нажатие сжимает и чуть размывает.
+struct IslandButton: View {
+    let symbol: String
+    let size: CGFloat
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(Palette.textPrimary)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color.white.opacity(hovering ? 0.13 : 0)).scaleEffect(hovering ? 1 : 0.8))
+                .contentShape(Circle())
+        }
+        .buttonStyle(IslandPressStyle())
+        .onHover { hovering = $0 }
+        .animation(Springs.control, value: hovering)
+    }
+}
+
+struct IslandPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.88 : 1)
+            .blur(radius: configuration.isPressed ? 1.5 : 0)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// Музыка в покое: маленькая обложка слева от выреза, эквалайзер справа.
+struct LiveMusicView: View {
+    let info: NowPlayingInfo
+    let notch: CGSize
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ArtworkView(info: info, size: 20, radius: 6, glow: false)
+                .frame(width: IslandModel.liveSide, alignment: .center)
+            Spacer(minLength: notch.width)
+            Equalizer(playing: info.playing, colors: info.colors, barWidth: 2.5, height: 13)
+                .frame(width: IslandModel.liveSide, alignment: .center)
+        }
+        .frame(height: notch.height)
+    }
+}

@@ -111,7 +111,8 @@ final class HUDController {
         let muted = AudioOutput.muted
         let v = Double(AudioOutput.volume ?? 0)
         island.show(.wings(Wings(symbol: Self.volumeSymbol(v, muted: muted), tint: ModuleColor.notch.color,
-                                 leading: nil, trailing: .meter(muted ? 0 : v), kind: "volume")), for: 1.5)
+                                 leading: nil, trailing: muted || v == 0 ? .text("без звука") : .meter(v),
+                                 kind: "volume")), for: 1.5)
     }
 
     func showBrightness() {

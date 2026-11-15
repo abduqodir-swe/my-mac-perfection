@@ -95,6 +95,7 @@ public final class NotchModule: Module {
         case "hover": c.window(for: screen)?.model.hovering.toggle()
         case "player": c.window(for: screen)?.openPlayer()
         case "close": c.window(for: screen)?.closePlayer()
+        case "devlist": c.window(for: screen)?.model.setDevicesOpen(true)
         case "vol": hud?.showVolume()
         case "bright": hud?.showBrightness()
         case "device": hud?.showDevice(force: true)

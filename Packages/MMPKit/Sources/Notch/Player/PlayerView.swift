@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import Core
 import SwiftUI
 
@@ -41,15 +42,18 @@ extension NowPlayingInfo {
 /// Развёрнутый плеер в две колонки: крупная обложка слева, справа название, исполнитель,
 /// перемотка, кнопки и громкость — без пустот.
 struct PlayerView: View {
-    let player: NowPlaying?
-    let notchHeight: CGFloat
+    let model: IslandModel
     static let artwork: CGFloat = 86
+
+    private var player: NowPlaying? { model.player }
+    private var notchHeight: CGFloat { model.notch.height }
 
     var body: some View {
         Group {
             if let info = player?.info {
-                HStack(alignment: .center, spacing: Spacing.l) {
+                HStack(alignment: .top, spacing: Spacing.l) {
                     ArtworkView(info: info, size: Self.artwork, radius: 18)
+                        .padding(.top, 4)
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .center, spacing: Spacing.s) {
                             MarqueeText(text: info.cleanTitle, font: .system(size: 16, weight: .semibold))
@@ -75,8 +79,14 @@ struct PlayerView: View {
                             }
                         }
                         .padding(.top, Spacing.s)
-                        BottomRow(info: info, player: player)
+                        BottomRow(info: info, player: player,
+                                  showDevices: Binding(get: { model.devicesOpen }, set: { model.setDevicesOpen($0) }))
                             .padding(.top, 4)
+                        if model.devicesOpen {
+                            DeviceList(tint: info.colors.last ?? Palette.accent) { model.setDevicesOpen(false) }
+                                .padding(.top, Spacing.s)
+                                .transition(.reveal)
+                        }
                     }
                     .id(info.trackKey)
                     .transition(.blurReplace)
@@ -96,6 +106,8 @@ struct PlayerView: View {
         .padding(.horizontal, Spacing.l + 2)
         .padding(.top, notchHeight + 8)
         .padding(.bottom, Spacing.m + 2)
+        .onDisappear { model.setDevicesOpen(false) }
+        .animation(Springs.island, value: model.devicesOpen)
     }
 }
 
@@ -151,30 +163,20 @@ struct MarqueeText: View {
     }
 }
 
-/// Нижняя строка плеера: кнопки и звук. Кнопка устройства меняет её на ряд чипов устройств вывода.
+/// Нижняя строка плеера: кнопки слева, звук справа.
 struct BottomRow: View {
     let info: NowPlayingInfo
     let player: NowPlaying?
-    @State private var showDevices = false
+    @Binding var showDevices: Bool
 
     var body: some View {
-        let tint = info.colors.last ?? Palette.accent
-        ZStack {
-            if showDevices {
-                DevicePicker(tint: tint) { showDevices = false }
-                    .transition(.reveal)
-            } else {
-                HStack(spacing: 0) {
-                    Controls(playing: info.playing) { player?.send($0) }
-                        .padding(.leading, -8)
-                    Spacer(minLength: Spacing.s)
-                    OutputControls(tint: tint) { showDevices = true }
-                }
-                .transition(.reveal)
-            }
+        HStack(spacing: 0) {
+            Controls(playing: info.playing) { player?.send($0) }
+                .padding(.leading, -8)
+            Spacer(minLength: Spacing.s)
+            OutputControls(tint: info.colors.last ?? Palette.accent, devicesOpen: showDevices) { showDevices.toggle() }
         }
         .frame(height: 34)
-        .animation(Springs.island, value: showDevices)
     }
 }
 
@@ -182,6 +184,7 @@ struct BottomRow: View {
 /// рядом — кнопка устройства вывода.
 struct OutputControls: View {
     let tint: Color
+    let devicesOpen: Bool
     let openDevices: () -> Void
     @State private var expanded = false
     @State private var value: Double = Double(AudioOutput.volume ?? 0)
@@ -222,7 +225,7 @@ struct OutputControls: View {
             }
             .disabled(!AudioOutput.hasVolume)
             .opacity(AudioOutput.hasVolume ? 1 : 0.4)
-            SmallIslandButton(symbol: deviceSymbol, active: false, action: openDevices)
+            SmallIslandButton(symbol: deviceSymbol, active: devicesOpen, action: openDevices)
         }
         .animation(Springs.island, value: expanded)
         .animation(Springs.control, value: hovering || dragging)
@@ -259,48 +262,55 @@ struct SmallIslandButton: View {
     }
 }
 
-/// Выбор устройства вывода: чипы в ряд (листается, если не помещаются), текущее подсвечено.
-/// Выбрал — звук переключается сразу, ряд возвращается к кнопкам.
-struct DevicePicker: View {
+/// Выпадающий список устройств вывода: по строке на устройство, у текущего — галочка.
+/// Выбрал — звук переключается сразу, список сворачивается.
+struct DeviceList: View {
     let tint: Color
     let close: () -> Void
     @State private var devices = AudioOutput.outputDevices
     @State private var current = AudioOutput.device
+    @State private var hovered: AudioDeviceID?
+    static let row: CGFloat = 30
+
+    static func height(for count: Int) -> CGFloat { CGFloat(max(count, 1)) * row + 8 }
 
     var body: some View {
-        HStack(spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(devices) { d in
-                        let on = d.id == current
-                        Button {
-                            AudioOutput.select(d.id)
-                            current = d.id
-                            Haptics.tap()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { close() }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: d.symbol).font(.system(size: 12, weight: .semibold))
-                                Text(d.shortName).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                            }
+        VStack(spacing: 0) {
+            ForEach(devices) { d in
+                let on = d.id == current
+                Button {
+                    AudioOutput.select(d.id)
+                    current = d.id
+                    Haptics.tap()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { close() }
+                } label: {
+                    HStack(spacing: Spacing.s) {
+                        Image(systemName: d.symbol).font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(on ? tint : Palette.textSecondary)
+                            .frame(width: 20)
+                        Text(d.isBuiltIn ? "Динамики Mac" : d.name).font(Typo.body).lineLimit(1)
                             .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
-                            .padding(.horizontal, 10)
-                            .frame(height: 28)
-                            .background(Capsule().fill(on ? tint.opacity(0.32) : Color.white.opacity(0.08)))
-                            .overlay(Capsule().strokeBorder(on ? tint.opacity(0.7) : .clear))
-                            .contentShape(Capsule())
+                        Spacer(minLength: Spacing.s)
+                        if on {
+                            Image(systemName: "checkmark").font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(tint)
+                                .transition(.scale.combined(with: .opacity))
                         }
-                        .buttonStyle(IslandPressStyle())
                     }
+                    .padding(.horizontal, 10)
+                    .frame(height: Self.row)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white.opacity(hovered == d.id ? 0.08 : 0)))
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(IslandPressStyle())
+                .onHover { hovered = $0 ? d.id : (hovered == d.id ? nil : hovered) }
             }
-            .mask(HStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 12)
-            })
-            SmallIslandButton(symbol: "xmark", active: false, action: close)
         }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
         .animation(Springs.control, value: current)
+        .animation(Springs.control, value: hovered)
     }
 }
 

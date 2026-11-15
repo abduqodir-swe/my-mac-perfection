@@ -17,7 +17,7 @@ final class IslandWindow {
     private var hideWork: DispatchWorkItem?
 
     /// Окно с запасом под самое большое состояние и тень; анимируется только остров внутри.
-    static let size = NSSize(width: 760, height: 280)
+    static let size = NSSize(width: 760, height: 420)
     /// Уровень над менюбаром (24), но ниже системных баннеров и Пункта управления (фаза 0).
     static let level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
 

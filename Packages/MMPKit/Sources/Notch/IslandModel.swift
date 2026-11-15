@@ -44,6 +44,15 @@ enum IslandContent: Equatable {
     /// Номер показа: новое событие того же вида заново проигрывает появление содержимого.
     var revision = 0
     var hovering = false
+    /// Насколько плеер вытянут вниз (выпадающий список устройств).
+    var playerExtra: CGFloat = 0
+    /// Открыт список устройств вывода в плеере.
+    private(set) var devicesOpen = false
+
+    func setDevicesOpen(_ open: Bool) {
+        devicesOpen = open
+        playerExtra = open ? DeviceList.height(for: AudioOutput.outputDevices.count) + Spacing.s : 0
+    }
     /// Показывать играющую музыку в покое (обложка слева, эквалайзер справа).
     var liveEnabled = true
     @ObservationIgnored weak var player: NowPlaying?
@@ -77,7 +86,7 @@ enum IslandContent: Equatable {
             let body = textW + 18 + Spacing.s + 2 * Spacing.xxl
             return CGSize(width: min(max(body, w + 120), Self.maxBannerWidth), height: h + Self.bannerBand)
         case .player:
-            return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.playerBand)
+            return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.playerBand + playerExtra)
         }
     }
 

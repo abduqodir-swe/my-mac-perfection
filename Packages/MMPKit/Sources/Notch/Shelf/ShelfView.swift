@@ -182,8 +182,6 @@ struct EmptyDropZone: View {
                 .contentTransition(.symbolEffect(.replace))
             Text(targeted ? "Отпускай" : "Перетащи сюда файлы")
                 .font(Typo.body).foregroundStyle(Palette.textPrimary)
-            Text("Файлы, картинки, ссылки и текст — потом вытащишь в любое окно")
-                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous)

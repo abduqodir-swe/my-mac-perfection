@@ -324,10 +324,15 @@ struct BottomRow: View {
                 ZStack {
                     Controls(playing: info.playing) { player?.send($0) }
                     HStack(spacing: 2) {
-                        ModeButton(symbol: "shuffle", on: (info.shuffleMode ?? 1) != 1,
-                                   supported: info.shuffleMode != nil, tint: tint) { player?.toggleShuffle() }
-                        ModeButton(symbol: info.repeatMode == 2 ? "repeat.1" : "repeat", on: (info.repeatMode ?? 1) != 1,
-                                   supported: info.repeatMode != nil, tint: tint) { player?.cycleRepeat() }
+                        // Источник без повтора и перемешивания (браузеры) — кнопок нет совсем.
+                        if info.shuffleMode != nil {
+                            ModeButton(symbol: "shuffle", on: info.shuffleMode != 1,
+                                       supported: true, tint: tint) { player?.toggleShuffle() }
+                        }
+                        if info.repeatMode != nil {
+                            ModeButton(symbol: info.repeatMode == 2 ? "repeat.1" : "repeat", on: info.repeatMode != 1,
+                                       supported: true, tint: tint) { player?.cycleRepeat() }
+                        }
                         Spacer(minLength: 0)
                         OutputControls(openDevices: openDevices) { volume = true }
                     }

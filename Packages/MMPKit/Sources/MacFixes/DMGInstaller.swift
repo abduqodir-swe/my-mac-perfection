@@ -113,18 +113,28 @@ public final class DMGInstaller {
         guard phase == .offer else { return }
         phase = .working("Проверяю подпись")
         let app = self.app
+        let started = Date()
+        log.info("Проверка подписи: \(app.lastPathComponent, privacy: .public)")
         DispatchQueue.global(qos: .userInitiated).async {
             let verdict = Signature.check(app)
             DispatchQueue.main.async {
-                if let problem = verdict { self.phase = .warning(problem) } else { self.copy() }
+                self.log.info("Проверка подписи заняла \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) с: \(verdict ?? "в порядке", privacy: .public)")
+                if let problem = verdict { self.phase = .warning(problem) } else { self.place() }
             }
         }
     }
 
-    /// Шаг 2: копирование и перенос в «Программы».
+    /// Шаг 2 по кнопке пользователя: «Установить всё равно» после предупреждения (или в обход проверки).
     func copy() {
         guard phase == .offer || { if case .warning = phase { return true }; return false }() else { return }
+        place()
+    }
+
+    /// Копирование и перенос в «Программы». Вызывается и после успешной проверки подписи —
+    /// поэтому без проверки фазы (раньше здесь была проверка, и установка застревала на «Проверяю подпись»).
+    private func place() {
         phase = .working("Копирую в «Программы»")
+        log.info("Копирование в «Программы»: \(self.app.lastPathComponent, privacy: .public)")
         let app = self.app, existing = self.existing
         if let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: app)?.bundleIdentifier ?? "-").first {
             running.terminate()

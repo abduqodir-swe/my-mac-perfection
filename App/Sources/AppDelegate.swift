@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modules += [KeyCounterModule(), CrashModule()]
         #endif
         registry = ModuleRegistry(modules: modules)
+        HotkeyConflicts.allItems = { [weak self] in
+            Hotkeys.app + (self?.registry.modules.flatMap(\.hotkeys) ?? [])
+        }
         if let crashed = launchGuard.crashedModule {
             registry.disableByGuard(crashed, reason: "Выключен: приложение дважды подряд упало при его запуске")
             let name = registry.module(crashed)?.descriptor.name ?? crashed

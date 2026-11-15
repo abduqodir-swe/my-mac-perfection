@@ -53,7 +53,7 @@ let package = Package(
         ),
         .target(
             name: "Windows",
-            dependencies: ["Core"],
+            dependencies: ["Core", "KeyboardShortcuts"],
             swiftSettings: isolation
         ),
         .target(

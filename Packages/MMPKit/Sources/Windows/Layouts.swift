@@ -1,0 +1,202 @@
+import AppKit
+import ApplicationServices
+import Core
+import KeyboardShortcuts
+import os
+
+/// Раскладка окна: доля видимой области экрана.
+enum WindowLayout: String, CaseIterable, Identifiable {
+    case leftHalf, rightHalf, topHalf, bottomHalf
+    case topLeft, topRight, bottomLeft, bottomRight
+    case leftThird, centerThird, rightThird, leftTwoThirds, rightTwoThirds
+    case maximize, center, restore
+    case nextDisplay, previousDisplay
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .leftHalf: "Левая половина"
+        case .rightHalf: "Правая половина"
+        case .topHalf: "Верхняя половина"
+        case .bottomHalf: "Нижняя половина"
+        case .topLeft: "Левая верхняя четверть"
+        case .topRight: "Правая верхняя четверть"
+        case .bottomLeft: "Левая нижняя четверть"
+        case .bottomRight: "Правая нижняя четверть"
+        case .leftThird: "Левая треть"
+        case .centerThird: "Средняя треть"
+        case .rightThird: "Правая треть"
+        case .leftTwoThirds: "Левые две трети"
+        case .rightTwoThirds: "Правые две трети"
+        case .maximize: "На весь экран"
+        case .center: "По центру"
+        case .restore: "Прежний размер"
+        case .nextDisplay: "На следующий монитор"
+        case .previousDisplay: "На предыдущий монитор"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .leftHalf: "rectangle.lefthalf.filled"
+        case .rightHalf: "rectangle.righthalf.filled"
+        case .topHalf: "rectangle.tophalf.filled"
+        case .bottomHalf: "rectangle.bottomhalf.filled"
+        case .topLeft: "square.tophalf.filled"
+        case .topRight: "square.tophalf.filled"
+        case .bottomLeft: "square.bottomhalf.filled"
+        case .bottomRight: "square.bottomhalf.filled"
+        case .leftThird, .centerThird, .rightThird: "rectangle.split.3x1"
+        case .leftTwoThirds, .rightTwoThirds: "rectangle.split.2x1"
+        case .maximize: "arrow.up.left.and.arrow.down.right"
+        case .center: "rectangle.center.inset.filled"
+        case .restore: "arrow.uturn.backward"
+        case .nextDisplay: "rectangle.portrait.arrowtriangle.2.outward"
+        case .previousDisplay: "rectangle.portrait.arrowtriangle.2.inward"
+        }
+    }
+
+    var shortcutName: KeyboardShortcuts.Name {
+        KeyboardShortcuts.Name("windows.\(rawValue)", default: defaultShortcut)
+    }
+
+    /// По умолчанию ⌃⌥ + стрелки/буквы; на соседний монитор — ⌃⌥⌘ + стрелки.
+    var defaultShortcut: KeyboardShortcuts.Shortcut? {
+        let co: NSEvent.ModifierFlags = [.control, .option]
+        switch self {
+        case .leftHalf: return .init(.leftArrow, modifiers: co)
+        case .rightHalf: return .init(.rightArrow, modifiers: co)
+        case .topHalf: return .init(.upArrow, modifiers: co)
+        case .bottomHalf: return .init(.downArrow, modifiers: co)
+        case .topLeft: return .init(.u, modifiers: co)
+        case .topRight: return .init(.i, modifiers: co)
+        case .bottomLeft: return .init(.j, modifiers: co)
+        case .bottomRight: return .init(.k, modifiers: co)
+        case .leftThird: return .init(.d, modifiers: co)
+        case .centerThird: return .init(.f, modifiers: co)
+        case .rightThird: return .init(.g, modifiers: co)
+        case .leftTwoThirds: return .init(.e, modifiers: co)
+        case .rightTwoThirds: return .init(.t, modifiers: co)
+        case .maximize: return .init(.return, modifiers: co)
+        case .center: return .init(.c, modifiers: co)
+        case .restore: return .init(.delete, modifiers: co)
+        case .nextDisplay: return .init(.rightArrow, modifiers: [.control, .option, .command])
+        case .previousDisplay: return .init(.leftArrow, modifiers: [.control, .option, .command])
+        }
+    }
+
+    /// Группы для настроек.
+    static let groups: [(String, [WindowLayout])] = [
+        ("Половины", [.leftHalf, .rightHalf, .topHalf, .bottomHalf]),
+        ("Четверти", [.topLeft, .topRight, .bottomLeft, .bottomRight]),
+        ("Трети", [.leftThird, .centerThird, .rightThird, .leftTwoThirds, .rightTwoThirds]),
+        ("Прочее", [.maximize, .center, .restore, .nextDisplay, .previousDisplay]),
+    ]
+
+    /// Рамка в видимой области `v` (координаты AX). Для половин — доля `fraction` (½, ⅔, ⅓ при повторном нажатии).
+    func rect(in v: CGRect, current: CGRect, fraction: CGFloat = 0.5) -> CGRect {
+        let gap: CGFloat = 0
+        switch self {
+        case .leftHalf: return CGRect(x: v.minX, y: v.minY, width: v.width * fraction - gap, height: v.height)
+        case .rightHalf: return CGRect(x: v.maxX - v.width * fraction, y: v.minY, width: v.width * fraction, height: v.height)
+        case .topHalf: return CGRect(x: v.minX, y: v.minY, width: v.width, height: v.height * fraction)
+        case .bottomHalf: return CGRect(x: v.minX, y: v.maxY - v.height * fraction, width: v.width, height: v.height * fraction)
+        case .topLeft: return CGRect(x: v.minX, y: v.minY, width: v.width / 2, height: v.height / 2)
+        case .topRight: return CGRect(x: v.midX, y: v.minY, width: v.width / 2, height: v.height / 2)
+        case .bottomLeft: return CGRect(x: v.minX, y: v.midY, width: v.width / 2, height: v.height / 2)
+        case .bottomRight: return CGRect(x: v.midX, y: v.midY, width: v.width / 2, height: v.height / 2)
+        case .leftThird: return CGRect(x: v.minX, y: v.minY, width: v.width / 3, height: v.height)
+        case .centerThird: return CGRect(x: v.minX + v.width / 3, y: v.minY, width: v.width / 3, height: v.height)
+        case .rightThird: return CGRect(x: v.maxX - v.width / 3, y: v.minY, width: v.width / 3, height: v.height)
+        case .leftTwoThirds: return CGRect(x: v.minX, y: v.minY, width: v.width * 2 / 3, height: v.height)
+        case .rightTwoThirds: return CGRect(x: v.maxX - v.width * 2 / 3, y: v.minY, width: v.width * 2 / 3, height: v.height)
+        case .maximize: return v
+        case .center:
+            let w = min(current.width, v.width), h = min(current.height, v.height)
+            return CGRect(x: v.midX - w / 2, y: v.midY - h / 2, width: w, height: h)
+        case .restore, .nextDisplay, .previousDisplay: return current
+        }
+    }
+
+    /// Половины при повторном нажатии перебирают ½ → ⅔ → ⅓.
+    var cycles: Bool { [.leftHalf, .rightHalf, .topHalf, .bottomHalf].contains(self) }
+}
+
+/// Раскладки окон: применение к окну в фокусе, история рамок для «Прежний размер»,
+/// перебор долей при повторном нажатии, перенос на соседний монитор.
+final class LayoutEngine {
+    static let shared = LayoutEngine()
+    private var history: [(window: AXUIElement, frame: CGRect)] = []
+    /// Последняя раскладка: какое окно, какая доля, когда. Узнаём по окну, а не по рамке:
+    /// приложения ужимают окна по своим минимумам, и рамка может не совпасть с заказанной.
+    private var last: (window: AXUIElement, layout: WindowLayout, step: Int, at: Date)?
+    var log = Log.logger("windows")
+
+    static let fractions: [CGFloat] = [0.5, 2.0 / 3.0, 1.0 / 3.0]
+
+    func focusedWindow() -> AXUIElement? {
+        guard let app = AX.element(AX.systemWide, kAXFocusedApplicationAttribute) else { return nil }
+        return AX.element(app, kAXFocusedWindowAttribute) ?? AX.element(app, kAXMainWindowAttribute)
+    }
+
+    /// Применить раскладку к окну в фокусе.
+    func apply(_ layout: WindowLayout) {
+        guard let w = focusedWindow(), let f = AX.frame(w) else { return }
+        apply(layout, to: w, from: f)
+    }
+
+    func apply(_ layout: WindowLayout, to w: AXUIElement, from f: CGRect) {
+        switch layout {
+        case .restore:
+            guard let i = history.lastIndex(where: { CFEqual($0.window, w) }) else { return }
+            WindowAnimator.animate(w, from: f, to: history[i].frame)
+            history.remove(at: i)
+            last = nil
+            return
+        case .nextDisplay, .previousDisplay:
+            move(w, from: f, forward: layout == .nextDisplay)
+            return
+        default: break
+        }
+        guard let v = AX.visibleFrame(containing: f) else { return }
+        var step = 0
+        if layout.cycles, let last, CFEqual(last.window, w), last.layout == layout, Date().timeIntervalSince(last.at) < 4 {
+            step = (last.step + 1) % Self.fractions.count
+        }
+        let target = layout.rect(in: v, current: f, fraction: Self.fractions[step]).integral
+        remember(w, f)
+        WindowAnimator.animate(w, from: f, to: target)
+        last = (w, layout, step, Date())
+        log.info("Окна: раскладка \(layout.rawValue, privacy: .public)")
+    }
+
+    /// Запомнить рамку до первой раскладки: пока раскладками двигают то же окно, исходную рамку не трогаем.
+    func remember(_ w: AXUIElement, _ f: CGRect) {
+        if let last, CFEqual(last.window, w), history.contains(where: { CFEqual($0.window, w) }) { return }
+        history.removeAll { CFEqual($0.window, w) }
+        history.append((w, f))
+        if history.count > 60 { history.removeFirst() }
+    }
+
+    /// Перенести окно на соседний экран, сохранив долю и положение.
+    private func move(_ w: AXUIElement, from f: CGRect, forward: Bool) {
+        let screens = NSScreen.screens
+        guard screens.count > 1, let primary = screens.first, let current = AX.visibleFrame(containing: f) else { return }
+        let frames = screens.map { s -> CGRect in
+            let v = s.visibleFrame
+            return CGRect(x: v.minX, y: primary.frame.maxY - v.maxY, width: v.width, height: v.height)
+        }.sorted { $0.minX < $1.minX }
+        guard let i = frames.firstIndex(where: { $0.intersects(current) && abs($0.minX - current.minX) < 2 }) else { return }
+        let next = frames[(i + (forward ? 1 : frames.count - 1)) % frames.count]
+        let rx = (f.minX - current.minX) / current.width, ry = (f.minY - current.minY) / current.height
+        let rw = f.width / current.width, rh = f.height / current.height
+        let target = CGRect(x: next.minX + rx * next.width, y: next.minY + ry * next.height,
+                            width: rw * next.width, height: rh * next.height).integral
+        WindowAnimator.animate(w, from: f, to: target)
+    }
+
+    static func close(_ a: CGRect, _ b: CGRect) -> Bool {
+        abs(a.minX - b.minX) < 12 && abs(a.minY - b.minY) < 12 && abs(a.width - b.width) < 20 && abs(a.height - b.height) < 20
+    }
+}

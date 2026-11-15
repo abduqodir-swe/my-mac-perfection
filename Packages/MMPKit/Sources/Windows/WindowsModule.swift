@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import KeyboardShortcuts
 import SwiftUI
 import os
 
@@ -18,13 +19,32 @@ public final class WindowsModule: Module {
     private weak var hub: InputHub?
     /// Нажатие забрали — отпускание той же кнопки тоже забираем, чтобы приложение не получило полклика.
     private var swallowUp = false
+    private var running = false
+    private static var hotkeysRegistered = false
+    static let layoutsKey = ModuleDefaults(moduleID: "windows").key("layouts.enabled")
 
     public init() {}
+
+    public var hotkeys: [HotkeyItem] {
+        WindowLayout.allCases.map { HotkeyItem($0.shortcutName, $0.title) }
+    }
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         let z = GreenZoom(log: context.log), d = DockClick(log: context.log), q = QuitOnLastWindow(log: context.log)
         zoom = z; dock = d; quit = q
         q.start()
+        LayoutEngine.shared.log = context.log
+        running = true
+        if !Self.hotkeysRegistered {
+            Self.hotkeysRegistered = true
+            for layout in WindowLayout.allCases {
+                KeyboardShortcuts.onKeyDown(for: layout.shortcutName) { [weak self] in
+                    guard let self, self.running,
+                          UserDefaults.standard.object(forKey: Self.layoutsKey) as? Bool ?? true else { return }
+                    LayoutEngine.shared.apply(layout)
+                }
+            }
+        }
         hub = context.input
         token = context.input.register(owner: descriptor.id, priority: 90, events: [.leftMouseDown, .leftMouseUp]) { [unowned self] type, event in
             self.handle(type, event)
@@ -38,6 +58,7 @@ public final class WindowsModule: Module {
     }
 
     public func deactivate() {
+        running = false
         if let token { hub?.unregister(token) }
         token = nil
         quit?.stop()
@@ -86,6 +107,21 @@ public final class WindowsModule: Module {
             let r = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &v)
             let ws = (v as? [AXUIElement]) ?? []
             log.notice("list: \(front.bundleIdentifier ?? "?", privacy: .public) err=\(r.rawValue) окон=\(ws.count) \(ws.map { "\(AX.string($0, kAXSubroleAttribute) ?? "-") min=\(AX.bool($0, kAXMinimizedAttribute))" }.joined(separator: "; "), privacy: .public)")
+        case "hktest":
+            KeyboardShortcuts.setShortcut(.init(.leftArrow, modifiers: [.control, .option]), for: WindowLayout.centerThird.shortcutName)
+            KeyboardShortcuts.setShortcut(.init(.rightArrow, modifiers: [.control]), for: WindowLayout.nextDisplay.shortcutName)
+            KeyboardShortcuts.setShortcut(.init(.n, modifiers: [.command]), for: WindowLayout.restore.shortcutName)
+        case "hkcheck":
+            Task {
+                for l in [WindowLayout.centerThird, .nextDisplay, .restore] {
+                    let c = await HotkeyConflicts.check(l.shortcutName)
+                    log.notice("hk \(l.rawValue, privacy: .public): \(c?.text ?? "свободно", privacy: .public)")
+                }
+            }
+        case "hkreset":
+            KeyboardShortcuts.reset(WindowLayout.allCases.map(\.shortcutName))
+        case "layout":
+            if p.count > 1, let l = WindowLayout(rawValue: p[1]) { LayoutEngine.shared.apply(l) }
         case "restore":
             AX.windows(of: pid).forEach { AX.set($0, kAXMinimizedAttribute, false) }
         case "close":
@@ -143,9 +179,29 @@ struct WindowsSettings: View {
     @AppStorage(DockClick.actionKey) private var dockAction = DockClick.Action.minimize.rawValue
     @AppStorage(QuitOnLastWindow.enabledKey) private var quitOn = true
     @State private var exceptions = QuitOnLastWindow.exceptions
+    @AppStorage(WindowsModule.layoutsKey) private var layoutsOn = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
+            WindowSection(title: "Раскладки хоткеями", summary: "Половины, четверти, трети, центр, соседний монитор. Повторное нажатие половины: ½ → ⅔ → ⅓",
+                          symbol: "rectangle.split.2x2", isOn: $layoutsOn) {
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    ForEach(WindowLayout.groups, id: \.0) { group in
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
+                            SectionLabel(group.0)
+                            Card {
+                                ForEach(group.1) { layout in
+                                    Row(layout.title) {
+                                        IconTile(layout.symbol, color: ModuleColor.windows.color, size: 24)
+                                    } trailing: {
+                                        HotkeyField(layout.shortcutName)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             WindowSection(title: "Зелёная кнопка", summary: "Разворачивает окно на весь экран без отдельного стола. Ещё раз — прежний размер. С ⌥ — как в macOS",
                           symbol: "arrow.up.left.and.arrow.down.right", isOn: $zoomOn) { EmptyView() }
             WindowSection(title: "Клик по Dock", summary: "Клик по иконке активного приложения убирает его окна",

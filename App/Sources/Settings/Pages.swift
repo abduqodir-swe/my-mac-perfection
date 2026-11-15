@@ -138,7 +138,7 @@ struct HotkeysPage: View {
             PageTitle("Хоткеи", "Глобальные сочетания. Нажми на поле и введи сочетание")
             Card {
                 ForEach(Hotkeys.app) { h in
-                    Row(h.title) { EmptyView() } trailing: { KeyboardShortcuts.Recorder(for: h.name) }
+                    Row(h.title) { EmptyView() } trailing: { HotkeyField(h.name) }
                 }
             }
             ForEach(registry.modules.filter { !$0.hotkeys.isEmpty }, id: \.descriptor.id) { m in
@@ -147,7 +147,7 @@ struct HotkeysPage: View {
                     Card {
                         ForEach(m.hotkeys) { h in
                             Row(h.title) { IconTile(m.descriptor.symbol, color: m.descriptor.color.color, size: 22) } trailing: {
-                                KeyboardShortcuts.Recorder(for: h.name)
+                                HotkeyField(h.name)
                             }
                         }
                     }

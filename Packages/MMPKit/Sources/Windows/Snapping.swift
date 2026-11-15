@@ -74,8 +74,10 @@ final class Snapping {
         overlay.snap()
         self.zone = nil
         LayoutEngine.shared.remember(candidate.window, candidate.frame)
-        WindowAnimator.animate(candidate.window, from: f, to: target, duration: 0.56, style: .magnetic)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) { Haptics.tap() }
+        // Отход назад — от края зоны, 40 pt: заметен, даже если окно уже почти у края.
+        let back = Self.backVector(for: zone, from: f.origin, to: target.origin)
+        MagnetMove.run(candidate.window, size: target.size, from: f.origin, to: target.origin, back: back)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.74) { Haptics.tap() }
         log.info("Окна: прилипание \(zone.rawValue, privacy: .public)")
     }
 
@@ -86,6 +88,22 @@ final class Snapping {
         let v = screen.visibleFrame
         let ax = CGRect(x: v.minX, y: primary.frame.maxY - v.maxY, width: v.width, height: v.height)
         overlay.show(l.rect(in: ax, current: ax), on: screen)
+    }
+
+    /// Куда отойти перед прилипанием: прочь от края зоны (от цели), 40 pt.
+    static func backVector(for zone: WindowLayout, from start: CGPoint, to target: CGPoint) -> CGVector {
+        var dx = start.x - target.x, dy = start.y - target.y
+        let len = hypot(dx, dy)
+        if len < 12 {
+            // Окно уже почти на месте — отходим от края зоны.
+            switch zone {
+            case .leftHalf, .topLeft, .bottomLeft: (dx, dy) = (1, 0)
+            case .rightHalf, .topRight, .bottomRight: (dx, dy) = (-1, 0)
+            default: (dx, dy) = (0, 1)
+            }
+            return CGVector(dx: dx * 40, dy: dy * 40)
+        }
+        return CGVector(dx: dx / len * 40, dy: dy / len * 40)
     }
 
     // MARK: Зоны

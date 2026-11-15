@@ -114,9 +114,10 @@ public final class WindowsModule: Module {
             guard p.count > 1, let l = WindowLayout(rawValue: p[1]), let w = AX.windows(of: pid, visibleOnly: true).first,
                   let f = AX.frame(w), let v = AX.visibleFrame(containing: f) else { return }
             let target = l.rect(in: v, current: f)
-            WindowAnimator.animate(w, from: f, to: target, duration: 0.46, style: .magnetic)
+            MagnetMove.run(w, size: target.size, from: f.origin, to: target.origin,
+                           back: Snapping.backVector(for: l, from: f.origin, to: target.origin))
             let box = UncheckedAX(w)
-            for ms in [80, 160, 240, 300, 340, 380, 420, 520] {
+            for ms in [40, 120, 200, 280, 360, 440, 520, 600, 680, 800] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) {
                     if let r = AX.frame(box.element) { log.notice("magnet \(ms) мс: x=\(Int(r.minX)) w=\(Int(r.width))") }
                 }

@@ -174,3 +174,68 @@ nonisolated private struct AnimatedWindow: @unchecked Sendable {
     let window: AXUIElement
     init(_ w: AXUIElement) { window = w }
 }
+
+/// Прилипание (решение автора 15.11.2026): окно сначала сразу принимает размер зоны там, где его отпустили,
+/// затем едет целиком — отходит назад от края на `back`, после чего резко разгоняется и примагничивается.
+/// Меняется только положение: так ровнее у любых приложений.
+nonisolated enum MagnetMove {
+    private static let queue = DispatchQueue(label: "mmp.magnet-move", qos: .userInteractive)
+
+    static func run(_ window: AXUIElement, size: CGSize, from start: CGPoint, to target: CGPoint,
+                    back: CGVector, duration: Double = 0.7) {
+        let box = MovedWindow(window)
+        var pid: pid_t = 0
+        AXUIElementGetPid(window, &pid)
+        let own = pid == ProcessInfo.processInfo.processIdentifier
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        queue.async {
+            // 1. Размер — сразу, на месте; даём приложению перерисоваться.
+            apply(box.window, size: size, own: own)
+            apply(box.window, origin: start, own: own)
+            if reduce {
+                apply(box.window, origin: target, own: own)
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.06)
+            // 2. Движение: 40 % времени — плавный отход назад, затем разгон к краю и резкая остановка.
+            let backPoint = CGPoint(x: start.x + back.dx, y: start.y + back.dy)
+            let t0 = Date()
+            while true {
+                let t = min(Date().timeIntervalSince(t0) / duration, 1)
+                let p: CGPoint
+                if t < 0.4 {
+                    let x = t / 0.4
+                    let e = 1 - (1 - x) * (1 - x)
+                    p = CGPoint(x: start.x + (backPoint.x - start.x) * e, y: start.y + (backPoint.y - start.y) * e)
+                } else {
+                    let x = (t - 0.4) / 0.6
+                    let e = pow(x, 3)
+                    p = CGPoint(x: backPoint.x + (target.x - backPoint.x) * e, y: backPoint.y + (target.y - backPoint.y) * e)
+                }
+                apply(box.window, origin: p, own: own)
+                if t >= 1 { break }
+                Thread.sleep(forTimeInterval: 1.0 / 60)
+            }
+            // Часть приложений подправляет размер по новой позиции — в конце ставим ещё раз.
+            apply(box.window, size: size, own: own)
+            apply(box.window, origin: target, own: own)
+        }
+    }
+
+    private static func apply(_ w: AXUIElement, size: CGSize, own: Bool) {
+        if own { let b = MovedWindow(w); DispatchQueue.main.sync { apply(b.window, size: size, own: false) }; return }
+        var s = size
+        if let v = AXValueCreate(.cgSize, &s) { AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, v) }
+    }
+
+    private static func apply(_ w: AXUIElement, origin: CGPoint, own: Bool) {
+        if own { let b = MovedWindow(w); DispatchQueue.main.sync { apply(b.window, origin: origin, own: false) }; return }
+        var p = origin
+        if let v = AXValueCreate(.cgPoint, &p) { AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, v) }
+    }
+}
+
+nonisolated private struct MovedWindow: @unchecked Sendable {
+    let window: AXUIElement
+    init(_ w: AXUIElement) { window = w }
+}

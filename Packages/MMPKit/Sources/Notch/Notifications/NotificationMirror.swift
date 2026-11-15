@@ -94,11 +94,11 @@ final class NotificationMirror {
         for w in (windows as? [AXUIElement]) ?? [] {
             guard Self.string(w, kAXSubroleAttribute) == "AXSystemDialog" else { continue }
             var banners: [AXUIElement] = []
-            Self.collect(w, into: &banners, depth: 0)
-            log.debug("Уведомления: окно \(Int(Self.height(w))) pt, баннеров \(banners.count)")
-            // Открытый Центр уведомлений — это список, а не всплывший баннер: несколько баннеров
-            // сразу не трогаем (новые уведомления приходят по одному).
-            if banners.count > 1 { continue }
+            var isList = false
+            Self.collect(w, into: &banners, isList: &isList, depth: 0)
+            // Открытый Центр уведомлений: уведомления лежат в контейнере AXNotificationListItems
+            // (проверено на 27.3). Это список, а не всплывший баннер — ничего не трогаем.
+            if isList || banners.count > 3 { continue }
             for b in banners {
                 guard let id = Self.string(b, kAXIdentifierAttribute), seen[id] == nil else { continue }
                 seen[id] = now
@@ -110,15 +110,19 @@ final class NotificationMirror {
         }
     }
 
-    private static func collect(_ e: AXUIElement, into out: inout [AXUIElement], depth: Int) {
+    private static func collect(_ e: AXUIElement, into out: inout [AXUIElement], isList: inout Bool, depth: Int) {
         guard depth < 8 else { return }
+        if string(e, kAXIdentifierAttribute) == "AXNotificationListItems" {
+            isList = true
+            return
+        }
         if string(e, kAXSubroleAttribute) == "AXNotificationCenterBanner" {
             out.append(e)
             return
         }
         var children: CFTypeRef?
         AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &children)
-        for c in (children as? [AXUIElement]) ?? [] { collect(c, into: &out, depth: depth + 1) }
+        for c in (children as? [AXUIElement]) ?? [] { collect(c, into: &out, isList: &isList, depth: depth + 1) }
     }
 
     private static func read(_ banner: AXUIElement, id: String) -> MirroredNote? {

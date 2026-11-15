@@ -37,7 +37,7 @@ struct IslandRootView: View {
     var body: some View {
         let size = model.bodySize
         let ear = model.earRadius
-        let expanded = model.content == .player
+        let expanded = model.content.isExpanded
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 IslandShape(ear: ear, bottom: model.bottomRadius)
@@ -46,6 +46,11 @@ struct IslandRootView: View {
                             radius: expanded ? 24 : 10, y: expanded ? 12 : 4)
                 IslandContentView(model: model)
                     .padding(.horizontal, ear)
+                if expanded {
+                    IslandTabs(model: model)
+                        .padding(.horizontal, ear + Spacing.s)
+                        .transition(.reveal)
+                }
             }
             .frame(width: size.width + 2 * ear, height: size.height)
             .contentShape(IslandShape(ear: ear, bottom: model.bottomRadius))
@@ -72,6 +77,9 @@ struct IslandContentView: View {
                 if let live = model.live {
                     LiveMusicView(info: live, notch: model.notch)
                         .transition(.reveal)
+                } else if model.shelfCount > 0 {
+                    ShelfBadgeView(count: model.shelfCount, notch: model.notch)
+                        .transition(.reveal)
                 }
             case .wings(let wings):
                 WingsView(wings: wings, notch: model.notch, side: IslandModel.side(for: wings))
@@ -83,7 +91,10 @@ struct IslandContentView: View {
                     .transition(.reveal)
             case .player:
                 PlayerView(model: model)
-                    .transition(.reveal)
+                    .transition(.tab(from: .leading))
+            case .shelf:
+                ShelfView(model: model)
+                    .transition(.tab(from: .trailing))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -187,6 +198,16 @@ struct BannerView: View {
 }
 
 extension AnyTransition {
+    /// Смена вкладки: содержимое въезжает со стороны своей вкладки и проявляется из размытия.
+    static func tab(from edge: Edge) -> AnyTransition {
+        let dx: CGFloat = edge == .leading ? -40 : 40
+        return .asymmetric(
+            insertion: .modifier(active: TabModifier(progress: 0, dx: dx), identity: TabModifier(progress: 1, dx: dx))
+                .animation(Springs.island.delay(0.05)),
+            removal: .modifier(active: TabModifier(progress: 0, dx: dx), identity: TabModifier(progress: 1, dx: dx))
+                .animation(.easeOut(duration: 0.14)))
+    }
+
     /// Проявление содержимого острова: из размытия и чуть меньшего масштаба, с задержкой
     /// после раскрытия контура. Уходит быстро, чтобы контур сжимался уже пустым.
     static var reveal: AnyTransition {
@@ -195,6 +216,17 @@ extension AnyTransition {
                 .animation(Springs.island.delay(0.07)),
             removal: .modifier(active: RevealModifier(progress: 0), identity: RevealModifier(progress: 1))
                 .animation(.easeOut(duration: 0.12)))
+    }
+}
+
+struct TabModifier: ViewModifier {
+    let progress: Double
+    let dx: CGFloat
+    func body(content: Content) -> some View {
+        content
+            .opacity(progress)
+            .offset(x: (1 - progress) * dx)
+            .blur(radius: (1 - progress) * 8)
     }
 }
 

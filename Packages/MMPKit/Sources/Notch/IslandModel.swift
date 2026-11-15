@@ -32,8 +32,12 @@ enum IslandContent: Equatable {
     case banner(Banner)
     /// Развёрнутый плеер.
     case player
+    /// Развёрнутая полка.
+    case shelf
 
     var isIdle: Bool { self == .idle }
+    /// Развёрнутый остров со вкладками.
+    var isExpanded: Bool { self == .player || self == .shelf }
 }
 
 /// Состояние острова на одном экране. Вид рисует размер и содержимое по нему;
@@ -51,6 +55,21 @@ enum IslandContent: Equatable {
     /// Показывать играющую музыку в покое (обложка слева, эквалайзер справа).
     var liveEnabled = true
     @ObservationIgnored weak var player: NowPlaying?
+    @ObservationIgnored weak var shelf: ShelfStore?
+    /// Над островом тянут файл: полка показывает рамку и слот «ещё».
+    var dropArmed = false
+    /// Последняя открытая вкладка — с неё открывается остров по клику.
+    var lastTab: IslandContent = .player
+
+    func switchTab(_ tab: IslandContent) {
+        guard tab.isExpanded, content.isExpanded, content != tab else { return }
+        setDevicesOpen(false)
+        lastTab = tab
+        content = tab
+    }
+
+    /// Сколько файлов на полке — счётчик в покое.
+    var shelfCount: Int { shelf?.items.count ?? 0 }
     /// Клик по острову.
     @ObservationIgnored var onTap: (() -> Void)?
 
@@ -73,6 +92,9 @@ enum IslandContent: Equatable {
             if live != nil {
                 return CGSize(width: w + 2 * Self.liveSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
+            if shelfCount > 0 {
+                return CGSize(width: w + 2 * Self.badgeSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
+            }
             return hovering ? CGSize(width: w + 18, height: h + 4) : CGSize(width: w - 2, height: h - 1)
         case .wings(let wings):
             return CGSize(width: w + 2 * Self.side(for: wings), height: h + 4)
@@ -80,7 +102,7 @@ enum IslandContent: Equatable {
             let textW = Self.width(b.text, weight: .medium)
             let body = textW + 18 + Spacing.s + 2 * Spacing.xxl
             return CGSize(width: min(max(body, w + 120), Self.maxBannerWidth), height: h + Self.bannerBand)
-        case .player:
+        case .player, .shelf:
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.playerBand)
         }
     }
@@ -88,18 +110,18 @@ enum IslandContent: Equatable {
     /// Радиус нижних углов.
     var bottomRadius: CGFloat {
         switch content {
-        case .idle: live != nil ? 12 : (hovering ? 14 : 10)
+        case .idle: (live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)
         case .wings, .banner: Radius.islandWings
-        case .player: Radius.islandExpanded
+        case .player, .shelf: Radius.islandExpanded
         }
     }
 
     /// Радиус вогнутых «ушей», которыми остров переходит в верхний край экрана.
     var earRadius: CGFloat {
         switch content {
-        case .idle: (hovering || live != nil) ? 6 : 0
+        case .idle: (hovering || live != nil || shelfCount > 0) ? 6 : 0
         case .wings, .banner: 7
-        case .player: 14
+        case .player, .shelf: 14
         }
     }
 
@@ -107,6 +129,7 @@ enum IslandContent: Equatable {
 
     static let wingSide: CGFloat = 97
     static let liveSide: CGFloat = 40
+    static let badgeSide: CGFloat = 28
     static let bannerBand: CGFloat = 34
     static let playerWidth: CGFloat = 420
     static let playerBand: CGFloat = 126

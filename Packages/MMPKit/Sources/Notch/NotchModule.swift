@@ -18,6 +18,7 @@ public final class NotchModule: Module {
     private(set) var controller: IslandController?
     private(set) var hud: HUDController?
     private(set) var nowPlaying: NowPlaying?
+    private(set) var shelf: ShelfStore?
     private var log: Logger?
 
     public init() {}
@@ -30,6 +31,9 @@ public final class NotchModule: Module {
         c.routesToasts = UserDefaults.standard.bool(forKey: Self.toastsKey)
         c.liveEnabled = UserDefaults.standard.bool(forKey: Self.liveKey)
         c.nowPlaying = np
+        let shelfStore = ShelfStore(log: context.log)
+        c.shelf = shelfStore
+        shelf = shelfStore
         c.start()
         controller = c
         let h = HUDController(island: c, log: context.log)
@@ -54,6 +58,7 @@ public final class NotchModule: Module {
         hud = nil
         nowPlaying?.stop()
         nowPlaying = nil
+        shelf = nil
         controller?.stop()
         controller = nil
     }
@@ -96,6 +101,14 @@ public final class NotchModule: Module {
         case "player": c.window(for: screen)?.openPlayer()
         case "close": c.window(for: screen)?.closePlayer()
         case "devlist": c.window(for: screen)?.model.setDevicesOpen(true)
+        case "shelf": c.window(for: screen)?.open(.shelf)
+        case "drag":
+            // Как будто файл тянут к острову: полка раскрывается с рамкой.
+            if let w = c.window(for: screen) { w.dragMoved(NSPoint(x: w.model.geometry.notch.midX, y: w.model.geometry.screenFrame.maxY - 20)) }
+        case "dragend": c.window(for: screen)?.dragEnded()
+        case "shelfclear": shelf?.clear()
+        case let a where a.hasPrefix("add "):
+            shelf?.add([URL(fileURLWithPath: String(a.dropFirst(4)))])
         case "vol": hud?.showVolume()
         case "bright": hud?.showBrightness()
         case "device": hud?.showDevice(force: true)

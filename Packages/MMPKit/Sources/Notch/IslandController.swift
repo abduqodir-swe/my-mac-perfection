@@ -65,41 +65,89 @@ final class IslandWindow {
         }
         // То же событие (громкость ещё раз) обновляет значение на месте, новое — проигрывает появление.
         if !sameKind { model.revision += 1 }
-        // Событие поверх открытого плеера: после него вернуться к плееру, если курсор ещё на острове.
-        if model.content == .player { returnToPlayer = true }
+        // Событие поверх развёрнутого острова: после него вернуться к вкладке, если курсор ещё на острове.
+        if model.content.isExpanded { returnToTab = model.content }
         model.content = content
         hideWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            let back = self.returnToPlayer && self.model.hovering
-            self.returnToPlayer = false
-            self.model.content = back ? .player : .idle
+            let back = self.model.hovering ? self.returnToTab : nil
+            self.returnToTab = nil
+            self.model.content = back ?? .idle
         }
         hideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
-    private var returnToPlayer = false
+    private var returnToTab: IslandContent?
     private var closeWork: DispatchWorkItem?
+    /// Полку раскрыл перетаскиваемый файл (а не клик): после броска или ухода — свернуть.
+    private var openedByDrag = false
 
-    func openPlayer() {
-        guard model.geometry.hasNotch, model.content != .player else { return }
-        hideWork?.cancel()
-        returnToPlayer = false
-        model.revision += 1
-        model.content = .player
+    /// Клик по острову: последняя вкладка. Если ничего не играет, а на полке есть файлы, — полка.
+    func openExpanded() {
+        guard model.geometry.hasNotch, !model.content.isExpanded else { return }
+        var tab = model.lastTab
+        if tab == .player, model.player?.info == nil, model.shelfCount > 0 { tab = .shelf }
+        open(tab)
         Haptics.tap()
     }
 
-    func closePlayer() {
+    func openPlayer() { open(.player) }
+
+    func open(_ tab: IslandContent) {
+        guard model.geometry.hasNotch else { return }
+        hideWork?.cancel()
+        returnToTab = nil
+        if model.content != tab {
+            model.revision += 1
+            model.content = tab
+        }
+        model.lastTab = tab
+    }
+
+    func closeExpanded() {
         closeWork?.cancel()
-        guard model.content == .player else { return }
+        closeWork = nil
+        openedByDrag = false
+        model.dropArmed = false
+        guard model.content.isExpanded else { return }
         model.content = .idle
     }
 
-    /// Клик вне острова закрывает плеер.
+    func closePlayer() { closeExpanded() }
+
+    /// Клик вне острова сворачивает его.
     func clicked(at p: NSPoint) {
-        if model.content == .player, !bodyRect.insetBy(dx: -8, dy: -8).contains(p) { closePlayer() }
+        if model.content.isExpanded, !bodyRect.insetBy(dx: -8, dy: -8).contains(p) { closeExpanded() }
+    }
+
+    // MARK: Перетаскивание файла к острову
+
+    /// Файл тянут, курсор в зоне у верхнего края — раскрыть полку навстречу.
+    func dragMoved(_ p: NSPoint) {
+        guard model.geometry.hasNotch else { return }
+        let g = model.geometry
+        let approach = NSRect(x: g.notch.midX - 340, y: g.screenFrame.maxY - 150, width: 680, height: 151)
+        guard approach.contains(p) else { return }
+        if model.content != .shelf {
+            open(.shelf)
+            openedByDrag = true
+            Haptics.tap()
+        }
+        if !model.dropArmed { model.dropArmed = true }
+    }
+
+    /// Кнопку отпустили: бросок принят или нет — рамка гаснет; раскрытая перетаскиванием полка
+    /// сворачивается, если курсор ушёл.
+    func dragEnded() {
+        model.dropArmed = false
+        guard openedByDrag else { return }
+        openedByDrag = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+            guard let self, self.model.content == .shelf, !self.model.hovering else { return }
+            self.closeExpanded()
+        }
     }
 
     /// Рамка тела острова в глобальных координатах — для наведения.
@@ -119,7 +167,7 @@ final class IslandWindow {
         // у открытого плеера — 24 pt. Узкая зона наведения в покое мешает попасть в остров.
         let top = model.geometry.screenFrame.maxY
         let enter = model.geometry.notch.insetBy(dx: -10, dy: 0).union(bodyRect)
-        let margin: CGFloat = model.content == .player ? 24 : 8
+        let margin: CGFloat = model.content.isExpanded ? 24 : 8
         let stay = bodyRect.insetBy(dx: -margin, dy: -margin)
         let inside = (model.hovering ? stay.contains(p) : enter.contains(p)) && p.y <= top + 1
         // Мышь ловим только над самим островом, а не над запасом вокруг.
@@ -128,8 +176,9 @@ final class IslandWindow {
             model.hovering = inside
             if inside, model.content.isIdle { Haptics.tap() }
         }
-        // Плеер закрывается не сразу: короткая пауза прощает случайный выход курсора.
-        if model.content == .player {
+        // Развёрнутый остров закрывается не сразу: короткая пауза прощает случайный выход курсора.
+        // Пока тянут файл, полку не сворачиваем.
+        if model.content.isExpanded, !model.dropArmed {
             if inside {
                 closeWork?.cancel()
                 closeWork = nil
@@ -137,7 +186,7 @@ final class IslandWindow {
                 let work = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     self.closeWork = nil
-                    if !self.model.hovering { self.closePlayer() }
+                    if !self.model.hovering, !self.model.dropArmed { self.closeExpanded() }
                 }
                 closeWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
@@ -159,6 +208,11 @@ final class IslandController: ToastPresenter {
         didSet { windows.values.forEach { $0.model.liveEnabled = liveEnabled } }
     }
     weak var nowPlaying: NowPlaying?
+    weak var shelf: ShelfStore?
+    /// changeCount буфера перетаскивания на момент нажатия кнопки мыши:
+    /// изменился — значит, тянут не окно, а содержимое (файл, картинку, текст).
+    private var dragBase = NSPasteboard(name: .drag).changeCount
+    private var dragging = false
 
     init(log: Logger) { self.log = log }
 
@@ -177,15 +231,22 @@ final class IslandController: ToastPresenter {
         // Слежение за мышью без опроса: глобальный монитор (курсор над чужими окнами)
         // и локальный (над нашим островом). Для событий мыши разрешения не нужны.
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
-        if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.trackMouse() }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] e in
+            MainActor.assumeIsolated {
+                if e.type == .leftMouseDragged { self?.dragMoved() }
+                self?.trackMouse()
+            }
         }) { monitors.append(g) }
-        if let c = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
+        if let c = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] e in
             MainActor.assumeIsolated {
                 let p = NSEvent.mouseLocation
+                if e.type == .leftMouseDown { self?.dragBase = NSPasteboard(name: .drag).changeCount }
                 self?.windows.values.forEach { $0.clicked(at: p) }
             }
         }) { monitors.append(c) }
+        if let u = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp], handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.dragFinished() }
+        }) { monitors.append(u) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] e in
             MainActor.assumeIsolated { self?.trackMouse() }
             return e
@@ -217,13 +278,31 @@ final class IslandController: ToastPresenter {
             } else {
                 let w = IslandWindow(id: id, geometry: g)
                 w.model.player = nowPlaying
+                w.model.shelf = shelf
                 w.model.liveEnabled = liveEnabled
-                w.model.onTap = { [weak w] in w?.openPlayer() }
+                w.model.onTap = { [weak w] in w?.openExpanded() }
                 windows[id] = w
             }
         }
         let summary = windows.values.map { "\($0.model.geometry.hasNotch ? "челка" : "без челки") \(Int($0.model.notch.width))×\(Int($0.model.notch.height))" }
         log.info("Острова (\(reason, privacy: .public)): \(summary.joined(separator: ", "), privacy: .public)")
+    }
+
+    /// Тянут содержимое (буфер перетаскивания сменился после нажатия) — показать полку у верхнего края.
+    private func dragMoved() {
+        if !dragging {
+            guard NSPasteboard(name: .drag).changeCount != dragBase else { return }
+            dragging = true
+        }
+        let p = NSEvent.mouseLocation
+        windows.values.forEach { $0.dragMoved(p) }
+    }
+
+    private func dragFinished() {
+        guard dragging else { return }
+        dragging = false
+        dragBase = NSPasteboard(name: .drag).changeCount
+        windows.values.forEach { $0.dragEnded() }
     }
 
     private func trackMouse() {

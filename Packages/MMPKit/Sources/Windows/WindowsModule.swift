@@ -109,12 +109,17 @@ public final class WindowsModule: Module {
             let r = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &v)
             let ws = (v as? [AXUIElement]) ?? []
             log.notice("list: \(front.bundleIdentifier ?? "?", privacy: .public) err=\(r.rawValue) окон=\(ws.count) \(ws.map { "\(AX.string($0, kAXSubroleAttribute) ?? "-") min=\(AX.bool($0, kAXMinimizedAttribute))" }.joined(separator: "; "), privacy: .public)")
+        case "offscreen":
+            // offscreen — сдвинуть окно наполовину за левый край (сценарий автора)
+            if let w = AX.windows(of: pid, visibleOnly: true).first, let f = AX.frame(w) {
+                AX.setFrame(w, CGRect(x: -f.width / 2, y: f.minY, width: f.width, height: f.height))
+            }
         case "magnet":
             // magnet <layout> — магнитом в раскладку и замеры рамки по ходу
             guard p.count > 1, let l = WindowLayout(rawValue: p[1]), let w = AX.windows(of: pid, visibleOnly: true).first,
-                  let f = AX.frame(w), let v = AX.visibleFrame(containing: f) else { return }
+                  let f = AX.frame(w), let v = AX.visibleFrame(containing: CGRect(x: max(f.minX, 0), y: f.minY, width: 10, height: 10)) else { return }
             let target = l.rect(in: v, current: f)
-            let path = Snapping.magnetPath(for: l, from: f.origin, to: target.origin)
+            let path = Snapping.magnetPath(for: l, from: f.origin, to: target, visible: v)
             MagnetMove.run(w, size: target.size, from: path.start, to: target.origin, back: path.back)
             let box = UncheckedAX(w)
             for ms in [40, 120, 200, 280, 360, 440, 520, 600, 680, 800] {

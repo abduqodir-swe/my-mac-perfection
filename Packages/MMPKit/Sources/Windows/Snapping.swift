@@ -75,7 +75,8 @@ final class Snapping {
         self.zone = nil
         LayoutEngine.shared.remember(candidate.window, candidate.frame)
         // Сразу — размер и положение по второй оси; анимируется только движение к краю, по одной линии.
-        let (start, back) = Self.magnetPath(for: zone, from: f.origin, to: target.origin)
+        let v = AX.visibleFrame(containing: target) ?? target
+        let (start, back) = Self.magnetPath(for: zone, from: f.origin, to: target, visible: v)
         MagnetMove.run(candidate.window, size: target.size, from: start, to: target.origin, back: back)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Haptics.tap() }
         log.info("Окна: прилипание \(zone.rawValue, privacy: .public)")
@@ -91,20 +92,19 @@ final class Snapping {
     }
 
     /// Путь магнита: окно сразу встаёт по второй оси (для боков и углов — по вертикали, для верха — по горизонтали),
-    /// а движется только к краю, по одной оси. Отход назад — на 31 pt против направления щелчка
-    /// (если окно уже у самого края — от края).
-    static func magnetPath(for zone: WindowLayout, from origin: CGPoint, to target: CGPoint) -> (start: CGPoint, back: CGVector) {
+    /// а движется только к краю, по одной оси. Старт зажат в пределах экрана: окно, частично ушедшее за край,
+    /// начинает с самого края, целиком на виду (иначе отход назад уходит за экран и его не видно).
+    /// Отход — всегда от края внутрь экрана на 31 pt, затем щелчок к краю.
+    static func magnetPath(for zone: WindowLayout, from origin: CGPoint, to target: CGRect, visible v: CGRect)
+        -> (start: CGPoint, back: CGVector) {
+        let toRight: Set<WindowLayout> = [.rightHalf, .topRight, .bottomRight, .rightThird, .rightTwoThirds]
         let horizontal = zone != .maximize && zone != .topHalf && zone != .bottomHalf
         if horizontal {
-            let start = CGPoint(x: origin.x, y: target.y)
-            var dir: CGFloat = target.x - start.x
-            if abs(dir) < 4 { dir = [.rightHalf, .topRight, .bottomRight, .rightThird, .rightTwoThirds].contains(zone) ? 1 : -1 }
-            return (start, CGVector(dx: dir > 0 ? -31 : 31, dy: 0))
+            let x = min(max(origin.x, v.minX), v.maxX - target.width)
+            return (CGPoint(x: x, y: target.minY), CGVector(dx: toRight.contains(zone) ? -31 : 31, dy: 0))
         } else {
-            let start = CGPoint(x: target.x, y: origin.y)
-            var dir: CGFloat = target.y - start.y
-            if abs(dir) < 4 { dir = zone == .bottomHalf ? 1 : -1 }
-            return (start, CGVector(dx: 0, dy: dir > 0 ? -31 : 31))
+            let y = min(max(origin.y, v.minY), v.maxY - target.height)
+            return (CGPoint(x: target.minX, y: y), CGVector(dx: 0, dy: zone == .bottomHalf ? -31 : 31))
         }
     }
 

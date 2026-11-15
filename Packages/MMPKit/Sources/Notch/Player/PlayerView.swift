@@ -110,6 +110,8 @@ struct MarqueeText: View {
     let text: String
     let font: Font
     @State private var textWidth: CGFloat = 0
+    /// Начало отсчёта: прокрутка всегда стартует с начала названия.
+    @State private var start = Date()
     static let gap: CGFloat = 36
     static let speed: Double = 30
     static let pause: Double = 2.5
@@ -118,7 +120,7 @@ struct MarqueeText: View {
         GeometryReader { g in
             let overflow = textWidth > g.size.width + 1
             TimelineView(.animation(minimumInterval: 1 / 60, paused: !overflow)) { ctx in
-                let offset = overflow ? Self.offset(at: ctx.date, width: textWidth) : 0
+                let offset = overflow ? Self.offset(elapsed: ctx.date.timeIntervalSince(start), width: textWidth) : 0
                 HStack(spacing: Self.gap) {
                     label
                     if overflow { label }
@@ -138,16 +140,18 @@ struct MarqueeText: View {
         }
         .frame(height: 21)
         .background(label.hidden().fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 })
+        .onAppear { start = Date() }
+        .onChange(of: text) { start = Date() }
     }
 
     private var label: some View {
         Text(text).font(font).lineLimit(1).fixedSize()
     }
 
-    static func offset(at date: Date, width: CGFloat) -> CGFloat {
+    static func offset(elapsed: Double, width: CGFloat) -> CGFloat {
         let distance = Double(width + gap)
         let cycle = pause + distance / speed
-        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+        let t = max(elapsed, 0).truncatingRemainder(dividingBy: cycle)
         return t < pause ? 0 : CGFloat((t - pause) * speed)
     }
 }

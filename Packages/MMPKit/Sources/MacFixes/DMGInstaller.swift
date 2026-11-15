@@ -108,40 +108,80 @@ public final class DMGInstaller {
         existingVersion = existing.flatMap { Bundle(url: $0)?.infoDictionary?["CFBundleShortVersionString"] as? String }
     }
 
-    /// Шаг 1: проверка подписи. Не прошла — предупреждение, установка по решению пользователя.
+    /// Копия приложения на SSD (папка рядом с «Программами»): проверяется и переносится отсюда.
+    /// Образ читается один раз — проверка подписи прямо из сжатого образа втрое дольше.
+    @ObservationIgnored private var staged: URL?
+    @ObservationIgnored private var stagingDir: URL?
+
+    /// Шаг 1: копия из образа на SSD. Шаг 2: проверка подписи копии. Не прошла — предупреждение,
+    /// установка по решению пользователя; прошла — перенос в «Программы».
     func install() {
         guard phase == .offer else { return }
-        phase = .working("Проверяю подпись")
+        phase = .working("Копирую из образа")
         let app = self.app
         let started = Date()
-        log.info("Проверка подписи: \(app.lastPathComponent, privacy: .public)")
+        log.info("Копирование из образа: \(app.lastPathComponent, privacy: .public)")
         DispatchQueue.global(qos: .userInitiated).async {
-            let verdict = Signature.check(app)
+            let result = Result { try Self.stage(app) }
             DispatchQueue.main.async {
-                self.log.info("Проверка подписи заняла \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) с: \(verdict ?? "в порядке", privacy: .public)")
-                if let problem = verdict { self.phase = .warning(problem) } else { self.place() }
+                switch result {
+                case .failure(let error):
+                    self.log.error("Копирование не удалось: \(error.localizedDescription, privacy: .public)")
+                    self.phase = .failed("Не удалось скопировать: \(error.localizedDescription)")
+                case .success(let (dir, copy)):
+                    self.stagingDir = dir
+                    self.staged = copy
+                    self.log.info("Скопировано за \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) с")
+                    self.verify(copy)
+                }
             }
         }
     }
 
-    /// Шаг 2 по кнопке пользователя: «Установить всё равно» после предупреждения (или в обход проверки).
-    func copy() {
-        guard phase == .offer || { if case .warning = phase { return true }; return false }() else { return }
-        place()
+    private func verify(_ copy: URL) {
+        phase = .working("Проверяю подпись")
+        let started = Date()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let verdict = Signature.check(copy)
+            DispatchQueue.main.async {
+                self.log.info("Проверка подписи заняла \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) с: \(verdict ?? "в порядке", privacy: .public)")
+                if let problem = verdict { self.phase = .warning(problem) } else { self.commit() }
+            }
+        }
     }
 
-    /// Копирование и перенос в «Программы». Вызывается и после успешной проверки подписи —
-    /// поэтому без проверки фазы (раньше здесь была проверка, и установка застревала на «Проверяю подпись»).
-    private func place() {
-        phase = .working("Копирую в «Программы»")
-        log.info("Копирование в «Программы»: \(self.app.lastPathComponent, privacy: .public)")
-        let app = self.app, existing = self.existing
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: app)?.bundleIdentifier ?? "-").first {
+    /// По кнопке пользователя: «Установить всё равно» после предупреждения (или в обход проверки).
+    func copy() {
+        guard phase == .offer || { if case .warning = phase { return true }; return false }() else { return }
+        if staged != nil { commit(); return }
+        phase = .working("Копирую из образа")
+        let app = self.app
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try Self.stage(app) }
+            DispatchQueue.main.async {
+                switch result {
+                case .failure(let error): self.phase = .failed("Не удалось скопировать: \(error.localizedDescription)")
+                case .success(let (dir, copy)):
+                    self.stagingDir = dir
+                    self.staged = copy
+                    self.commit()
+                }
+            }
+        }
+    }
+
+    /// Перенос проверенной копии в «Программы» — переименование на том же диске, мгновенно.
+    private func commit() {
+        guard let staged else { return }
+        phase = .working("Переношу в «Программы»")
+        let existing = self.existing
+        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: staged)?.bundleIdentifier ?? "-").first {
             running.terminate()
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try Self.place(app, replacing: existing) }
+            let result = Result { try Self.move(staged, replacing: existing) }
             DispatchQueue.main.async {
+                self.discard()
                 switch result {
                 case .success(let url):
                     self.installed = url
@@ -149,21 +189,38 @@ public final class DMGInstaller {
                     self.finish()
                 case .failure(let error):
                     self.log.error("Установка не удалась: \(error.localizedDescription, privacy: .public)")
-                    self.phase = .failed("Не удалось скопировать: \(error.localizedDescription)")
+                    self.phase = .failed("Не удалось перенести: \(error.localizedDescription)")
                 }
             }
         }
     }
 
-    nonisolated private static func place(_ app: URL, replacing existing: URL?) throws -> URL {
+    /// Убрать временную копию (после переноса или если установку отменили).
+    func discard() {
+        if let stagingDir { try? FileManager.default.removeItem(at: stagingDir) }
+        stagingDir = nil
+        staged = nil
+    }
+
+    /// Копия из образа во временную папку на том же диске, что и «Программы».
+    /// ditto сохраняет атрибуты и подпись; --noqtn снимает карантин, чтобы приложение не запускалось
+    /// из случайной read-only копии (App Translocation).
+    nonisolated private static func stage(_ app: URL) throws -> (URL, URL) {
         let fm = FileManager.default
-        let staging = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
-        defer { try? fm.removeItem(at: staging) }
-        let staged = staging.appendingPathComponent(app.lastPathComponent)
-        // ditto сохраняет атрибуты и подпись; --noqtn снимает карантин, чтобы приложение не запускалось
-        // из случайной read-only копии (App Translocation). Подпись уже проверена на шаге 1.
-        try Shell.run("/usr/bin/ditto", ["--rsrc", "--extattr", "--acl", "--noqtn", app.path, staged.path])
-        let target = destination.appendingPathComponent(app.lastPathComponent)
+        let dir = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
+        let copy = dir.appendingPathComponent(app.lastPathComponent)
+        do {
+            try Shell.run("/usr/bin/ditto", ["--rsrc", "--extattr", "--acl", "--noqtn", app.path, copy.path])
+        } catch {
+            try? fm.removeItem(at: dir)
+            throw error
+        }
+        return (dir, copy)
+    }
+
+    nonisolated private static func move(_ staged: URL, replacing existing: URL?) throws -> URL {
+        let fm = FileManager.default
+        let target = destination.appendingPathComponent(staged.lastPathComponent)
         if let existing {
             _ = try fm.replaceItemAt(existing, withItemAt: staged)
         } else {
@@ -281,6 +338,7 @@ final class DMGCardController {
     }
 
     func dismiss() {
+        if case .working = job.phase {} else { job.discard() }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         model.visible = false

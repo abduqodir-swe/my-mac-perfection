@@ -216,6 +216,22 @@ public final class CleanerModule: Module {
                 for _ in 0..<40 where !self.window.model.apps.loaded { try? await Task.sleep(for: .milliseconds(100)) }
                 if let a = self.window.model.apps.apps.first(where: { $0.name == name }) { self.window.model.apps.select(a) }
             }
+        case "updates":
+            // updates — что устарело: Homebrew (без brew update) и ленты Sparkle; только чтение
+            Task {
+                let t = Date()
+                let brew = await Task.detached { Brew.outdated() }.value
+                let apps = await Task.detached { AppCatalog.apps(sizes: false) }.value
+                var sparkle: [AppUpdate] = []
+                await withTaskGroup(of: AppUpdate?.self) { g in
+                    for a in apps where Sparkle.feed(a.url) != nil { g.addTask { await Sparkle.check(a) } }
+                    for await u in g { if let u { sparkle.append(u) } }
+                }
+                log.notice("clean: brew \(brew.filter { $0.source == .brewFormula }.count) формул, \(brew.filter { $0.source == .brewCask }.count) программ; лент Sparkle \(apps.filter { Sparkle.feed($0.url) != nil }.count) за \(String(format: "%.1f", Date().timeIntervalSince(t)), privacy: .public) с")
+                for u in sparkle {
+                    log.notice("clean: Sparkle \(u.name, privacy: .public) \(u.installed, privacy: .public) → \(u.available, privacy: .public) подпись \(u.signature != nil) \(u.downloadURL?.pathExtension ?? "-", privacy: .public)")
+                }
+            }
         case "offerdemo":
             // offerdemo [ext] — пробное предложение на главном экране (ext — на экране без челки)
             let screen = p.count > 1 ? NSScreen.screens.first { $0.safeAreaInsets.top == 0 } : NSScreen.screens.first

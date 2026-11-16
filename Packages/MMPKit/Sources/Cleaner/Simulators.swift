@@ -145,10 +145,11 @@ nonisolated enum Simulators {
 /// Внешние программы (simctl, codesign): запустить и дождаться.
 nonisolated enum Proc {
     /// Запустить и дождаться (не дольше `timeout`); вывод — stdout.
-    static func run(_ path: String, _ args: [String], timeout: TimeInterval = 20) -> Data? {
+    static func run(_ path: String, _ args: [String], timeout: TimeInterval = 20, env: [String: String]? = nil) -> Data? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
+        if let env { p.environment = env }
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = FileHandle.nullDevice

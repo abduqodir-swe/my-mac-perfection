@@ -28,7 +28,8 @@ final class OverlayModel {
     var visible = false
 }
 
-/// Сеанс выделения: по окну-подложке на каждый экран. Мышь — в окнах, Esc и пробел — через перехватчик.
+/// Сеанс выделения: по окну-подложке на каждый экран. Мышь — в окнах, Esc и пробел — через перехватчик
+/// (без него — через саму подложку).
 final class SelectionSession {
     enum Result {
         /// Область; `image` — готовый кадр (замороженный режим) или nil (снять живой экран).
@@ -38,40 +39,71 @@ final class SelectionSession {
     }
 
     private var panels: [(panel: NSPanel, model: OverlayModel, screen: NSScreen, view: OverlayView)] = []
-    /// Приложение, что было впереди: вернём ему фокус после выделения.
+    /// Приложение, что было впереди: вернём ему фокус, если сами его забрали.
     private var previous: NSRunningApplication?
+    private var activated = false
     private var done: ((Result) -> Void)?
     private var keyToken: InputHandlerToken?
     private let hub: InputHub
+    /// Точка нажатия и последняя точка протяжки — в координатах подложки `startScreen`.
     private var start: CGPoint?
-    private var lastWindowCheck = Date.distantPast
+    private var current: CGPoint?
     private var startScreen: Int?
+    /// Протяжка началась: курсор ушёл от точки нажатия на `dragThreshold` и дальше. До этого — щелчок.
+    private var dragging = false
+    /// Пробел зажат во время протяжки — выделение едет целиком, как в системе.
+    private var spaceHeld = false
+    /// Пробел нажали до появления подложек — режим окна включится, когда они появятся.
+    private var pendingSpace = false
+    /// Список окон — один на сеанс: окно под курсором ищется в нём, без WindowServer на каждое движение.
+    private var windows: [(id: CGWindowID, bounds: CGRect)] = []
     private(set) var running = false
     private let textMode: Bool
+    private static let dragThreshold: CGFloat = 4
 
     init(hub: InputHub, textMode: Bool) {
         self.hub = hub
         self.textMode = textMode
     }
 
-    /// Начать. В замороженном режиме сначала снимаются все экраны, потом появляются подложки.
+    /// Начать. В замороженном режиме сначала снимаются все экраны (не дольше секунды), потом появляются подложки.
     func begin(style: SelectionStyle, completion: @escaping (Result) -> Void) {
         guard !running else { return }
         running = true
         done = completion
+        // Клавиши — сразу, ещё до подложек: Esc отменяет, пробел запоминается, остальное уходит приложению впереди.
+        // Когда подложки на экране, перехватываются все клавиши.
+        keyToken = hub.register(owner: "capture.selection", priority: 400, events: [.keyDown, .keyUp]) { [weak self] type, event in
+            guard let self, self.running else { return .pass }
+            let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
+            guard !self.panels.isEmpty || code == 53 || (code == 49 && !self.textMode) else { return .pass }
+            // Повтор — сразу, пока событие то самое.
+            let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            let down = type == .keyDown
+            DispatchQueue.main.async { self.key(code, down: down, isRepeat: isRepeat) }
+            return .swallow
+        }
+        let screens = style == .frozen ? NSScreen.screens : []
         Task { @MainActor in
             var frozen: [CGDirectDisplayID: CGImage] = [:]
-            if style == .frozen {
-                for s in NSScreen.screens {
-                    if let img = try? await Grabber.display(s) { frozen[s.displayID] = img }
-                }
-            }
-            guard running else { return }
-            show(frozen: frozen)
+            if !screens.isEmpty { frozen = await Grabber.displays(screens) }
+            self.present(frozen)
+        }
+        if style == .frozen {
+            // Кадры не успели за секунду — подложки без них, как на живом экране.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.present([:]) }
         }
     }
 
+    private func present(_ frozen: [CGDirectDisplayID: CGImage]) {
+        guard running, panels.isEmpty else { return }
+        show(frozen: frozen)
+    }
+
     private func show(frozen: [CGDirectDisplayID: CGImage]) {
+        let still = !frozen.isEmpty
+        // Сразу после кадров (замороженный режим) или при показе (живой).
+        windows = Self.windowList()
         for s in NSScreen.screens {
             let model = OverlayModel()
             model.frozen = frozen[s.displayID]
@@ -89,6 +121,7 @@ final class SelectionSession {
             // уходит окну под подложкой — оно встаёт в фокус, а выделение не начинается.
             p.ignoresMouseEvents = false
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            p.onKey = { [weak self] code, down, rep in self?.key(Int(code), down: down, isRepeat: rep) }
             let i = panels.count
             let view = OverlayView(model: model)
             view.onDown = { [weak self] p in self?.down(p, screen: i) }
@@ -102,35 +135,65 @@ final class SelectionSession {
             panels.append((p, model, s, view))
             view.render()
         }
-        // Курсор-прицел: приложение — вперёд (если система позволит), и в любом случае разрешаем
-        // ставить курсор из фона, иначе система оставляет стрелку чужого приложения.
+        // Курсор-прицел: разрешаем ставить его из фона, иначе система оставляет стрелку чужого приложения.
         BackgroundCursor.allow()
-        previous = NSWorkspace.shared.frontmostApplication
-        NSApp.activate()
-        let m0 = NSEvent.mouseLocation
-        (panels.first { NSMouseInRect(m0, $0.screen.frame, false) } ?? panels.first)?.panel.makeKeyAndOrderFront(nil)
-        keyToken = hub.register(owner: "capture.selection", priority: 400, events: [.keyDown, .keyUp]) { [weak self] type, event in
-            guard let self, self.running else { return .pass }
-            if type == .keyDown {
-                let code = event.getIntegerValueField(.keyboardEventKeycode)
-                DispatchQueue.main.async {
-                    if code == 53 { self.finish(.cancel) }
-                    if code == 49, !self.textMode { self.toggleWindowMode() }
-                }
-            }
-            return .swallow
+        // Вперёд — только с замороженным кадром. На живом экране чужое приложение остаётся активным:
+        // его меню и окна не гаснут, а наши окна не всплывают над тем, что выделяют.
+        if still {
+            previous = NSWorkspace.shared.frontmostApplication
+            NSApp.activate()
+            activated = true
         }
-        // Курсор сразу на месте — показать лупу и окно под ним.
         let m = NSEvent.mouseLocation
-        if let i = panels.firstIndex(where: { NSMouseInRect(m, $0.screen.frame, false) }) {
-            move(local(m, i), screen: i)
+        (panels.first { NSMouseInRect(m, $0.screen.frame, false) } ?? panels.first)?.panel.makeKeyAndOrderFront(nil)
+        if pendingSpace, !textMode {
+            pendingSpace = false
+            toggleWindowMode()
+        } else {
+            // Курсор сразу на месте — показать лупу и окно под ним.
+            refreshHover()
         }
         NSCursor.crosshair.set()
+        if !still {
+            // Живой экран под подложкой ещё меняется — список окон ещё раз чуть позже.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self, self.running else { return }
+                self.windows = Self.windowList()
+                if self.start == nil { self.refreshHover() }
+            }
+        }
     }
 
     private func local(_ m: NSPoint, _ i: Int) -> CGPoint {
         let f = panels[i].screen.frame
         return CGPoint(x: m.x - f.minX, y: f.maxY - m.y)
+    }
+
+    /// Лупа и окно под курсором — по текущему положению мыши.
+    private func refreshHover() {
+        let m = NSEvent.mouseLocation
+        if let i = panels.firstIndex(where: { NSMouseInRect(m, $0.screen.frame, false) }) { move(local(m, i), screen: i) }
+    }
+
+    /// Клавиши — из перехватчика или, без него, из самой подложки (53 — Esc, 49 — пробел).
+    private func key(_ code: Int, down: Bool, isRepeat: Bool) {
+        guard running else { return }
+        if code == 53 {
+            if down { finish(.cancel) }
+            return
+        }
+        guard code == 49, !textMode else { return }
+        guard down else { spaceHeld = false; return }
+        // Зажатый пробел не щёлкает режимом на каждом повторе.
+        guard !isRepeat else { return }
+        if panels.isEmpty {
+            pendingSpace.toggle()
+        } else if start != nil {
+            // Кнопка мыши нажата: при протяжке пробел двигает выделение, без неё — ничего.
+            spaceHeld = dragging
+        } else {
+            toggleWindowMode()
+        }
     }
 
     private func toggleWindowMode() {
@@ -139,9 +202,16 @@ final class SelectionSession {
             e.model.selection = nil
             e.view.render()
         }
+        resetPress()
+        refreshHover()
+    }
+
+    private func resetPress() {
         start = nil
-        let m = NSEvent.mouseLocation
-        if let i = panels.firstIndex(where: { NSMouseInRect(m, $0.screen.frame, false) }) { move(local(m, i), screen: i) }
+        current = nil
+        startScreen = nil
+        dragging = false
+        spaceHeld = false
     }
 
     // MARK: Мышь
@@ -152,43 +222,73 @@ final class SelectionSession {
         }
         let model = panels[i].model
         model.cursor = p
-        // Окно под курсором ищем не чаще 30 раз в секунду: список окон WindowServer дорогой.
-        if start == nil, Date().timeIntervalSince(lastWindowCheck) > 0.033 {
-            lastWindowCheck = Date()
-            model.windowRect = windowRect(at: p, screen: i)
-        }
+        if start == nil { model.windowRect = hit(at: p, screen: i)?.rect }
         panels[i].view.render()
     }
 
     private func down(_ p: CGPoint, screen i: Int) {
+        // Подсветка — по точке нажатия: именно это окно снимет щелчок.
+        move(p, screen: i)
         start = p
+        current = p
         startScreen = i
+        dragging = false
+        spaceHeld = false
     }
 
     private func drag(_ p: CGPoint, screen i: Int) {
-        guard let start, let si = startScreen, !panels[si].model.windowMode else { return }
+        guard let s0 = start, let si = startScreen, !panels[si].model.windowMode else { return }
         let model = panels[si].model
-        // Курсор ушёл на другой экран — выделение остаётся в пределах своего.
-        let q = i == si ? p : CGPoint(x: min(max(p.x, 0), model.size.width), y: min(max(p.y, 0), model.size.height))
+        // Выделение — только в пределах экрана, где нажали (протяжка за край и на другой экран не выводит его).
+        let raw = i == si ? p : local(cocoa(p, i), si)
+        let q = CGPoint(x: min(max(raw.x, 0), model.size.width), y: min(max(raw.y, 0), model.size.height))
         model.cursor = q
-        model.windowRect = nil
-        model.selection = CGRect(x: min(start.x, q.x), y: min(start.y, q.y), width: abs(q.x - start.x), height: abs(q.y - start.y))
+        if !dragging {
+            // Дрожание руки при щелчке — ещё не протяжка.
+            guard max(abs(q.x - s0.x), abs(q.y - s0.y)) >= Self.dragThreshold else {
+                panels[si].view.render()
+                return
+            }
+            dragging = true
+            model.windowRect = nil
+        }
+        if spaceHeld, let c = current {
+            // Пробел зажат — выделение едет целиком и не выходит за экран.
+            let lo = CGPoint(x: min(s0.x, c.x), y: min(s0.y, c.y)), hi = CGPoint(x: max(s0.x, c.x), y: max(s0.y, c.y))
+            let dx = min(max(q.x - c.x, -lo.x), model.size.width - hi.x)
+            let dy = min(max(q.y - c.y, -lo.y), model.size.height - hi.y)
+            start = CGPoint(x: s0.x + dx, y: s0.y + dy)
+            current = CGPoint(x: c.x + dx, y: c.y + dy)
+        } else {
+            current = q
+        }
+        guard let a = start, let b = current else { return }
+        model.selection = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
         panels[si].view.render()
     }
 
     private func up(_ p: CGPoint, screen i: Int) {
-        guard let si = startScreen else { return }
+        guard let si = startScreen, let press = start else { resetPress(); return }
         let entry = panels[si]
-        defer { start = nil; startScreen = nil }
-        let sel = entry.model.selection ?? .zero
-        // Щелчок без протяжки или режим окна — снимок окна под курсором (для текста — его область).
-        if entry.model.windowMode || sel.width < 4 || sel.height < 4 {
-            guard let r = entry.model.windowRect, let hit = Self.window(at: cocoa(p, si)) else {
+        let wasDrag = dragging
+        resetPress()
+        // Щелчок или режим окна — окно под точкой нажатия; id и рамка — из одного попадания.
+        if entry.model.windowMode || !wasDrag {
+            guard let hit = hit(at: press, screen: si) else {
                 entry.model.selection = nil
                 entry.view.render()
                 return
             }
-            if textMode { finishArea(r, si) } else { finish(.window(hit.id, globalRect(r, si), entry.screen)) }
+            // Для текста — область окна (finishArea обрежет её по экрану), для снимка — вся рамка окна.
+            if textMode { finishArea(hit.rect, si) } else { finish(.window(hit.id, globalRect(hit.rect, si), entry.screen)) }
+            return
+        }
+        let sel = entry.model.selection ?? .zero
+        guard sel.width >= Self.dragThreshold, sel.height >= Self.dragThreshold else {
+            // Протянули нарочно, но в нитку — не снимаем; подсветка окна — снова под курсором.
+            entry.model.selection = nil
+            entry.view.render()
+            refreshHover()
             return
         }
         finishArea(sel, si)
@@ -196,11 +296,14 @@ final class SelectionSession {
 
     private func finishArea(_ sel: CGRect, _ si: Int) {
         let entry = panels[si]
-        let rect = globalRect(sel, si)
+        // В пределах экрана и по пикселям дисплея: рамка снимка совпадает с картинкой.
+        let rect = Grabber.snap(globalRect(sel, si), to: entry.screen)
+        guard rect.width >= 1, rect.height >= 1 else { finish(.cancel); return }
         var img: CGImage?
         if let f = entry.model.frozen {
-            let s = entry.model.scale
-            img = f.cropping(to: CGRect(x: sel.minX * s, y: sel.minY * s, width: sel.width * s, height: sel.height * s).integral)
+            let s = entry.model.scale, l = localRect(cocoa: rect, si)
+            img = f.cropping(to: CGRect(x: (l.minX * s).rounded(), y: (l.minY * s).rounded(),
+                                        width: (l.width * s).rounded(), height: (l.height * s).rounded()))
         }
         finish(.area(rect, entry.screen, img))
     }
@@ -215,31 +318,51 @@ final class SelectionSession {
         return NSRect(x: f.minX + r.minX, y: f.maxY - r.maxY, width: r.width, height: r.height)
     }
 
-    /// Рамка окна под точкой в координатах окна-подложки.
-    private func windowRect(at p: CGPoint, screen i: Int) -> CGRect? {
-        guard let hit = Self.window(at: cocoa(p, i)) else { return nil }
+    /// Прямоугольник Cocoa (глобальный) — в координаты подложки.
+    private func localRect(cocoa r: NSRect, _ i: Int) -> CGRect {
         let f = panels[i].screen.frame
-        let primary = NSScreen.screens.first?.frame.maxY ?? f.maxY
-        // Рамка WindowServer — в координатах сверху слева от главного экрана.
-        return CGRect(x: hit.bounds.minX - f.minX, y: hit.bounds.minY - (primary - f.maxY), width: hit.bounds.width, height: hit.bounds.height)
+        return CGRect(x: r.minX - f.minX, y: f.maxY - r.maxY, width: r.width, height: r.height)
     }
 
-    /// Верхнее чужое окно под точкой Cocoa.
-    static func window(at m: NSPoint) -> (id: CGWindowID, bounds: CGRect)? {
-        let primary = NSScreen.screens.first?.frame.maxY ?? 0
-        let p = CGPoint(x: m.x, y: primary - m.y)
+    /// Рамка WindowServer (сверху слева от главного экрана) — в координаты подложки.
+    private func localRect(_ b: CGRect, _ i: Int) -> CGRect {
+        let f = panels[i].screen.frame
+        let primary = NSScreen.screens.first?.frame.maxY ?? f.maxY
+        return CGRect(x: b.minX - f.minX, y: b.minY - (primary - f.maxY), width: b.width, height: b.height)
+    }
+
+    /// Окно под точкой подложки — по списку окон сеанса.
+    private func hit(at p: CGPoint, screen i: Int) -> (id: CGWindowID, rect: CGRect)? {
+        guard let w = Self.topWindow(in: windows, at: cocoa(p, i)) else { return nil }
+        return (w.id, localRect(w.bounds, i))
+    }
+
+    /// Чужие окна на экране, сверху вниз (рамки WindowServer: начало сверху слева у главного экрана).
+    private static func windowList() -> [(id: CGWindowID, bounds: CGRect)] {
         let own = ProcessInfo.processInfo.processIdentifier
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        for w in info {
+        return info.compactMap { w in
             guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != own,
                   (w[kCGWindowLayer as String] as? Int ?? 0) < Int(CGWindowLevelForKey(.mainMenuWindow)),
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat],
-                  let id = w[kCGWindowNumber as String] as? CGWindowID else { continue }
+                  let id = w[kCGWindowNumber as String] as? CGWindowID else { return nil }
             let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
-            if r.contains(p), r.width > 20, r.height > 20 { return (id, r) }
+            guard r.width > 20, r.height > 20 else { return nil }
+            return (id, r)
         }
-        return nil
+    }
+
+    /// Верхнее окно из списка под точкой Cocoa.
+    private static func topWindow(in list: [(id: CGWindowID, bounds: CGRect)], at m: NSPoint) -> (id: CGWindowID, bounds: CGRect)? {
+        let primary = NSScreen.screens.first?.frame.maxY ?? 0
+        let p = CGPoint(x: m.x, y: primary - m.y)
+        return list.first { $0.bounds.contains(p) }
+    }
+
+    /// Верхнее чужое окно под точкой Cocoa (свежий список окон).
+    static func window(at m: NSPoint) -> (id: CGWindowID, bounds: CGRect)? {
+        topWindow(in: windowList(), at: m)
     }
 
     func finish(_ r: Result) {
@@ -249,9 +372,13 @@ final class SelectionSession {
         keyToken = nil
         for e in panels { e.panel.orderOut(nil) }
         panels = []
-        // Фокус — обратно тому, кто был впереди.
-        if let previous, previous != NSRunningApplication.current { previous.activate() }
+        windows = []
+        resetPress()
+        pendingSpace = false
+        // Фокус — обратно тому, кто был впереди, если сами его забрали.
+        if activated, let previous, previous != NSRunningApplication.current { previous.activate() }
         previous = nil
+        activated = false
         let d = done
         done = nil
         // Дать подложкам уйти с экрана до живого снимка.
@@ -261,8 +388,7 @@ final class SelectionSession {
     /// Самопроверка: выделить область программно (координаты Cocoa).
     func debugSelect(_ rect: NSRect) {
         guard let i = panels.firstIndex(where: { $0.screen.frame.intersects(rect) }) else { return }
-        let f = panels[i].screen.frame
-        let sel = CGRect(x: rect.minX - f.minX, y: f.maxY - rect.maxY, width: rect.width, height: rect.height)
+        let sel = localRect(cocoa: rect, i)
         panels[i].model.selection = sel
         panels[i].view.render()
         finishArea(sel, i)
@@ -272,7 +398,14 @@ final class SelectionSession {
 }
 
 final class OverlayPanel: NSPanel {
+    /// Клавиши без перехватчика (нет «Универсального доступа», после аварийной комбинации): код, нажата ли, повтор ли.
+    /// С перехватчиком сюда ничего не доходит — он забирает клавиши раньше.
+    var onKey: (UInt16, Bool, Bool) -> Void = { _, _, _ in }
+
     override var canBecomeKey: Bool { true }
+    override func keyDown(with e: NSEvent) { onKey(e.keyCode, true, e.isARepeat) }
+    override func keyUp(with e: NSEvent) { onKey(e.keyCode, false, false) }
+    override func cancelOperation(_ sender: Any?) { onKey(53, true, false) }
 }
 
 /// Окно-подложка: ловит мышь само и рисует слоями (без SwiftUI: на каждое движение мыши
@@ -404,9 +537,18 @@ final class OverlayView: NSView {
         if let c = model.cursor, let f = model.frozen, !model.windowMode {
             loupe.isHidden = false
             loupeLabelBack.isHidden = false
-            let n = Self.loupePixels, px = Int(c.x * model.scale), py = Int(c.y * model.scale)
-            loupeImage.contents = f.cropping(to: CGRect(x: px - n / 2, y: py - n / 2, width: n, height: n))
-            let L = Self.loupeSize
+            let n = Self.loupePixels, L = Self.loupeSize, cell = L / CGFloat(n)
+            let px = min(max(Int(c.x * model.scale), 0), f.width - 1), py = min(max(Int(c.y * model.scale), 0), f.height - 1)
+            // У края экрана часть лупы пустая (чёрный фон), а не растянутый обрезок. Слои перевёрнуты: y — сверху.
+            let want = CGRect(x: px - n / 2, y: py - n / 2, width: n, height: n)
+            let part = want.intersection(CGRect(x: 0, y: 0, width: f.width, height: f.height))
+            if part.isEmpty {
+                loupeImage.contents = nil
+            } else {
+                loupeImage.contents = f.cropping(to: part)
+                loupeImage.frame = CGRect(x: (part.minX - want.minX) * cell, y: (part.minY - want.minY) * cell,
+                                          width: part.width * cell, height: part.height * cell)
+            }
             let x = c.x + 22 + L > size.width ? c.x - 22 - L : c.x + 22
             let y = c.y + 22 + L + 26 > size.height ? c.y - 22 - L - 26 : c.y + 22
             loupe.frame = CGRect(x: x, y: y, width: L, height: L)
@@ -431,7 +573,7 @@ final class OverlayView: NSView {
     }
 
     override func mouseMoved(with e: NSEvent) { NSCursor.crosshair.set(); onMove(p(e)) }
-    override func mouseDown(with e: NSEvent) { onDown(p(e)) }
+    override func mouseDown(with e: NSEvent) { NSCursor.crosshair.set(); onDown(p(e)) }
     override func mouseDragged(with e: NSEvent) { NSCursor.crosshair.set(); onDrag(p(e)) }
     override func mouseUp(with e: NSEvent) { onUp(p(e)) }
     override func rightMouseDown(with e: NSEvent) { onCancel() }

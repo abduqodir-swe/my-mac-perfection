@@ -45,6 +45,8 @@ struct AnnotatedImage: View {
             c.addFilter(.shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1))
             c.stroke(Path(roundedRect: r, cornerRadius: 4), with: .color(a.ink.line), lineWidth: w)
         case let .text(p, t):
+            // Пустая надпись видна только пока её набирают (под полем ввода).
+            if !skipText, a.isBlankText { return }
             let f = a.weight.font
             let size = TextPlaque.size(t, font: f)
             ctx.fill(Path(roundedRect: CGRect(origin: p, size: size), cornerRadius: f * 0.32), with: .color(a.ink.plaque))
@@ -53,8 +55,11 @@ struct AnnotatedImage: View {
                          at: CGPoint(x: p.x + f * 0.45, y: p.y + f * 0.25), anchor: .topLeading)
             }
         case let .blur(r):
-            if let px = model.pixelated(r) {
-                ctx.draw(Image(decorative: px, scale: model.scale), in: r.integral)
+            guard r.width > 0, r.height > 0 else { return }
+            if let m = model.mosaic {
+                var c = ctx
+                c.clip(to: Path(r.integral))
+                c.draw(Image(decorative: m, scale: 1).interpolation(.none), in: CGRect(origin: .zero, size: model.size))
             } else {
                 ctx.fill(Path(r), with: .color(.gray))
             }
@@ -88,18 +93,45 @@ struct EditorView: View {
         VStack(spacing: 0) {
             EditorToolbar(model: model)
             GeometryReader { g in
-                let avail = CGSize(width: g.size.width - 40, height: g.size.height - 40)
-                let z = min(1, min(avail.width / model.size.width, avail.height / model.size.height))
-                EditorCanvas(model: model, zoom: z)
-                    .frame(width: model.size.width * z, height: model.size.height * z)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .onAppear { model.zoom = z }
-                    .onChange(of: z) { _, nz in model.zoom = nz }
+                let fit = Self.fit(model, in: g.size)
+                // Высокий снимок листается; жесты холста считают в его собственных координатах.
+                ScrollView(.vertical) {
+                    EditorCanvas(model: model, zoom: fit.zoom)
+                        .frame(width: model.size.width * fit.zoom, height: model.size.height * fit.zoom)
+                        .padding(.vertical, 20)
+                        .frame(minWidth: g.size.width, minHeight: g.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.top)
+                .onAppear { apply(fit) }
+                .onChange(of: fit) { _, f in apply(f) }
             }
             .background(Color(white: 0.09))
             EditorBottomBar(model: model, onSave: onSave, onCopy: onCopy, onPin: onPin)
         }
         .environment(\.colorScheme, .dark)
+    }
+
+    private struct Fit: Equatable {
+        var zoom: CGFloat
+        var tall: Bool
+    }
+
+    /// Обычный снимок вписывается в окно целиком. Очень высокий (склейка прокруткой) — по ширине и листается:
+    /// иначе он сжался бы в узкую полоску. «%» внизу переключает его на «целиком».
+    private static func fit(_ model: EditorModel, in size: CGSize) -> Fit {
+        let w = model.size.width, h = model.size.height
+        guard w > 0, h > 0 else { return Fit(zoom: 1, tall: false) }
+        let avail = CGSize(width: size.width - 40, height: size.height - 40)
+        let zw = min(1, avail.width / w), zh = avail.height / h
+        let tall = zh < zw * 0.5
+        if tall, !model.fitAll { return Fit(zoom: max(0.01, min(1, (avail.width - 16) / w)), tall: true) }
+        return Fit(zoom: max(0.01, min(zw, zh)), tall: tall)
+    }
+
+    private func apply(_ f: Fit) {
+        model.zoom = f.zoom
+        model.tall = f.tall
     }
 }
 
@@ -110,7 +142,7 @@ struct EditorToolbar: View {
         HStack(spacing: Spacing.s) {
             HStack(spacing: 2) {
                 ForEach(Tool.allCases) { t in
-                    Button { model.tool = t; model.editing = nil } label: {
+                    Button { model.finishEditing(); model.tool = t } label: {
                         Image(systemName: t.symbol).font(.system(size: 14, weight: .medium))
                             .frame(width: 32, height: 28)
                             .foregroundStyle(model.tool == t ? Palette.selectionText : Palette.textPrimary)
@@ -143,10 +175,13 @@ struct EditorToolbar: View {
             .help("Толщина")
             Spacer()
             Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 28, height: 28) }
-                .buttonStyle(.plain).disabled(!model.canUndo).keyboardShortcut("z", modifiers: .command)
+                .buttonStyle(.plain).disabled(!model.canUndo)
+                // Пока набирают надпись, ⌘Z/⌘⇧Z/⌘C/⌘S — правке текста (меню «Правка»), а не всему снимку.
+                .keyboardShortcut(model.editing == nil ? KeyboardShortcut("z", modifiers: .command) : nil)
                 .help("Отменить").accessibilityLabel("Отменить")
             Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward").frame(width: 28, height: 28) }
-                .buttonStyle(.plain).disabled(!model.canRedo).keyboardShortcut("z", modifiers: [.command, .shift])
+                .buttonStyle(.plain).disabled(!model.canRedo)
+                .keyboardShortcut(model.editing == nil ? KeyboardShortcut("z", modifiers: [.command, .shift]) : nil)
                 .help("Вернуть").accessibilityLabel("Вернуть")
         }
         .padding(.leading, 78)
@@ -165,16 +200,36 @@ struct EditorBottomBar: View {
     var body: some View {
         let r = model.crop ?? CGRect(origin: .zero, size: model.size)
         HStack(spacing: Spacing.m) {
-            Text("\(Int(r.width * model.scale)) × \(Int(r.height * model.scale)) пикс · \(Int((model.zoom * 100).rounded())) %")
-                .font(Typo.caption.monospacedDigit()).foregroundStyle(Palette.textSecondary)
+            HStack(spacing: 0) {
+                Text("\(Int(r.width * model.scale)) × \(Int(r.height * model.scale)) пикс · ")
+                let percent = Text("\(Int((model.zoom * 100).rounded())) %")
+                if model.tall {
+                    // Высокий снимок: по ширине с прокруткой или целиком (для обрезки).
+                    Button { model.fitAll.toggle() } label: {
+                        HStack(spacing: 3) {
+                            percent
+                            Image(systemName: model.fitAll ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
+                                .font(.system(size: 9, weight: .semibold))
+                        }
+                        .foregroundStyle(Palette.textPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(model.fitAll ? "По ширине окна" : "Вписать целиком")
+                } else {
+                    percent
+                }
+            }
+            .font(Typo.caption.monospacedDigit()).foregroundStyle(Palette.textSecondary)
             if model.crop != nil {
                 Button("Сбросить обрезку") { model.checkpoint(); model.crop = nil }
                     .buttonStyle(.secondary)
             }
             Spacer()
             Button("Закрепить", action: onPin).buttonStyle(.secondary)
-            Button("Сохранить", action: onSave).buttonStyle(.secondary).keyboardShortcut("s", modifiers: .command)
-            Button("Копировать", action: onCopy).buttonStyle(.primary).keyboardShortcut("c", modifiers: .command)
+            Button("Сохранить", action: onSave).buttonStyle(.secondary)
+                .keyboardShortcut(model.editing == nil ? KeyboardShortcut("s", modifiers: .command) : nil)
+            Button("Копировать", action: onCopy).buttonStyle(.primary)
+                .keyboardShortcut(model.editing == nil ? KeyboardShortcut("c", modifiers: .command) : nil)
         }
         .padding(.horizontal, Spacing.m)
         .frame(height: 50)
@@ -188,6 +243,8 @@ struct EditorCanvas: View {
     let zoom: CGFloat
     @State private var moving: (original: Annotation, checkpointed: Bool)?
     @State private var started = false
+    /// Этот щелчок закончил набор надписи — новую им не начинать.
+    @State private var endedEdit = false
     @FocusState private var textFocus: Bool
 
     var body: some View {
@@ -211,8 +268,14 @@ struct EditorCanvas: View {
             textField
         }
         .clipped()
-        .onHover { inside in
-            if inside { (model.tool == .text ? NSCursor.iBeam : (model.tool == .select ? NSCursor.arrow : NSCursor.crosshair)).push() } else { NSCursor.pop() }
+        .pointerStyle(pointer)
+    }
+
+    private var pointer: PointerStyle {
+        switch model.tool {
+        case .text: .horizontalText
+        case .select: .default
+        default: .rectSelection
         }
     }
 
@@ -232,29 +295,17 @@ struct EditorCanvas: View {
     @ViewBuilder private var textField: some View {
         if let id = model.editing, let a = model.annotations.first(where: { $0.id == id }), case let .text(p, t) = a.kind {
             let f = a.weight.font
-            TextField("", text: Binding(get: { t }, set: { new in
-                var b = a
-                b.kind = .text(p, new)
-                model.replace(b)
-            }))
+            TextField("", text: Binding(get: { t }, set: { model.editText($0) }))
             .textFieldStyle(.plain)
             .font(.system(size: f * zoom, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: max(TextPlaque.size(t + "  ", font: f).width * zoom, 60))
             .offset(x: (p.x + f * 0.45) * zoom, y: (p.y + f * 0.22) * zoom)
             .focused($textFocus)
+            .id(id)
             .onAppear { textFocus = true }
-            .onSubmit { finishText() }
+            .onSubmit { model.finishEditing() }
         }
-    }
-
-    private func finishText() {
-        guard let id = model.editing else { return }
-        if let a = model.annotations.first(where: { $0.id == id }), case let .text(_, t) = a.kind,
-           t.trimmingCharacters(in: .whitespaces).isEmpty {
-            model.annotations.removeAll { $0.id == id }
-        }
-        model.editing = nil
     }
 
     private func pt(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x / zoom, y: p.y / zoom) }
@@ -267,10 +318,13 @@ struct EditorCanvas: View {
         let s = pt(v.startLocation), p = pt(v.location)
         if !started {
             started = true
-            if model.editing != nil { finishText() }
+            if model.editing != nil {
+                model.finishEditing()
+                endedEdit = true
+            }
             switch model.tool {
             case .select:
-                if let a = model.hitTest(s) { model.selected = a.id; moving = (a, false) } else { model.selected = nil }
+                if let a = model.hitTest(s) { model.select(a); moving = (a, false) } else { model.selected = nil }
             case .arrow: model.draft = Annotation(kind: .arrow(s, s), ink: model.ink, weight: model.weight)
             case .rect: model.draft = Annotation(kind: .rect(CGRect(origin: s, size: .zero)), ink: model.ink, weight: model.weight)
             case .blur: model.draft = Annotation(kind: .blur(CGRect(origin: s, size: .zero)), ink: model.ink, weight: model.weight)
@@ -294,6 +348,8 @@ struct EditorCanvas: View {
                 model.draft?.kind = .marker(ps)
             }
         case .crop:
+            // Черновик сброшен по Esc — эта протяжка уже ничего не обрезает.
+            guard model.cropDraft != nil else { return }
             let full = CGRect(origin: .zero, size: model.size)
             model.cropDraft = rect(s, p).intersection(full)
         case .text, .step: break
@@ -301,18 +357,14 @@ struct EditorCanvas: View {
     }
 
     private func ended(_ v: DragGesture.Value) {
-        defer { started = false; moving = nil }
+        defer { started = false; moving = nil; endedEdit = false }
         let p = pt(v.location)
         switch model.tool {
         case .text:
             if let a = model.hitTest(p), case .text = a.kind {
-                model.selected = a.id
-                model.editing = a.id
-            } else {
-                let a = Annotation(kind: .text(CGPoint(x: p.x, y: p.y - model.weight.font * 0.7), ""), ink: model.ink, weight: model.weight)
-                model.add(a)
-                model.selected = a.id
-                model.editing = a.id
+                model.beginEditing(a)
+            } else if !endedEdit {
+                model.addText(at: CGPoint(x: p.x, y: p.y - model.weight.font * 0.7))
             }
         case .step:
             model.add(Annotation(kind: .step(p, model.nextStep), ink: model.ink, weight: model.weight))
@@ -334,14 +386,84 @@ struct EditorCanvas: View {
     }
 }
 
-/// Окна редактора. Каждое живёт, пока открыто.
+/// Окна правки снаружи модуля: повторный запуск приложения (Dock, Finder, Spotlight) выводит открытый редактор вперёд.
+public enum EditorWindows {
+    static let id = NSUserInterfaceItemIdentifier("capture.editor")
+
+    /// Вывести вперёд открытый редактор (свёрнутый — развернуть). false — открытых нет.
+    @discardableResult public static func bringForward() -> Bool {
+        let open = NSApp.windows.filter { $0.identifier == id && ($0.isVisible || $0.isMiniaturized) }
+        guard let w = NSApp.orderedWindows.first(where: { o in open.contains { $0 === o } }) ?? open.first else { return false }
+        NSApp.activate()
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        w.makeKeyAndOrderFront(nil)
+        return true
+    }
+}
+
+/// Делегат окна редактора: спрашивает перед закрытием с неотданными правками и сообщает о закрытии.
+private final class EditorWindowDelegate: NSObject, NSWindowDelegate {
+    let model: EditorModel
+    /// Скопировать готовый снимок; false — не получилось.
+    var copyImage: () -> Bool = { false }
+    var willClose: (NSWindow) -> Void = { _ in }
+
+    init(model: EditorModel) { self.model = model }
+
+    /// Красная кнопка, ⌘W и Esc идут сюда (performClose); «Закрепить» закрывает окно напрямую, без вопроса.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender.attachedSheet == nil else { return false }
+        model.finishEditing()
+        guard model.hasUnexportedChanges else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Закрыть без сохранения?"
+        alert.informativeText = "Пометки пропадут."
+        alert.addButton(withTitle: "Копировать и закрыть")
+        alert.addButton(withTitle: "Отмена").keyEquivalent = "\u{1b}"
+        let discard = alert.addButton(withTitle: "Не сохранять")
+        discard.keyEquivalent = "d"
+        discard.keyEquivalentModifierMask = .command
+        alert.beginSheetModal(for: sender) { [weak self, weak sender] r in
+            MainActor.assumeIsolated {
+                guard let self, let sender else { return }
+                switch r {
+                case .alertFirstButtonReturn: if self.copyImage() { sender.close() }
+                case .alertThirdButtonReturn: sender.close()
+                default: break
+                }
+            }
+        }
+        return false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let w = notification.object as? NSWindow else { return }
+        willClose(w)
+    }
+}
+
+/// Окна редактора. Каждое живёт, пока открыто; закрытое отпускает снимок и модель.
+/// Пока открыт хоть один редактор, у приложения есть значок в Dock и меню: окно находится через ⌘Tab,
+/// а ⌘C/⌘V/⌘Z работают в надписях.
 final class EditorCenter {
-    private var windows: [NSWindow] = []
+    private struct Entry {
+        let window: NSWindow
+        let model: EditorModel
+        let delegate: EditorWindowDelegate
+    }
+
+    private var entries: [Entry] = []
     private var monitor: Any?
+    /// Откуда пришли к первому редактору — туда вернуть фокус, если под последним закрытым нет чужого окна.
+    private var previous: NSRunningApplication?
     var onSave: (Shot) -> Void = { _ in }
     var onPin: (Shot) -> Void = { _ in }
 
-    func open(_ shot: Shot) {
+    /// onPin — вместо общего «Закрепить» для этого окна (правка закреплённого снимка закрепляет его снова).
+    /// onClosedWithoutExport — окно закрыли, ничего не скопировав, не сохранив и не закрепив.
+    /// onClosed — при любом закрытии (вернуть спрятанный на время правки закреп).
+    func open(_ shot: Shot, onPin pinOverride: ((Shot) -> Void)? = nil, onClosedWithoutExport: (() -> Void)? = nil,
+              onClosed: (() -> Void)? = nil) {
         let model = EditorModel(image: shot.image, scale: shot.scale)
         let screen = shot.screen
         let v = screen.visibleFrame
@@ -354,53 +476,133 @@ final class EditorCenter {
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
         w.title = "Правка снимка"
+        w.identifier = EditorWindows.id
         w.appearance = NSAppearance(named: .darkAqua)
         w.isReleasedWhenClosed = false
         w.minSize = NSSize(width: 640, height: 420)
-        let finished = { (model: EditorModel) -> Shot? in
+        let finished = { () -> Shot? in
+            model.finishEditing()
             guard let img = model.render() else { return nil }
             var rect = shot.rect
             if let c = model.crop { rect = NSRect(x: rect.minX + c.minX, y: rect.maxY - c.maxY, width: c.width, height: c.height) }
-            return Shot(image: img, rect: rect, screen: shot.screen, scale: shot.scale)
+            // Время снимка — исходное: имя файла по нему, а не по моменту правки.
+            return Shot(image: img, rect: rect, screen: shot.screen, scale: shot.scale, date: shot.date)
+        }
+        let copy = { () -> Bool in
+            guard let s = finished() else { return false }
+            s.copy()
+            model.markExported()
+            Toasts.shared.show("Скопировано")
+            return true
         }
         let view = EditorView(model: model,
-            onSave: { [weak self] in if let s = finished(model) { self?.onSave(s) } },
-            onCopy: { if let s = finished(model) { s.copy(); Toasts.shared.show("Скопировано") } },
+            onSave: { [weak self] in
+                guard let s = finished() else { return }
+                self?.onSave(s)
+                model.markExported()
+            },
+            onCopy: { _ = copy() },
             onPin: { [weak self, weak w] in
-                if let s = finished(model) { self?.onPin(s) }
+                guard let s = finished() else { return }
+                (pinOverride ?? self?.onPin)?(s)
+                model.markExported()
                 w?.close()
             })
         w.contentView = NSHostingView(rootView: view)
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self, weak w] _ in
-            MainActor.assumeIsolated { self?.windows.removeAll { $0 === w } }
+        let delegate = EditorWindowDelegate(model: model)
+        delegate.copyImage = copy
+        delegate.willClose = { [weak self] w in
+            if !model.everExported { onClosedWithoutExport?() }
+            onClosed?()
+            self?.closed(w)
         }
-        windows.append(w)
+        w.delegate = delegate
+        if entries.isEmpty {
+            if let front = NSWorkspace.shared.frontmostApplication, front != NSRunningApplication.current { previous = front }
+            NSApp.setActivationPolicy(.regular)
+        }
+        entries.append(Entry(window: w, model: model, delegate: delegate))
         installKeys()
         NSApp.activate()
         w.makeKeyAndOrderFront(nil)
-        keyModels[ObjectIdentifier(w)] = model
     }
 
-    private var keyModels: [ObjectIdentifier: EditorModel] = [:]
+    private func closed(_ w: NSWindow) {
+        guard let i = entries.firstIndex(where: { $0.window === w }) else { return }
+        let entry = entries.remove(at: i)
+        // Окно, модель и делегат отпускаем на следующем обороте: сейчас ещё идёт вызов делегата.
+        DispatchQueue.main.async { withExtendedLifetime(entry) {} }
+        guard entries.isEmpty else { return }
+        removeKeys()
+        NSApp.setActivationPolicy(.accessory)
+        // Закрываемое окно ещё на экране — смотрим, что под ним, на следующем обороте.
+        DispatchQueue.main.async { [weak self] in self?.returnFocus() }
+    }
 
-    /// Буквы — инструменты, Delete — удалить выбранное, Esc — снять выбор. Только когда не набирают текст.
+    /// Последний редактор закрыт, а приложение впереди без окна — клавиши ушли бы в никуда.
+    /// Фокус — приложению, чьё окно теперь сверху (наше окно, например настройки, — ему самому);
+    /// не нашлось — тому, откуда пришли.
+    private func returnFocus() {
+        guard entries.isEmpty else { return }
+        let back = previous
+        previous = nil
+        guard NSApp.isActive else { return }
+        let me = ProcessInfo.processInfo.processIdentifier
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        for info in list {
+            guard info[kCGWindowLayer as String] as? Int == 0,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let b = info[kCGWindowBounds as String] as? [String: CGFloat],
+                  (b["Width"] ?? 0) > 40, (b["Height"] ?? 0) > 40 else { continue }
+            if pid == me {
+                let number = info[kCGWindowNumber as String] as? Int ?? 0
+                guard let own = NSApp.window(withWindowNumber: number), own.isVisible,
+                      own.styleMask.contains(.titled), own.canBecomeKey else { continue }
+                own.makeKeyAndOrderFront(nil)
+                return
+            }
+            guard let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular else { continue }
+            app.activate()
+            return
+        }
+        back?.activate()
+    }
+
+    /// Буквы — инструменты, Delete — удалить выбранное. Esc — по цепочке: закончить надпись → бросить черновик →
+    /// снять выбор → закрыть окно (с вопросом, если правки никуда не ушли). Пока набирают текст — только Esc.
     private func installKeys() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, let w = NSApp.keyWindow, let model = self.keyModels[ObjectIdentifier(w)], self.windows.contains(where: { $0 === w }) else { return e }
-            if model.editing != nil { return e }
+            guard let self, let w = NSApp.keyWindow, let model = self.entries.first(where: { $0.window === w })?.model else { return e }
             let mods = e.modifierFlags.intersection([.command, .option, .control])
             guard mods.isEmpty else { return e }
+            if e.keyCode == 53 {
+                if model.editing != nil {
+                    model.finishEditing()
+                } else if !model.cancelDraft() {
+                    if model.selected != nil { model.selected = nil } else { w.performClose(nil) }
+                }
+                return nil
+            }
+            if model.editing != nil { return e }
             if e.keyCode == 51 || e.keyCode == 117 { model.deleteSelected(); return nil }
-            if e.keyCode == 53 { if model.selected != nil { model.selected = nil } else { w.close() }; return nil }
-            if let c = e.charactersIgnoringModifiers?.lowercased().first, let t = Tool.allCases.first(where: { $0.key == c }) {
-                model.tool = t
+            // Сначала буква; не латинская (русская раскладка) — по коду клавиши.
+            let c = e.charactersIgnoringModifiers?.lowercased().first
+            let tool = if let c, c.isASCII { Tool.allCases.first { $0.key == c } } else { Tool.allCases.first { $0.keyCode == e.keyCode } }
+            if let tool {
+                model.tool = tool
                 return nil
             }
             return e
         }
     }
 
-    var debugWindowNumber: Int { windows.last?.windowNumber ?? 0 }
-    var debugModel: EditorModel? { windows.last.flatMap { keyModels[ObjectIdentifier($0)] } }
+    private func removeKeys() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    var debugWindowNumber: Int { entries.last?.window.windowNumber ?? 0 }
+    var debugModel: EditorModel? { entries.last?.model }
 }

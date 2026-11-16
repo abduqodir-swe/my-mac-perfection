@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = NSAppearance(named: .darkAqua)
+        NSApp.mainMenu = makeMainMenu()
         log.notice("Запуск \(Bundle.main.bundleIdentifier ?? "?", privacy: .public) \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?", privacy: .public)")
 
         launchGuard = LaunchGuard()
@@ -104,11 +105,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launchGuard?.markStable()
     }
 
-    /// Повторный запуск из Finder или Spotlight открывает настройки.
+    /// Повторный запуск из Finder или Spotlight (и щелчок по значку в Dock, пока открыт редактор снимка)
+    /// выводит вперёд открытый редактор, а без него — открывает настройки.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        SettingsWindowController.shared.show()
+        if !EditorWindows.bringForward() { SettingsWindowController.shared.show() }
         return false
     }
+
+    /// Меню приложения. Строка меню видна, только пока открыт редактор снимка (тогда приложение обычное,
+    /// со значком в Dock), но сочетания работают в любом нашем окне: ⌘C/⌘V/⌘X/⌘A/⌘Z — в полях ввода,
+    /// ⌘W и ⌘M — у окон. «Выйти» без ⌘Q: привычное сочетание не должно молча закрыть всё приложение
+    /// вместе с неотданными правками.
+    private func makeMainMenu() -> NSMenu {
+        let main = NSMenu()
+        func submenu(_ title: String, _ items: [NSMenuItem]) {
+            let menu = NSMenu(title: title)
+            items.forEach(menu.addItem)
+            let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            holder.submenu = menu
+            main.addItem(holder)
+        }
+        func item(_ title: String, _ action: Selector, _ key: String, _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            i.keyEquivalentModifierMask = mods
+            return i
+        }
+        let settings = item("Настройки…", #selector(AppDelegate.openSettings), ",")
+        settings.target = self
+        // Первое меню — меню приложения: его заголовок система заменяет названием приложения.
+        submenu("", [settings, .separator(), item("Выйти", #selector(NSApplication.terminate(_:)), "")])
+        submenu("Правка", [
+            item("Отменить", Selector(("undo:")), "z"),
+            item("Вернуть", Selector(("redo:")), "z", [.command, .shift]),
+            .separator(),
+            item("Вырезать", #selector(NSText.cut(_:)), "x"),
+            item("Копировать", #selector(NSText.copy(_:)), "c"),
+            item("Вставить", #selector(NSText.paste(_:)), "v"),
+            item("Выбрать все", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        submenu("Окно", [
+            item("Свернуть", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("Закрыть", #selector(NSWindow.performClose(_:)), "w"),
+        ])
+        return main
+    }
+
+    @objc private func openSettings() { SettingsWindowController.shared.show() }
 
     /// Применить импортированные настройки: перезапустить модули.
     func reloadModules() {

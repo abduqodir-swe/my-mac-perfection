@@ -5,9 +5,9 @@ import SwiftUI
 import VideoToolbox
 import os
 
-/// Подсказка о скорости прокрутки (слова автора).
+/// Подсказка в панели снимка с прокруткой (слова автора; «не сшивается» и «уже снято» — предложения аудита).
 enum ScrollHint: Equatable {
-    case smooth, slowDown, slower, resumed
+    case smooth, slowDown, slower, resumed, noMatch, behind
 
     var text: String {
         switch self {
@@ -15,15 +15,16 @@ enum ScrollHint: Equatable {
         case .slowDown: "Чуть замедлите прокрутку"
         case .slower: "Медленнее — вернитесь чуть выше, иначе будет пропуск"
         case .resumed: "Пропуск отмечен — дальше плавнее"
+        case .noMatch: "Не сшивается — выделите только ленту, без поля ввода"
+        case .behind: "Ниже — это место уже снято"
         }
     }
 
     var color: Color {
         switch self {
         case .smooth: ModuleColor.capture.color
-        case .slowDown: Palette.warning
-        case .slower: Palette.danger
-        case .resumed: Palette.warning
+        case .slowDown, .resumed, .behind: Palette.warning
+        case .slower, .noMatch: Palette.danger
         }
     }
 
@@ -31,10 +32,14 @@ enum ScrollHint: Equatable {
         switch self {
         case .smooth: "arrow.down"
         case .slowDown: "tortoise"
-        case .slower: "exclamationmark.triangle.fill"
+        case .slower, .noMatch: "exclamationmark.triangle.fill"
         case .resumed: "scissors"
+        case .behind: "arrow.down.to.line"
         }
     }
+
+    /// Красная рамка — тревога.
+    var alarming: Bool { self == .slower || self == .noMatch }
 }
 
 @Observable final class ScrollHUDModel {
@@ -49,7 +54,7 @@ enum ScrollHint: Equatable {
     @ObservationIgnored var onCancel: () -> Void = {}
 }
 
-/// Снимок с прокруткой: область снимается несколько раз в секунду, кадры сшиваются по мере прокрутки.
+/// Снимок с прокруткой: область снимается потоком до 30 кадров в секунду, кадры сшиваются по мере прокрутки.
 /// Прокручивать можно самому или включить автопрокрутку. Return — готово, Esc — отмена.
 /// Рамка и панель — окна приложения, в кадр не попадают.
 final class ScrollSession {
@@ -61,16 +66,24 @@ final class ScrollSession {
     private let model = ScrollHUDModel()
     private var panels: [NSPanel] = []
     private var keyToken: InputHandlerToken?
-    private var running = true
+    private(set) var running = true
     private var autoTimer: Timer?
     private var lastGrowth = Date()
     private var hintSince = Date()
-    private var lastPreview = Date.distantPast
+    private var lostSince: Date?
+    private var resumesWithoutGrowth = 0
     private var stream: RegionStream?
+    private var loopFailures = 0
     /// Окно под областью — ему шлём прокрутку (не трогая курсор и окно под ним).
     private let target: (id: CGWindowID, pid: pid_t)?
     private let log: Logger
+    /// Снимок упёрся в предел высоты — после выдачи скажем об этом.
+    private(set) var hitLimit = false
+    /// Самопроверка: готовый снимок — в этот файл, а не в буфер (только для текущего сеанса).
+    var debugOutput: String?
     var onFinish: (CGImage?, NSRect, NSScreen) -> Void = { _, _, _ in }
+    /// Поток кадров оборвался (запись экрана отозвана, экран отключён).
+    var onBroken: (String) -> Void = { _ in }
 
     init(hub: InputHub, rect: NSRect, screen: NSScreen, log: Logger) {
         self.hub = hub
@@ -101,28 +114,32 @@ final class ScrollSession {
             default: return .pass
             }
         }
-        // Непрерывный поток кадров (до 30 в секунду, только когда картинка меняется): прокручивать можно
-        // заметно быстрее, чем при отдельных снимках. Не вышло — запасной путь отдельными снимками.
-        let s = stitcher
+        // Непрерывный поток кадров (до 30 в секунду, только когда картинка меняется). Не вышло — отдельные снимки.
+        let s = stitcher, timing = self.timing, stamp = self.previewStamp
         let st = RegionStream(queue: queue) { [weak self] img in
             let t0 = Date()
             let r = s.add(img)
             let now = Date()
-            self?.timing.add(now.timeIntervalSince(t0))
-            var preview: CGImage?
-            if r != .same, r != .up, r != .lost, now.timeIntervalSince(self?.previewStamp.value ?? .distantPast) > 0.15 {
-                preview = s.preview(width: 300)
-                self?.previewStamp.value = now
+            timing.add(now.timeIntervalSince(t0))
+            let p = Self.previewIfNeeded(r, s, stamp, now)
+            let out = UncheckedResult((r, p.map(UncheckedImage.init), s.height, s.gaps, s.full))
+            DispatchQueue.main.async { self?.apply(out.value) }
+        }
+        st.onStop = { [weak self] reason in
+            DispatchQueue.main.async {
+                guard let self, self.running else { return }
+                self.log.error("Поток кадров оборвался: \(reason, privacy: .public)")
+                self.onBroken("Запись экрана прервалась")
+                self.finish(cancel: false)
             }
-            let box = (r, preview.map(UncheckedImage.init), s.height, s.gaps, s.full)
-            let sendable = UncheckedResult(box)
-            DispatchQueue.main.async { self?.apply(sendable.value) }
         }
         stream = st
         Task { @MainActor in
             do {
                 try await st.start(rect: rect, screen: screen)
+                if !running { st.stop() }
             } catch {
+                guard running else { return }
                 log.error("Поток кадров не запустился: \(error.localizedDescription, privacy: .public) — снимаю отдельными кадрами")
                 stream = nil
                 await loop()
@@ -131,43 +148,66 @@ final class ScrollSession {
         Task { @MainActor in await watchdog() }
     }
 
+    nonisolated private static func previewIfNeeded(_ r: Stitcher.Result, _ s: Stitcher, _ stamp: StampBox, _ now: Date) -> CGImage? {
+        switch r {
+        case .grew, .resumed:
+            guard now.timeIntervalSince(stamp.value) > 0.15 else { return nil }
+            stamp.value = now
+            return s.preview(width: 300)
+        default: return nil
+        }
+    }
+
     /// Сколько уходит на сшивку кадра (для лога).
     private let timing = TimingBox()
-
     /// Время последнего превью — читается из очереди сшивки.
     private let previewStamp = StampBox()
-
     private var tally: [String: Int] = [:]
 
     private func apply(_ r: (Stitcher.Result, UncheckedImage?, Int, Int, Bool)) {
         guard running else { return }
         let key: String = switch r.0 {
-        case .grew: "вырос"; case .same: "тот же"; case .up: "вверх"; case .lost: "потерян"; case .resumed: "с пропуском"
+        case .grew: "вырос"; case .same: "тот же"; case .behind: "в снятом"; case .lost: "потерян"; case .resumed: "с пропуском"
         }
         tally[key, default: 0] += 1
         let now = Date()
+        if case .lost = r.0 { if lostSince == nil { lostSince = now } } else { lostSince = nil }
         switch r.0 {
         case let .grew(_, share):
             lastGrowth = now
+            resumesWithoutGrowth = 0
             if let p = r.1 { model.preview = p.image }
             model.height = r.2
-            if share > 0.5 {
+            if share > 0.5, !model.auto {
                 setHint(.slowDown)
-            } else if model.hint == .slower || now.timeIntervalSince(hintSince) > 1.5 {
+            } else if model.hint != .slowDown || now.timeIntervalSince(hintSince) > 1.5 {
                 setHint(.smooth)
             }
-        case .lost:
-            setHint(.slower)
+        case let .lost(reason):
+            // Красное — только если потеря держится дольше 0,3 с: одиночный сбойный кадр не пугает.
+            guard let since = lostSince, now.timeIntervalSince(since) >= 0.3 else { break }
+            if model.auto { break }  // при автопрокрутке вернуться руками нельзя — не просим
+            setHint(reason == .tooFast ? .slower : .noMatch)
         case .resumed:
             lastGrowth = now
             if let p = r.1 { model.preview = p.image }
             model.height = r.2
-            setHint(.resumed)
-        case .same, .up:
-            if model.hint == .slowDown || model.hint == .resumed, now.timeIntervalSince(hintSince) > 1.5 { setHint(.smooth) }
+            resumesWithoutGrowth += 1
+            if model.auto {
+                // Два разрыва подряд без роста — сшивать не выходит: останавливаем автопрокрутку.
+                if resumesWithoutGrowth >= 2 { toggleAuto(); setHint(.noMatch) }
+            } else {
+                setHint(.resumed)
+            }
+        case .behind:
+            if now.timeIntervalSince(lastGrowth) > 1.5 { setHint(.behind) }
+        case .same:
+            if model.hint != .smooth, model.hint != .noMatch || lostSince == nil, now.timeIntervalSince(hintSince) > 1.5 {
+                setHint(.smooth)
+            }
         }
         model.gaps = r.3
-        if r.4 { finish(cancel: false) }
+        if r.4 { hitLimit = true; finish(cancel: false) }
     }
 
     private func setHint(_ h: ScrollHint) {
@@ -178,46 +218,77 @@ final class ScrollSession {
         hintSince = Date()
     }
 
-    /// Автопрокрутка дошла до конца — останавливаем её (снимок остаётся открытым).
+    /// Раз в 0,2 с: отметить висящий пропуск (кадры не идут, когда страница стоит) и остановить
+    /// автопрокрутку, дошедшую до конца (но не пока кадр потерян — тогда «роста нет» по другой причине).
     private func watchdog() async {
         while running {
-            if model.auto, Date().timeIntervalSince(lastGrowth) > 1.4 { toggleAuto() }
+            let s = stitcher
+            let r: UncheckedResult? = await withCheckedContinuation { cont in
+                queue.async {
+                    let t = s.tick()
+                    cont.resume(returning: t.map { UncheckedResult(($0, s.preview(width: 300).map(UncheckedImage.init), s.height, s.gaps, s.full)) })
+                }
+            }
+            if let r { apply(r.value) }
+            if model.auto, lostSince == nil, Date().timeIntervalSince(lastGrowth) > 1.4 { toggleAuto() }
             try? await Task.sleep(for: .milliseconds(200))
         }
     }
 
-    /// Запасной путь: отдельные снимки, следующий — только после сшивки прошлого.
+    /// Запасной путь: отдельные снимки, следующий — только после сшивки прошлого. 10 неудач подряд — сдаёмся.
     private func loop() async {
         while running {
             if let img = try? await Grabber.region(rect, on: screen) {
-                let s = stitcher, box = UncheckedImage(img)
+                loopFailures = 0
+                let s = stitcher, box = UncheckedImage(img), stamp = previewStamp
                 let result: UncheckedResult = await withCheckedContinuation { cont in
                     queue.async {
                         let r = s.add(box.image)
-                        let p: CGImage? = (r != .same && r != .up && r != .lost) ? s.preview(width: 300) : nil
+                        let p = Self.previewIfNeeded(r, s, stamp, Date())
                         cont.resume(returning: UncheckedResult((r, p.map(UncheckedImage.init), s.height, s.gaps, s.full)))
                     }
                 }
                 apply(result.value)
+            } else {
+                loopFailures += 1
+                if loopFailures >= 10 {
+                    onBroken("Не удаётся снять область")
+                    finish(cancel: false)
+                    return
+                }
             }
             try? await Task.sleep(for: .milliseconds(40))
         }
     }
 
     private func toggleAuto() {
+        guard running else { return }
+        if !model.auto {
+            // Автопрокрутка шлёт события прокрутки — без разрешения система молча их выбросит.
+            guard CGPreflightPostEventAccess() else {
+                CGRequestPostEventAccess()
+                Toasts.shared.show("Для автопрокрутки нужен «Универсальный доступ»", symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+                return
+            }
+        }
         model.auto.toggle()
         autoTimer?.invalidate()
         autoTimer = nil
+        let step = Int(26 * screen.backingScaleFactor)
+        let s = stitcher
+        queue.async { [auto = model.auto] in s.autoStep = auto ? step : 0 }
+        resumesWithoutGrowth = 0
         guard model.auto, let target else { return }
         lastGrowth = Date()
         let primary = NSScreen.screens.first?.frame.maxY ?? 0
         let point = CGPoint(x: rect.midX, y: primary - rect.midY)
+        let mark = InputHub.syntheticMark
         autoTimer = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { _ in
             guard let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -26, wheel2: 0, wheel3: 0) else { return }
             e.location = point
             e.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(target.id))
             e.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(target.id))
-            e.setIntegerValueField(.eventSourceUserData, value: InputHub.syntheticMark)
+            e.setIntegerValueField(.eventSourceUserData, value: mark)
             // Отправка прямо процессу приходит без номера окна, и прокрутка её не принимает (проверено):
             // шлём в сеанс с координатой центра области.
             e.post(tap: .cgSessionEventTap)
@@ -227,23 +298,28 @@ final class ScrollSession {
     func finish(cancel: Bool) {
         guard running else { return }
         running = false
-        log.info("Прокрутка: кадров \(self.stream?.received ?? -1), готовых \(self.stream?.complete ?? -1), итоги \(self.tally, privacy: .public), сшивка кадра в среднем \(Int(self.timing.average * 1000)) мс, макс \(Int(self.timing.max * 1000)) мс")
-        stream?.stop()
+        let st = stream
         stream = nil
+        st?.stop()
         autoTimer?.invalidate()
         autoTimer = nil
         if let keyToken { hub.unregister(keyToken) }
         keyToken = nil
         panels.forEach { $0.orderOut(nil) }
         panels = []
-        guard !cancel else { onFinish(nil, rect, screen); return }
-        let s = stitcher
-        queue.async { [weak self] in
-            let img = s.compose().map(UncheckedImage.init)
+        let s = stitcher, timing = self.timing, tally = self.tally, log = self.log
+        // Замыкание и экран живут на главном потоке — в очередь сшивки едут в коробке и обратно.
+        let back = UncheckedBox((onFinish, rect, screen))
+        // Счётчики пишутся очередью сшивки — читаем их там же.
+        queue.async {
+            log.info("Прокрутка: кадров \(st?.received ?? -1), готовых \(st?.complete ?? -1), итоги \(tally, privacy: .public), сшивка кадра в среднем \(Int(timing.average * 1000)) мс, макс \(Int(timing.max * 1000)) мс")
+            let img = cancel ? nil : s.compose().map(UncheckedImage.init)
+            let gaps = s.gaps
             DispatchQueue.main.async {
-                guard let self else { return }
-                self.log.info("Снимок с прокруткой: \(img?.image.height ?? 0) пикс, пропусков \(s.gaps)")
-                self.onFinish(img?.image, self.rect, self.screen)
+                if !cancel { log.info("Снимок с прокруткой: \(img?.image.height ?? 0) пикс, пропусков \(gaps)") }
+                // Без разбора кортежа: на нём компилятор Swift 6.4 падает (ошибка владения в SILGen).
+                let box = back.value
+                box.0(img?.image, box.1, box.2)
             }
         }
     }
@@ -272,19 +348,33 @@ final class ScrollSession {
         p.orderFrontRegardless()
     }
 
+    /// Панель — сбоку от области; нет места сбоку — снизу или сверху (пониже); нигде — внутри, у края.
     private func showHUD() {
         let v = screen.visibleFrame
-        let size = NSSize(width: 200, height: min(max(rect.height, 280), 480))
-        var x = rect.maxX + 14
-        if x + size.width > v.maxX { x = rect.minX - 14 - size.width }
-        if x < v.minX { x = rect.maxX - size.width - 12 }
-        let y = min(max(rect.maxY - size.height, v.minY + 8), v.maxY - size.height)
-        let p = panel(NSRect(x: x, y: y, width: size.width, height: size.height), mouse: true)
+        var size = NSSize(width: 200, height: min(max(rect.height, 280), 480))
+        var origin: NSPoint
+        if rect.maxX + 14 + size.width <= v.maxX {
+            origin = NSPoint(x: rect.maxX + 14, y: rect.maxY - size.height)
+        } else if rect.minX - 14 - size.width >= v.minX {
+            origin = NSPoint(x: rect.minX - 14 - size.width, y: rect.maxY - size.height)
+        } else if rect.minY - 14 - 280 >= v.minY {
+            size.height = min(rect.minY - 14 - v.minY, 360)
+            origin = NSPoint(x: rect.maxX - size.width, y: rect.minY - 14 - size.height)
+        } else if rect.maxY + 14 + 280 <= v.maxY {
+            size.height = min(v.maxY - rect.maxY - 14, 360)
+            origin = NSPoint(x: rect.maxX - size.width, y: rect.maxY + 14)
+        } else {
+            origin = NSPoint(x: rect.maxX - size.width - 12, y: rect.maxY - size.height - 12)
+        }
+        origin.x = min(max(origin.x, v.minX + 8), v.maxX - size.width - 8)
+        origin.y = min(max(origin.y, v.minY + 8), v.maxY - size.height)
+        let frame = NSRect(origin: origin, size: size)
+        let p = panel(frame, mouse: true)
         let host = NSHostingView(rootView: ScrollHUD(model: model))
         host.sizingOptions = []
         p.contentView = host
         p.hasShadow = true
-        p.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
+        p.setFrame(frame, display: true)
         p.orderFrontRegardless()
     }
 
@@ -297,7 +387,7 @@ struct ScrollBorder: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .strokeBorder(model.hint.color, style: StrokeStyle(lineWidth: model.hint == .smooth ? 2.5 : 3.5, dash: [8, 5]))
+            .strokeBorder(model.hint.color, style: StrokeStyle(lineWidth: model.hint.alarming ? 3.5 : 2.5, dash: [8, 5]))
             .shadow(color: .black.opacity(0.4), radius: 3)
             .padding(1)
     }
@@ -369,6 +459,10 @@ nonisolated final class RegionStream: NSObject, SCStreamOutput, SCStreamDelegate
     private var stream: SCStream?
     private let queue: DispatchQueue
     private let onFrame: (CGImage) -> Void
+    /// Поток остановился сам (не нашими руками): причина.
+    var onStop: (String) -> Void = { _ in }
+    /// Остановлен нами — в том числе до того, как успел запуститься.
+    private var cancelled = false
     /// Самопроверка: сколько кадров пришло и сколько со статусом «готов».
     private(set) var received = 0
     private(set) var complete = 0
@@ -380,15 +474,19 @@ nonisolated final class RegionStream: NSObject, SCStreamOutput, SCStreamDelegate
 
     @MainActor func start(rect: NSRect, screen: NSScreen) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        if cancelled { return }
         let id = screen.displayID
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw Grabber.Failure(message: "Экран не найден") }
         let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
         let cfg = SCStreamConfiguration()
-        let scale = screen.backingScaleFactor
-        cfg.sourceRect = CGRect(x: rect.minX - screen.frame.minX, y: screen.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
-        cfg.width = Int(rect.width * scale)
-        cfg.height = Int(rect.height * scale)
+        // Область — по пикселям экрана: иначе ScreenCaptureKit пересэмплирует, и текст мылится.
+        let geo = Grabber.sourceGeometry(for: rect, on: screen)
+        guard geo.sourceRect.width > 0, geo.sourceRect.height > 0 else { throw Grabber.Failure(message: "Область вне экрана") }
+        cfg.preservesAspectRatio = false
+        cfg.sourceRect = geo.sourceRect
+        cfg.width = geo.width
+        cfg.height = geo.height
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         cfg.showsCursor = false
         cfg.queueDepth = 5
@@ -398,12 +496,21 @@ nonisolated final class RegionStream: NSObject, SCStreamOutput, SCStreamDelegate
         try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         try await s.startCapture()
         stream = s
+        if cancelled { stop() }
     }
 
     func stop() {
+        cancelled = true
         guard let s = stream else { return }
         stream = nil
+        try? s.removeStreamOutput(self, type: .screen)
         s.stopCapture { _ in }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: any Error) {
+        guard !cancelled else { return }
+        self.stream = nil
+        onStop(error.localizedDescription)
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -430,4 +537,9 @@ nonisolated final class TimingBox: @unchecked Sendable {
     private(set) var max: Double = 0
     func add(_ t: Double) { total += t; count += 1; if t > max { max = t } }
     var average: Double { count > 0 ? total / Double(count) : 0 }
+}
+
+nonisolated struct UncheckedBox<T>: @unchecked Sendable {
+    let value: T
+    init(_ v: T) { value = v }
 }

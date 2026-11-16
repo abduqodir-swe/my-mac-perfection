@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage
 import SwiftUI
 
 /// Цвет пометки. Линии — `line`, плашки с белым текстом и номера шагов — `plaque` (темнее, чтобы белый читался).
@@ -91,6 +90,20 @@ enum Tool: String, CaseIterable, Identifiable {
         case .crop: "c"
         }
     }
+
+    /// Та же клавиша по коду (ANSI) — когда раскладка не латинская и буква приходит русской.
+    var keyCode: UInt16 {
+        switch self {
+        case .select: 9
+        case .arrow: 0
+        case .rect: 15
+        case .text: 17
+        case .blur: 11
+        case .step: 45
+        case .marker: 46
+        case .crop: 8
+        }
+    }
 }
 
 /// Пометка поверх снимка. Координаты — в точках снимка (не окна).
@@ -138,6 +151,12 @@ struct Annotation: Identifiable, Equatable {
         }
     }
 
+    /// Надпись без текста: не рисуется в готовом снимке и не ловит щелчки.
+    var isBlankText: Bool {
+        guard case let .text(_, t) = kind else { return false }
+        return t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     func hit(_ p: CGPoint) -> Bool {
         let slop = max(weight.line, 4) + 6
         switch kind {
@@ -177,18 +196,46 @@ enum TextPlaque {
     var annotations: [Annotation] = []
     var draft: Annotation?
     var selected: UUID?
-    var tool: Tool = .arrow
+    /// Смена инструмента заканчивает набор надписи и снимает выбор — иначе цвет для следующей стрелки
+    /// перекрасил бы старую пометку, а Delete удалил бы её.
+    var tool: Tool = .arrow {
+        didSet {
+            guard tool != oldValue else { return }
+            finishEditing()
+            selected = nil
+            draft = nil
+            cropDraft = nil
+        }
+    }
     var ink: Ink = .red { didSet { recolorSelected() } }
     var weight: Weight = .regular { didSet { reweightSelected() } }
     var crop: CGRect?
     var cropDraft: CGRect?
-    /// Текст, который сейчас набирают.
-    var editing: UUID?
+    /// Надпись, которую сейчас набирают. Меняется только через addText / beginEditing / finishEditing.
+    private(set) var editing: UUID?
     var zoom: CGFloat = 1
+    /// Снимок намного выше окна (склейка прокруткой): холст листается по ширине, а не сжимается в полоску.
+    var tall = false
+    /// Высокий снимок — целиком в окне (для обрезки). Переключается щелчком по «%».
+    var fitAll = false
 
-    @ObservationIgnored private var undoStack: [([Annotation], CGRect?)] = []
-    @ObservationIgnored private var redoStack: [([Annotation], CGRect?)] = []
-    @ObservationIgnored private var pixelCache: [CGRect: CGImage] = [:]
+    private struct Snapshot: Equatable {
+        var annotations: [Annotation]
+        var crop: CGRect?
+    }
+
+    @ObservationIgnored private var undoStack: [Snapshot] = []
+    @ObservationIgnored private var redoStack: [Snapshot] = []
+    /// Набираемая надпись новая: шаг отмены уже сделал add().
+    @ObservationIgnored private var editIsNew = false
+    /// Шаг отмены для этой правки надписи уже сделан (у старой надписи — при первой настоящей правке).
+    @ObservationIgnored private var editCheckpointed = false
+    /// Что ушло наружу последним (копия, файл, закреп) — чтобы при закрытии не спрашивать зря.
+    @ObservationIgnored private var exportedState = Snapshot(annotations: [], crop: nil)
+    /// Хоть что-то ушло наружу за жизнь окна.
+    @ObservationIgnored private(set) var everExported = false
+    @ObservationIgnored private var mosaicImage: CGImage?
+    @ObservationIgnored private var mosaicReady = false
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
 
@@ -201,27 +248,30 @@ enum TextPlaque {
         (annotations.compactMap { if case let .step(_, n) = $0.kind { n } else { nil } }.max() ?? 0) + 1
     }
 
+    private var current: Snapshot { Snapshot(annotations: annotations, crop: crop) }
+
     // MARK: Изменения с отменой
 
     func checkpoint() {
-        undoStack.append((annotations, crop))
+        undoStack.append(current)
         if undoStack.count > 200 { undoStack.removeFirst() }
         redoStack.removeAll()
     }
 
     func undo() {
         guard let last = undoStack.popLast() else { return }
-        redoStack.append((annotations, crop))
-        (annotations, crop) = last
+        redoStack.append(current)
+        (annotations, crop) = (last.annotations, last.crop)
         selected = nil
-        editing = nil
+        dropEditing()
     }
 
     func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append((annotations, crop))
-        (annotations, crop) = next
+        undoStack.append(current)
+        (annotations, crop) = (next.annotations, next.crop)
         selected = nil
+        dropEditing()
     }
 
     func add(_ a: Annotation) {
@@ -241,37 +291,143 @@ enum TextPlaque {
         selected = nil
     }
 
+    /// Выбор пометки инструментом «Выбор»: её цвет и толщина переходят в панель
+    /// (перекраска при равных значениях ничего не делает).
+    func select(_ a: Annotation) {
+        selected = a.id
+        ink = a.ink
+        weight = a.weight
+    }
+
+    /// Esc посреди рисования: бросить черновик. false — бросать нечего.
+    func cancelDraft() -> Bool {
+        guard draft != nil || cropDraft != nil else { return false }
+        draft = nil
+        cropDraft = nil
+        return true
+    }
+
+    /// Цвет и толщина меняют набираемую надпись, а в режиме «Выбор» — выбранную пометку.
+    private var styleTarget: Int? {
+        guard let id = editing ?? (tool == .select ? selected : nil) else { return nil }
+        return annotations.firstIndex { $0.id == id }
+    }
+
+    private func styleCheckpoint(_ i: Int) {
+        if annotations[i].id == editing { touchEditing() } else { checkpoint() }
+    }
+
     private func recolorSelected() {
-        guard let id = selected, let i = annotations.firstIndex(where: { $0.id == id }), annotations[i].ink != ink else { return }
-        checkpoint()
+        guard let i = styleTarget, annotations[i].ink != ink else { return }
+        styleCheckpoint(i)
         annotations[i].ink = ink
     }
 
     private func reweightSelected() {
-        guard let id = selected, let i = annotations.firstIndex(where: { $0.id == id }), annotations[i].weight != weight else { return }
-        checkpoint()
+        guard let i = styleTarget, annotations[i].weight != weight else { return }
+        styleCheckpoint(i)
         annotations[i].weight = weight
     }
 
-    func hitTest(_ p: CGPoint) -> Annotation? { annotations.last { $0.hit(p) } }
+    func hitTest(_ p: CGPoint) -> Annotation? { annotations.last { !$0.isBlankText && $0.hit(p) } }
 
-    /// Пикселизация области исходного снимка (для «Размытия»).
-    func pixelated(_ r: CGRect) -> CGImage? {
-        let key = r.integral
-        if let c = pixelCache[key] { return c }
-        let px = CGRect(x: key.minX * scale, y: key.minY * scale, width: key.width * scale, height: key.height * scale)
-            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        guard px.width >= 2, px.height >= 2, let crop = image.cropping(to: px) else { return nil }
-        let ci = CIImage(cgImage: crop)
-        let f = CIFilter(name: "CIPixellate")
-        f?.setValue(ci.clampedToExtent(), forKey: kCIInputImageKey)
-        f?.setValue(max(10 * scale, min(px.width, px.height) / 8), forKey: kCIInputScaleKey)
-        f?.setValue(CIVector(x: 0, y: 0), forKey: kCIInputCenterKey)
-        guard let out = f?.outputImage?.cropped(to: ci.extent),
-              let cg = CIContext().createCGImage(out, from: ci.extent) else { return nil }
-        if pixelCache.count > 40 { pixelCache.removeAll() }
-        pixelCache[key] = cg
-        return cg
+    // MARK: Надписи
+
+    /// Новая надпись (p — левый верх плашки), сразу в наборе.
+    func addText(at p: CGPoint) {
+        finishEditing()
+        let a = Annotation(kind: .text(p, ""), ink: ink, weight: weight)
+        add(a)
+        editing = a.id
+        editIsNew = true
+        editCheckpointed = true
+    }
+
+    /// Править готовую надпись. Её цвет и толщина переходят в панель.
+    func beginEditing(_ a: Annotation) {
+        guard case .text = a.kind, editing != a.id else { return }
+        finishEditing()
+        editing = a.id
+        editIsNew = false
+        editCheckpointed = false
+        ink = a.ink
+        weight = a.weight
+    }
+
+    /// Набор текста. Шаг отмены — при первой настоящей правке, один на весь набор.
+    func editText(_ text: String) {
+        guard let id = editing, let i = annotations.firstIndex(where: { $0.id == id }),
+              case let .text(p, old) = annotations[i].kind, old != text else { return }
+        touchEditing()
+        annotations[i].kind = .text(p, text)
+    }
+
+    /// Закончить набор. Пустая надпись удаляется, а у только что добавленной уходит и её пустой шаг отмены.
+    func finishEditing() {
+        guard let id = editing else { return }
+        let isNew = editIsNew
+        dropEditing()
+        if tool != .select { selected = nil }
+        guard let i = annotations.firstIndex(where: { $0.id == id }), annotations[i].isBlankText else { return }
+        annotations.remove(at: i)
+        if isNew, undoStack.last == current { undoStack.removeLast() }
+    }
+
+    private func dropEditing() {
+        editing = nil
+        editIsNew = false
+        editCheckpointed = false
+    }
+
+    private func touchEditing() {
+        guard !editCheckpointed else { return }
+        checkpoint()
+        editCheckpointed = true
+    }
+
+    // MARK: Ушло ли наружу
+
+    /// Есть правки, которые никуда не ушли: не скопированы, не сохранены, не закреплены.
+    var hasUnexportedChanges: Bool { visible != exportedState }
+
+    func markExported() {
+        exportedState = visible
+        everExported = true
+    }
+
+    /// Состояние без пустых надписей — их в готовом снимке нет.
+    private var visible: Snapshot {
+        var s = current
+        s.annotations.removeAll { $0.isBlankText }
+        return s
+    }
+
+    // MARK: Размытие
+
+    /// Пикселизация всего снимка: строится один раз, по пикселю на блок. «Размытие» растягивает её
+    /// без сглаживания и рисует только внутри своей рамки — ни контекстов, ни кэша на каждую рамку.
+    var mosaic: CGImage? {
+        if !mosaicReady {
+            mosaicReady = true
+            mosaicImage = makeMosaic()
+        }
+        return mosaicImage
+    }
+
+    private func makeMosaic() -> CGImage? {
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let block = max(10 * scale, min(w, h) / 120)
+        let cols = max(1, Int((w / block).rounded())), rows = max(1, Int((h / block).rounded()))
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue
+        let own = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
+        guard let ctx = own.flatMap({ CGContext(data: nil, width: cols, height: rows, bitsPerComponent: 8, bytesPerRow: 0, space: $0, bitmapInfo: info) })
+                ?? CGContext(data: nil, width: cols, height: rows, bitsPerComponent: 8, bytesPerRow: 0,
+                             space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: info)
+        else { return nil }
+        // Сжатие с высоким качеством усредняет каждый блок.
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: cols, height: rows))
+        return ctx.makeImage()
     }
 
     // MARK: Готовый снимок

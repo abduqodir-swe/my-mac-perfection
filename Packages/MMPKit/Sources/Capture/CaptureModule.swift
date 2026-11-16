@@ -28,8 +28,6 @@ public final class CaptureModule: Module {
     private weak var hub: InputHub?
     private var session: SelectionSession?
     private var scroll: ScrollSession?
-    /// Самопроверка: готовый снимок с прокруткой — в файл, а не в буфер.
-    private var debugScrollPath: String?
     private let thumbs = ThumbnailCenter()
     private let pins = PinCenter()
     private let editor = EditorCenter()
@@ -56,14 +54,20 @@ public final class CaptureModule: Module {
         running = true
         thumbs.actions = ShotActions(
             copy: { $0.copy() },
-            save: { [weak self] in self?.save($0) },
+            save: { [weak self] shot in Task { await self?.save(shot) } },
             pin: { [weak self] in self?.pins.pin($0) },
-            edit: { [weak self] in self?.editor.open($0) })
-        editor.onSave = { [weak self] in self?.save($0) }
+            // Закрыли редактор, ничего не выдав, — миниатюра возвращается, снимок не потерян.
+            edit: { [weak self] shot in self?.editor.open(shot, onClosedWithoutExport: { self?.thumbs.show(shot) }) },
+            trySave: { [weak self] in await self?.save($0) ?? false },
+            pinFrom: { [weak self] shot, card in self?.pins.pin(shot, from: card) })
+        editor.onSave = { [weak self] shot in Task { await self?.save(shot) } }
         editor.onPin = { [weak self] in self?.pins.pin($0) }
-        pins.onCopy = { $0.copy(); Toasts.shared.show("Снимок скопирован") }
-        pins.onSave = { [weak self] in self?.save($0) }
+        pins.onCopy = { $0.copy(); Toasts.shared.show("Снимок скопирован", on: $0.screen) }
+        pins.onSave = { [weak self] shot in Task { await self?.save(shot) } }
         pins.onRecognize = { [weak self] in self?.recognize($0) }
+        pins.onEdit = { [weak self] shot, repin, restore in
+            self?.editor.open(shot, onPin: repin, onClosed: restore)
+        }
         if !Self.hotkeysRegistered {
             Self.hotkeysRegistered = true
             KeyboardShortcuts.onKeyDown(for: .captureFull) { [weak self] in if self?.running == true { self?.captureFull() } }
@@ -71,13 +75,20 @@ public final class CaptureModule: Module {
             KeyboardShortcuts.onKeyDown(for: .captureText) { [weak self] in if self?.running == true { self?.captureArea(text: true) } }
             KeyboardShortcuts.onKeyDown(for: .captureScroll) { [weak self] in if self?.running == true { self?.captureScroll() } }
         }
+        Hotkeys.enable(hotkeys.map(\.name))
         return Grabber.permitted ? .running : .limited("Нужна «Запись экрана»")
     }
 
     public func deactivate() {
         running = false
+        Hotkeys.disable(hotkeys.map(\.name))
         session?.finish(.cancel)
         session = nil
+        if let s = scroll {
+            s.onFinish = { _, _, _ in }
+            s.finish(cancel: true)
+        }
+        scroll = nil
         thumbs.dismissAll()
     }
 
@@ -107,6 +118,11 @@ public final class CaptureModule: Module {
     }
 
     func captureArea(text: Bool = false) {
+        // Во время снимка с прокруткой его Esc и Return не должны достаться новому выделению.
+        guard scroll == nil else {
+            Toasts.shared.show("Сначала закончите снимок с прокруткой", symbol: "arrow.up.and.down.text.horizontal", tint: Palette.warning)
+            return
+        }
         guard permitted(), session == nil, let hub else { return }
         let s = SelectionSession(hub: hub, textMode: text)
         session = s
@@ -120,19 +136,24 @@ public final class CaptureModule: Module {
     func captureScroll(debugRect: NSRect? = nil) {
         guard permitted(), session == nil, scroll == nil, let hub else { return }
         let begin = { [weak self] (rect: NSRect, screen: NSScreen) in
-            guard let self else { return }
+            guard let self, self.running else { return }
             let s = ScrollSession(hub: hub, rect: rect, screen: screen, log: self.log)
-            s.onFinish = { [weak self] img, rect, screen in
+            s.onFinish = { [weak self, weak s] img, rect, screen in
                 guard let self else { return }
                 self.scroll = nil
-                guard let img else { return }
-                if let path = self.debugScrollPath {
-                    self.debugScrollPath = nil
+                guard self.running, let img else { return }
+                if let path = s?.debugOutput {
                     try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
                     self.log.notice("scroll: в файл \(img.width)×\(img.height)")
                     return
                 }
                 self.deliver(Shot(image: img, rect: rect, screen: screen, scale: screen.backingScaleFactor))
+                if s?.hitLimit == true {
+                    Toasts.shared.show("Достигнут предел высоты — снимок обрезан", symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: screen)
+                }
+            }
+            s.onBroken = { text in
+                Toasts.shared.show(text, symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: screen)
             }
             self.scroll = s
             s.start()
@@ -143,7 +164,12 @@ public final class CaptureModule: Module {
         sel.begin(style: .live) { [weak self] result in
             self?.session = nil
             switch result {
-            case let .area(rect, screen, _), let .window(_, rect, screen): begin(rect, screen)
+            case let .area(rect, screen, _): begin(rect, screen)
+            case let .window(_, rect, screen):
+                // Окно, свисающее за край, — только его видимая часть: иначе область вне экрана.
+                let r = Grabber.snap(rect, to: screen)
+                guard r.width >= 40, r.height >= 40 else { return }
+                begin(r, screen)
             case .cancel: break
             }
         }
@@ -161,8 +187,9 @@ public final class CaptureModule: Module {
                     let shot = Shot(image: img, rect: rect, screen: screen, scale: screen.backingScaleFactor)
                     text ? recognize(shot) : deliver(shot)
                 case let .window(id, rect, screen):
-                    let img = try await Grabber.window(id, scale: screen.backingScaleFactor)
-                    deliver(Shot(image: img, rect: rect, screen: screen, scale: screen.backingScaleFactor))
+                    // Снимок окна — в его собственной плотности пикселей, без растяжения и полей.
+                    let (img, px) = try await Grabber.window(id)
+                    deliver(Shot(image: img, rect: rect, screen: screen, scale: px))
                 }
             } catch {
                 fail(error)
@@ -170,12 +197,13 @@ public final class CaptureModule: Module {
         }
     }
 
-    /// Снимок готов: звук, вспышка по контуру, в буфер, миниатюра вылетает в угол.
+    /// Снимок готов: звук, вспышка по контуру, миниатюра вылетает в угол; в буфер — когда PNG готов
+    /// (кодируется не в главном потоке: иначе на это время замирает ввод во всей системе).
     private func deliver(_ shot: Shot) {
         if Self.sound { NSSound(contentsOfFile: "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif", byReference: true)?.play() }
         Flash.show(shot.rect)
-        shot.copy()
         thumbs.show(shot)
+        shot.copy()
         log.info("Снимок \(shot.image.width)×\(shot.image.height)")
     }
 
@@ -198,7 +226,7 @@ public final class CaptureModule: Module {
                 thumbs.showText(title: "Текст скопирован · \(lines) \(Self.lines(lines))", body: found.text, link: nil,
                                 from: shot.rect, screen: shot.screen)
             } else {
-                Toasts.shared.show("Текст не найден", symbol: "text.viewfinder", tint: Palette.warning)
+                Toasts.shared.show("Текст не найден", symbol: "text.viewfinder", tint: Palette.warning, on: shot.screen)
             }
             log.info("Распознано: строк \(found.text.split(separator: "\n").count), кодов \(found.codes.count)")
         }
@@ -211,17 +239,25 @@ public final class CaptureModule: Module {
         return "строк"
     }
 
-    private func save(_ shot: Shot) {
-        guard let url = CaptureFiles.save(shot) else {
-            Toasts.shared.show("Не удалось сохранить", symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
-            return
+    /// Сохранить в папку: карточка «Сохранено в …» с «Показать в Finder»; ошибка — тост с причиной. true — файл записан.
+    @discardableResult
+    private func save(_ shot: Shot) async -> Bool {
+        do {
+            let url = try await CaptureFiles.save(shot)
+            thumbs.showSaved(url, from: shot.rect, screen: shot.screen)
+            return true
+        } catch {
+            let text = (error as? CaptureFiles.SaveError)?.message ?? "Не удалось сохранить"
+            log.error("Сохранение не удалось: \(error.localizedDescription, privacy: .public)")
+            Toasts.shared.show(text, symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: shot.screen)
+            return false
         }
-        Toasts.shared.show("Сохранено в «\(url.deletingLastPathComponent().lastPathComponent)»", symbol: "square.and.arrow.down")
     }
 
     private func fail(_ error: Error) {
         log.error("Снимок не удался: \(error.localizedDescription, privacy: .public)")
-        Toasts.shared.show("Снимок не удался", symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+        let text = (error as? Grabber.Failure).map { "Снимок не удался: \($0.message.lowercased())" } ?? "Снимок не удался"
+        Toasts.shared.show(text, symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
     }
 
     // MARK: Самопроверка
@@ -296,25 +332,28 @@ public final class CaptureModule: Module {
             log.notice("hittest: окно \(n) наше=\(own)")
         case "scrollstate": log.notice("scroll: высота \(self.scroll?.debugHeight ?? -1)")
         case "scrolldone":
-            debugScrollPath = p.count > 1 ? p.dropFirst().joined(separator: " ") : nil
-            scroll?.finish(cancel: false)
+            // scrolldone <путь> — готовый снимок текущего сеанса в файл (без пути — как обычно, в буфер)
+            guard let s = scroll, s.running else { log.notice("scroll: сеанса нет"); return }
+            if p.count > 1 { s.debugOutput = p.dropFirst().joined(separator: " ") }
+            s.finish(cancel: false)
         case "windows":
             log.notice("cap: миниатюра \(self.thumbs.debugWindowNumber) закреп \(self.pins.debugWindowNumber)")
         case "closeall":
             thumbs.dismissAll(); pins.closeAll()
-        default: break
+        default:
+            log.notice("cap: неизвестная команда \(arg, privacy: .public)")
         }
     }
 }
 
 // MARK: - Настройки
 
-/// Системные сочетания снимков (⌘⇧3, ⌘⇧4): включены — перехватят наши. Читаем com.apple.symbolichotkeys;
-/// там хранятся только изменённые, а отсутствие записи значит «включено».
+/// Системные сочетания снимков (⌘⇧3, ⌘⇧4): включены — перехватят наши. Та же проверка, что у полей сочетаний,
+/// чтобы плашка и пометки у полей не расходились.
 enum SystemScreenshotKeys {
     static var enabled: Bool {
-        let d = UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys") ?? [:]
-        return [28, 30].contains { id in (d[String(id)] as? [String: Any])?["enabled"] as? Bool ?? true }
+        [KeyboardShortcuts.Shortcut(.three, modifiers: [.command, .shift]), .init(.four, modifiers: [.command, .shift])]
+            .contains { HotkeyConflicts.systemConflict(for: $0) != nil }
     }
 
     static func openSettings() {
@@ -332,19 +371,30 @@ struct CaptureSettings: View {
         let tint = ModuleColor.capture.color
         VStack(alignment: .leading, spacing: Spacing.l) {
             if systemOn { SystemKeysGuide() }
+            if InputHub.shared.state != .running {
+                // Без перехвата клавиш esc и пробел при выделении не работают, автопрокрутка — тоже.
+                HStack(alignment: .top, spacing: Spacing.s) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
+                    Text("Перехват клавиш не работает: при выделении отмена — только правым щелчком, автопрокрутка недоступна. Нужен «Универсальный доступ».")
+                        .font(Typo.caption).foregroundStyle(Palette.textPrimary).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(Spacing.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.warning.opacity(0.12)))
+            }
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 SectionLabel("Сочетания")
                 Card {
-                    Row("Снимок экрана") { IconTile("display", color: tint, size: 24) } trailing: { HotkeyField(.captureFull) }
-                    Row("Область или окно", subtitle: "Пробел — режим окна, щелчок без протяжки — окно под курсором, esc — отмена") {
+                    Row("Снимок экрана") { IconTile("display", color: tint, size: 24) } trailing: { HotkeyField(.captureFull, refresh: systemOn) }
+                    Row("Область или окно", subtitle: "Пробел — режим окна, щелчок без протяжки — окно под курсором, esc или правый щелчок — отмена") {
                         IconTile("viewfinder", color: tint, size: 24)
-                    } trailing: { HotkeyField(.captureArea) }
+                    } trailing: { HotkeyField(.captureArea, refresh: systemOn) }
                     Row("Текст и QR с экрана", subtitle: "Распознанное сразу в буфере") {
                         IconTile("text.viewfinder", color: tint, size: 24)
-                    } trailing: { HotkeyField(.captureText) }
+                    } trailing: { HotkeyField(.captureText, refresh: systemOn) }
                     Row("Снимок с прокруткой", subtitle: "Выдели область и прокручивай сам или включи автопрокрутку. Return — готово, esc — отмена") {
                         IconTile("arrow.up.and.down.text.horizontal", color: tint, size: 24)
-                    } trailing: { HotkeyField(.captureScroll) }
+                    } trailing: { HotkeyField(.captureScroll, refresh: systemOn) }
                 }
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {

@@ -16,7 +16,9 @@ public final class WindowsModule: Module {
     private var dock: DockClick?
     private var quit: QuitOnLastWindow?
     private var snapping: Snapping?
+    private var switcher: WindowSwitcher?
     private var token: InputHandlerToken?
+    private var keyToken: InputHandlerToken?
     private weak var hub: InputHub?
     /// Нажатие забрали — отпускание той же кнопки тоже забираем, чтобы приложение не получило полклика.
     private var swallowUp = false
@@ -34,6 +36,8 @@ public final class WindowsModule: Module {
         let z = GreenZoom(log: context.log), d = DockClick(log: context.log), q = QuitOnLastWindow(log: context.log)
         zoom = z; dock = d; quit = q
         snapping = Snapping(log: context.log)
+        let sw = WindowSwitcher(log: context.log)
+        switcher = sw
         q.start()
         LayoutEngine.shared.log = context.log
         running = true
@@ -48,6 +52,10 @@ public final class WindowsModule: Module {
             }
         }
         hub = context.input
+        // Переключатель окон — раньше всех (⌘Q и ⌘W внутри него не должны уйти защите выхода).
+        keyToken = context.input.register(owner: descriptor.id, priority: 300, events: [.keyDown, .keyUp, .flagsChanged]) { type, event in
+            sw.handle(type, event)
+        }
         token = context.input.register(owner: descriptor.id, priority: 90, events: [.leftMouseDown, .leftMouseUp, .leftMouseDragged]) { [unowned self] type, event in
             self.handle(type, event)
         }
@@ -62,13 +70,19 @@ public final class WindowsModule: Module {
     public func deactivate() {
         running = false
         if let token { hub?.unregister(token) }
+        if let keyToken { hub?.unregister(keyToken) }
         token = nil
+        keyToken = nil
+        switcher?.cancel()
+        switcher = nil
         quit?.stop()
         zoom?.reset()
         zoom = nil; dock = nil; quit = nil; snapping = nil
     }
 
     public func settingsView() -> AnyView { AnyView(WindowsSettings(module: self)) }
+
+    func previewSwitcher(_ style: SwitcherStyle) { switcher?.preview(style) }
 
     func restartQuit() {
         quit?.stop()
@@ -136,6 +150,17 @@ public final class WindowsModule: Module {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                 if let r = AX.frame(box.element) { log.notice("magnetself: x=\(Int(r.minX)) w=\(Int(r.width))") }
                 WindowAnimator.animate(box.element, from: AX.frame(box.element) ?? f, to: f, duration: 0.3)
+            }
+        case "switch":
+            // switch <row|island|grid|carousel> — открыть и держать; switch next|prev|off; switch demo <вид>
+            switch p.count > 1 ? p[1] : "" {
+            case "next": switcher?.step(1)
+            case "prev": switcher?.step(-1)
+            case "off": switcher?.cancel()
+            case "demo": switcher?.preview(SwitcherStyle(rawValue: p.count > 2 ? p[2] : "") ?? WindowSwitcher.style)
+            case let s:
+                switcher?.preview(SwitcherStyle(rawValue: s) ?? WindowSwitcher.style, hold: true)
+                log.notice("switch: окно \(self.switcher?.debugWindowNumber ?? 0) окон \(self.switcher?.model.items.count ?? 0) превью \(ThumbnailStore.permitted)")
             }
         case "map":
             // map <strip|mini|columns|fan> — показать карту у выреза; map off — закрыть
@@ -244,6 +269,7 @@ struct WindowsSettings: View {
     @State private var exceptions = QuitOnLastWindow.exceptions
     @AppStorage(WindowsModule.layoutsKey) private var layoutsOn = true
     @AppStorage(Snapping.enabledKey) private var snapOn = true
+    @AppStorage(WindowSwitcher.enabledKey) private var switcherOn = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
@@ -251,6 +277,10 @@ struct WindowsSettings: View {
                           symbol: "rectangle.inset.filled.and.cursorarrow", isOn: $snapOn) {
                 SystemTilingNote()
                 LayoutMapSettings()
+            }
+            WindowSection(title: "Переключатель окон", summary: "Держишь ⌘, Tab — следующее окно, ⇧Tab — назад, отпустил — окно впереди. Стрелки, W — закрыть окно, Q — выйти, esc — отмена",
+                          symbol: "rectangle.stack", isOn: $switcherOn) {
+                SwitcherSettings(module: module)
             }
             WindowSection(title: "Раскладки хоткеями", summary: "Половины, четверти, трети, центр, соседний монитор. Повторное нажатие половины: ½ → ⅔ → ⅓",
                           symbol: "rectangle.split.2x2", isOn: $layoutsOn) {
@@ -452,6 +482,62 @@ struct LayoutMapSettings: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Переключатель: вид (выпадающее меню), ⌘Tab или ⌥Tab, разрешение на превью.
+struct SwitcherSettings: View {
+    let module: WindowsModule
+    @AppStorage(WindowSwitcher.styleKey) private var style = SwitcherStyle.row.rawValue
+    @AppStorage(WindowSwitcher.commandTabKey) private var commandTab = true
+    @State private var permitted = ThumbnailStore.permitted
+
+    var body: some View {
+        let tint = ModuleColor.windows.color
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Card {
+                Row("Вид") {
+                    IconTile("square.grid.2x2", color: tint, size: 24)
+                } trailing: {
+                    HStack(spacing: Spacing.s) {
+                        Picker("", selection: $style) {
+                            ForEach(SwitcherStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                        Button("Показать") { module.previewSwitcher(SwitcherStyle(rawValue: style) ?? .row) }
+                            .buttonStyle(.secondary)
+                    }
+                }
+                Row("Вместо ⌘Tab", subtitle: commandTab ? "Системный ⌘Tab вернётся, если перехват клавиш отключится" : "Открывается по ⌥Tab, системный ⌘Tab как был") {
+                    IconTile("command", color: tint, size: 24)
+                } trailing: {
+                    Toggle("", isOn: $commandTab).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                        .accessibilityLabel("Вместо ⌘Tab")
+                }
+            }
+            if !permitted {
+                HStack(alignment: .top, spacing: Spacing.s) {
+                    Image(systemName: "rectangle.dashed.badge.record").foregroundStyle(Palette.warning)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Без «Записи экрана» вместо превью окон — иконки приложений.")
+                            .font(Typo.caption).foregroundStyle(Palette.textPrimary)
+                        Button("Разрешить запись экрана") {
+                            CGRequestScreenCaptureAccess()
+                            permitted = ThumbnailStore.permitted
+                        }
+                        .buttonStyle(.secondary)
+                    }
+                }
+                .padding(Spacing.m)
+                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.warning.opacity(0.12)))
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                permitted = ThumbnailStore.permitted
+                try? await Task.sleep(for: .seconds(2))
             }
         }
     }

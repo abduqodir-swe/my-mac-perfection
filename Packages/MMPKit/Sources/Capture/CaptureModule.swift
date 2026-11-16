@@ -28,6 +28,7 @@ public final class CaptureModule: Module {
     private var session: SelectionSession?
     private let thumbs = ThumbnailCenter()
     private let pins = PinCenter()
+    private let editor = EditorCenter()
     private var running = false
     private static var hotkeysRegistered = false
 
@@ -53,7 +54,9 @@ public final class CaptureModule: Module {
             copy: { $0.copy() },
             save: { [weak self] in self?.save($0) },
             pin: { [weak self] in self?.pins.pin($0) },
-            edit: { Self.edit($0) })
+            edit: { [weak self] in self?.editor.open($0) })
+        editor.onSave = { [weak self] in self?.save($0) }
+        editor.onPin = { [weak self] in self?.pins.pin($0) }
         pins.onCopy = { $0.copy(); Toasts.shared.show("Снимок скопирован") }
         pins.onSave = { [weak self] in self?.save($0) }
         pins.onRecognize = { [weak self] in self?.recognize($0) }
@@ -178,16 +181,6 @@ public final class CaptureModule: Module {
         Toasts.shared.show("Сохранено в «\(url.deletingLastPathComponent().lastPathComponent)»", symbol: "square.and.arrow.down")
     }
 
-    /// Пока своего редактора нет (фаза 5b) — пометки в Просмотре.
-    static func edit(_ shot: Shot) {
-        guard let url = CaptureFiles.temporary(shot) else { return }
-        if let preview = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Preview") {
-            NSWorkspace.shared.open([url], withApplicationAt: preview, configuration: NSWorkspace.OpenConfiguration())
-        } else {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
     private func fail(_ error: Error) {
         log.error("Снимок не удался: \(error.localizedDescription, privacy: .public)")
         Toasts.shared.show("Снимок не удался", symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
@@ -213,11 +206,37 @@ public final class CaptureModule: Module {
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { pick(20) }
-        case "thumbfile", "pinfile", "textfile":
+        case "editdemo":
+            // editdemo — пометки всех видов в открытом редакторе
+            guard let m = editor.debugModel else { return }
+            let w = m.size.width, h = m.size.height
+            m.add(Annotation(kind: .arrow(CGPoint(x: w * 0.15, y: h * 0.85), CGPoint(x: w * 0.45, y: h * 0.55)), ink: .red, weight: .regular))
+            m.add(Annotation(kind: .rect(CGRect(x: w * 0.62, y: h * 0.05, width: w * 0.35, height: h * 0.6)), ink: .blue, weight: .regular))
+            m.add(Annotation(kind: .text(CGPoint(x: w * 0.05, y: h * 0.45), "Вот здесь"), ink: .red, weight: .regular))
+            m.add(Annotation(kind: .step(CGPoint(x: w * 0.55, y: h * 0.8), 1), ink: .red, weight: .regular))
+            m.add(Annotation(kind: .step(CGPoint(x: w * 0.65, y: h * 0.8), 2), ink: .green, weight: .regular))
+            m.add(Annotation(kind: .blur(CGRect(x: w * 0.04, y: h * 0.06, width: w * 0.3, height: h * 0.14)), ink: .red, weight: .regular))
+            m.add(Annotation(kind: .marker((0...20).map { CGPoint(x: w * 0.05 + CGFloat($0) * w * 0.02, y: h * 0.3) }), ink: .yellow, weight: .regular))
+            m.selected = m.annotations[1].id
+            log.notice("editor: окно \(self.editor.debugWindowNumber) пометок \(m.annotations.count)")
+        case "editexport":
+            // editexport <путь> — готовый снимок из редактора в файл
+            guard p.count > 1, let m = editor.debugModel, let img = m.render() else { return }
+            let rep = NSBitmapImageRep(cgImage: img)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: p.dropFirst().joined(separator: " ")))
+            log.notice("editor: экспорт \(img.width)×\(img.height)")
+        case "editcrop":
+            editor.debugModel?.crop = CGRect(x: 10, y: 10, width: 300, height: 150)
+        case "thumbfile", "pinfile", "textfile", "editfile":
             guard p.count > 1, let img = NSImage(contentsOfFile: p.dropFirst().joined(separator: " ")),
                   let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil), let s = NSScreen.main else { return }
             let shot = Shot(image: cg, rect: NSRect(x: s.frame.midX - 200, y: s.frame.midY - 120, width: 400, height: 240), screen: s, scale: 2)
-            if p[0] == "pinfile" { pins.pin(shot) } else if p[0] == "textfile" { recognize(shot) } else { thumbs.show(shot) }
+            switch p[0] {
+            case "pinfile": pins.pin(shot)
+            case "textfile": recognize(shot)
+            case "editfile": editor.open(shot)
+            default: thumbs.show(shot)
+            }
         case "cursor":
             let cur = NSCursor.currentSystem, x = NSCursor.crosshair
             log.notice("cursor: сейчас \(cur.map { "\($0.hotSpot) \($0.image.size)" } ?? "-", privacy: .public) прицел \("\(x.hotSpot) \(x.image.size)", privacy: .public)")

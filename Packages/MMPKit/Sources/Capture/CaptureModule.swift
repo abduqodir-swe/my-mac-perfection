@@ -8,6 +8,7 @@ extension KeyboardShortcuts.Name {
     static let captureFull = Self("capture.full", default: .init(.three, modifiers: [.command, .shift]))
     static let captureArea = Self("capture.area", default: .init(.four, modifiers: [.command, .shift]))
     static let captureText = Self("capture.text", default: .init(.two, modifiers: [.command, .shift]))
+    static let captureScroll = Self("capture.scroll", default: .init(.six, modifiers: [.command, .shift]))
 }
 
 /// «Снимки»: весь экран, область (пробел — окно, щелчок — окно под курсором), текст и QR с экрана.
@@ -26,6 +27,9 @@ public final class CaptureModule: Module {
     private var log = Logger(subsystem: "capture", category: "capture")
     private weak var hub: InputHub?
     private var session: SelectionSession?
+    private var scroll: ScrollSession?
+    /// Самопроверка: готовый снимок с прокруткой — в файл, а не в буфер.
+    private var debugScrollPath: String?
     private let thumbs = ThumbnailCenter()
     private let pins = PinCenter()
     private let editor = EditorCenter()
@@ -36,7 +40,7 @@ public final class CaptureModule: Module {
 
     public var hotkeys: [HotkeyItem] {
         [HotkeyItem(.captureFull, "Снимок экрана"), HotkeyItem(.captureArea, "Снимок области или окна"),
-         HotkeyItem(.captureText, "Текст и QR с экрана")]
+         HotkeyItem(.captureText, "Текст и QR с экрана"), HotkeyItem(.captureScroll, "Снимок с прокруткой")]
     }
 
     public var quickActions: [QuickAction] {
@@ -65,6 +69,7 @@ public final class CaptureModule: Module {
             KeyboardShortcuts.onKeyDown(for: .captureFull) { [weak self] in if self?.running == true { self?.captureFull() } }
             KeyboardShortcuts.onKeyDown(for: .captureArea) { [weak self] in if self?.running == true { self?.captureArea() } }
             KeyboardShortcuts.onKeyDown(for: .captureText) { [weak self] in if self?.running == true { self?.captureArea(text: true) } }
+            KeyboardShortcuts.onKeyDown(for: .captureScroll) { [weak self] in if self?.running == true { self?.captureScroll() } }
         }
         return Grabber.permitted ? .running : .limited("Нужна «Запись экрана»")
     }
@@ -108,6 +113,39 @@ public final class CaptureModule: Module {
         s.begin(style: Self.style) { [weak self] result in
             self?.session = nil
             self?.finish(result, text: text)
+        }
+    }
+
+    /// Снимок с прокруткой: выделить область (по живому экрану — она будет меняться), затем прокручивать.
+    func captureScroll(debugRect: NSRect? = nil) {
+        guard permitted(), session == nil, scroll == nil, let hub else { return }
+        let begin = { [weak self] (rect: NSRect, screen: NSScreen) in
+            guard let self else { return }
+            let s = ScrollSession(hub: hub, rect: rect, screen: screen, log: self.log)
+            s.onFinish = { [weak self] img, rect, screen in
+                guard let self else { return }
+                self.scroll = nil
+                guard let img else { return }
+                if let path = self.debugScrollPath {
+                    self.debugScrollPath = nil
+                    try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    self.log.notice("scroll: в файл \(img.width)×\(img.height)")
+                    return
+                }
+                self.deliver(Shot(image: img, rect: rect, screen: screen, scale: screen.backingScaleFactor))
+            }
+            self.scroll = s
+            s.start()
+        }
+        if let r = debugRect, let screen = NSScreen.screens.first(where: { $0.frame.intersects(r) }) { begin(r, screen); return }
+        let sel = SelectionSession(hub: hub, textMode: false)
+        session = sel
+        sel.begin(style: .live) { [weak self] result in
+            self?.session = nil
+            switch result {
+            case let .area(rect, screen, _), let .window(_, rect, screen): begin(rect, screen)
+            case .cancel: break
+            }
         }
     }
 
@@ -244,6 +282,15 @@ public final class CaptureModule: Module {
             // pinclick — щелчок по последнему закреплённому снимку (событием в само окно) и его состояние
             pins.debugClick(log: log)
         case "thumbhover": thumbs.debugHover()
+        case "scrollat":
+            // scrollat x y w h — снимок с прокруткой этой области (Cocoa)
+            guard p.count == 5, let x = Double(p[1]), let y = Double(p[2]), let w = Double(p[3]), let h = Double(p[4]) else { return }
+            captureScroll(debugRect: NSRect(x: x, y: y, width: w, height: h))
+        case "scrollauto": scroll?.debugAuto()
+        case "scrollstate": log.notice("scroll: высота \(self.scroll?.debugHeight ?? -1)")
+        case "scrolldone":
+            debugScrollPath = p.count > 1 ? p.dropFirst().joined(separator: " ") : nil
+            scroll?.finish(cancel: false)
         case "windows":
             log.notice("cap: миниатюра \(self.thumbs.debugWindowNumber) закреп \(self.pins.debugWindowNumber)")
         case "closeall":
@@ -288,6 +335,9 @@ struct CaptureSettings: View {
                     Row("Текст и QR с экрана", subtitle: "Распознанное сразу в буфере") {
                         IconTile("text.viewfinder", color: tint, size: 24)
                     } trailing: { HotkeyField(.captureText) }
+                    Row("Снимок с прокруткой", subtitle: "Выдели область и прокручивай сам или включи автопрокрутку. Return — готово, esc — отмена") {
+                        IconTile("arrow.up.and.down.text.horizontal", color: tint, size: 24)
+                    } trailing: { HotkeyField(.captureScroll) }
                 }
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {

@@ -1,0 +1,153 @@
+import CoreGraphics
+import Foundation
+
+/// Сшивка кадров прокрутки. Каждый новый кадр сравнивается с прошлым по хешам строк пикселей:
+/// одинаковые уникальные строки «голосуют» за сдвиг, побеждает самый частый. Снизу добавляются только
+/// новые строки. Неподвижный низ (закреплённый подвал сайта) не повторяется — он дописывается один раз в конце.
+nonisolated final class Stitcher: @unchecked Sendable {
+    private(set) var strips: [CGImage] = []
+    private(set) var height = 0
+    private(set) var width = 0
+    private var last: (image: CGImage, hashes: [UInt64])?
+    /// Высота неподвижного низа (подвала) в пикселях.
+    private var footer = 0
+    private var footerFixed = false
+    /// Сколько раз кадры не удалось сшить (прокрутка обгоняла снимки).
+    private(set) var gaps = 0
+    static let maxHeight = 40_000
+
+    var full: Bool { height >= Self.maxHeight }
+
+    /// Добавить кадр. true — снимок вырос.
+    @discardableResult
+    func add(_ img: CGImage) -> Bool {
+        guard let hashes = Self.rowHashes(img) else { return false }
+        guard let prev = last, prev.image.width == img.width, prev.image.height == img.height else {
+            if last == nil {
+                strips = [img]
+                width = img.width
+                height = img.height
+                last = (img, hashes)
+                return true
+            }
+            return false
+        }
+        let h = img.height
+        guard let dy = Self.offset(prev.hashes, hashes), dy > 0 else {
+            // Кадр другой, но общих строк не нашлось (прокрутили слишком быстро): сшиваем дальше от него,
+            // иначе все следующие кадры сравнивались бы со старым и сшивка встала бы.
+            if Self.changed(prev.hashes, hashes) { last = (img, hashes); gaps += 1 }
+            return false
+        }
+        // Неподвижный низ (закреплённый подвал): строки, совпадающие на тех же местах в обоих кадрах.
+        // Границу задаём один раз, на первом сдвиге, и дальше не меняем: важна не точность (над подвалом
+        // могут случайно совпасть пустые строки страницы), а то, что каждый кадр режется одинаково —
+        // тогда полосы идут встык, а низ последнего кадра в конце продолжает страницу.
+        if !footerFixed {
+            footerFixed = true
+            var f = 0
+            while f < h / 3, prev.hashes[h - 1 - f] == hashes[h - 1 - f] { f += 1 }
+            footer = f
+            if f > 0, let first = strips.first,
+               let cut = first.cropping(to: CGRect(x: 0, y: 0, width: first.width, height: first.height - f)) {
+                strips[0] = cut
+                height -= f
+            }
+        }
+        let bottom = h - footer
+        let top = max(bottom - dy, 0)
+        guard bottom > top, let strip = img.cropping(to: CGRect(x: 0, y: top, width: img.width, height: bottom - top)) else { return false }
+        strips.append(strip)
+        height += strip.height
+        last = (img, hashes)
+        return true
+    }
+
+    /// Готовый снимок: полосы сверху вниз и подвал из последнего кадра.
+    func compose() -> CGImage? {
+        guard width > 0 else { return nil }
+        var parts = strips
+        if footer > 0, let l = last?.image,
+           let foot = l.cropping(to: CGRect(x: 0, y: l.height - footer, width: l.width, height: footer)) {
+            parts.append(foot)
+        }
+        let total = parts.reduce(0) { $0 + $1.height }
+        guard let ctx = CGContext(data: nil, width: width, height: total, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        var y = total
+        for p in parts {
+            y -= p.height
+            ctx.draw(p, in: CGRect(x: 0, y: y, width: p.width, height: p.height))
+        }
+        return ctx.makeImage()
+    }
+
+    /// Уменьшенный снимок для превью (ширина `w` пикселей).
+    func preview(width w: Int) -> CGImage? {
+        guard width > 0 else { return nil }
+        let s = CGFloat(w) / CGFloat(width)
+        let total = max(Int(CGFloat(height + footer) * s), 1)
+        guard let ctx = CGContext(data: nil, width: w, height: total, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        ctx.interpolationQuality = .medium
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: total))
+        var y = CGFloat(total)
+        for p in strips {
+            let ph = CGFloat(p.height) * s
+            y -= ph
+            // С нахлёстом в пиксель: на дробных границах иначе проступают светлые швы.
+            ctx.draw(p, in: CGRect(x: 0, y: y - 1, width: CGFloat(w), height: ph + 1))
+        }
+        return ctx.makeImage()
+    }
+
+    // MARK: Хеши строк и сдвиг
+
+    static func rowHashes(_ img: CGImage) -> [UInt64]? {
+        let w = img.width, h = img.height
+        guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let data = ctx.data else { return nil }
+        let bytes = data.bindMemory(to: UInt32.self, capacity: w * h)
+        var out = [UInt64](repeating: 0, count: h)
+        // Строки в буфере идут сверху вниз (контекст без переворота: первая строка памяти — верх картинки).
+        for y in 0..<h {
+            var hash: UInt64 = 0xcbf29ce484222325
+            let row = bytes + y * w
+            for x in 0..<w {
+                hash = (hash ^ UInt64(row[x] & 0x00FF_FFFF)) &* 0x100000001b3
+            }
+            out[y] = hash
+        }
+        return out
+    }
+
+    /// Кадры заметно различаются (больше трети строк не на своих местах).
+    static func changed(_ a: [UInt64], _ b: [UInt64]) -> Bool {
+        guard a.count == b.count else { return true }
+        return zip(a, b).filter { $0 != $1 }.count > a.count / 3
+    }
+
+    /// Насколько содержимое уехало вверх между кадрами (в пикселях). nil — не понять.
+    static func offset(_ a: [UInt64], _ b: [UInt64]) -> Int? {
+        var countA: [UInt64: Int] = [:], countB: [UInt64: Int] = [:], posB: [UInt64: Int] = [:]
+        for h in a { countA[h, default: 0] += 1 }
+        for (i, h) in b.enumerated() { countB[h, default: 0] += 1; posB[h] = i }
+        var votes: [Int: Int] = [:]
+        for (ya, h) in a.enumerated() where countA[h] == 1 && countB[h] == 1 {
+            let dy = ya - posB[h]!
+            votes[dy, default: 0] += 1
+        }
+        // Неподвижные строки (шапка, подвал) голосуют за 0 — их не считаем. Победитель должен набрать
+        // хотя бы 6 голосов и втрое опережать следующий сдвиг: иначе это случайные совпадения.
+        let moving = votes.filter { $0.key > 0 }.sorted { $0.value > $1.value }
+        guard let best = moving.first, best.value >= 6 else { return nil }
+        if moving.count > 1, best.value < moving[1].value * 3 { return nil }
+        return best.key
+    }
+}

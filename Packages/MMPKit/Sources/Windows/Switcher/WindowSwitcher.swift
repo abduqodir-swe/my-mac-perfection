@@ -67,6 +67,7 @@ final class WindowSwitcher {
     private let thumbs: ThumbnailStore
     private var panel: NSPanel?
     private(set) var active = false
+    var isOpen: Bool { active }
     /// Показ из настроек: клавиши не перехватываем, окно не переключаем.
     private var previewing = false
     private var loaded = false

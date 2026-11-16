@@ -36,9 +36,12 @@ enum WindowCatalog {
         return _AXUIElementGetWindow(w, &id) == .success && id != 0 ? id : nil
     }
 
-    static func list() -> [SwitcherItem] {
+    /// `only` — окна одного приложения (превью в Dock).
+    static func list(only: pid_t? = nil) -> [SwitcherItem] {
         let own = ProcessInfo.processInfo.processIdentifier
-        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.processIdentifier != own }
+        let apps = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && $0.processIdentifier != own && (only == nil || $0.processIdentifier == only)
+        }
         let byPID = Dictionary(apps.map { ($0.processIdentifier, $0) }, uniquingKeysWith: { a, _ in a })
 
         // Порядок окон на экране — от переднего к заднему.

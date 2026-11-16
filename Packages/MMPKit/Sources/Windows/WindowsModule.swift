@@ -17,6 +17,8 @@ public final class WindowsModule: Module {
     private var quit: QuitOnLastWindow?
     private var snapping: Snapping?
     private var switcher: WindowSwitcher?
+    private var focus: FocusFollowsMouse?
+    private var dockPreview: DockPreview?
     private var token: InputHandlerToken?
     private var keyToken: InputHandlerToken?
     private weak var hub: InputHub?
@@ -38,6 +40,13 @@ public final class WindowsModule: Module {
         snapping = Snapping(log: context.log)
         let sw = WindowSwitcher(log: context.log)
         switcher = sw
+        let dp = DockPreview(log: context.log)
+        dockPreview = dp
+        dp.refresh()
+        let ff = FocusFollowsMouse(log: context.log)
+        ff.paused = { sw.isOpen || dp.isShowing || LayoutMap.shared.isOpen }
+        focus = ff
+        ff.refresh()
         q.start()
         LayoutEngine.shared.log = context.log
         running = true
@@ -75,6 +84,10 @@ public final class WindowsModule: Module {
         keyToken = nil
         switcher?.cancel()
         switcher = nil
+        focus?.stop()
+        focus = nil
+        dockPreview?.stop()
+        dockPreview = nil
         quit?.stop()
         zoom?.reset()
         zoom = nil; dock = nil; quit = nil; snapping = nil
@@ -83,6 +96,8 @@ public final class WindowsModule: Module {
     public func settingsView() -> AnyView { AnyView(WindowsSettings(module: self)) }
 
     func previewSwitcher(_ style: SwitcherStyle) { switcher?.preview(style) }
+    func refreshFocus() { focus?.refresh() }
+    func refreshDockPreview() { dockPreview?.refresh() }
 
     func restartQuit() {
         quit?.stop()
@@ -150,6 +165,19 @@ public final class WindowsModule: Module {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                 if let r = AX.frame(box.element) { log.notice("magnetself: x=\(Int(r.minX)) w=\(Int(r.width))") }
                 WindowAnimator.animate(box.element, from: AX.frame(box.element) ?? f, to: f, duration: 0.3)
+            }
+        case "dockpreview":
+            // dockpreview — превью окон переднего приложения (без снимков); dockpreview off
+            if p.count > 1, p[1] == "off" { dockPreview?.hide() } else {
+                dockPreview?.debugShow(pid: pid)
+                log.notice("dockpreview: окно \(self.dockPreview?.debugWindowNumber ?? 0) окон \(self.dockPreview?.model.items.count ?? 0)")
+            }
+        case "focusat":
+            // focusat <x> <y> — какое окно под точкой видит фокус за курсором
+            if p.count == 3, let x = Double(p[1]), let y = Double(p[2]) {
+                let hit = FocusFollowsMouse.window(at: CGPoint(x: x, y: y), own: ProcessInfo.processInfo.processIdentifier)
+                let name = hit.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier } ?? "-"
+                log.notice("focusat: \(name, privacy: .public) окно \(hit?.id ?? 0) skylight=\(SkyLight.available)")
             }
         case "switch":
             // switch <row|island|grid|carousel> — открыть и держать; switch next|prev|off; switch demo <вид>
@@ -270,6 +298,8 @@ struct WindowsSettings: View {
     @AppStorage(WindowsModule.layoutsKey) private var layoutsOn = true
     @AppStorage(Snapping.enabledKey) private var snapOn = true
     @AppStorage(WindowSwitcher.enabledKey) private var switcherOn = true
+    @AppStorage(FocusFollowsMouse.enabledKey) private var focusOn = false
+    @AppStorage(DockPreview.enabledKey) private var dockPreviewOn = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
@@ -278,6 +308,14 @@ struct WindowsSettings: View {
                 SystemTilingNote()
                 LayoutMapSettings()
             }
+            WindowSection(title: "Фокус за курсором", summary: "Окно под курсором становится активным без щелчка, когда курсор на нём задержался",
+                          symbol: "cursorarrow.motionlines", isOn: $focusOn) {
+                FocusSettings()
+            }
+            .onChange(of: focusOn) { _, _ in module.refreshFocus() }
+            WindowSection(title: "Превью в Dock", summary: "Навёл на иконку — над ней окна приложения. Щелчок — окно впереди, крестик — закрыть",
+                          symbol: "dock.arrow.up.rectangle", isOn: $dockPreviewOn) { EmptyView() }
+            .onChange(of: dockPreviewOn) { _, _ in module.refreshDockPreview() }
             WindowSection(title: "Переключатель окон", summary: "Держишь ⌘, Tab — следующее окно, ⇧Tab — назад, отпустил — окно впереди. Стрелки, W — закрыть окно, Q — выйти, esc — отмена",
                           symbol: "rectangle.stack", isOn: $switcherOn) {
                 SwitcherSettings(module: module)
@@ -538,6 +576,34 @@ struct SwitcherSettings: View {
             while !Task.isCancelled {
                 permitted = ThumbnailStore.permitted
                 try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}
+
+/// Фокус за курсором: поднимать окно или нет, задержка.
+struct FocusSettings: View {
+    @AppStorage(FocusFollowsMouse.modeKey) private var mode = FocusFollowsMouse.Mode.raise.rawValue
+    @AppStorage(FocusFollowsMouse.delayKey) private var delay = 0.18
+
+    var body: some View {
+        let tint = ModuleColor.windows.color
+        Card {
+            Row("Окно под курсором", subtitle: mode == FocusFollowsMouse.Mode.noRaise.rawValue
+                ? (SkyLight.available ? "Ввод идёт в окно, а оно остаётся позади других" : "На этой macOS недоступно — окно будет подниматься")
+                : "Окно выходит поверх остальных") {
+                IconTile("square.stack.3d.up", color: tint, size: 24)
+            } trailing: {
+                Picker("", selection: $mode) {
+                    ForEach(FocusFollowsMouse.Mode.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
+            }
+            Row("Задержка", subtitle: "\(Int((delay * 1000).rounded())) мс — чтобы фокус не прыгал, когда курсор пролетает мимо") {
+                IconTile("timer", color: tint, size: 24)
+            } trailing: {
+                Slider(value: $delay, in: 0...0.6, step: 0.02).frame(width: 160)
+                    .accessibilityLabel("Задержка фокуса")
             }
         }
     }

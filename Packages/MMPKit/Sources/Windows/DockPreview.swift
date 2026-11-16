@@ -1,0 +1,276 @@
+import AppKit
+import ApplicationServices
+import Core
+import SwiftUI
+import os
+
+@Observable final class DockPreviewModel {
+    var items: [SwitcherItem] = []
+    var thumbs: [CGWindowID: NSImage] = [:]
+    var visible = false
+    var appName = ""
+    /// Сторона, с которой Dock: превью растёт от неё.
+    var edge: Edge = .bottom
+    @ObservationIgnored var onClick: (SwitcherItem) -> Void = { _ in }
+    @ObservationIgnored var onClose: (SwitcherItem) -> Void = { _ in }
+}
+
+/// Превью окон при наведении на иконку в Dock: над иконкой всплывают окна приложения,
+/// щелчок — окно впереди, крестик — закрыть. Уходит, когда курсор покинул и иконку, и превью.
+final class DockPreview {
+    static let enabledKey = ModuleDefaults(moduleID: "windows").key("dockPreview.enabled")
+    static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+
+    static let thumbHeight: CGFloat = 112
+    static let pad: CGFloat = 12
+
+    let model = DockPreviewModel()
+    private let log: Logger
+    private let thumbs: ThumbnailStore
+    private var panel: NSPanel?
+    private var monitors: [Any] = []
+    /// Иконка под курсором: приложение и рамка иконки (AX).
+    private var item: (pid: pid_t, frame: CGRect)?
+    private var showWork: DispatchWorkItem?
+    private var hideWork: DispatchWorkItem?
+    private var lastCheck = Date.distantPast
+    private var debugNoThumbs = false
+
+    init(log: Logger) {
+        self.log = log
+        thumbs = ThumbnailStore(log: log)
+        model.onClick = { [weak self] it in
+            self?.hide()
+            WindowCatalog.focus(it)
+        }
+        model.onClose = { [weak self] it in
+            WindowCatalog.close(it)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.reload() }
+        }
+    }
+
+    func start() {
+        guard monitors.isEmpty else { return }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved], handler: { [weak self] _ in self?.moved() }) { monitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved], handler: { [weak self] e in self?.moved(); return e }) { monitors.append(l) }
+    }
+
+    func stop() {
+        monitors.forEach { NSEvent.removeMonitor($0) }
+        monitors = []
+        hide()
+    }
+
+    func refresh() { Self.isEnabled ? start() : stop() }
+
+    /// Превью видно — для фокуса за курсором (не уводить фокус, пока выбираешь окно).
+    var isShowing: Bool { model.visible }
+
+    // MARK: Курсор
+
+    private func moved() {
+        let m = NSEvent.mouseLocation
+        // Над самим превью — держим.
+        if let panel, model.visible, panel.frame.insetBy(dx: -6, dy: -6).contains(m) {
+            hideWork?.cancel(); hideWork = nil
+            return
+        }
+        guard Date().timeIntervalSince(lastCheck) > 0.04 else { return }
+        lastCheck = Date()
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        let p = CGPoint(x: m.x, y: top - m.y)
+        guard let hit = dockItem(at: m, ax: p) else { leave(); return }
+        hideWork?.cancel(); hideWork = nil
+        if item?.pid == hit.pid, model.visible || showWork != nil { return }
+        item = hit
+        showWork?.cancel()
+        // Уже показано другое приложение — переключаем сразу; иначе ждём, чтобы не всплывало при пролёте.
+        let work = DispatchWorkItem { [weak self] in self?.show() }
+        showWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (model.visible ? 0.05 : 0.35), execute: work)
+    }
+
+    private func leave() {
+        showWork?.cancel(); showWork = nil
+        guard model.visible, hideWork == nil else { if !model.visible { item = nil }; return }
+        let work = DispatchWorkItem { [weak self] in self?.hide() }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    /// Иконка приложения в Dock под курсором. AX спрашиваем, только когда курсор в полосе Dock.
+    private func dockItem(at m: NSPoint, ax p: CGPoint) -> (pid: pid_t, frame: CGRect)? {
+        guard let s = NSScreen.screens.first(where: { NSMouseInRect(m, $0.frame, false) }) else { return nil }
+        // Полоса Dock у его края: размер иконки (с увеличением) и запас. Dock может прятаться — тогда
+        // visibleFrame его не учитывает, поэтому считаем по настройкам Dock, а не по visibleFrame.
+        let d = UserDefaults(suiteName: "com.apple.dock")
+        let tile = CGFloat(d?.double(forKey: "tilesize") ?? 0).nonZero ?? 48
+        let large = (d?.bool(forKey: "magnification") ?? false) ? (CGFloat(d?.double(forKey: "largesize") ?? 0).nonZero ?? 64) : tile
+        let band = max(tile, large) + 24
+        let f = s.frame
+        let inDock: Bool = switch d?.string(forKey: "orientation") ?? "bottom" {
+        case "left": m.x <= f.minX + band
+        case "right": m.x >= f.maxX - band
+        default: m.y <= f.minY + band
+        }
+        guard inDock else { return nil }
+        guard let e = AX.element(at: p), AX.string(e, kAXSubroleAttribute) == "AXApplicationDockItem" else { return nil }
+        var v2: CFTypeRef?
+        AXUIElementCopyAttributeValue(e, kAXURLAttribute as CFString, &v2)
+        guard let url = v2 as? URL, let bid = Bundle(url: url)?.bundleIdentifier,
+              let app = NSRunningApplication.runningApplications(withBundleIdentifier: bid).first,
+              let frame = AX.frame(e) else { return nil }
+        return (app.processIdentifier, frame)
+    }
+
+    // MARK: Показ
+
+    private func show() {
+        showWork = nil
+        guard Self.isEnabled, let item else { return }
+        let items = WindowCatalog.list(only: item.pid)
+        guard !items.isEmpty else { hide(); return }
+        let first = NSScreen.screens.first?.frame.maxY ?? 0
+        let center = NSPoint(x: item.frame.midX, y: first - item.frame.midY)
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(center, $0.frame, false) }) else { return }
+        let v = screen.visibleFrame
+        let edge: Edge = center.y < v.minY ? .bottom : (center.x < v.minX ? .leading : .trailing)
+
+        var t = Transaction()
+        t.disablesAnimations = !model.visible
+        withTransaction(t) {
+            model.items = items
+            model.thumbs = thumbs.cache.filter { id, _ in items.contains { $0.id == id } }
+            model.appName = items[0].appName
+            model.edge = edge
+        }
+        let size = Self.size(for: items, maxWidth: v.width - 40)
+        let iconRect = NSRect(x: item.frame.minX, y: first - item.frame.maxY, width: item.frame.width, height: item.frame.height)
+        var origin: NSPoint
+        switch edge {
+        case .leading: origin = NSPoint(x: iconRect.maxX + 6, y: iconRect.midY - size.height / 2)
+        case .trailing: origin = NSPoint(x: iconRect.minX - 6 - size.width, y: iconRect.midY - size.height / 2)
+        default: origin = NSPoint(x: iconRect.midX - size.width / 2, y: iconRect.maxY + 6)
+        }
+        origin.x = min(max(origin.x, v.minX + 8), v.maxX - size.width - 8)
+        origin.y = min(max(origin.y, screen.frame.minY + 4), v.maxY - size.height - 8)
+
+        let panel = self.panel ?? makePanel()
+        self.panel = panel
+        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        panel.orderFrontRegardless()
+        withAnimation(Springs.panel) { model.visible = true }
+        guard !debugNoThumbs else { return }
+        thumbs.refresh(items, maxPixel: 420) { [weak self] id, img in
+            guard let self, self.model.items.contains(where: { $0.id == id }) else { return }
+            withAnimation(.easeOut(duration: 0.15)) { self.model.thumbs[id] = img }
+        }
+    }
+
+    private func reload() {
+        guard model.visible else { return }
+        show()
+    }
+
+    func hide() {
+        showWork?.cancel(); showWork = nil
+        hideWork?.cancel(); hideWork = nil
+        item = nil
+        debugNoThumbs = false
+        guard model.visible else { return }
+        withAnimation(.easeOut(duration: 0.12)) { model.visible = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+            guard let self, !self.model.visible else { return }
+            self.panel?.orderOut(nil)
+        }
+    }
+
+    static func size(for items: [SwitcherItem], maxWidth: CGFloat) -> CGSize {
+        let w = items.reduce(CGFloat(0)) { $0 + thumbSize($1, height: thumbHeight).width + 16 } + CGFloat(items.count - 1) * 4
+        return CGSize(width: min(w + 2 * pad, maxWidth), height: thumbHeight + 16 + 24 + 2 * pad + 22)
+    }
+
+    /// Самопроверка: показать превью приложения (без снимков — на них чужие окна).
+    func debugShow(pid: pid_t) {
+        item = (pid, CGRect(x: 600, y: (NSScreen.screens.first?.frame.height ?? 900) - 40, width: 50, height: 50))
+        debugNoThumbs = true
+        model.thumbs = [:]
+        show()
+        model.thumbs = [:]
+    }
+
+    var debugWindowNumber: Int { panel?.windowNumber ?? 0 }
+
+    private func makePanel() -> NSPanel {
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.level = .popUpMenu
+        p.hidesOnDeactivate = false
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        let host = NSHostingView(rootView: DockPreviewView(model: model))
+        host.sizingOptions = []
+        p.contentView = host
+        return p
+    }
+}
+
+struct DockPreviewView: View {
+    let model: DockPreviewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(model.appName).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                .padding(.leading, 6)
+            HStack(spacing: 4) {
+                ForEach(model.items) { it in DockPreviewCard(model: model, item: it) }
+            }
+        }
+        .padding(DockPreview.pad)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).fill(Palette.panelSolid.opacity(0.96)))
+        .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.panelBorder, lineWidth: 1))
+        .padding(1)
+        .opacity(model.visible ? 1 : 0)
+        .scaleEffect(model.visible ? 1 : 0.94, anchor: model.edge == .bottom ? .bottom : (model.edge == .leading ? .leading : .trailing))
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+struct DockPreviewCard: View {
+    let model: DockPreviewModel
+    let item: SwitcherItem
+    @State private var hover = false
+
+    var body: some View {
+        let size = thumbSize(item, height: DockPreview.thumbHeight)
+        VStack(spacing: 6) {
+            WindowThumb(item: item, image: model.thumbs[item.id], size: size, badge: false)
+                .overlay(alignment: .topLeading) {
+                    if hover {
+                        Button { model.onClose(item) } label: {
+                            Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 18, height: 18)
+                                .background(Circle().fill(Color.black.opacity(0.7)))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(6)
+                        .accessibilityLabel("Закрыть окно")
+                    }
+                }
+            Text(item.label).font(Typo.caption).foregroundStyle(hover ? Palette.textPrimary : Palette.textSecondary)
+                .lineLimit(1).frame(width: size.width)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hover ? Palette.fillStrong : .clear))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { model.onClick(item) }
+        .animation(.easeOut(duration: 0.12), value: hover)
+    }
+}
+
+private extension CGFloat {
+    var nonZero: CGFloat? { self > 0 ? self : nil }
+}

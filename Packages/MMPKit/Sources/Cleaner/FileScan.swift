@@ -74,7 +74,9 @@ nonisolated enum FileScan {
                 guard logical >= minSize else { continue }
                 let id = fileID(url.path)
                 if id != 0 { guard seen.insert(id).inserted else { continue } }
-                out.files.append(Found(url: url, logical: logical, allocated: Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? Int(logical)),
+                // Место, которое вернётся: у полного клона — его доля.
+                let allocated = Sizer.fileShare(url.path, fallback: Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? Int(logical)))
+                out.files.append(Found(url: url, logical: logical, allocated: allocated,
                                        accessed: v.contentAccessDate, ubiquitous: v.isUbiquitousItem == true,
                                        fileID: id, links: v.linkCount ?? 1, isVM: false))
             }

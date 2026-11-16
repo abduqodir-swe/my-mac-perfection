@@ -124,6 +124,21 @@ public final class CleanerModule: Module {
                 let names = Simulators.tool.map { Simulators.devices($0).values.flatMap { $0 }.map(\.name) } ?? []
                 log.notice("clean: симуляторы \(names.joined(separator: ", "), privacy: .public)")
             }
+        case "sizes":
+            // sizes <путь>[|<путь>…] — старый подсчёт против нового (клоны, жёсткие ссылки), с временем
+            let paths = p.dropFirst().joined(separator: " ").split(separator: "|").map { String($0).replacingOccurrences(of: "~", with: NSHomeDirectory()) }
+            Task.detached {
+                for path in paths {
+                    let u = URL(fileURLWithPath: path)
+                    var t = Date()
+                    let plain = Sizer.plain(of: u)
+                    let tp = Date().timeIntervalSince(t)
+                    t = Date()
+                    let new = Sizer.size(of: u)
+                    let tn = Date().timeIntervalSince(t)
+                    log.notice("sizes: \(SafePaths.short(path), privacy: .public) — было \(plain) (\(String(format: "%.2f", tp), privacy: .public) с), стало \(new) (\(String(format: "%.2f", tn), privacy: .public) с)")
+                }
+            }
         case "filetest":
             // filetest <папка> — искусственный дом: большие файлы, дубликаты, клоны, ссылки, медиатеки
             guard p.count > 1 else { return }

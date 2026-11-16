@@ -31,11 +31,13 @@ public final class InputModule: Module {
                 self.cleaning.start()
             }
         }
+        Hotkeys.enable(hotkeys.map(\.name))
         return .running
     }
 
     public func deactivate() {
         running = false
+        Hotkeys.disable(hotkeys.map(\.name))
         cleaning.stop()
     }
 

@@ -376,7 +376,7 @@ struct CleaningSettings: View {
                 } trailing: {
                     Button("Начать") { mode.start() }.buttonStyle(.primary)
                 }
-                Row("Хоткей") { EmptyView() } trailing: { KeyboardShortcuts.Recorder(for: .startCleaning) }
+                Row("Хоткей") { EmptyView() } trailing: { KeyboardShortcuts.Recorder(for: .startCleaning) { _ in Hotkeys.settle([.startCleaning]) } }
                 Row("Авторазблокировка", subtitle: "Страховка, если что-то пошло не так") {
                     EmptyView()
                 } trailing: {

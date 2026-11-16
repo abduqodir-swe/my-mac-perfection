@@ -60,6 +60,8 @@ public final class WindowsModule: Module {
                 }
             }
         }
+        // Раскладки выключены тумблером — их сочетания не держим (иначе они глотают клавиши впустую).
+        if UserDefaults.standard.object(forKey: Self.layoutsKey) as? Bool ?? true { Hotkeys.enable(hotkeys.map(\.name)) }
         hub = context.input
         // Переключатель окон — раньше всех (⌘Q и ⌘W внутри него не должны уйти защите выхода).
         keyToken = context.input.register(owner: descriptor.id, priority: 300, events: [.keyDown, .keyUp, .flagsChanged]) { type, event in
@@ -78,6 +80,7 @@ public final class WindowsModule: Module {
 
     public func deactivate() {
         running = false
+        Hotkeys.disable(hotkeys.map(\.name))
         if let token { hub?.unregister(token) }
         if let keyToken { hub?.unregister(keyToken) }
         token = nil
@@ -341,6 +344,10 @@ struct WindowsSettings: View {
                         }
                     }
                 }
+            }
+            .onChange(of: layoutsOn) { _, on in
+                let names = WindowLayout.allCases.map(\.shortcutName)
+                on ? Hotkeys.enable(names) : Hotkeys.disable(names)
             }
             WindowSection(title: "Зелёная кнопка", summary: "Разворачивает окно на весь экран без отдельного стола. Ещё раз — прежний размер. С ⌥ — как в macOS",
                           symbol: "arrow.up.left.and.arrow.down.right", isOn: $zoomOn) { EmptyView() }

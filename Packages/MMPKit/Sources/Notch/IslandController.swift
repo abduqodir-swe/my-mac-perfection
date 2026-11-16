@@ -473,7 +473,7 @@ final class IslandController: ToastPresenter {
 
     /// Остров на экране под курсором (или на главном).
     func window(for screen: NSScreen? = nil) -> IslandWindow? {
-        let s = screen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let s = screen ?? NSScreen.underMouse
         return s.flatMap { windows[$0.displayID] }
     }
 

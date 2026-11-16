@@ -27,4 +27,43 @@ public enum Hotkeys {
         HotkeyItem(.toggleMainMenu, "Главное меню"),
         HotkeyItem(.openSettings, "Настройки"),
     ]
+
+    // MARK: Кто держит сочетание
+
+    // Зарегистрированное сочетание без работающего модуля глотает нажатие во всех приложениях,
+    // поэтому модуль держит свои сочетания только пока работает: enable при запуске, disable при остановке.
+
+    /// Имена работающих модулей. Ключ — rawValue: в равенство `Name` входит и сочетание по умолчанию.
+    private static var live: [String: KeyboardShortcuts.Name] = [:]
+
+    /// Модуль запущен: его сочетания регистрируются (после разовой подписки onKeyDown/onKeyUp).
+    public static func enable(_ names: [KeyboardShortcuts.Name]) {
+        for n in names { live[n.rawValue] = n }
+        KeyboardShortcuts.enable(names)
+    }
+
+    /// Модуль остановлен: его сочетания отпускаются.
+    public static func disable(_ names: [KeyboardShortcuts.Name]) {
+        for n in names { live[n.rawValue] = nil }
+        release(names)
+    }
+
+    /// Должно ли сочетание сейчас держаться: модуль работает или это хоткей приложения (держится всегда).
+    public static func isLive(_ name: KeyboardShortcuts.Name) -> Bool {
+        live[name.rawValue] != nil || app.contains { $0.name.rawValue == name.rawValue }
+    }
+
+    /// Отпустить сочетания неработающих имён. Recorder и setShortcut регистрируют новое сочетание всегда —
+    /// звать после записи сочетания.
+    public static func settle(_ names: [KeyboardShortcuts.Name]) {
+        release(names.filter { !isLive($0) })
+    }
+
+    /// Отпустить сочетания имён, кроме тех, что стоят и на работающем имени (регистрация общая на сочетание).
+    private static func release(_ names: [KeyboardShortcuts.Name]) {
+        let held = Set((Array(live.values) + app.map(\.name)).compactMap { KeyboardShortcuts.getShortcut(for: $0) })
+        KeyboardShortcuts.disable(names.filter { n in
+            KeyboardShortcuts.getShortcut(for: n).map { !held.contains($0) } ?? false
+        })
+    }
 }

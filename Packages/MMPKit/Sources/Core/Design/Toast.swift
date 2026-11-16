@@ -49,7 +49,7 @@ public final class Toasts {
     /// Новое сообщение сразу заменяет предыдущее.
     public func show(_ text: String, symbol: String = "checkmark.circle.fill", tint: Color = Palette.success,
                      wings: ToastWings? = nil, on target: NSScreen? = nil) {
-        let screen = target ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = target ?? NSScreen.underMouse
         let message = ToastMessage(text: text, symbol: symbol, tint: tint, wings: wings)
         if let s = screen, let presenter, presenter.present(message, on: s) {
             hideWork?.cancel()
@@ -103,6 +103,14 @@ struct ToastView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+extension NSScreen {
+    /// Экран под курсором, иначе главный. NSMouseInRect, а не frame.contains: курсор на верхней кромке
+    /// (maxY) тоже на экране.
+    public static var underMouse: NSScreen? {
+        NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
     }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import KeyboardShortcuts
 
 /// Экспорт, импорт и автобэкап настроек одним JSON-файлом.
 /// В файл попадают все наши ключи UserDefaults, кроме служебных (`internal.`) и системных (`NS…`, `Apple…`, `com.apple.`).
@@ -137,7 +138,17 @@ import AppKit
             throw ModuleError("Файл из более новой версии приложения (формат \(file.format)). Обнови приложение.")
         }
         let d = UserDefaults.standard
+        // Сочетания KeyboardShortcuts регистрируются при записи через библиотеку, а мы пишем ключи напрямую:
+        // старые сочетания отпускаем до записи, новые регистрируем после — только у тех, что держались
+        // или чей модуль работает.
+        let prefix = "KeyboardShortcuts_"
+        let stored = d.persistentDomain(forName: Log.subsystem)?.keys.filter { $0.hasPrefix(prefix) } ?? []
+        let names = Set(stored + file.settings.keys.filter { $0.hasPrefix(prefix) })
+            .map { KeyboardShortcuts.Name(String($0.dropFirst(prefix.count))) }
+        let live = names.filter { KeyboardShortcuts.isEnabled(for: $0) || Hotkeys.isLive($0) }
+        KeyboardShortcuts.disable(names)
         for (k, v) in file.settings where Self.isExportable(k) { d.set(v.any, forKey: k) }
+        KeyboardShortcuts.enable(live)
         log.notice("Импортировано ключей: \(file.settings.count)")
         return file.settings.count
     }

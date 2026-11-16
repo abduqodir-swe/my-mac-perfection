@@ -117,9 +117,17 @@ final class ClipboardPanelController {
 
     private static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
 
+    /// Латинская буква по коду клавиши (ANSI).
+    private static let letters: [UInt16: String] = [
+        0: "a", 11: "b", 8: "c", 2: "d", 14: "e", 3: "f", 5: "g", 4: "h", 34: "i", 38: "j", 40: "k", 37: "l", 46: "m",
+        45: "n", 31: "o", 35: "p", 12: "q", 15: "r", 1: "s", 17: "t", 32: "u", 9: "v", 13: "w", 7: "x", 16: "y", 6: "z",
+    ]
+
     private func key(_ e: NSEvent) -> Bool {
         let m = e.modifierFlags.intersection([.command, .option, .shift, .control])
-        let chars = e.charactersIgnoringModifiers?.lowercased() ?? ""
+        // В русской раскладке здесь «с» вместо «c» — тогда буква по коду клавиши.
+        var chars = e.charactersIgnoringModifiers?.lowercased() ?? ""
+        if !chars.allSatisfy(\.isASCII), let latin = Self.letters[e.keyCode] { chars = latin }
 
         if let pending = model.confirmClear {
             if e.keyCode == 36 || e.keyCode == 76 {

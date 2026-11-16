@@ -44,11 +44,13 @@ public final class ClipboardModule: Module {
                 MainActor.assumeIsolated { if ClipPrefs.clearOnQuit { self?.store.clear(includingPinned: false) } }
             }
         }
+        Hotkeys.enable(hotkeys.map(\.name))
         return .running
     }
 
     public func deactivate() {
         running = false
+        Hotkeys.disable(hotkeys.map(\.name))
         monitor.stop()
         panel.close()
     }
@@ -203,7 +205,7 @@ struct ClipboardSettingsView: View {
                     EmptyView()
                 } trailing: {
                     HStack(spacing: Spacing.s) {
-                        KeyboardShortcuts.Recorder(for: .clipboardHistory)
+                        KeyboardShortcuts.Recorder(for: .clipboardHistory) { _ in Hotkeys.settle([.clipboardHistory]) }
                         Button("Открыть") { module.openPanel() }.buttonStyle(.secondary)
                     }
                 }
@@ -265,7 +267,7 @@ struct ClipboardSettingsView: View {
                 Row("Тост при копировании", subtitle: "«Скопировано» вверху экрана") { EmptyView() } trailing: { toggle($copyToast) }
                 Row("Чистить ссылки от трекинга", subtitle: "utm_*, fbclid, gclid, si у YouTube и другие — прямо в буфере") { EmptyView() } trailing: { toggle($cleanLinks) }
                 Row("Вставить без форматирования", subtitle: "Глобальный хоткей для текущего буфера") { EmptyView() } trailing: {
-                    KeyboardShortcuts.Recorder(for: .pastePlain)
+                    KeyboardShortcuts.Recorder(for: .pastePlain) { _ in Hotkeys.settle([.pastePlain]) }
                 }
             }
             group("Конфиденциальность") {

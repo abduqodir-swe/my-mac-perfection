@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import ApplicationServices
+import Capture
 import Clipboard
 import Core
 import Input
@@ -114,6 +115,9 @@ enum DebugCommands {
                                    windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1)?
                     .cgEvent?.post(tap: .cghidEventTap)
             }
+        case "cap":
+            // cap full | area | text | window | areaat x y w h | pin <путь> | thumb <путь> | cancel
+            (ModuleRegistry.shared.module("capture") as? CaptureModule)?.debug(arg, log: log)
         case "win":
             // win zoom | at x y | frame | dock minimize|hide|cycle | restore | close — над передним приложением
             (ModuleRegistry.shared.module("windows") as? WindowsModule)?.debug(arg, log: log)

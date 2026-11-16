@@ -20,6 +20,7 @@ let package = Package(
         .library(name: "Clipboard", targets: ["Clipboard"]),
         .library(name: "Notch", targets: ["Notch"]),
         .library(name: "Windows", targets: ["Windows"]),
+        .library(name: "Capture", targets: ["Capture"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
@@ -53,6 +54,11 @@ let package = Package(
         ),
         .target(
             name: "Windows",
+            dependencies: ["Core", "KeyboardShortcuts"],
+            swiftSettings: isolation
+        ),
+        .target(
+            name: "Capture",
             dependencies: ["Core", "KeyboardShortcuts"],
             swiftSettings: isolation
         ),

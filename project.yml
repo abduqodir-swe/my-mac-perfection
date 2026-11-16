@@ -51,6 +51,8 @@ targets:
         product: Notch
       - package: MMPKit
         product: Windows
+      - package: MMPKit
+        product: Capture
     info:
       path: App/Resources/Info.plist
       properties:

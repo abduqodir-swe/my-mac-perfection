@@ -5,7 +5,7 @@ import Foundation
 nonisolated enum Simulators {
     /// simctl из выбранного Xcode. Через xcrun не идём: на Mac без инструментов он открывает окно установки.
     static var tool: String? {
-        guard let dev = run("/usr/bin/xcode-select", ["-p"]).flatMap({ String(data: $0, encoding: .utf8) })?
+        guard let dev = Proc.run("/usr/bin/xcode-select", ["-p"]).flatMap({ String(data: $0, encoding: .utf8) })?
             .trimmingCharacters(in: .whitespacesAndNewlines), !dev.isEmpty else { return nil }
         let path = dev + "/usr/bin/simctl"
         return FileManager.default.isExecutableFile(atPath: path) ? path : nil
@@ -36,12 +36,12 @@ nonisolated enum Simulators {
 
     static func devices(_ tool: String) -> [String: [Device]] {
         struct List: Decodable { let devices: [String: [Device]] }
-        guard let d = run(tool, ["list", "devices", "-j"]) else { return [:] }
+        guard let d = Proc.run(tool, ["list", "devices", "-j"]) else { return [:] }
         return (try? JSONDecoder().decode(List.self, from: d))?.devices ?? [:]
     }
 
     static func runtimes(_ tool: String) -> [Runtime] {
-        guard let d = run(tool, ["runtime", "list", "-j"]) else { return [] }
+        guard let d = Proc.run(tool, ["runtime", "list", "-j"]) else { return [] }
         return ((try? JSONDecoder().decode([String: Runtime].self, from: d)) ?? [:]).values.map { $0 }
     }
 
@@ -96,11 +96,11 @@ nonisolated enum Simulators {
                 let now = devices(tool).values.flatMap { $0 }.first { $0.udid == udid }
                 guard let now else { deleted.append(item); continue }
                 guard now.state == "Shutdown" else { failed.append((item.title, "Симулятор запущен")); continue }
-                _ = run(tool, ["delete", udid], timeout: 60)
+                _ = Proc.run(tool, ["delete", udid], timeout: 60)
                 let still = devices(tool).values.flatMap { $0 }.contains { $0.udid == udid }
                 if still { failed.append((item.title, "simctl не удалил")) } else { deleted.append(item) }
             case let .simRuntime(id):
-                _ = run(tool, ["runtime", "delete", id], timeout: 60)
+                _ = Proc.run(tool, ["runtime", "delete", id], timeout: 60)
                 // Команда возвращается сразу — ждём, пока среда пропадёт из списка (до минуты).
                 var gone = false
                 for _ in 0..<60 {
@@ -140,7 +140,10 @@ nonisolated enum Simulators {
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f.date(from: s)
     }
+}
 
+/// Внешние программы (simctl, codesign): запустить и дождаться.
+nonisolated enum Proc {
     /// Запустить и дождаться (не дольше `timeout`); вывод — stdout.
     static func run(_ path: String, _ args: [String], timeout: TimeInterval = 20) -> Data? {
         let p = Process()

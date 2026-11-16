@@ -103,7 +103,7 @@ public final class CleanerModule: Module {
                 let made = await Task.detached { () -> String? in
                     guard let tool = Simulators.tool,
                           let rt = Simulators.runtimes(tool).first?.runtimeIdentifier,
-                          let d = Simulators.run(tool, ["create", "MMP selftest", "iPhone 17 Pro", rt]) else { return nil }
+                          let d = Proc.run(tool, ["create", "MMP selftest", "iPhone 17 Pro", rt]) else { return nil }
                     return String(data: d, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
                 }.value
                 guard let udid = made else { log.notice("clean: симулятор не создан"); return }
@@ -139,6 +139,24 @@ public final class CleanerModule: Module {
                     log.notice("sizes: \(SafePaths.short(path), privacy: .public) — было \(plain) (\(String(format: "%.2f", tp), privacy: .public) с), стало \(new) (\(String(format: "%.2f", tn), privacy: .public) с)")
                 }
             }
+        case "uninstalltest": Task.detached { Self.uninstalltest(log: log) }
+        case "apps":
+            // apps — список приложений (имена, без размеров данных), для проверки каталога
+            Task.detached {
+                let t = Date()
+                let list = AppCatalog.apps()
+                log.notice("clean: приложений \(list.count) за \(String(format: "%.1f", Date().timeIntervalSince(t)), privacy: .public) с: \(list.prefix(40).map { "\($0.name)\($0.appStore ? "*" : "")" }.joined(separator: ", "), privacy: .public)")
+            }
+        case "leftovers":
+            // leftovers <имя приложения> — что нашлось (без полного доступа — песочницы закрыты)
+            let name = p.dropFirst().joined(separator: " ")
+            let fda = PermissionCenter.shared.states[.fullDiskAccess] == .granted
+            Task.detached {
+                guard let app = AppCatalog.apps(sizes: false).first(where: { $0.name == name }) else { log.notice("clean: нет \(name, privacy: .public)"); return }
+                for l in Leftovers.find(for: app, fullDiskAccess: fda) {
+                    log.notice("clean: \(l.kind.title, privacy: .public) \(SafePaths.short(l.url.path), privacy: .public) \(Bytes.text(l.size), privacy: .public) точно=\(l.exact) пароль=\(l.needsAdmin) закрыто=\(l.locked)")
+                }
+            }
         case "filetest":
             // filetest <папка> — искусственный дом: большие файлы, дубликаты, клоны, ссылки, медиатеки
             guard p.count > 1 else { return }
@@ -166,6 +184,47 @@ public final class CleanerModule: Module {
             log.notice("clean: тестовые папки убраны")
         default: log.notice("clean: неизвестная команда \(arg, privacy: .public)")
         }
+    }
+
+    /// Ненастоящее приложение в ~/Applications и его хвосты (и похожие, но чужие имена): поиск, проверка путей,
+    /// в Корзину и обратно, уборка.
+    private nonisolated static func uninstalltest(log: Logger) {
+        let fm = FileManager.default
+        let home = SafePaths.home
+        let app = home.appendingPathComponent("Applications/MMP Selftest.app")
+        let made = [app.path,
+                    "Library/Application Support/local.mmp.selftest", "Library/Application Support/MMP Selftest",
+                    "Library/Caches/local.mmp.selftest", "Library/Saved Application State/local.mmp.selftest.savedState",
+                    "Library/Application Support/local.mmp.selftestX", "Library/Caches/MMP Selftest Helper"]
+            .map { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : home.appendingPathComponent($0) }
+        let files = ["Library/Preferences/local.mmp.selftest.plist", "Library/LaunchAgents/local.mmp.selftest.helper.plist",
+                     "Library/Preferences/local.mmp.selftestX.plist"].map { home.appendingPathComponent($0) }
+        func cleanup() {
+            for u in made + files { try? fm.removeItem(at: u) }
+        }
+        cleanup()
+        for d in made { try? fm.createDirectory(at: d, withIntermediateDirectories: true) }
+        try? fm.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        let info: [String: Any] = ["CFBundleIdentifier": "local.mmp.selftest", "CFBundleName": "MMP Selftest", "CFBundlePackageType": "APPL"]
+        (info as NSDictionary).write(to: app.appendingPathComponent("Contents/Info.plist"), atomically: true)
+        for u in files { try? Data("x".utf8).write(to: u) }
+        for d in made.dropFirst() { try? Data(repeating: 1, count: 1_000_000).write(to: d.appendingPathComponent("blob")) }
+
+        guard let a = AppCatalog.app(app) else { log.notice("uninstall: приложение не прочитано"); cleanup(); return }
+        let found = Leftovers.find(for: a, fullDiskAccess: false)
+        for l in found { log.notice("uninstall: найдено \(l.kind.title, privacy: .public) \(SafePaths.short(l.url.path), privacy: .public) точно=\(l.exact)") }
+        let decoysFound = found.contains { $0.url.lastPathComponent.contains("selftestX") || $0.url.lastPathComponent.contains("Helper") }
+        log.notice("uninstall: похожие чужие имена найдены=\(decoysFound) (должно быть false)")
+        // Подделка: чужой файл под видом хвоста — проверка путей должна отказать.
+        let forged = Leftover(url: home.appendingPathComponent("Library/Preferences/local.mmp.selftestX.plist"), kind: .data, exact: true,
+                              size: 0, needsAdmin: false, locked: false)
+        log.notice("uninstall: подделка отклонена=\((try? UninstallGate.check(forged, app: a, groups: [])) == nil)")
+        let out = Uninstall.run(found + [forged], app: a)
+        log.notice("uninstall: в Корзину \(out.trash.moved.count), отказ \(out.trash.failed.count), нужен пароль \(out.admin.count); приложение ушло=\(!fm.fileExists(atPath: app.path))")
+        let back = TrashMover.restore(CleanRecord(date: Date(), entries: out.trash.moved, undone: false))
+        log.notice("uninstall: возвращено \(back.moved.count) из \(out.trash.moved.count); приложение на месте=\(fm.fileExists(atPath: app.path))")
+        cleanup()
+        log.notice("uninstall: убрано за собой, осталось \((made + files).filter { fm.fileExists(atPath: $0.path) }.count)")
     }
 
     private nonisolated static func filetest(_ home: URL, log: Logger) async {

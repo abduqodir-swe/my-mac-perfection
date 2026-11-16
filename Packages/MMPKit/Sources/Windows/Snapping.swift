@@ -18,6 +18,9 @@ final class Snapping {
     /// Окно действительно едет за мышью.
     private var dragging = false
     private var zone: WindowLayout?
+    /// Карта раскладок у выреза и плитка под курсором.
+    private let map = LayoutMap.shared
+    private var mapTarget: LayoutTarget?
     private var lastCheck = Date.distantPast
 
     init(log: Logger) { self.log = log }
@@ -52,7 +55,7 @@ final class Snapping {
 
     func mouseDragged(at p: CGPoint, flags: CGEventFlags) {
         guard let candidate else { return }
-        if flags.contains(.maskAlternate) { hideZone(); return }
+        if flags.contains(.maskAlternate) { hideZone(); closeMap(); return }
         // AX дорогой — не чаще 40 раз в секунду.
         guard Date().timeIntervalSince(lastCheck) > 0.025 else { return }
         lastCheck = Date()
@@ -69,6 +72,15 @@ final class Snapping {
 
     func mouseUp(at p: CGPoint) {
         defer { candidate = nil; dragging = false }
+        if map.isOpen {
+            let target = mapTarget
+            mapTarget = nil
+            map.close(dropped: target != nil)
+            guard dragging, let target, let candidate, let f = AX.frame(candidate.window),
+                  let (_, v) = Self.screen(at: p) else { overlay.hide(); return }
+            dropFromMap(candidate.window, frame: f, original: candidate.frame, target: target, visible: v)
+            return
+        }
         guard dragging, let zone, let candidate, let f = AX.frame(candidate.window) else { hideZone(); return }
         let target = overlay.zoneRect
         overlay.snap()
@@ -80,6 +92,27 @@ final class Snapping {
         MagnetMove.run(candidate.window, size: target.size, from: start, to: target.origin, back: back)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Haptics.tap() }
         log.info("Окна: прилипание \(zone.rawValue, privacy: .public)")
+    }
+
+    /// Окно отпустили над плиткой карты: размер — сразу, затем магнит по прямой к месту.
+    private func dropFromMap(_ w: AXUIElement, frame f: CGRect, original: CGRect, target: LayoutTarget, visible v: CGRect) {
+        let rect = target.rect(in: v, current: original)
+        overlay.snap()
+        LayoutEngine.shared.remember(w, original)
+        let start = CGPoint(x: min(max(f.minX, v.minX), v.maxX - rect.width),
+                            y: min(max(f.minY, v.minY), v.maxY - rect.height))
+        let d = CGVector(dx: rect.minX - start.x, dy: rect.minY - start.y)
+        let len = hypot(d.dx, d.dy)
+        let back = len > 1 ? CGVector(dx: -d.dx / len * 31, dy: -d.dy / len * 31) : CGVector(dx: 0, dy: 31)
+        MagnetMove.run(w, size: rect.size, from: start, to: rect.origin, back: back)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Haptics.tap() }
+        log.info("Окна: с карты \(target.id, privacy: .public)")
+    }
+
+    private func closeMap() {
+        guard map.isOpen else { return }
+        map.close()
+        mapTarget = nil
     }
 
     func debugZone(_ name: String) {
@@ -112,6 +145,32 @@ final class Snapping {
 
     private func update(zoneAt p: CGPoint) {
         guard let (screen, v) = Self.screen(at: p) else { return }
+        // Карта у выреза: пока курсор над ней, края экрана не работают.
+        if LayoutMap.isEnabled {
+            if map.isOpen {
+                if map.keeps(p) {
+                    let t = map.hover(p)
+                    if t != mapTarget {
+                        mapTarget = t
+                        if let t {
+                            overlay.show(t.rect(in: v, current: candidate?.frame ?? v), on: screen)
+                            Haptics.tap()
+                        } else {
+                            overlay.hide()
+                        }
+                    }
+                    return
+                }
+                closeMap()
+                overlay.hide()
+            } else if LayoutMap.triggers(p, on: screen) {
+                zone = nil
+                overlay.hide()
+                map.open(on: screen)
+                Haptics.tap()
+                return
+            }
+        }
         let next = Self.zone(at: p, screen: screen)
         guard next != zone else { return }
         zone = next

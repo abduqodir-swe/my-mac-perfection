@@ -137,6 +137,26 @@ public final class WindowsModule: Module {
                 if let r = AX.frame(box.element) { log.notice("magnetself: x=\(Int(r.minX)) w=\(Int(r.width))") }
                 WindowAnimator.animate(box.element, from: AX.frame(box.element) ?? f, to: f, duration: 0.3)
             }
+        case "map":
+            // map <strip|mini|columns|fan> — показать карту у выреза; map off — закрыть
+            if p.count > 1, let s = LayoutMapStyle(rawValue: p[1]) {
+                let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
+                if let screen { LayoutMap.shared.open(on: screen, style: s) }
+                log.notice("map: окно \(LayoutMap.shared.debugWindowNumber) плиток \(LayoutMap.shared.model.tiles.count)")
+            } else {
+                LayoutMap.shared.close()
+            }
+        case "mapext":
+            // mapext <вид> — карта на экране без челки
+            if p.count > 1, let s = LayoutMapStyle(rawValue: p[1]),
+               let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top == 0 }) {
+                LayoutMap.shared.open(on: screen, style: s)
+            }
+        case "maphover":
+            // maphover <номер плитки>
+            if p.count > 1, let i = Int(p[1]) { LayoutMap.shared.debugHover(i) }
+        case "mappreview":
+            LayoutMap.shared.preview(LayoutMapStyle(rawValue: p.count > 1 ? p[1] : "") ?? LayoutMap.style)
         case "zone":
             // zone <layout> | zone off — показать зону прилипания на экране под курсором
             snapping?.debugZone(p.count > 1 ? p[1] : "off")
@@ -227,9 +247,10 @@ struct WindowsSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
-            WindowSection(title: "Прилипание к краям", summary: "Тащишь окно к краю — проступает зона, отпустил — окно примагничивается. Углы — четверти, верх — весь экран. С ⌥ — не прилипает",
+            WindowSection(title: "Прилипание к краям", summary: "Тащишь окно к краю — проступает зона, отпустил — окно примагничивается. Углы — четверти, верх — весь экран, вырез — карта раскладок. С ⌥ — не прилипает",
                           symbol: "rectangle.inset.filled.and.cursorarrow", isOn: $snapOn) {
                 SystemTilingNote()
+                LayoutMapSettings()
             }
             WindowSection(title: "Раскладки хоткеями", summary: "Половины, четверти, трети, центр, соседний монитор. Повторное нажатие половины: ½ → ⅔ → ⅓",
                           symbol: "rectangle.split.2x2", isOn: $layoutsOn) {
@@ -362,6 +383,75 @@ struct SystemTilingNote: View {
             while !Task.isCancelled {
                 on = Snapping.systemTilingEnabled
                 try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}
+
+/// Карта раскладок у выреза: вкл/выкл, вид (выпадающее меню), показ и свои сетки.
+struct LayoutMapSettings: View {
+    @AppStorage(LayoutMap.enabledKey) private var mapOn = true
+    @AppStorage(LayoutMap.styleKey) private var style = LayoutMapStyle.columns.rawValue
+    @State private var zones = CustomZones.all
+    @State private var editing = false
+
+    var body: some View {
+        let tint = ModuleColor.windows.color
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Card {
+                Row("Карта раскладок у выреза") {
+                    IconTile("rectangle.3.group", color: tint, size: 24)
+                } trailing: {
+                    Toggle("", isOn: $mapOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                        .accessibilityLabel("Карта раскладок у выреза")
+                }
+                if mapOn {
+                    Row("Вид карты") {
+                        IconTile("square.grid.2x2", color: tint, size: 24)
+                    } trailing: {
+                        HStack(spacing: Spacing.s) {
+                            Picker("", selection: $style) {
+                                ForEach(LayoutMapStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                            }
+                            .pickerStyle(.menu).labelsHidden().fixedSize()
+                            Button("Показать") { LayoutMap.shared.preview(LayoutMapStyle(rawValue: style) ?? .columns) }
+                                .buttonStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            if mapOn {
+                SectionLabel("Мои зоны")
+                Card {
+                    ForEach(zones) { z in
+                        Row(z.title) {
+                            ZoneGlyph(unit: z.unit, active: true).frame(width: 30, height: 20)
+                        } trailing: {
+                            Button {
+                                zones.removeAll { $0.id == z.id }
+                                CustomZones.all = zones
+                            } label: {
+                                Image(systemName: "trash").foregroundStyle(Palette.textSecondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Удалить зону")
+                        }
+                    }
+                    if editing {
+                        GridEditor(onSave: { z in
+                            zones.append(z)
+                            CustomZones.all = zones
+                            editing = false
+                        }, onCancel: { editing = false })
+                        .padding(Spacing.m)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Button("Новая зона") { editing = true }
+                            .buttonStyle(.secondary)
+                            .padding(Spacing.m)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             }
         }
     }

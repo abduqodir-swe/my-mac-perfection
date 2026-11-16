@@ -40,13 +40,9 @@ final class ThumbnailCenter {
     static let lifetime: TimeInterval = 6
     static let width: CGFloat = 232
 
-    static func size(for shot: Shot) -> CGSize {
-        let a = max(CGFloat(shot.image.width) / max(CGFloat(shot.image.height), 1), 0.2)
-        var w = width, h = w / a
-        if h > 190 { h = 190; w = max(h * a, 120) }
-        if h < 84 { h = 84 }
-        return CGSize(width: w.rounded(), height: h.rounded())
-    }
+    /// Миниатюра всегда одной формы (решение автора): снимок любой формы заполняет её с обрезкой.
+    static let cardSize = CGSize(width: 232, height: 134)
+    static func size(for shot: Shot) -> CGSize { cardSize }
 
     func show(_ shot: Shot) {
         let model = CardModel(.shot(shot))
@@ -200,21 +196,12 @@ struct CardView: View {
                     .clipped()
                 if model.hover {
                     Color.black.opacity(0.62)
-                    if g.size.height < 130 {
-                        // Низкая карточка — один ряд значков, крестик — первым в ряду.
-                        HStack(spacing: 6) {
-                            closeButton.frame(width: 22)
-                            buttons(shot, compact: true)
-                        }
-                        .padding(8)
-                    } else {
-                        VStack(spacing: 6) {
-                            HStack { closeButton; Spacer() }.frame(height: 20)
-                            HStack(spacing: 6) { buttons(shot, compact: false, range: 0..<2) }
-                            HStack(spacing: 6) { buttons(shot, compact: false, range: 2..<4) }
-                        }
-                        .padding(8)
+                    VStack(spacing: 6) {
+                        HStack { closeButton; Spacer() }.frame(height: 20)
+                        HStack(spacing: 6) { buttons(shot, range: 0..<2) }
+                        HStack(spacing: 6) { buttons(shot, range: 2..<4) }
                     }
+                    .padding(8)
                 }
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -226,7 +213,7 @@ struct CardView: View {
         }
     }
 
-    @ViewBuilder private func buttons(_ shot: Shot, compact: Bool, range: Range<Int> = 0..<4) -> some View {
+    @ViewBuilder private func buttons(_ shot: Shot, range: Range<Int>) -> some View {
         let all: [(String, String, () -> Void)] = [
             (model.copied ? "checkmark" : "doc.on.doc", model.copied ? "Скопировано" : "Копировать", {
                 actions.copy(shot)
@@ -237,7 +224,7 @@ struct CardView: View {
             ("pencil.tip.crop.circle", "Править", { actions.edit(shot); onClose() }),
         ]
         ForEach(range, id: \.self) { i in
-            CardButton(symbol: all[i].0, title: compact ? nil : all[i].1, action: all[i].2)
+            CardButton(symbol: all[i].0, title: all[i].1, action: all[i].2)
                 .help(all[i].1)
                 .accessibilityLabel(all[i].1)
         }

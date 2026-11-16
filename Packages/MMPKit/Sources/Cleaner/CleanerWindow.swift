@@ -403,7 +403,7 @@ private struct BottomBar: View {
                     .disabled(model.cleaning)
             }
             if let m = model.message {
-                Text(m).font(Typo.caption).foregroundStyle(Palette.warning).lineLimit(1)
+                Text(m).font(Typo.caption).foregroundStyle(model.messageIsWarning ? Palette.warning : Palette.textSecondary).lineLimit(1)
             }
             Spacer()
             if let f = model.freed {
@@ -433,6 +433,12 @@ private struct BottomBar: View {
             .keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, Spacing.xxl).frame(height: 60)
+        .alert("Удалить насовсем?", isPresented: Binding(get: { model.askPermanent != nil }, set: { if !$0 { model.askPermanent = nil } })) {
+            Button("Удалить", role: .destructive) { model.confirmPermanent() }
+            Button("Отмена", role: .cancel) { model.askPermanent = nil }
+        } message: {
+            Text("Симуляторы и их среды удаляются не в Корзину — вернуть их будет нельзя. \((model.askPermanent ?? []).joined(separator: ", ")).")
+        }
     }
 }
 
@@ -482,6 +488,10 @@ private struct RowIcon: View {
     var body: some View {
         if let icon {
             Image(nsImage: icon).resizable().frame(width: 24, height: 24)
+        } else if case .simDevice = item.action {
+            IconTile("iphone", color: item.category.color, size: 24)
+        } else if case .simRuntime = item.action {
+            IconTile("square.stack.3d.up", color: item.category.color, size: 24)
         } else {
             IconTile(item.category.symbol, color: item.category.color, size: 24)
         }

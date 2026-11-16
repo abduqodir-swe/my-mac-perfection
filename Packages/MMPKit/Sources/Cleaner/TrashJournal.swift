@@ -27,7 +27,7 @@ nonisolated enum TrashMover {
     static func trash(_ items: [CleanItem]) -> TrashOutcome {
         var out = TrashOutcome()
         var done = Set<String>()
-        for item in items {
+        for item in items where item.action == .trash {
             for url in item.urls {
                 // Один файл может быть и в «Больших», и в «Дубликатах» — второй раз не трогаем.
                 guard done.insert(url.path).inserted else { continue }

@@ -24,6 +24,15 @@ nonisolated enum CleanCategory: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Как убирать: в Корзину или (симуляторы) через simctl — насовсем.
+nonisolated enum CleanAction: Sendable, Hashable {
+    case trash
+    case simDevice(String)
+    case simRuntime(String)
+
+    var isPermanent: Bool { self != .trash }
+}
+
 /// Насколько уверены, что удалить можно: «Безопасно» отмечено сразу, «Проверь» — только руками.
 nonisolated enum Safety: Sendable {
     case safe, review
@@ -43,12 +52,14 @@ nonisolated struct CleanItem: Identifiable, Sendable, Hashable {
     let bundleID: String?
     /// Дубликаты: все копии группы (в `urls` — все, кроме оставляемой).
     var copies: [URL] = []
+    var action: CleanAction = .trash
 
     /// Файлы пользователя (большие, дубликаты) — своя проверка путей, не как у кешей.
     var isUserFile: Bool { category == .large || category == .duplicates }
 
-    init(category: CleanCategory, title: String, reason: String, safety: Safety, urls: [URL], bundleID: String? = nil, size: Int64 = 0) {
-        id = urls.map(\.path).joined(separator: "|")
+    init(category: CleanCategory, title: String, reason: String, safety: Safety, urls: [URL], bundleID: String? = nil, size: Int64 = 0,
+         key: String? = nil) {
+        id = key ?? urls.map(\.path).joined(separator: "|")
         self.category = category
         self.title = title
         self.reason = reason

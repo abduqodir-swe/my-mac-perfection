@@ -97,6 +97,33 @@ public final class CleanerModule: Module {
                 window.model.debugShow(large + dups, section: .category(p.count > 2 && p[2] == "large" ? .large : .duplicates))
                 window.model.selected = []
             }
+        case "simdemo":
+            // simdemo — создать временный симулятор, показать его одной строкой и нажать «Очистить» (вопрос «насовсем?»)
+            Task {
+                let made = await Task.detached { () -> String? in
+                    guard let tool = Simulators.tool,
+                          let rt = Simulators.runtimes(tool).first?.runtimeIdentifier,
+                          let d = Simulators.run(tool, ["create", "MMP selftest", "iPhone 17 Pro", rt]) else { return nil }
+                    return String(data: d, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                }.value
+                guard let udid = made else { log.notice("clean: симулятор не создан"); return }
+                var item = CleanItem(category: .dev, title: "Симулятор: MMP selftest", reason: "Самопроверка · удалится насовсем",
+                                     safety: .review, urls: [SafePaths.home.appendingPathComponent("Library/Developer/CoreSimulator/Devices/\(udid)")],
+                                     size: 3_000_000)
+                item.action = .simDevice(udid)
+                window.model.debugShow([item], section: .category(.dev))
+                log.notice("clean: тестовый симулятор \(udid, privacy: .public)")
+                try? await Task.sleep(for: .milliseconds(400))
+                window.model.clean()
+                log.notice("clean: вопрос насовсем \(self.window.model.askPermanent?.joined(separator: ", ") ?? "нет", privacy: .public)")
+            }
+        case "confirm": window.model.confirmPermanent()
+        case "simlist":
+            // simlist — есть ли ещё тестовый симулятор
+            Task.detached {
+                let names = Simulators.tool.map { Simulators.devices($0).values.flatMap { $0 }.map(\.name) } ?? []
+                log.notice("clean: симуляторы \(names.joined(separator: ", "), privacy: .public)")
+            }
         case "filetest":
             // filetest <папка> — искусственный дом: большие файлы, дубликаты, клоны, ссылки, медиатеки
             guard p.count > 1 else { return }

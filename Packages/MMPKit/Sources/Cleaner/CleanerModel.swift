@@ -10,7 +10,7 @@ nonisolated enum Scanner {
     static func run() -> AsyncStream<CleanItem> {
         AsyncStream { cont in
             let task = Task.detached(priority: .userInitiated) {
-                let all = Rules.candidates()
+                let all = Rules.candidates() + Simulators.items()
                 await withTaskGroup(of: CleanItem?.self) { g in
                     var next = 0
                     func add() {
@@ -20,7 +20,7 @@ nonisolated enum Scanner {
                         g.addTask {
                             guard !Task.isCancelled else { return nil }
                             var c = item
-                            c.size = Sizer.size(of: c.urls)
+                            if c.size == 0 { c.size = Sizer.size(of: c.urls) }
                             return c.size >= minSize ? c : nil
                         }
                     }
@@ -80,7 +80,18 @@ enum CleanSection: Hashable {
     var freed: Int64?
     /// Приложения, которые надо закрыть перед очисткой (имена) — вопрос в окне.
     var askQuit: [String]?
+    /// Выбранное, что удалится насовсем (симуляторы), — вопрос перед очисткой.
+    var askPermanent: [String]?
+    @ObservationIgnored private var permanentConfirmed = false
+
+    func confirmPermanent() {
+        askPermanent = nil
+        permanentConfirmed = true
+        clean()
+    }
     var message: String?
+    /// Сообщение — о проблеме (жёлтым), а не просто итог.
+    var messageIsWarning = false
     /// Что сейчас летит в Корзину (стайка иконок) и номер полёта.
     private(set) var flying: [CleanItem] = []
     private(set) var flightID = 0
@@ -270,6 +281,12 @@ enum CleanSection: Hashable {
     /// Начать: если что-то из выбранного принадлежит запущенным приложениям — сначала вопрос.
     func clean() {
         guard !cleaning, !scanning, !selectedItems.isEmpty else { return }
+        // Насовсем (симуляторы) — сначала отдельный вопрос.
+        let permanent = selectedItems.filter { $0.action.isPermanent }
+        if !permanent.isEmpty, !permanentConfirmed {
+            askPermanent = permanent.map(\.title)
+            return
+        }
         let running = runningApps(selectedItems)
         if running.isEmpty {
             Task { await perform(quit: false) }
@@ -282,7 +299,10 @@ enum CleanSection: Hashable {
     func perform(quit: Bool) async {
         askQuit = nil
         cleaning = true
-        defer { cleaning = false }
+        defer {
+            cleaning = false
+            permanentConfirmed = false
+        }
         var list = selectedItems
         let running = runningApps(list)
         if quit, !running.isEmpty {
@@ -307,6 +327,9 @@ enum CleanSection: Hashable {
             flightID += 1
         }
         let outcome = await Task.detached(priority: .userInitiated) { TrashMover.trash(chosen) }.value
+        let sims = chosen.filter { $0.action.isPermanent }
+        let simOut: (deleted: [CleanItem], failed: [(String, String)]) = sims.isEmpty ? ([], [])
+            : await Task.detached(priority: .userInitiated) { Simulators.delete(sims) }.value
         if animate {
             // Строки уходят, когда стайка долетела.
             let rest = Self.flightTime - Date().timeIntervalSince(started)
@@ -318,15 +341,21 @@ enum CleanSection: Hashable {
         undoable = journal.undoable
         let movedPaths = Set(outcome.moved.map { SafePaths.expand($0.original) })
         let gone = Set(chosen.filter { $0.urls.allSatisfy { movedPaths.contains($0.resolvingSymlinksInPath().path) || movedPaths.contains($0.path) } }.map(\.id))
-        items.removeAll { gone.contains($0.id) }
-        selected.subtract(gone)
-        freed = outcome.freed
+        let simGone = Set(simOut.deleted.map(\.id))
+        items.removeAll { gone.contains($0.id) || simGone.contains($0.id) }
+        selected.subtract(gone.union(simGone))
+        freed = outcome.freed > 0 ? outcome.freed : nil
         refreshDisk()
         var notes: [String] = []
         if !skipped.isEmpty { notes.append("пропущено открытых приложений: \(Set(skipped.compactMap(\.bundleID)).count)") }
         if !outcome.failed.isEmpty { notes.append("не удалось переместить: \(outcome.failed.count)") }
+        if !simOut.deleted.isEmpty {
+            notes.append("удалено насовсем: \(simOut.deleted.count), \(Bytes.text(simOut.deleted.reduce(0) { $0 + $1.size }))")
+        }
+        if !simOut.failed.isEmpty { notes.append("симуляторы не удалены: \(simOut.failed.map(\.1).joined(separator: "; "))") }
         message = notes.isEmpty ? nil : notes.joined(separator: ", ").capitalizedFirst
-        log("clean: в Корзину \(outcome.moved.count), \(Bytes.text(outcome.freed)); ошибок \(outcome.failed.count)")
+        messageIsWarning = !skipped.isEmpty || !outcome.failed.isEmpty || !simOut.failed.isEmpty
+        log("clean: в Корзину \(outcome.moved.count), \(Bytes.text(outcome.freed)); ошибок \(outcome.failed.count); насовсем \(simOut.deleted.count), не вышло \(simOut.failed.count)")
         for f in outcome.failed.prefix(5) { log("clean: не вышло \(f.path) — \(f.why)") }
     }
 

@@ -243,6 +243,7 @@ public final class CaptureModule: Module {
         case "pinclick":
             // pinclick — щелчок по последнему закреплённому снимку (событием в само окно) и его состояние
             pins.debugClick(log: log)
+        case "thumbhover": thumbs.debugHover()
         case "windows":
             log.notice("cap: миниатюра \(self.thumbs.debugWindowNumber) закреп \(self.pins.debugWindowNumber)")
         case "closeall":

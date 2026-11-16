@@ -144,6 +144,9 @@ final class ThumbnailCenter {
 
     func dismissAll() { entries.forEach { dismiss($0) } }
 
+    /// Самопроверка: навести курсор на верхнюю миниатюру.
+    func debugHover() { if let e = entries.first { e.model.hover = true; e.timer?.cancel() } }
+
     /// Самопроверка: номер окна верхней миниатюры.
     var debugWindowNumber: Int { entries.first?.panel.windowNumber ?? 0 }
 }
@@ -162,15 +165,8 @@ struct CardView: View {
             case .shot(let shot): shotBody(shot)
             case .text(let title, let text, let link): textBody(title, text, link)
             }
-            if model.hover {
-                Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 20, height: 20)
-                        .background(Circle().fill(Color.black.opacity(0.75)))
-                }
-                .buttonStyle(.plain)
-                .padding(7)
-                .accessibilityLabel("Закрыть")
+            if model.hover, case .text = model.kind {
+                closeButton.padding(7)
             }
         }
         .clipShape(shape)
@@ -183,32 +179,67 @@ struct CardView: View {
         .environment(\.colorScheme, .dark)
     }
 
+    private var closeButton: some View {
+        Button(action: onClose) {
+            Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(Color.black.opacity(0.75)))
+        }
+        .buttonStyle(.plain)
+        .help("Закрыть")
+        .accessibilityLabel("Закрыть")
+    }
+
     @ViewBuilder private func shotBody(_ shot: Shot) -> some View {
-        ZStack {
-            Color.black
-            Image(decorative: shot.image, scale: shot.scale).resizable().aspectRatio(contentMode: .fill)
-            if model.hover {
-                Color.black.opacity(0.5)
-                VStack(spacing: 6) {
-                    HStack(spacing: 6) {
-                        CardButton(symbol: model.copied ? "checkmark" : "doc.on.doc", title: model.copied ? "Скопировано" : "Копировать") {
-                            actions.copy(shot)
-                            withAnimation { model.copied = true }
+        GeometryReader { g in
+            ZStack {
+                // Картинка заполняет карточку и обрезается по ней — не раздвигает раскладку
+                // (у широкой низкой области она шире карточки, и кнопки уезжали за край).
+                Color.black
+                    .overlay { Image(decorative: shot.image, scale: shot.scale).resizable().aspectRatio(contentMode: .fill) }
+                    .clipped()
+                if model.hover {
+                    Color.black.opacity(0.62)
+                    if g.size.height < 130 {
+                        // Низкая карточка — один ряд значков, крестик — первым в ряду.
+                        HStack(spacing: 6) {
+                            closeButton.frame(width: 22)
+                            buttons(shot, compact: true)
                         }
-                        CardButton(symbol: "square.and.arrow.down", title: "Сохранить") { actions.save(shot); onClose() }
-                    }
-                    HStack(spacing: 6) {
-                        CardButton(symbol: "pin", title: "Закрепить") { actions.pin(shot); onClose() }
-                        CardButton(symbol: "pencil.tip.crop.circle", title: "Править") { actions.edit(shot); onClose() }
+                        .padding(8)
+                    } else {
+                        VStack(spacing: 6) {
+                            HStack { closeButton; Spacer() }.frame(height: 20)
+                            HStack(spacing: 6) { buttons(shot, compact: false, range: 0..<2) }
+                            HStack(spacing: 6) { buttons(shot, compact: false, range: 2..<4) }
+                        }
+                        .padding(8)
                     }
                 }
-                .padding(10)
             }
+            .frame(width: g.size.width, height: g.size.height)
         }
         .contentShape(Rectangle())
         .onDrag {
             let url = CaptureFiles.temporary(shot)
             return url.flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider()
+        }
+    }
+
+    @ViewBuilder private func buttons(_ shot: Shot, compact: Bool, range: Range<Int> = 0..<4) -> some View {
+        let all: [(String, String, () -> Void)] = [
+            (model.copied ? "checkmark" : "doc.on.doc", model.copied ? "Скопировано" : "Копировать", {
+                actions.copy(shot)
+                withAnimation { model.copied = true }
+            }),
+            ("square.and.arrow.down", "Сохранить", { actions.save(shot); onClose() }),
+            ("pin", "Закрепить", { actions.pin(shot); onClose() }),
+            ("pencil.tip.crop.circle", "Править", { actions.edit(shot); onClose() }),
+        ]
+        ForEach(range, id: \.self) { i in
+            CardButton(symbol: all[i].0, title: compact ? nil : all[i].1, action: all[i].2)
+                .help(all[i].1)
+                .accessibilityLabel(all[i].1)
         }
     }
 
@@ -234,18 +265,20 @@ struct CardView: View {
 
 struct CardButton: View {
     let symbol: String
-    let title: String
+    /// Без подписи — компактная кнопка-значок (низкая карточка).
+    let title: String?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 3) {
                 Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(1)
+                if let title { Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.16)))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

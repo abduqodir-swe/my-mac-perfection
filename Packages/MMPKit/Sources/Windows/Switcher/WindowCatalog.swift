@@ -20,7 +20,9 @@ struct SwitcherItem: Identifiable {
     let frame: CGRect
     let minimized: Bool
     let hidden: Bool
-    let window: AXUIElement
+    /// Окно на другом рабочем столе: AX его не отдаёт, есть только номер в WindowServer.
+    var otherSpace = false
+    let window: AXUIElement?
 
     var aspect: CGFloat { frame.height > 0 ? frame.width / frame.height : 1.6 }
     var label: String { title.isEmpty ? appName : title }
@@ -76,6 +78,33 @@ enum WindowCatalog {
                 items.append((item, onScreen ?? (100_000 + items.count)))
             }
         }
+        // Окна на других рабочих столах: AX отдаёт только окна текущего стола, берём их из WindowServer.
+        let known = Set(items.map(\.item.id))
+        let all = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        var candidates: [(CGWindowID, [String: Any])] = []
+        for w in all {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  let id = w[kCGWindowNumber as String] as? CGWindowID, !known.contains(id), order[id] == nil,
+                  let pid = w[kCGWindowOwnerPID as String] as? pid_t, let app = byPID[pid], !app.isHidden,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  (b["Width"] ?? 0) >= 120, (b["Height"] ?? 0) >= 80 else { continue }
+            candidates.append((id, w))
+        }
+        // Настоящее окно стола числится хотя бы на одном рабочем столе; спрятанные служебные — ни на одном.
+        let inSpace = SkyLight.windowsInSpaces(candidates.map(\.0))
+        for (i, (id, w)) in candidates.enumerated() where inSpace.contains(id) {
+            let pid = w[kCGWindowOwnerPID as String] as! pid_t
+            let app = byPID[pid]!
+            let b = w[kCGWindowBounds as String] as! [String: CGFloat]
+            let item = SwitcherItem(
+                id: id, pid: pid, appName: app.localizedName ?? "?", bundleID: app.bundleIdentifier,
+                icon: app.icon ?? NSWorkspace.shared.icon(for: .applicationBundle),
+                title: w[kCGWindowName as String] as? String ?? "",
+                frame: CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0),
+                minimized: false, hidden: false, otherSpace: true, window: nil)
+            items.append((item, 50_000 + i))
+        }
         return items.sorted { $0.rank < $1.rank }.map(\.item)
     }
 
@@ -83,17 +112,28 @@ enum WindowCatalog {
     /// Из фона `NSRunningApplication.activate` система может не выполнить — основной путь через AX.
     static func focus(_ item: SwitcherItem) {
         let app = NSRunningApplication(processIdentifier: item.pid)
+        guard let window = item.window else {
+            // Окно на другом столе: WindowServer сам переключит стол к нему; потом поднимаем его через AX.
+            if !SkyLight.focusWithoutRaise(pid: item.pid, window: item.id) { app?.activate() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                let axApp = AXUIElementCreateApplication(item.pid)
+                guard let w = AX.elements(axApp, kAXWindowsAttribute).first(where: { axWindowID($0) == item.id }) else { return }
+                AX.set(w, kAXMainAttribute, true)
+                AXUIElementPerformAction(w, kAXRaiseAction as CFString)
+            }
+            return
+        }
         if app?.isHidden == true { app?.unhide() }
-        if item.minimized { AX.set(item.window, kAXMinimizedAttribute, false) }
+        if item.minimized { AX.set(window, kAXMinimizedAttribute, false) }
         let axApp = AXUIElementCreateApplication(item.pid)
         AX.set(axApp, kAXFrontmostAttribute, true)
-        AX.set(item.window, kAXMainAttribute, true)
-        AXUIElementPerformAction(item.window, kAXRaiseAction as CFString)
+        AX.set(window, kAXMainAttribute, true)
+        AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         app?.activate()
     }
 
     static func close(_ item: SwitcherItem) {
-        if let b = AX.element(item.window, kAXCloseButtonAttribute) {
+        if let w = item.window, let b = AX.element(w, kAXCloseButtonAttribute) {
             AXUIElementPerformAction(b, kAXPressAction as CFString)
         }
     }
@@ -124,7 +164,7 @@ final class ThumbnailStore {
         task = Task { [weak self] in
             let content: SCShareableContent
             do {
-                content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+                content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
             } catch {
                 log.error("Переключатель: список окон для превью не получен: \(error.localizedDescription, privacy: .public)")
                 return

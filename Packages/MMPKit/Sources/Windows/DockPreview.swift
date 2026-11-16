@@ -21,8 +21,8 @@ final class DockPreview {
     static let enabledKey = ModuleDefaults(moduleID: "windows").key("dockPreview.enabled")
     static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
 
-    static let thumbHeight: CGFloat = 112
-    static let pad: CGFloat = 12
+    static let thumbHeight: CGFloat = 76
+    static let pad: CGFloat = 8
 
     let model = DockPreviewModel()
     private let log: Logger
@@ -103,12 +103,9 @@ final class DockPreview {
         guard let s = NSScreen.screens.first(where: { NSMouseInRect(m, $0.frame, false) }) else { return nil }
         // Полоса Dock у его края: размер иконки (с увеличением) и запас. Dock может прятаться — тогда
         // visibleFrame его не учитывает, поэтому считаем по настройкам Dock, а не по visibleFrame.
-        let d = UserDefaults(suiteName: "com.apple.dock")
-        let tile = CGFloat(d?.double(forKey: "tilesize") ?? 0).nonZero ?? 48
-        let large = (d?.bool(forKey: "magnification") ?? false) ? (CGFloat(d?.double(forKey: "largesize") ?? 0).nonZero ?? 64) : tile
-        let band = max(tile, large) + 24
+        let band = Self.dockBand
         let f = s.frame
-        let inDock: Bool = switch d?.string(forKey: "orientation") ?? "bottom" {
+        let inDock: Bool = switch UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation") ?? "bottom" {
         case "left": m.x <= f.minX + band
         case "right": m.x >= f.maxX - band
         default: m.y <= f.minY + band
@@ -146,11 +143,14 @@ final class DockPreview {
         }
         let size = Self.size(for: items, maxWidth: v.width - 40)
         let iconRect = NSRect(x: item.frame.minX, y: first - item.frame.maxY, width: item.frame.width, height: item.frame.height)
+        // Над всей полосой Dock (с увеличением иконок и подписью), чтобы не закрывать соседние иконки.
+        let band = Self.dockBand + 26
+        let f = screen.frame
         var origin: NSPoint
         switch edge {
-        case .leading: origin = NSPoint(x: iconRect.maxX + 6, y: iconRect.midY - size.height / 2)
-        case .trailing: origin = NSPoint(x: iconRect.minX - 6 - size.width, y: iconRect.midY - size.height / 2)
-        default: origin = NSPoint(x: iconRect.midX - size.width / 2, y: iconRect.maxY + 6)
+        case .leading: origin = NSPoint(x: max(iconRect.maxX, f.minX + band) + 8, y: iconRect.midY - size.height / 2)
+        case .trailing: origin = NSPoint(x: min(iconRect.minX, f.maxX - band) - 8 - size.width, y: iconRect.midY - size.height / 2)
+        default: origin = NSPoint(x: iconRect.midX - size.width / 2, y: max(iconRect.maxY, f.minY + band) + 8)
         }
         origin.x = min(max(origin.x, v.minX + 8), v.maxX - size.width - 8)
         origin.y = min(max(origin.y, screen.frame.minY + 4), v.maxY - size.height - 8)
@@ -185,9 +185,17 @@ final class DockPreview {
         }
     }
 
+    /// Толщина полосы Dock: иконка (с увеличением при наведении) и поля.
+    static var dockBand: CGFloat {
+        let d = UserDefaults(suiteName: "com.apple.dock")
+        let tile = CGFloat(d?.double(forKey: "tilesize") ?? 0).nonZero ?? 48
+        let large = (d?.bool(forKey: "magnification") ?? false) ? (CGFloat(d?.double(forKey: "largesize") ?? 0).nonZero ?? 64) : tile
+        return max(tile, large) + 24
+    }
+
     static func size(for items: [SwitcherItem], maxWidth: CGFloat) -> CGSize {
-        let w = items.reduce(CGFloat(0)) { $0 + thumbSize($1, height: thumbHeight).width + 16 } + CGFloat(items.count - 1) * 4
-        return CGSize(width: min(w + 2 * pad, maxWidth), height: thumbHeight + 16 + 24 + 2 * pad + 22)
+        let w = items.reduce(CGFloat(0)) { $0 + thumbSize($1, height: thumbHeight).width + 12 } + CGFloat(items.count - 1) * 4
+        return CGSize(width: min(w + 2 * pad + 2, maxWidth), height: thumbHeight + 12 + 20 + 2 * pad + 20)
     }
 
     /// Самопроверка: показать превью приложения (без снимков — на них чужие окна).
@@ -220,8 +228,8 @@ struct DockPreviewView: View {
     let model: DockPreviewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(model.appName).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(model.appName).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
                 .padding(.leading, 6)
             HStack(spacing: 4) {
                 ForEach(model.items) { it in DockPreviewCard(model: model, item: it) }
@@ -229,8 +237,8 @@ struct DockPreviewView: View {
         }
         .padding(DockPreview.pad)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).fill(Palette.panelSolid.opacity(0.96)))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.panelBorder, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.panelSolid.opacity(0.96)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.panelBorder, lineWidth: 1))
         .padding(1)
         .opacity(model.visible ? 1 : 0)
         .scaleEffect(model.visible ? 1 : 0.94, anchor: model.edge == .bottom ? .bottom : (model.edge == .leading ? .leading : .trailing))
@@ -245,10 +253,10 @@ struct DockPreviewCard: View {
 
     var body: some View {
         let size = thumbSize(item, height: DockPreview.thumbHeight)
-        VStack(spacing: 6) {
-            WindowThumb(item: item, image: model.thumbs[item.id], size: size, badge: false)
+        VStack(spacing: 4) {
+            WindowThumb(item: item, image: model.thumbs[item.id], size: size, radius: 6, badge: false)
                 .overlay(alignment: .topLeading) {
-                    if hover {
+                    if hover, item.window != nil {
                         Button { model.onClose(item) } label: {
                             Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
                                 .frame(width: 18, height: 18)
@@ -259,11 +267,11 @@ struct DockPreviewCard: View {
                         .accessibilityLabel("Закрыть окно")
                     }
                 }
-            Text(item.label).font(Typo.caption).foregroundStyle(hover ? Palette.textPrimary : Palette.textSecondary)
+            Text(item.label).font(.system(size: 11)).foregroundStyle(hover ? Palette.textPrimary : Palette.textSecondary)
                 .lineLimit(1).frame(width: size.width)
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hover ? Palette.fillStrong : .clear))
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(hover ? Palette.fillStrong : .clear))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { model.onClick(item) }

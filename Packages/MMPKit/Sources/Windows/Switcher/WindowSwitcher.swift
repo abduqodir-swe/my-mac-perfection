@@ -170,7 +170,7 @@ final class WindowSwitcher {
             guard let self else { return }
             withAnimation(.easeOut(duration: 0.15)) { self.model.thumbs[id] = img }
         }
-        log.info("Переключатель: окон \(items.count)")
+        log.info("Переключатель: окон \(items.count), на других столах \(items.filter(\.otherSpace).count), свёрнутых \(items.filter(\.minimized).count)")
     }
 
     private func show() {

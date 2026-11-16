@@ -129,6 +129,28 @@ enum SkyLight {
 
     static var available: Bool { symbols != nil }
 
+    private typealias MainConnection = @convention(c) () -> Int32
+    private typealias SpacesForWindows = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+
+    private static let spaceSymbols: (MainConnection, SpacesForWindows)? = {
+        guard let sl = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
+              let a = dlsym(sl, "SLSMainConnectionID"), let b = dlsym(sl, "SLSCopySpacesForWindows") else { return nil }
+        return (unsafeBitCast(a, to: MainConnection.self), unsafeBitCast(b, to: SpacesForWindows.self))
+    }()
+
+    /// Какие из окон числятся на каком-либо рабочем столе (по одному запросу на окно).
+    /// Нет символов — считаем, что все (лучше лишнее окно, чем потерянное).
+    static func windowsInSpaces(_ ids: [CGWindowID]) -> Set<CGWindowID> {
+        guard let (main, spaces) = spaceSymbols else { return Set(ids) }
+        let cid = main()
+        var result = Set<CGWindowID>()
+        for id in ids {
+            let arr = [NSNumber(value: id)] as CFArray
+            if let s = spaces(cid, 0x7, arr)?.takeRetainedValue(), CFArrayGetCount(s) > 0 { result.insert(id) }
+        }
+        return result
+    }
+
     static func focusWithoutRaise(pid: pid_t, window id: CGWindowID) -> Bool {
         guard let (setFront, post, getPSN) = symbols else { return false }
         var psn = ProcessSerialNumber()

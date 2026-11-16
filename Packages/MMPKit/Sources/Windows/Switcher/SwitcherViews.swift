@@ -50,8 +50,8 @@ struct WindowThumb: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            if item.minimized || item.hidden {
-                Image(systemName: item.minimized ? "arrow.down.right.and.arrow.up.left" : "eye.slash")
+            if item.minimized || item.hidden || item.otherSpace {
+                Image(systemName: item.minimized ? "arrow.down.right.and.arrow.up.left" : (item.hidden ? "eye.slash" : "rectangle.on.rectangle"))
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Palette.textPrimary)
                     .padding(5)

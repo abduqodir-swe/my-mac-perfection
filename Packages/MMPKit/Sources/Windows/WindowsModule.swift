@@ -168,9 +168,12 @@ public final class WindowsModule: Module {
             }
         case "dockpreview":
             // dockpreview — превью окон переднего приложения (без снимков); dockpreview off
+            // dockpreview <bundle id> — превью этого приложения
             if p.count > 1, p[1] == "off" { dockPreview?.hide() } else {
-                dockPreview?.debugShow(pid: pid)
-                log.notice("dockpreview: окно \(self.dockPreview?.debugWindowNumber ?? 0) окон \(self.dockPreview?.model.items.count ?? 0)")
+                let target = p.count > 1 ? NSRunningApplication.runningApplications(withBundleIdentifier: p[1]).first?.processIdentifier ?? pid : pid
+                dockPreview?.debugShow(pid: target)
+                let items = self.dockPreview?.model.items ?? []
+                log.notice("dockpreview: окно \(self.dockPreview?.debugWindowNumber ?? 0) окон \(items.count) на других столах \(items.filter(\.otherSpace).count)")
             }
         case "focusat":
             // focusat <x> <y> — какое окно под точкой видит фокус за курсором
@@ -188,7 +191,7 @@ public final class WindowsModule: Module {
             case "demo": switcher?.preview(SwitcherStyle(rawValue: p.count > 2 ? p[2] : "") ?? WindowSwitcher.style)
             case let s:
                 switcher?.preview(SwitcherStyle(rawValue: s) ?? WindowSwitcher.style, hold: true)
-                log.notice("switch: окно \(self.switcher?.debugWindowNumber ?? 0) окон \(self.switcher?.model.items.count ?? 0) превью \(ThumbnailStore.permitted)")
+                log.notice("switch: окно \(self.switcher?.debugWindowNumber ?? 0) окон \(self.switcher?.model.items.count ?? 0) других столов \(self.switcher?.model.items.filter(\.otherSpace).count ?? 0) приложения \(Set(self.switcher?.model.items.map(\.appName) ?? []).sorted().joined(separator: ","), privacy: .public) превью \(ThumbnailStore.permitted)")
             }
         case "map":
             // map <strip|mini|columns|fan> — показать карту у выреза; map off — закрыть

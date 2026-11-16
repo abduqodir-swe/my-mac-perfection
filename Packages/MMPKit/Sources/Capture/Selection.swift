@@ -85,6 +85,9 @@ final class SelectionSession {
             p.level = .screenSaver
             p.hidesOnDeactivate = false
             p.acceptsMouseMovedEvents = true
+            // Явно false: иначе щелчок по прозрачным местам (живой экран, «дырка» над окном под курсором)
+            // уходит окну под подложкой — оно встаёт в фокус, а выделение не начинается.
+            p.ignoresMouseEvents = false
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             let i = panels.count
             let view = OverlayView(model: model)
@@ -305,6 +308,8 @@ final class OverlayView: NSView {
         layer = CALayer()
         let scale = model.scale
         root.isGeometryFlipped = true
+        // Почти невидимая заливка: у подложки не остаётся полностью прозрачных мест, мимо которых проходит щелчок.
+        root.backgroundColor = NSColor.black.withAlphaComponent(0.004).cgColor
         root.frame = CGRect(origin: .zero, size: model.size)
         layer?.addSublayer(root)
         background.frame = root.bounds

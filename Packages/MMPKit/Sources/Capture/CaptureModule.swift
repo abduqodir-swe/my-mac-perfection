@@ -287,6 +287,13 @@ public final class CaptureModule: Module {
             guard p.count == 5, let x = Double(p[1]), let y = Double(p[2]), let w = Double(p[3]), let h = Double(p[4]) else { return }
             captureScroll(debugRect: NSRect(x: x, y: y, width: w, height: h))
         case "scrollauto": scroll?.debugAuto()
+        case "scroll": captureScroll()
+        case "hittest":
+            // hittest x y (Cocoa) — чьё окно получит нажатие в этой точке
+            guard p.count == 3, let x = Double(p[1]), let y = Double(p[2]) else { return }
+            let n = NSWindow.windowNumber(at: NSPoint(x: x, y: y), belowWindowWithWindowNumber: 0)
+            let own = NSApp.windows.contains { $0.windowNumber == n }
+            log.notice("hittest: окно \(n) наше=\(own)")
         case "scrollstate": log.notice("scroll: высота \(self.scroll?.debugHeight ?? -1)")
         case "scrolldone":
             debugScrollPath = p.count > 1 ? p.dropFirst().joined(separator: " ") : nil

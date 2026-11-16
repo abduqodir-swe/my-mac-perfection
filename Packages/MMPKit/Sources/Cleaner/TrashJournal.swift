@@ -1,0 +1,110 @@
+import Core
+import Foundation
+
+/// Одна очистка: что откуда ушло в Корзину. По ней — «Отменить прошлую очистку».
+nonisolated struct CleanRecord: Codable, Sendable {
+    struct Entry: Codable, Sendable {
+        let original: String
+        let trashed: String
+        let size: Int64
+    }
+
+    let date: Date
+    var entries: [Entry]
+    var undone: Bool
+    var size: Int64 { entries.reduce(0) { $0 + $1.size } }
+}
+
+/// Результат очистки или отмены.
+nonisolated struct TrashOutcome: Sendable {
+    var moved: [CleanRecord.Entry] = []
+    var failed: [(path: String, why: String)] = []
+    var freed: Int64 { moved.reduce(0) { $0 + $1.size } }
+}
+
+/// Только в Корзину: безвозвратного удаления нет. Каждый путь проверяется прямо перед перемещением.
+nonisolated enum TrashMover {
+    static func trash(_ items: [CleanItem]) -> TrashOutcome {
+        var out = TrashOutcome()
+        for item in items {
+            for url in item.urls {
+                do {
+                    let real = try SafePaths.check(url)
+                    let size = Sizer.size(of: real)
+                    var result: NSURL?
+                    try FileManager.default.trashItem(at: real, resultingItemURL: &result)
+                    out.moved.append(.init(original: SafePaths.short(real.path), trashed: SafePaths.short((result as URL?)?.path ?? ""), size: size))
+                } catch {
+                    out.failed.append((url.path, "\(error)"))
+                }
+            }
+        }
+        return out
+    }
+
+    /// Вернуть из Корзины то, что ещё там и чьё место свободно.
+    static func restore(_ record: CleanRecord) -> TrashOutcome {
+        var out = TrashOutcome()
+        let fm = FileManager.default
+        for e in record.entries {
+            let trashed = SafePaths.expand(e.trashed), original = SafePaths.expand(e.original)
+            guard !trashed.isEmpty, fm.fileExists(atPath: trashed) else {
+                out.failed.append((e.original, "Уже нет в Корзине"))
+                continue
+            }
+            guard !fm.fileExists(atPath: original) else {
+                out.failed.append((e.original, "На этом месте уже есть новый файл"))
+                continue
+            }
+            do {
+                try fm.createDirectory(at: URL(fileURLWithPath: original).deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.moveItem(atPath: trashed, toPath: original)
+                out.moved.append(e)
+            } catch {
+                out.failed.append((e.original, error.localizedDescription))
+            }
+        }
+        return out
+    }
+}
+
+/// Журнал очисток: последние 20, файл в Application Support. Пути — от «~», без имени пользователя.
+final class CleanJournal {
+    private(set) var records: [CleanRecord] = []
+    private let file: URL
+
+    init() {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(Log.subsystem, isDirectory: true).appendingPathComponent("Cleaner", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        file = dir.appendingPathComponent("journal.json")
+        if let data = try? Data(contentsOf: file) {
+            let d = JSONDecoder()
+            d.dateDecodingStrategy = .iso8601
+            records = (try? d.decode([CleanRecord].self, from: data)) ?? []
+        }
+    }
+
+    /// Последняя очистка, которую ещё можно отменить.
+    var undoable: CleanRecord? { records.last.flatMap { $0.undone || $0.entries.isEmpty ? nil : $0 } }
+
+    func add(_ r: CleanRecord) {
+        guard !r.entries.isEmpty else { return }
+        records.append(r)
+        if records.count > 20 { records.removeFirst(records.count - 20) }
+        save()
+    }
+
+    func markLastUndone() {
+        guard !records.isEmpty else { return }
+        records[records.count - 1].undone = true
+        save()
+    }
+
+    private func save() {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.prettyPrinted]
+        try? e.encode(records).write(to: file, options: .atomic)
+    }
+}

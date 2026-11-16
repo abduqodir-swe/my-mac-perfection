@@ -53,6 +53,8 @@ targets:
         product: Windows
       - package: MMPKit
         product: Capture
+      - package: MMPKit
+        product: Cleaner
     info:
       path: App/Resources/Info.plist
       properties:

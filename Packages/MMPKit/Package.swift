@@ -21,6 +21,7 @@ let package = Package(
         .library(name: "Notch", targets: ["Notch"]),
         .library(name: "Windows", targets: ["Windows"]),
         .library(name: "Capture", targets: ["Capture"]),
+        .library(name: "Cleaner", targets: ["Cleaner"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
@@ -62,6 +63,12 @@ let package = Package(
             dependencies: ["Core", "KeyboardShortcuts"],
             // Сшивка снимка с прокруткой перебирает миллионы пикселей на кадр: без оптимизации (отладочная
             // сборка) кадр сшивается 300 мс вместо ~10, и прокрутка «обгоняет» снимки.
+            swiftSettings: isolation + [.unsafeFlags(["-O"])]
+        ),
+        .target(
+            name: "Cleaner",
+            dependencies: ["Core"],
+            // Подсчёт размеров обходит сотни тысяч файлов.
             swiftSettings: isolation + [.unsafeFlags(["-O"])]
         ),
         .target(

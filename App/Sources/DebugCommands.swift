@@ -2,6 +2,7 @@
 import AppKit
 import ApplicationServices
 import Capture
+import Cleaner
 import Clipboard
 import Core
 import Input
@@ -118,6 +119,9 @@ enum DebugCommands {
         case "cap":
             // cap full | area | text | window | areaat x y w h | pin <путь> | thumb <путь> | cancel
             (ModuleRegistry.shared.module("capture") as? CaptureModule)?.debug(arg, log: log)
+        case "clean":
+            // clean open | close | scan | win | section <overview|dev|caches> | selftest
+            (ModuleRegistry.shared.module("cleaner") as? CleanerModule)?.debug(arg, log: log)
         case "win":
             // win zoom | at x y | frame | dock minimize|hide|cycle | restore | close — над передним приложением
             (ModuleRegistry.shared.module("windows") as? WindowsModule)?.debug(arg, log: log)

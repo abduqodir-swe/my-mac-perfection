@@ -1,0 +1,524 @@
+import AppKit
+import Core
+import SwiftUI
+
+/// Окно очистки: одно на приложение. Пока открыто — у приложения значок в Dock.
+final class CleanerWindow: NSObject, NSWindowDelegate {
+    private var window: NSWindow?
+    let model = CleanerModel()
+    var isOpen: Bool { window?.isVisible == true }
+    var windowNumber: Int { window?.windowNumber ?? 0 }
+
+    func open() {
+        if let w = window {
+            NSApp.activate()
+            w.makeKeyAndOrderFront(nil)
+            return
+        }
+        let screen = NSScreen.underMouse ?? NSScreen.main
+        let v = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+        let size = CGSize(width: min(940, v.width * 0.9), height: min(640, v.height * 0.9))
+        let w = NSWindow(contentRect: NSRect(x: v.midX - size.width / 2, y: v.midY - size.height / 2, width: size.width, height: size.height),
+                         styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.titlebarAppearsTransparent = true
+        w.titleVisibility = .hidden
+        w.title = "Очистка"
+        w.appearance = NSAppearance(named: .darkAqua)
+        w.isReleasedWhenClosed = false
+        w.minSize = NSSize(width: 760, height: 480)
+        w.backgroundColor = NSColor(Palette.panelSolid)
+        w.contentView = NSHostingView(rootView: CleanerView(model: model))
+        w.delegate = self
+        window = w
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+        w.makeKeyAndOrderFront(nil)
+        model.scan()
+    }
+
+    func close() { window?.close() }
+
+    func windowWillClose(_ notification: Notification) {
+        model.stop()
+        window = nil
+        // Значок в Dock убираем, только если других обычных окон приложения не осталось (редактор снимков).
+        DispatchQueue.main.async {
+            let others = NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
+            if !others { NSApp.setActivationPolicy(.accessory) }
+        }
+    }
+}
+
+private let cleanTint = ModuleColor.cleaner.color
+
+/// Цвета разделов на полосе диска.
+extension CleanCategory {
+    var color: Color {
+        switch self {
+        case .dev: Color(hex: 0x4ADE80)
+        case .caches: Color(hex: 0x60A5FA)
+        case .large: Color(hex: 0xF5B04A)
+        case .duplicates: Color(hex: 0xC084FC)
+        }
+    }
+}
+
+/// Где на экране окна иконки строк и Корзина — чтобы стайке было откуда и куда лететь.
+private struct FrameKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+private extension View {
+    func reportFrame(_ key: String) -> some View {
+        background(GeometryReader { g in Color.clear.preference(key: FrameKey.self, value: [key: g.frame(in: .named("clean"))]) })
+    }
+}
+
+struct CleanerView: View {
+    @Bindable var model: CleanerModel
+    @State private var frames: [String: CGRect] = [:]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Sidebar(model: model)
+                .frame(width: 214)
+                .background(Color.white.opacity(0.035))
+            Rectangle().fill(Palette.panelBorder).frame(width: 1)
+            VStack(spacing: 0) {
+                SectionContent(model: model)
+                Rectangle().fill(Palette.panelBorder).frame(height: 1)
+                BottomBar(model: model)
+            }
+        }
+        .background(Palette.panelSolid)
+        .foregroundStyle(Palette.textPrimary)
+        .overlay { Flock(model: model, frames: frames).allowsHitTesting(false) }
+        .coordinateSpace(.named("clean"))
+        .onPreferenceChange(FrameKey.self) { frames = $0 }
+        .alert("Закрыть приложения?", isPresented: Binding(get: { model.askQuit != nil }, set: { if !$0 { model.askQuit = nil } })) {
+            Button("Закрыть и очистить") { Task { await model.perform(quit: true) } }
+            Button("Очистить без них") { Task { await model.perform(quit: false) } }
+            Button("Отмена", role: .cancel) { model.askQuit = nil }
+        } message: {
+            Text("Их кеши можно чистить только закрытыми: \((model.askQuit ?? []).joined(separator: ", ")).")
+        }
+    }
+}
+
+// MARK: Боковое меню
+
+private struct Sidebar: View {
+    @Bindable var model: CleanerModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Очистка").font(Typo.panelTitle).foregroundStyle(Palette.textSecondary)
+                .padding(.horizontal, 12).padding(.top, 44).padding(.bottom, 10)
+            item(.overview, "Обзор", "gauge.with.dots.needle.33percent", size: model.total(model.items))
+            ForEach(CleanerModel.categories) { c in
+                item(.category(c), c.title, c.symbol, size: model.total(model.items(in: c)))
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+    }
+
+    private func item(_ s: CleanSection, _ title: String, _ symbol: String, size: Int64) -> some View {
+        let on = model.section == s
+        return Button {
+            withAnimation(Springs.control) { model.section = s }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 18)
+                    .foregroundStyle(on ? cleanTint : Palette.textSecondary)
+                Text(title).font(Typo.body)
+                Spacer(minLength: 4)
+                if model.scanning && size == 0 {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Text(size > 0 ? Bytes.text(size) : "—").font(Typo.numeric).foregroundStyle(Palette.textSecondary)
+                        .contentTransition(.numericText())
+                }
+            }
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Palette.fillStrong : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: Содержимое
+
+private struct SectionContent: View {
+    @Bindable var model: CleanerModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.l) {
+            header
+            DiskBar(model: model)
+            switch model.section {
+            case .overview: Overview(model: model)
+            case let .category(c): ItemList(model: model, list: model.items(in: c))
+            }
+        }
+        .padding(.horizontal, Spacing.xxl).padding(.top, 40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var title: String {
+        switch model.section {
+        case .overview: "Обзор"
+        case let .category(c): c.title
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(Typo.windowTitle)
+            if model.scanning {
+                Text("Ищу…").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+            Spacer()
+            Button {
+                model.scan()
+            } label: {
+                Label("Искать заново", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.secondary)
+            .disabled(model.scanning || model.cleaning)
+        }
+    }
+}
+
+/// Диск: занято и свободно, полоса по разделам с легендой.
+private struct DiskBar: View {
+    let model: CleanerModel
+
+    var body: some View {
+        let total = max(model.disk.total, 1)
+        let used = max(total - model.disk.free, 0)
+        let parts = CleanerModel.categories.map { ($0, model.total(model.items(in: $0))) }
+        let found = parts.reduce(0) { $0 + $1.1 }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Macintosh HD").font(Typo.body)
+                Spacer()
+                Text("Занято \(Bytes.text(used)) из \(Bytes.text(total)) · свободно \(Bytes.text(model.disk.free))")
+                    .font(Typo.numeric).foregroundStyle(Palette.textSecondary)
+                    .contentTransition(.numericText())
+            }
+            GeometryReader { g in
+                let w = g.size.width
+                HStack(spacing: 0) {
+                    ForEach(parts, id: \.0) { c, size in
+                        Rectangle().fill(c.color).frame(width: w * CGFloat(size) / CGFloat(total))
+                    }
+                    Rectangle().fill(Color.white.opacity(0.28)).frame(width: max(w * CGFloat(used - found) / CGFloat(total), 0))
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 10)
+                .background(Color.white.opacity(0.08))
+                .clipShape(Capsule())
+                .animation(Springs.panel, value: found)
+            }
+            .frame(height: 10)
+            HStack(spacing: 14) {
+                ForEach(parts, id: \.0) { c, size in legend(c.color, "\(c.title) \(Bytes.text(size))") }
+                legend(Color.white.opacity(0.28), "Остальное")
+                legend(Color.white.opacity(0.08), "Свободно")
+            }
+        }
+        .padding(Spacing.m)
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.fill))
+    }
+
+    private func legend(_ c: Color, _ t: String) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(c).frame(width: 7, height: 7)
+            Text(t).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+        }
+    }
+}
+
+/// Обзор: строка на раздел — сколько найдено, сколько выбрано.
+private struct Overview: View {
+    @Bindable var model: CleanerModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(CleanerModel.categories) { c in
+                let list = model.items(in: c)
+                Button {
+                    withAnimation(Springs.control) { model.section = .category(c) }
+                } label: {
+                    HStack(spacing: 12) {
+                        IconTile(c.symbol, color: c.color, size: 30).reportFrame("cat:" + c.rawValue)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(c.title).font(Typo.body)
+                            Text(list.isEmpty ? (model.scanning ? "Ищу…" : "Ничего не найдено")
+                                 : "Выбрано \(Bytes.text(model.selectedTotal(list))) из \(Bytes.text(model.total(list)))")
+                                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        }
+                        Spacer()
+                        Text(Bytes.text(model.total(list))).font(Typo.numeric).contentTransition(.numericText())
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+                    }
+                    .padding(.horizontal, Spacing.m).frame(height: 56)
+                    .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
+        }
+    }
+}
+
+/// Список — он же предпросмотр: галочка, что это, почему можно, метка, размер.
+private struct ItemList: View {
+    @Bindable var model: CleanerModel
+    let list: [CleanItem]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !list.isEmpty {
+                let all = list.allSatisfy { model.selected.contains($0.id) }
+                HStack {
+                    Text("\(list.count) · \(Bytes.text(model.total(list)))").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    Spacer()
+                    Button(all ? "Снять всё" : "Выбрать всё") { model.setAll(list, on: !all) }
+                        .buttonStyle(.plain).font(Typo.caption).foregroundStyle(cleanTint)
+                }
+            }
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(list) { item in ItemRow(model: model, item: item) }
+                }
+                .animation(Springs.panel, value: list.map(\.id))
+            }
+            .overlay {
+                if list.isEmpty {
+                    Text(model.scanning ? "Ищу…" : "Здесь чисто").font(Typo.body).foregroundStyle(Palette.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+private struct ItemRow: View {
+    @Bindable var model: CleanerModel
+    let item: CleanItem
+    @State private var hover = false
+
+    var body: some View {
+        let on = model.selected.contains(item.id)
+        let label = model.label(for: item)
+        Button {
+            model.toggle(item)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: on ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 15)).foregroundStyle(on ? cleanTint : Palette.textSecondary)
+                RowIcon(item: item, icon: label.icon)
+                    .opacity(model.flying.contains { $0.id == item.id } ? 0 : 1)
+                    .reportFrame(item.id)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(label.name).font(Typo.body).lineLimit(1)
+                    Text(item.reason).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                }
+                .help(item.urls.map { SafePaths.short($0.path) }.prefix(12).joined(separator: "\n"))
+                Spacer(minLength: 8)
+                SafetyBadge(safety: item.safety)
+                Text(Bytes.text(item.size)).font(Typo.numeric).frame(width: 76, alignment: .trailing)
+            }
+            .padding(.horizontal, 10).frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hover ? Palette.fill : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .contextMenu {
+            Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting(item.urls.prefix(20).map { $0 }) }
+            Button("Больше не показывать") { withAnimation(Springs.panel) { model.hide(item) } }
+        }
+    }
+}
+
+private struct SafetyBadge: View {
+    let safety: Safety
+
+    var body: some View {
+        let (text, color): (String, Color) = safety == .safe ? ("Безопасно", Palette.success) : ("Проверь", Palette.warning)
+        Text(text).font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 8).frame(height: 20)
+            .background(Capsule().fill(color.opacity(0.15)))
+    }
+}
+
+// MARK: Низ окна
+
+private struct BottomBar: View {
+    @Bindable var model: CleanerModel
+
+    var body: some View {
+        let sum = model.selectedTotal(model.items)
+        HStack(spacing: Spacing.m) {
+            if let r = model.undoable {
+                Button("Отменить прошлую очистку · \(Bytes.text(r.size))") { Task { await model.undo() } }
+                    .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    .disabled(model.cleaning)
+            }
+            if let m = model.message {
+                Text(m).font(Typo.caption).foregroundStyle(Palette.warning).lineLimit(1)
+            }
+            Spacer()
+            if let f = model.freed {
+                FreedCounter(bytes: f).id(f)
+            } else {
+                Text("Уйдёт в Корзину").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+            Image(systemName: model.landed > 0 ? "trash.fill" : "trash")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(model.flying.isEmpty ? Palette.textSecondary : cleanTint)
+                .symbolEffect(.bounce.down, value: model.landed)
+                .frame(width: 26, height: 26)
+                .reportFrame("trash")
+            Button {
+                model.freed = nil
+                model.message = nil
+                model.clean()
+            } label: {
+                if model.cleaning {
+                    ProgressView().controlSize(.small).frame(width: 120)
+                } else {
+                    Text(sum > 0 ? "Очистить \(Bytes.text(sum))" : "Нечего очищать").contentTransition(.numericText())
+                }
+            }
+            .buttonStyle(CleanButtonStyle(enabled: sum > 0 && !model.scanning && !model.cleaning))
+            .disabled(sum == 0 || model.scanning || model.cleaning)
+            .keyboardShortcut(.defaultAction)
+        }
+        .padding(.horizontal, Spacing.xxl).frame(height: 60)
+    }
+}
+
+/// Главная кнопка цветом модуля.
+private struct CleanButtonStyle: ButtonStyle {
+    let enabled: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(enabled ? Color(hex: 0x06210F) : Palette.textSecondary)
+            .padding(.horizontal, 16).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: Radius.button, style: .continuous).fill(enabled ? cleanTint : Palette.fillStrong))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(Springs.control, value: configuration.isPressed)
+    }
+}
+
+/// «Освобождено 2,3 ГБ» — сумма набегает цифрами.
+private struct FreedCounter: View {
+    let bytes: Int64
+    @State private var shown: Int64 = 0
+
+    var body: some View {
+        // Не «освобождено»: место вернётся, когда Корзину очистят.
+        Text("Убрано в Корзину \(Bytes.text(shown))")
+            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+            .foregroundStyle(cleanTint)
+            .contentTransition(.numericText(value: Double(shown)))
+            .task {
+                let steps = 24
+                for i in 1...steps {
+                    try? await Task.sleep(for: .milliseconds(38))
+                    let t = Double(i) / Double(steps)
+                    let eased = 1 - pow(1 - t, 3)
+                    withAnimation(.snappy(duration: 0.12)) { shown = Int64(Double(bytes) * eased) }
+                }
+            }
+    }
+}
+
+/// Значок строки: приложения — его иконка, иначе плитка раздела.
+private struct RowIcon: View {
+    let item: CleanItem
+    let icon: NSImage?
+
+    var body: some View {
+        if let icon {
+            Image(nsImage: icon).resizable().frame(width: 24, height: 24)
+        } else {
+            IconTile(item.category.symbol, color: item.category.color, size: 24)
+        }
+    }
+}
+
+/// Стайка: иконки выбранных строк по дуге слетают в Корзину внизу, уменьшаясь; друг за другом.
+private struct Flock: View {
+    let model: CleanerModel
+    let frames: [String: CGRect]
+
+    var body: some View {
+        ZStack {
+            if let to = frames["trash"] {
+                let shown = Array(model.flying.compactMap { item -> (CleanItem, CGRect)? in
+                    guard let f = frames[item.id] ?? frames["cat:" + item.category.rawValue] else { return nil }
+                    return (item, f)
+                }.prefix(16).enumerated())
+                ForEach(shown, id: \.element.0.id) { i, pair in
+                    FlyingIcon(item: pair.0, icon: model.label(for: pair.0).icon, from: CGPoint(x: pair.1.midX, y: pair.1.midY),
+                               to: CGPoint(x: to.midX, y: to.midY), delay: Double(i) * 0.035)
+                }
+                .id(model.flightID)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct FlyingIcon: View {
+    let item: CleanItem
+    let icon: NSImage?
+    let from: CGPoint
+    let to: CGPoint
+    let delay: Double
+    @State private var t: CGFloat = 0
+
+    var body: some View {
+        RowIcon(item: item, icon: icon)
+            .modifier(Arc(t: t, from: from, to: to))
+            .onAppear {
+                withAnimation(.timingCurve(0.45, 0, 0.85, 0.6, duration: 0.6).delay(delay)) { t = 1 }
+            }
+    }
+}
+
+/// Полёт по кривой Безье: вверх-вбок, потом вниз в Корзину; к концу меньше и прозрачнее.
+private struct Arc: ViewModifier, Animatable {
+    var t: CGFloat
+    let from: CGPoint
+    let to: CGPoint
+
+    nonisolated var animatableData: CGFloat {
+        get { t }
+        set { t = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let c = CGPoint(x: from.x + (to.x - from.x) * 0.35, y: min(from.y, to.y) - 90)
+        let u = 1 - t
+        let p = CGPoint(x: u * u * from.x + 2 * u * t * c.x + t * t * to.x,
+                        y: u * u * from.y + 2 * u * t * c.y + t * t * to.y)
+        content
+            .scaleEffect(1 - 0.62 * t)
+            .rotationEffect(.degrees(Double(t) * 24))
+            .opacity(t > 0.9 ? Double((1 - t) * 10) : 1)
+            .position(p)
+    }
+}

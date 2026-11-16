@@ -193,9 +193,15 @@ public final class NotchModule: Module {
     }
 
     /// Самопроверка: показать одно состояние.
+    /// `ext <состояние>` — то же на экране без челки (внешний монитор).
     public func debugShow(_ arg: String) {
         guard let c = controller else { return }
-        let screen = NSScreen.screens.first { IslandGeometry(screen: $0).hasNotch }
+        var arg = arg
+        var screen = NSScreen.screens.first { IslandGeometry(screen: $0).hasNotch }
+        if arg.hasPrefix("ext ") {
+            arg = String(arg.dropFirst(4))
+            screen = NSScreen.screens.first { !IslandGeometry(screen: $0).hasNotch }
+        }
         let tint = ModuleColor.notch.color
         switch arg {
         case "volume": c.show(.wings(Wings(symbol: "speaker.wave.2.fill", tint: tint, leading: nil, trailing: .meter(0.6))), on: screen, for: 4)

@@ -73,7 +73,7 @@ struct IslandContentView: View {
                     .id(model.revision)
                     .transition(.reveal)
             case .banner(let banner):
-                BannerView(banner: banner, notchHeight: model.notch.height)
+                BannerView(banner: banner, notchHeight: model.bannerTop)
                     .id(model.revision)
                     .transition(.reveal)
             case .player:
@@ -89,19 +89,19 @@ struct IslandContentView: View {
                 CalendarView(model: model)
                     .transition(.tab(from: .leading))
             case .notification(let n):
-                NotificationBanner(note: n, notchHeight: model.notch.height)
+                NotificationBanner(note: n, notchHeight: model.bannerTop)
                     .id(model.revision)
                     .transition(.reveal)
             case .agent(let n):
-                AgentBanner(notice: n, notchHeight: model.notch.height)
+                AgentBanner(notice: n, notchHeight: model.bannerTop)
                     .id(model.revision)
                     .transition(.reveal)
             case .event(let e):
-                EventReminderBanner(event: e, notchHeight: model.notch.height)
+                EventReminderBanner(event: e, notchHeight: model.bannerTop)
                     .id(model.revision)
                     .transition(.reveal)
             case .downloaded(let url):
-                DownloadedBanner(url: url, notchHeight: model.notch.height, shelf: model.shelf)
+                DownloadedBanner(url: url, notchHeight: model.bannerTop, shelf: model.shelf)
                     .id(model.revision)
                     .transition(.reveal)
             }

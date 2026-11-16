@@ -119,7 +119,13 @@ enum DebugCommands {
             (ModuleRegistry.shared.module("windows") as? WindowsModule)?.debug(arg, log: log)
         case "toast":
             // toast <текст> — обычный тост (на экране с челкой уходит в остров).
-            Toasts.shared.show(arg.isEmpty ? "Проверка тоста" : arg)
+            // toast ext <текст> — на экране без челки.
+            if arg.hasPrefix("ext") {
+                let ext = NSScreen.screens.first { $0.safeAreaInsets.top == 0 }
+                Toasts.shared.show(String(arg.dropFirst(3)).trimmingCharacters(in: .whitespaces), on: ext)
+            } else {
+                Toasts.shared.show(arg.isEmpty ? "Проверка тоста" : arg)
+            }
         case "clean":
             (ModuleRegistry.shared.module("input") as? InputModule)?.startCleaning()
         case "type":

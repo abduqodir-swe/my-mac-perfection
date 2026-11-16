@@ -126,8 +126,12 @@ enum IslandContent: Equatable {
     /// Толчок обложки в сторону свайпа по трекам.
     var nudge: CGFloat = 0
 
+    /// Отступ строки баннера сверху: на экране с челкой — под вырезом, без челки — сразу у края,
+    /// иначе над текстом висит пустая чёрная полоса высотой с менюбар.
+    var bannerTop: CGFloat { geometry.hasNotch ? notch.height : 0 }
+
     private var baseSize: CGSize {
-        let w = notch.width, h = notch.height
+        let w = notch.width, h = notch.height, top = bannerTop
         switch content {
         case .idle:
             if !geometry.hasNotch { return CGSize(width: w, height: 0) }
@@ -154,8 +158,9 @@ enum IslandContent: Equatable {
             return CGSize(width: w + 2 * Self.side(for: wings), height: h + 4)
         case .banner(let b):
             let textW = Self.width(b.text, weight: .medium)
-            let body = textW + 18 + Spacing.s + 2 * Spacing.xxl
-            return CGSize(width: min(max(body, w + 120), Self.maxBannerWidth), height: h + Self.bannerBand)
+            // + «уши» по бокам: без челки нижняя граница ширины узкая, и текст обрезался.
+            let body = textW + 18 + Spacing.s + 2 * Spacing.xxl + 2 * 7 + 4
+            return CGSize(width: min(max(body, w + 120), Self.maxBannerWidth), height: top + Self.bannerBand)
         case .player, .shelf, .timer:
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.playerBand)
         case .calendar:
@@ -164,18 +169,18 @@ enum IslandContent: Equatable {
         case .agent(let n):
             let textW = max(Self.width(n.message ?? "Можно смотреть результат", weight: .medium),
                             Self.width("\(n.session.name) ждёт ответа · \(n.session.project)", weight: .semibold) * 0.92)
-            return CGSize(width: min(max(textW + 190, w + 220), Self.maxBannerWidth), height: h + Self.downloadedBand)
+            return CGSize(width: min(max(textW + 190, w + 220), Self.maxBannerWidth), height: top + Self.downloadedBand)
         case .notification(let n):
             let line = [n.subtitle, n.body].compactMap { $0 }.joined(separator: " — ")
             let textW = max(Self.width(n.title + " · " + n.appName, weight: .semibold), min(Self.width(line, weight: .regular), 380))
-            return CGSize(width: min(max(textW + 90, w + 200), 500), height: h + Self.noteBand)
+            return CGSize(width: min(max(textW + 90, w + 200), 500), height: top + Self.noteBand)
         case .event(let e):
             let textW = Self.width(e.title, weight: .medium)
             return CGSize(width: min(max(textW + (e.joinURL == nil ? 120 : 250), w + 220), Self.maxBannerWidth),
-                          height: h + Self.downloadedBand)
+                          height: top + Self.downloadedBand)
         case .downloaded(let url):
             let textW = Self.width(url.lastPathComponent, weight: .medium)
-            return CGSize(width: min(max(textW + 260, w + 220), Self.maxBannerWidth), height: h + Self.downloadedBand)
+            return CGSize(width: min(max(textW + 260, w + 220), Self.maxBannerWidth), height: top + Self.downloadedBand)
         }
     }
 

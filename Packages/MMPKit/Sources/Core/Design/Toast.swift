@@ -48,8 +48,8 @@ public final class Toasts {
 
     /// Новое сообщение сразу заменяет предыдущее.
     public func show(_ text: String, symbol: String = "checkmark.circle.fill", tint: Color = Palette.success,
-                     wings: ToastWings? = nil) {
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+                     wings: ToastWings? = nil, on target: NSScreen? = nil) {
+        let screen = target ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         let message = ToastMessage(text: text, symbol: symbol, tint: tint, wings: wings)
         if let s = screen, let presenter, presenter.present(message, on: s) {
             hideWork?.cancel()

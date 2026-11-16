@@ -9,6 +9,7 @@ extension KeyboardShortcuts.Name {
     static let captureArea = Self("capture.area", default: .init(.four, modifiers: [.command, .shift]))
     static let captureText = Self("capture.text", default: .init(.two, modifiers: [.command, .shift]))
     static let captureScroll = Self("capture.scroll", default: .init(.six, modifiers: [.command, .shift]))
+    static let captureRuler = Self("capture.ruler", default: .init(.seven, modifiers: [.command, .shift]))
 }
 
 /// «Снимки»: весь экран, область (пробел — окно, щелчок — окно под курсором), текст и QR с экрана.
@@ -16,7 +17,7 @@ extension KeyboardShortcuts.Name {
 public final class CaptureModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "capture", name: "Снимки",
-        summary: "Снимки экрана, области и окна, текст и QR с экрана, закрепление поверх окон",
+        summary: "Снимки экрана, области и окна, текст и QR с экрана, закрепление поверх окон, линейка",
         symbol: "camera.viewfinder", color: .capture, permissions: [.screenRecording])
 
     static let styleKey = ModuleDefaults(moduleID: "capture").key("selection")
@@ -28,6 +29,7 @@ public final class CaptureModule: Module {
     private weak var hub: InputHub?
     private var session: SelectionSession?
     private var scroll: ScrollSession?
+    private var ruler: RulerSession?
     private let thumbs = ThumbnailCenter()
     private let pins = PinCenter()
     private let editor = EditorCenter()
@@ -38,7 +40,8 @@ public final class CaptureModule: Module {
 
     public var hotkeys: [HotkeyItem] {
         [HotkeyItem(.captureFull, "Снимок экрана"), HotkeyItem(.captureArea, "Снимок области или окна"),
-         HotkeyItem(.captureText, "Текст и QR с экрана"), HotkeyItem(.captureScroll, "Снимок с прокруткой")]
+         HotkeyItem(.captureText, "Текст и QR с экрана"), HotkeyItem(.captureScroll, "Снимок с прокруткой"),
+         HotkeyItem(.captureRuler, "Линейка")]
     }
 
     public var quickActions: [QuickAction] {
@@ -74,6 +77,7 @@ public final class CaptureModule: Module {
             KeyboardShortcuts.onKeyDown(for: .captureArea) { [weak self] in if self?.running == true { self?.captureArea() } }
             KeyboardShortcuts.onKeyDown(for: .captureText) { [weak self] in if self?.running == true { self?.captureArea(text: true) } }
             KeyboardShortcuts.onKeyDown(for: .captureScroll) { [weak self] in if self?.running == true { self?.captureScroll() } }
+            KeyboardShortcuts.onKeyDown(for: .captureRuler) { [weak self] in if self?.running == true { self?.openRuler() } }
         }
         Hotkeys.enable(hotkeys.map(\.name))
         return Grabber.permitted ? .running : .limited("Нужна «Запись экрана»")
@@ -89,6 +93,8 @@ public final class CaptureModule: Module {
             s.finish(cancel: true)
         }
         scroll = nil
+        ruler?.finish()
+        ruler = nil
         thumbs.dismissAll()
     }
 
@@ -173,6 +179,16 @@ public final class CaptureModule: Module {
             case .cancel: break
             }
         }
+    }
+
+    /// Линейка: экран замирает, замеры поверх него. `images` — тестовые кадры вместо экрана (самопроверка).
+    func openRuler(images: [CGDirectDisplayID: CGImage]? = nil) {
+        guard scroll == nil, session == nil, ruler == nil, permitted() else { return }
+        let r = RulerSession(hub: hub)
+        r.onLog = { [log] in log.notice("\($0, privacy: .public)") }
+        r.onFinish = { [weak self] in self?.ruler = nil }
+        ruler = r
+        r.begin(images: images)
     }
 
     private func finish(_ result: SelectionSession.Result, text: Bool) {
@@ -336,6 +352,37 @@ public final class CaptureModule: Module {
             guard let s = scroll, s.running else { log.notice("scroll: сеанса нет"); return }
             if p.count > 1 { s.debugOutput = p.dropFirst().joined(separator: " ") }
             s.finish(cancel: false)
+        case "ruler": openRuler()
+        case "rulerfile":
+            // rulerfile <png> — линейка по тестовой картинке (в левом верхнем углу главного экрана, остальное чёрное)
+            guard p.count > 1, let s = NSScreen.screens.first, let img = NSImage(contentsOfFile: p.dropFirst().joined(separator: " ")),
+                  let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+            let sc = s.backingScaleFactor, w = Int(s.frame.width * sc), h = Int(s.frame.height * sc)
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue) else { return }
+            ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            ctx.draw(cg, in: CGRect(x: 0, y: h - cg.height, width: cg.width, height: cg.height))
+            guard let frame = ctx.makeImage() else { return }
+            openRuler(images: [s.displayID: frame])
+        case "rulermove", "rulerclick":
+            // rulermove|rulerclick x y — точки подложки главного экрана (pt, сверху слева)
+            guard p.count == 3, let x = Double(p[1]), let y = Double(p[2]), let r = ruler, r.ready else { log.notice("ruler: не готова"); return }
+            if p[0] == "rulerclick" { r.debugClick(CGPoint(x: x, y: y)) } else { r.debugMove(CGPoint(x: x, y: y)) }
+            log.notice("ruler: живой \(r.debugLive, privacy: .public)")
+        case "rulerdrag":
+            // rulerdrag x0 y0 x1 y1 [shift] [option]
+            guard p.count >= 5, let a = Double(p[1]), let b = Double(p[2]), let c = Double(p[3]), let d = Double(p[4]), let r = ruler, r.ready else { return }
+            r.forceShift = p.contains("shift")
+            r.forceOption = p.contains("option")
+            r.debugDrag(CGPoint(x: a, y: b), CGPoint(x: c, y: d))
+            r.forceShift = nil
+            r.forceOption = nil
+            log.notice("ruler: оставлено \(r.debugPinned.joined(separator: " | "), privacy: .public)")
+        case "rulercopy": ruler?.debugKey(8, command: true)
+        case "rulerundo": ruler?.debugKey(51, command: false); log.notice("ruler: оставлено \(self.ruler?.debugPinned.count ?? -1)")
+        case "rulerwin": log.notice("ruler: окно \(self.ruler?.debugWindowNumber ?? 0)")
+        case "rulerclose": ruler?.finish()
         case "windows":
             log.notice("cap: миниатюра \(self.thumbs.debugWindowNumber) закреп \(self.pins.debugWindowNumber)")
         case "closeall":
@@ -395,6 +442,9 @@ struct CaptureSettings: View {
                     Row("Снимок с прокруткой", subtitle: "Выдели область и прокручивай сам или включи автопрокрутку. Return — готово, esc — отмена") {
                         IconTile("arrow.up.and.down.text.horizontal", color: tint, size: 24)
                     } trailing: { HotkeyField(.captureScroll, refresh: systemOn) }
+                    Row("Линейка", subtitle: "Линии от курсора до краёв. Щелчок — оставить замер, протяжка — рамка по содержимому (с ⌥ — как протянул), с ⇧ — от точки к точке, ⌘C — копировать") {
+                        IconTile("ruler", color: tint, size: 24)
+                    } trailing: { HotkeyField(.captureRuler, refresh: systemOn) }
                 }
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {

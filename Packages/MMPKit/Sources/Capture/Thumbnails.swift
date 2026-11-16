@@ -106,7 +106,8 @@ final class ThumbnailCenter {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.25
                 ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
-                e.panel.animator().setFrameOrigin(target.origin)
+                // setFrameOrigin через animator окно не двигает — только setFrame.
+                e.panel.animator().setFrame(target, display: true)
             }
         }
         return first

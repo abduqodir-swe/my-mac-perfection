@@ -12,6 +12,12 @@ nonisolated final class Stitcher: @unchecked Sendable {
     /// Высота неподвижного низа (подвала) в пикселях.
     private var footer = 0
     private var footerFixed = false
+    /// Высота неподвижного верха (закреплённой шапки) — после пропуска её не повторяем.
+    private var header = 0
+    /// С какого момента кадры не сходятся с последним сшитым.
+    private var lostSince: Date?
+    /// Сколько ждать возврата прокрутки, прежде чем продолжить с пропуском.
+    static let resumeAfter: TimeInterval = 1.0
     /// Сколько раз прокрутка обгоняла снимки.
     private(set) var gaps = 0
 
@@ -24,6 +30,8 @@ nonisolated final class Stitcher: @unchecked Sendable {
         case up
         /// Кадр другой, но с последним снятым не сходится: прокрутка обогнала снимки.
         case lost
+        /// Возврата не дождались: продолжили с текущего кадра, на месте пропуска — полоса-разрыв.
+        case resumed
     }
     static let maxHeight = 40_000
 
@@ -33,7 +41,7 @@ nonisolated final class Stitcher: @unchecked Sendable {
     /// ничего не пришивается и последний сшитый не меняется: стоит вернуться чуть выше — и сшивка продолжится
     /// ровно с того места, без рваных строк.
     @discardableResult
-    func add(_ img: CGImage) -> Result {
+    func add(_ img: CGImage, now: Date = Date()) -> Result {
         guard let hashes = Self.rowHashes(img) else { return .same }
         guard let prev = last, prev.image.width == img.width, prev.image.height == img.height else {
             if last == nil {
@@ -47,9 +55,17 @@ nonisolated final class Stitcher: @unchecked Sendable {
         }
         let h = img.height
         guard let dy = Self.offset(prev.hashes, hashes) else {
-            if Self.changed(prev.hashes, hashes) { gaps += 1; return .lost }
-            return .same
+            guard Self.changed(prev.hashes, hashes) else { return .same }
+            // Ждём возврата прокрутки секунду; не вернулись — продолжаем отсюда, отметив пропуск.
+            if let since = lostSince, now.timeIntervalSince(since) >= Self.resumeAfter {
+                resume(img, hashes)
+                lostSince = nil
+                return .resumed
+            }
+            if lostSince == nil { lostSince = now; gaps += 1 }
+            return .lost
         }
+        lostSince = nil
         if dy < 0 { return .up }
         if dy == 0 { return .same }
         // Неподвижный низ (закреплённый подвал): строки, совпадающие на тех же местах в обоих кадрах.
@@ -61,6 +77,9 @@ nonisolated final class Stitcher: @unchecked Sendable {
             var f = 0
             while f < h / 3, prev.hashes[h - 1 - f] == hashes[h - 1 - f] { f += 1 }
             footer = f
+            var t = 0
+            while t < h / 3, prev.hashes[t] == hashes[t] { t += 1 }
+            header = t
             if f > 0, let first = strips.first,
                let cut = first.cropping(to: CGRect(x: 0, y: 0, width: first.width, height: first.height - f)) {
                 strips[0] = cut
@@ -74,6 +93,37 @@ nonisolated final class Stitcher: @unchecked Sendable {
         height += strip.height
         last = (img, hashes)
         return .grew(dy: dy, share: Double(dy) / Double(max(bottom, 1)))
+    }
+
+    /// Продолжить с кадра после пропуска: полоса-разрыв, затем кадр без шапки и подвала.
+    private func resume(_ img: CGImage, _ hashes: [UInt64]) {
+        let top = header, bottom = img.height - footer
+        if let mark = Self.gapMark(width: img.width) {
+            strips.append(mark)
+            height += mark.height
+        }
+        if bottom > top, let body = img.cropping(to: CGRect(x: 0, y: top, width: img.width, height: bottom - top)) {
+            strips.append(body)
+            height += body.height
+        }
+        last = (img, hashes)
+    }
+
+    /// Полоса-разрыв: светлый фон и пунктир цветом «Захвата» — видно, что здесь кусок пропущен.
+    static func gapMark(width: Int) -> CGImage? {
+        let h = 24
+        guard let ctx = CGContext(data: nil, width: width, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        ctx.setFillColor(CGColor(gray: 0.93, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: h))
+        ctx.setStrokeColor(CGColor(srgbRed: 1, green: 0.353, blue: 0.31, alpha: 1))
+        ctx.setLineWidth(3)
+        ctx.setLineDash(phase: 0, lengths: [14, 9])
+        ctx.move(to: CGPoint(x: 0, y: CGFloat(h) / 2))
+        ctx.addLine(to: CGPoint(x: CGFloat(width), y: CGFloat(h) / 2))
+        ctx.strokePath()
+        return ctx.makeImage()
     }
 
     /// Готовый снимок: полосы сверху вниз и подвал из последнего кадра.

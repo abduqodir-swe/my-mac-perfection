@@ -7,13 +7,14 @@ import os
 
 /// Подсказка о скорости прокрутки (слова автора).
 enum ScrollHint: Equatable {
-    case smooth, slowDown, slower
+    case smooth, slowDown, slower, resumed
 
     var text: String {
         switch self {
         case .smooth: "Плавно спускайтесь вниз"
         case .slowDown: "Чуть замедлите прокрутку"
-        case .slower: "Медленнее — вернитесь чуть выше"
+        case .slower: "Медленнее — вернитесь чуть выше, иначе будет пропуск"
+        case .resumed: "Пропуск отмечен — дальше плавнее"
         }
     }
 
@@ -22,6 +23,7 @@ enum ScrollHint: Equatable {
         case .smooth: ModuleColor.capture.color
         case .slowDown: Palette.warning
         case .slower: Palette.danger
+        case .resumed: Palette.warning
         }
     }
 
@@ -30,6 +32,7 @@ enum ScrollHint: Equatable {
         case .smooth: "arrow.down"
         case .slowDown: "tortoise"
         case .slower: "exclamationmark.triangle.fill"
+        case .resumed: "scissors"
         }
     }
 }
@@ -105,7 +108,7 @@ final class ScrollSession {
             let r = s.add(img)
             let now = Date()
             var preview: CGImage?
-            if case .grew = r, now.timeIntervalSince(self?.previewStamp.value ?? .distantPast) > 0.15 {
+            if r != .same, r != .up, r != .lost, now.timeIntervalSince(self?.previewStamp.value ?? .distantPast) > 0.15 {
                 preview = s.preview(width: 300)
                 self?.previewStamp.value = now
             }
@@ -133,7 +136,9 @@ final class ScrollSession {
 
     private func apply(_ r: (Stitcher.Result, UncheckedImage?, Int, Int, Bool)) {
         guard running else { return }
-        let key: String = switch r.0 { case .grew: "вырос"; case .same: "тот же"; case .up: "вверх"; case .lost: "потерян" }
+        let key: String = switch r.0 {
+        case .grew: "вырос"; case .same: "тот же"; case .up: "вверх"; case .lost: "потерян"; case .resumed: "с пропуском"
+        }
         tally[key, default: 0] += 1
         let now = Date()
         switch r.0 {
@@ -143,13 +148,18 @@ final class ScrollSession {
             model.height = r.2
             if share > 0.5 {
                 setHint(.slowDown)
-            } else if model.hint == .slower || now.timeIntervalSince(hintSince) > 1.2 {
+            } else if model.hint == .slower || now.timeIntervalSince(hintSince) > 1.5 {
                 setHint(.smooth)
             }
         case .lost:
             setHint(.slower)
+        case .resumed:
+            lastGrowth = now
+            if let p = r.1 { model.preview = p.image }
+            model.height = r.2
+            setHint(.resumed)
         case .same, .up:
-            if model.hint == .slowDown, now.timeIntervalSince(hintSince) > 1.2 { setHint(.smooth) }
+            if model.hint == .slowDown || model.hint == .resumed, now.timeIntervalSince(hintSince) > 1.5 { setHint(.smooth) }
         }
         model.gaps = r.3
         if r.4 { finish(cancel: false) }
@@ -179,7 +189,7 @@ final class ScrollSession {
                 let result: UncheckedResult = await withCheckedContinuation { cont in
                     queue.async {
                         let r = s.add(box.image)
-                        let p: CGImage? = if case .grew = r { s.preview(width: 300) } else { nil }
+                        let p: CGImage? = (r != .same && r != .up && r != .lost) ? s.preview(width: 300) : nil
                         cont.resume(returning: UncheckedResult((r, p.map(UncheckedImage.init), s.height, s.gaps, s.full)))
                     }
                 }

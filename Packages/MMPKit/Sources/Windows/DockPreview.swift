@@ -131,7 +131,12 @@ final class DockPreview {
         let center = NSPoint(x: item.frame.midX, y: first - item.frame.midY)
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(center, $0.frame, false) }) else { return }
         let v = screen.visibleFrame
-        let edge: Edge = center.y < v.minY ? .bottom : (center.x < v.minX ? .leading : .trailing)
+        // Сторона — из настроек Dock: когда он прячется, visibleFrame его не вычитает, и по ней не понять.
+        let edge: Edge = switch UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation") ?? "bottom" {
+        case "left": .leading
+        case "right": .trailing
+        default: .bottom
+        }
 
         var t = Transaction()
         t.disablesAnimations = !model.visible

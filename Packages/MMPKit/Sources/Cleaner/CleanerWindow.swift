@@ -41,6 +41,7 @@ final class CleanerWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         model.stop()
+        model.apps.stop()
         window = nil
         // Значок в Dock убираем, только если других обычных окон приложения не осталось (редактор снимков).
         DispatchQueue.main.async {
@@ -72,7 +73,7 @@ private struct FrameKey: PreferenceKey {
     }
 }
 
-private extension View {
+extension View {
     func reportFrame(_ key: String) -> some View {
         background(GeometryReader { g in Color.clear.preference(key: FrameKey.self, value: [key: g.frame(in: .named("clean"))]) })
     }
@@ -100,11 +101,11 @@ struct CleanerView: View {
         .coordinateSpace(.named("clean"))
         .onPreferenceChange(FrameKey.self) { frames = $0 }
         .alert("Закрыть приложения?", isPresented: Binding(get: { model.askQuit != nil }, set: { if !$0 { model.askQuit = nil } })) {
-            Button("Закрыть и очистить") { Task { await model.perform(quit: true) } }
-            Button("Очистить без них") { Task { await model.perform(quit: false) } }
-            Button("Отмена", role: .cancel) { model.askQuit = nil }
+            Button("Закрыть и продолжить") { model.answerQuit(true) }
+            if model.section != .apps { Button("Очистить без них") { model.answerQuit(false) } }
+            Button("Отмена", role: .cancel) { model.answerQuit(nil) }
         } message: {
-            Text("Их кеши можно чистить только закрытыми: \((model.askQuit ?? []).joined(separator: ", ")).")
+            Text("Сначала закроем: \((model.askQuit ?? []).joined(separator: ", ")).")
         }
     }
 }
@@ -122,12 +123,15 @@ private struct Sidebar: View {
             ForEach(CleanerModel.categories) { c in
                 item(.category(c), c.title, c.symbol, size: model.total(model.items(in: c)), busy: model.isScanning(c))
             }
+            Rectangle().fill(Palette.panelBorder).frame(height: 1).padding(.vertical, 6).padding(.horizontal, 10)
+            item(.apps, "Приложения", "square.grid.2x2", size: 0, busy: model.apps.loading && !model.apps.loaded,
+                 count: model.apps.loaded ? model.apps.apps.count : nil)
             Spacer()
         }
         .padding(.horizontal, 10)
     }
 
-    private func item(_ s: CleanSection, _ title: String, _ symbol: String, size: Int64, busy: Bool) -> some View {
+    private func item(_ s: CleanSection, _ title: String, _ symbol: String, size: Int64, busy: Bool, count: Int? = nil) -> some View {
         let on = model.section == s
         return Button {
             withAnimation(Springs.control) { model.section = s }
@@ -140,7 +144,7 @@ private struct Sidebar: View {
                 if busy && size == 0 {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Text(size > 0 ? Bytes.text(size) : "—").font(Typo.numeric).foregroundStyle(Palette.textSecondary)
+                    Text(count.map(String.init) ?? (size > 0 ? Bytes.text(size) : "—")).font(Typo.numeric).foregroundStyle(Palette.textSecondary)
                         .contentTransition(.numericText())
                 }
             }
@@ -160,10 +164,11 @@ private struct SectionContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
             header
-            DiskBar(model: model)
+            if model.section != .apps { DiskBar(model: model) }
             switch model.section {
             case .overview: Overview(model: model)
             case let .category(c): ItemList(model: model, category: c, list: model.items(in: c))
+            case .apps: AppsSection(model: model)
             }
         }
         .padding(.horizontal, Spacing.xxl).padding(.top, 40)
@@ -174,6 +179,7 @@ private struct SectionContent: View {
         switch model.section {
         case .overview: "Обзор"
         case let .category(c): c.title
+        case .apps: "Приложения"
         }
     }
 
@@ -185,7 +191,7 @@ private struct SectionContent: View {
             }
             Spacer()
             Button {
-                model.scan()
+                if model.section == .apps { model.apps.load() } else { model.scan() }
             } label: {
                 Label("Искать заново", systemImage: "arrow.clockwise")
             }
@@ -198,6 +204,7 @@ private struct SectionContent: View {
         switch model.section {
         case .overview: model.scanning || model.filesState == .scanning
         case let .category(c): model.isScanning(c)
+        case .apps: model.apps.loading
         }
     }
 }
@@ -417,20 +424,38 @@ private struct BottomBar: View {
                 .symbolEffect(.bounce.down, value: model.landed)
                 .frame(width: 26, height: 26)
                 .reportFrame("trash")
-            Button {
-                model.freed = nil
-                model.message = nil
-                model.clean()
-            } label: {
-                if model.cleaning {
-                    ProgressView().controlSize(.small).frame(width: 120)
-                } else {
-                    Text(sum > 0 ? "Очистить \(Bytes.text(sum))" : "Нечего очищать").contentTransition(.numericText())
+            if model.section == .apps {
+                let a = model.apps
+                let ready = a.selected != nil && !a.chosenLeftovers.isEmpty && !a.finding && !model.cleaning
+                Button {
+                    model.uninstall()
+                } label: {
+                    if model.cleaning {
+                        ProgressView().controlSize(.small).frame(width: 120)
+                    } else if let app = a.selected, !a.chosenLeftovers.isEmpty {
+                        Text(a.removesApp ? "Удалить \(app.name) · \(Bytes.text(a.chosenSize))" : "Убрать хвосты · \(Bytes.text(a.chosenSize))")
+                    } else {
+                        Text("Выбери приложение")
+                    }
                 }
+                .buttonStyle(CleanButtonStyle(enabled: ready))
+                .disabled(!ready)
+            } else {
+                Button {
+                    model.freed = nil
+                    model.message = nil
+                    model.clean()
+                } label: {
+                    if model.cleaning {
+                        ProgressView().controlSize(.small).frame(width: 120)
+                    } else {
+                        Text(sum > 0 ? "Очистить \(Bytes.text(sum))" : "Нечего очищать").contentTransition(.numericText())
+                    }
+                }
+                .buttonStyle(CleanButtonStyle(enabled: sum > 0 && !model.scanning && !model.cleaning))
+                .disabled(sum == 0 || model.scanning || model.cleaning)
+                .keyboardShortcut(.defaultAction)
             }
-            .buttonStyle(CleanButtonStyle(enabled: sum > 0 && !model.scanning && !model.cleaning))
-            .disabled(sum == 0 || model.scanning || model.cleaning)
-            .keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, Spacing.xxl).frame(height: 60)
         .alert("Удалить насовсем?", isPresented: Binding(get: { model.askPermanent != nil }, set: { if !$0 { model.askPermanent = nil } })) {

@@ -78,7 +78,7 @@ final class IslandWindow {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let sticky: Bool = switch self.model.content {
-            case .downloaded, .event, .agent, .notification: true
+            case .downloaded, .event, .agent, .notification, .offer: true
             default: false
             }
             if sticky, self.model.hovering {
@@ -329,7 +329,7 @@ final class IslandWindow {
 }
 
 /// Острова на всех экранах: заводятся и снимаются по набору экранов.
-final class IslandController: ToastPresenter {
+final class IslandController: ToastPresenter, OfferPresenter {
     private(set) var windows: [CGDirectDisplayID: IslandWindow] = [:]
     private var observers: [NSObjectProtocol] = []
     private var monitors: [Any] = []
@@ -409,10 +409,12 @@ final class IslandController: ToastPresenter {
             return e
         }) { monitors.append(l) }
         Toasts.shared.presenter = self
+        Offers.shared.presenter = self
     }
 
     func stop() {
         if Toasts.shared.presenter === self { Toasts.shared.presenter = nil }
+        if Offers.shared.presenter === self { Offers.shared.presenter = nil }
         observers.forEach { NotificationCenter.default.removeObserver($0); NSWorkspace.shared.notificationCenter.removeObserver($0) }
         observers = []
         monitors.forEach(NSEvent.removeMonitor)
@@ -479,6 +481,17 @@ final class IslandController: ToastPresenter {
 
     func show(_ content: IslandContent, on screen: NSScreen? = nil, for seconds: TimeInterval = 1.8) {
         window(for: screen)?.show(content, for: seconds)
+    }
+
+    // MARK: OfferPresenter
+
+    /// Предложение с кнопкой — строкой из-под выреза; держится, пока курсор на острове.
+    func present(_ offer: OfferMessage, on screen: NSScreen) -> Bool {
+        guard let w = windows[screen.displayID], w.model.geometry.hasNotch else { return false }
+        w.model.dismissOffer = { [weak w] in w?.show(.idle, for: 0.01) }
+        w.show(.offer(offer), for: offer.seconds)
+        Haptics.tap()
+        return true
     }
 
     // MARK: ToastPresenter

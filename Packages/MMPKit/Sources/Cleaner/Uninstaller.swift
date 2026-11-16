@@ -108,8 +108,8 @@ nonisolated enum Leftovers {
         userRoots.map { SafePaths.home.appendingPathComponent($0.0).path } + systemRoots.map(\.0)
     }
 
-    static func find(for app: InstalledApp, fullDiskAccess: Bool) -> [Leftover] {
-        let groups = appGroups(app.url)
+    static func find(for app: InstalledApp, fullDiskAccess: Bool, groups known: Set<String>? = nil) -> [Leftover] {
+        let groups = known ?? appGroups(app.url)
         let fm = FileManager.default
         var out = [Leftover(url: app.url, kind: .app, exact: true, size: app.size,
                             needsAdmin: !writable(app.url.deletingLastPathComponent()) || app.appStore, locked: false)]
@@ -194,9 +194,9 @@ nonisolated enum Uninstall {
         var admin: [URL] = []
     }
 
-    static func run(_ list: [Leftover], app: InstalledApp) -> Outcome {
+    static func run(_ list: [Leftover], app: InstalledApp, groups known: Set<String>? = nil) -> Outcome {
         var out = Outcome()
-        let groups = Leftovers.appGroups(app.url)
+        let groups = known ?? Leftovers.appGroups(app.url)
         // Сначала хвосты, приложение — последним: пока оно на месте, его хвосты ещё можно найти заново.
         for l in list.sorted(by: { ($0.kind == .app ? 1 : 0) < ($1.kind == .app ? 1 : 0) }) where !l.locked {
             do {

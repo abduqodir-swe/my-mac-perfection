@@ -13,7 +13,12 @@ public final class CleanerModule: Module {
 
     private var log = Logger(subsystem: "cleaner", category: "cleaner")
     private let window = CleanerWindow()
+    private let watcher = AppWatcher()
     private var running = false
+    static let watchKey = ModuleDefaults(moduleID: "cleaner").key("watchDeletes")
+    static var watchDeletes: Bool { UserDefaults.standard.object(forKey: watchKey) as? Bool ?? true }
+    /// Последнее предложение «Дочистить» — для самопроверки.
+    private var lastOffer: (() -> Void)?
 
     public init() {}
 
@@ -26,12 +31,17 @@ public final class CleanerModule: Module {
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         log = context.log
         window.model.log = { [log] in log.notice("\($0, privacy: .public)") }
+        window.model.onUninstall = { [weak self] in self?.watcher.ignore($0) }
+        watcher.log = { [log] in log.notice("\($0, privacy: .public)") }
+        watcher.onGone = { [weak self] in self?.offerCleanup($0) }
         running = true
+        if Self.watchDeletes { watcher.start() }
         return .running
     }
 
     public func deactivate() {
         running = false
+        watcher.stop()
         window.close()
     }
 
@@ -40,7 +50,53 @@ public final class CleanerModule: Module {
         window.open()
     }
 
-    public func settingsView() -> AnyView { AnyView(CleanerSettings(open: { [weak self] in self?.open() })) }
+    func setWatching(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.watchKey)
+        if on, running { watcher.start() } else { watcher.stop() }
+    }
+
+    /// Приложение выкинули в Корзину сами: найти хвосты и предложить их убрать (в острове).
+    private func offerCleanup(_ k: AppWatcher.Known) {
+        let fda = PermissionCenter.shared.states[.fullDiskAccess] == .granted
+        Task {
+            let found = await Task.detached(priority: .utility) {
+                Leftovers.find(for: k.app, fullDiskAccess: fda, groups: k.groups).filter { $0.kind != .app && $0.exact && !$0.locked }
+            }.value
+            let size = found.reduce(0) { $0 + $1.size }
+            guard self.running, !found.isEmpty, size >= 512 * 1024 else {
+                self.log.notice("clean: хвостов почти нет — не предлагаем (\(found.count))")
+                return
+            }
+            let action = { [weak self] in self?.cleanup(found, k) ?? () }
+            self.lastOffer = action
+            Offers.shared.show(OfferMessage(title: "\(k.app.name) удалено", subtitle: "Осталось хвостов: \(Bytes.text(size))",
+                                            image: k.icon, tint: ModuleColor.cleaner.color, actionTitle: "Дочистить", seconds: 14,
+                                            action: action))
+            self.log.notice("clean: предложено дочистить \(found.count), \(Bytes.text(size), privacy: .public)")
+        }
+    }
+
+    private func cleanup(_ list: [Leftover], _ k: AppWatcher.Known) {
+        lastOffer = nil
+        Task {
+            var out = await Task.detached(priority: .userInitiated) { Uninstall.run(list, app: k.app, groups: k.groups) }.value
+            if !out.admin.isEmpty, let map = try? await NSWorkspace.shared.recycle(out.admin) {
+                for (from, to) in map {
+                    out.trash.moved.append(.init(original: SafePaths.short(from.path), trashed: SafePaths.short(to.path),
+                                                 size: list.first { $0.url.path == from.path }?.size ?? 0))
+                }
+            }
+            self.window.model.journal.add(CleanRecord(date: Date(), entries: out.trash.moved, undone: false))
+            self.window.model.refreshUndo()
+            Toasts.shared.show("Убрано в Корзину \(Bytes.text(out.trash.freed))", symbol: "trash.fill", tint: ModuleColor.cleaner.color,
+                               wings: ToastWings("Убрано", Bytes.text(out.trash.freed)))
+            self.log.notice("clean: дочищено \(out.trash.moved.count), ошибок \(out.trash.failed.count)")
+        }
+    }
+
+    public func settingsView() -> AnyView {
+        AnyView(CleanerSettings(open: { [weak self] in self?.open() }, watch: { [weak self] in self?.setWatching($0) }))
+    }
 
     // MARK: Самопроверка
 
@@ -140,6 +196,40 @@ public final class CleanerModule: Module {
                 }
             }
         case "uninstalltest": Task.detached { Self.uninstalltest(log: log) }
+        case "watchmake":
+            // watchmake — поставить ненастоящее приложение с хвостами (наблюдатель его запомнит)
+            let made = Self.fakeApp()
+            log.notice("clean: тестовое приложение \(made.count) путей, наблюдатель знает \(self.watcher.debugCount)")
+        case "watchtrash":
+            // watchtrash — выкинуть его в Корзину, как руками
+            let app = SafePaths.home.appendingPathComponent("Applications/MMP Selftest.app")
+            var out: NSURL?
+            try? FileManager.default.trashItem(at: app, resultingItemURL: &out)
+            Self.trashedFake = out as URL?
+            log.notice("clean: в Корзине \((out as URL?) != nil), наблюдатель знает \(self.watcher.debugCount)")
+        case "appsel":
+            // appsel <имя> — открыть раздел «Приложения» и выбрать приложение (ничего не удаляет)
+            let name = p.dropFirst().joined(separator: " ")
+            window.model.section = .apps
+            if !window.model.apps.loaded { window.model.apps.load() }
+            Task {
+                for _ in 0..<40 where !self.window.model.apps.loaded { try? await Task.sleep(for: .milliseconds(100)) }
+                if let a = self.window.model.apps.apps.first(where: { $0.name == name }) { self.window.model.apps.select(a) }
+            }
+        case "offerdemo":
+            // offerdemo [ext] — пробное предложение на главном экране (ext — на экране без челки)
+            let screen = p.count > 1 ? NSScreen.screens.first { $0.safeAreaInsets.top == 0 } : NSScreen.screens.first
+            Offers.shared.show(OfferMessage(title: "Telegram удалено", subtitle: "Осталось хвостов: 56,4 МБ",
+                                            iconPath: "/Applications/Telegram.app", tint: ModuleColor.cleaner.color,
+                                            actionTitle: "Дочистить", seconds: 6) { log.notice("clean: пробное нажато") }, on: screen)
+        case "offeraccept": lastOffer?(); log.notice("clean: нажато «Дочистить» \(self.lastOffer == nil)")
+        case "watchclean":
+            // watchclean — убрать за собой: хвосты, приложение из Корзины
+            for u in Self.fakePaths() { try? FileManager.default.removeItem(at: u) }
+            if let t = Self.trashedFake { try? FileManager.default.removeItem(at: t) }
+            log.notice("clean: тестовое убрано, осталось \(Self.fakePaths().filter { FileManager.default.fileExists(atPath: $0.path) }.count)")
+        case "fakeleft":
+            log.notice("clean: хвостов на месте \(Self.fakePaths().dropFirst().filter { FileManager.default.fileExists(atPath: $0.path) }.count) из \(Self.fakePaths().count - 1)")
         case "apps":
             // apps — список приложений (имена, без размеров данных), для проверки каталога
             Task.detached {
@@ -184,6 +274,36 @@ public final class CleanerModule: Module {
             log.notice("clean: тестовые папки убраны")
         default: log.notice("clean: неизвестная команда \(arg, privacy: .public)")
         }
+    }
+
+    nonisolated(unsafe) private static var trashedFake: URL?
+
+    private nonisolated static func fakePaths() -> [URL] {
+        let home = SafePaths.home
+        return [home.appendingPathComponent("Applications/MMP Selftest.app")] + [
+            "Library/Application Support/local.mmp.selftest", "Library/Caches/local.mmp.selftest",
+            "Library/Saved Application State/local.mmp.selftest.savedState", "Library/Preferences/local.mmp.selftest.plist",
+        ].map { home.appendingPathComponent($0) }
+    }
+
+    /// Ненастоящее приложение и хвосты по 1 МБ.
+    private nonisolated static func fakeApp() -> [URL] {
+        let fm = FileManager.default
+        let paths = fakePaths()
+        for u in paths { try? fm.removeItem(at: u) }
+        let app = paths[0]
+        try? fm.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        let info: [String: Any] = ["CFBundleIdentifier": "local.mmp.selftest", "CFBundleName": "MMP Selftest", "CFBundlePackageType": "APPL"]
+        (info as NSDictionary).write(to: app.appendingPathComponent("Contents/Info.plist"), atomically: true)
+        for u in paths.dropFirst() {
+            if u.pathExtension == "plist" {
+                try? Data(repeating: 2, count: 600_000).write(to: u)
+            } else {
+                try? fm.createDirectory(at: u, withIntermediateDirectories: true)
+                try? Data(repeating: 1, count: 1_000_000).write(to: u.appendingPathComponent("blob"))
+            }
+        }
+        return paths
     }
 
     /// Ненастоящее приложение в ~/Applications и его хвосты (и похожие, но чужие имена): поиск, проверка путей,
@@ -320,6 +440,8 @@ public final class CleanerModule: Module {
 
 struct CleanerSettings: View {
     let open: () -> Void
+    var watch: (Bool) -> Void = { _ in }
+    @State private var watching = CleanerModule.watchDeletes
     @State private var hidden = CleanerModel.excluded.count
 
     var body: some View {
@@ -331,6 +453,12 @@ struct CleanerSettings: View {
                     IconTile("bubbles.and.sparkles", color: tint, size: 24)
                 } trailing: {
                     Button("Открыть") { open() }.buttonStyle(.secondary)
+                }
+                Row("Дочищать удалённые приложения", subtitle: "Выкинул приложение в Корзину сам — остров предложит убрать его хвосты") {
+                    IconTile("trash", color: tint, size: 24)
+                } trailing: {
+                    Toggle("", isOn: $watching).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                        .onChange(of: watching) { _, on in watch(on) }
                 }
                 if hidden > 0 {
                     Row("Скрытые строки", subtitle: "Их больше не показывает поиск: \(hidden)") {

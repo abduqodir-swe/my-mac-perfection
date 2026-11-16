@@ -41,6 +41,7 @@ nonisolated enum Scanner {
 enum CleanSection: Hashable {
     case overview
     case category(CleanCategory)
+    case apps
 }
 
 /// Состояние окна очистки.
@@ -101,6 +102,12 @@ enum CleanSection: Hashable {
     private(set) var undoable: CleanRecord?
 
     @ObservationIgnored let journal = CleanJournal()
+    /// Раздел «Приложения».
+    let apps = AppsModel()
+    /// Вопрос «закрыть?» задан для удаления приложения, а не для очистки.
+    @ObservationIgnored private var quitForUninstall = false
+    /// Удаляем это приложение сами — наблюдатель не должен предлагать «дочистить».
+    @ObservationIgnored var onUninstall: (String) -> Void = { _ in }
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var filesTask: Task<Void, Never>?
     @ObservationIgnored private var files: [FileScan.Found] = []
@@ -230,6 +237,8 @@ enum CleanSection: Hashable {
         self.section = section
     }
 
+    func refreshUndo() { undoable = journal.undoable }
+
     func refreshDisk() {
         let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
         disk = (Int64(v?.volumeTotalCapacity ?? 0), v?.volumeAvailableCapacityForImportantUsage ?? 0)
@@ -293,6 +302,92 @@ enum CleanSection: Hashable {
         } else {
             askQuit = Array(Set(running.map { $0.localizedName ?? $0.bundleIdentifier ?? "?" })).sorted()
         }
+    }
+
+    /// Ответ на «Закрыть приложения?»: true — закрыть, false — без них, nil — отмена.
+    func answerQuit(_ quit: Bool?) {
+        let forUninstall = quitForUninstall
+        quitForUninstall = false
+        askQuit = nil
+        guard let quit else { return }
+        Task { forUninstall ? await performUninstall(quit: quit) : await perform(quit: quit) }
+    }
+
+    // MARK: Удаление приложения
+
+    func uninstall() {
+        guard !cleaning, let app = apps.selected, !apps.chosenLeftovers.isEmpty else { return }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
+        if running.isEmpty {
+            Task { await performUninstall(quit: false) }
+        } else {
+            quitForUninstall = true
+            askQuit = [running.first?.localizedName ?? app.name]
+        }
+    }
+
+    func performUninstall(quit: Bool) async {
+        guard let app = apps.selected else { return }
+        let list = apps.chosenLeftovers
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
+        if !running.isEmpty {
+            guard quit else {
+                message = "Сначала закройте \(app.name)"
+                messageIsWarning = true
+                return
+            }
+            for r in running { r.terminate() }
+            for _ in 0..<30 where running.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(200)) }
+            if running.contains(where: { !$0.isTerminated }) {
+                message = "\(app.name) не закрылось — ничего не удалено"
+                messageIsWarning = true
+                return
+            }
+        }
+        cleaning = true
+        defer { cleaning = false }
+        freed = nil
+        message = nil
+        let started = Date()
+        let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if animate {
+            flying = list.map { CleanItem(category: .caches, title: app.name, reason: "", safety: .safe, urls: [], bundleID: app.bundleID, key: $0.id) }
+            flightID += 1
+        }
+        onUninstall(app.bundleID)
+        var out = await Task.detached(priority: .userInitiated) { Uninstall.run(list, app: app) }.value
+        // Чужое пользователю (/Library, приложения из App Store) перемещает NSWorkspace — macOS спросит пароль.
+        if !out.admin.isEmpty {
+            do {
+                let map = try await NSWorkspace.shared.recycle(out.admin)
+                for (from, to) in map {
+                    out.trash.moved.append(.init(original: SafePaths.short(from.path), trashed: SafePaths.short(to.path),
+                                                 size: list.first { $0.url.path == from.path }?.size ?? 0))
+                }
+            } catch {
+                out.trash.failed += out.admin.map { ($0.path, error.localizedDescription) }
+            }
+        }
+        if animate {
+            let rest = Self.flightTime - Date().timeIntervalSince(started)
+            if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
+            flying = []
+            landed += 1
+        }
+        journal.add(CleanRecord(date: Date(), entries: out.trash.moved, undone: false))
+        undoable = journal.undoable
+        let appPath = app.url.resolvingSymlinksInPath().path
+        let removedApp = out.trash.moved.contains { SafePaths.expand($0.original) == appPath }
+        apps.finished(removedApp: removedApp)
+        freed = out.trash.freed > 0 ? out.trash.freed : nil
+        if !out.trash.failed.isEmpty {
+            message = "Не удалось убрать: \(out.trash.failed.count)"
+            messageIsWarning = true
+        } else {
+            message = removedApp ? "\(app.name) удалено" : nil
+            messageIsWarning = false
+        }
+        log("clean: удаление приложения — в Корзину \(out.trash.moved.count), ошибок \(out.trash.failed.count), приложение ушло \(removedApp)")
     }
 
     /// quit: true — закрыть приложения и чистить их тоже; false — их строки пропустить.

@@ -96,6 +96,14 @@ struct IslandContentView: View {
                 AgentBanner(notice: n, notchHeight: model.bannerTop)
                     .id(model.revision)
                     .transition(.reveal)
+            case .offer(let o):
+                OfferRow(offer: o, done: { model.dismissOffer?() })
+                    .padding(.horizontal, Spacing.l)
+                    .frame(height: IslandModel.downloadedBand)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, model.bannerTop)
+                    .id(model.revision)
+                    .transition(.reveal)
             case .event(let e):
                 EventReminderBanner(event: e, notchHeight: model.bannerTop)
                     .id(model.revision)

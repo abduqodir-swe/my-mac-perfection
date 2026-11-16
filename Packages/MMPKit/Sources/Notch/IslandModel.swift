@@ -46,6 +46,8 @@ enum IslandContent: Equatable {
     case agent(AgentNotice)
     /// Уведомление macOS: строка под вырезом.
     case notification(MirroredNote)
+    /// Предложение модуля с кнопкой («Дочистить»): строка под вырезом.
+    case offer(OfferMessage)
 
     var isIdle: Bool { self == .idle }
     /// Развёрнутый остров со вкладками.
@@ -75,6 +77,8 @@ enum IslandContent: Equatable {
     @ObservationIgnored weak var downloads: DownloadWatcher?
     @ObservationIgnored weak var calendar: IslandCalendar?
     @ObservationIgnored weak var agents: AgentTracker?
+    /// Нажали кнопку предложения — убрать строку.
+    @ObservationIgnored var dismissOffer: (() -> Void)?
 
     /// Агент ждёт ответа — в покое это важнее всего.
     var agentWaiting: Bool { geometry.hasNotch && !(agents?.waiting.isEmpty ?? true) }
@@ -170,6 +174,9 @@ enum IslandContent: Equatable {
             let textW = max(Self.width(n.message ?? "Можно смотреть результат", weight: .medium),
                             Self.width("\(n.session.name) ждёт ответа · \(n.session.project)", weight: .semibold) * 0.92)
             return CGSize(width: min(max(textW + 190, w + 220), Self.maxBannerWidth), height: top + Self.downloadedBand)
+        case .offer(let o):
+            let textW = max(Self.width(o.subtitle, weight: .medium), Self.width(o.title, weight: .semibold) * 0.92)
+            return CGSize(width: min(max(textW + 200, w + 220), Self.maxBannerWidth), height: top + Self.downloadedBand)
         case .notification(let n):
             let line = [n.subtitle, n.body].compactMap { $0 }.joined(separator: " — ")
             let textW = max(Self.width(n.title + " · " + n.appName, weight: .semibold), min(Self.width(line, weight: .regular), 380))
@@ -188,7 +195,7 @@ enum IslandContent: Equatable {
     var bottomRadius: CGFloat {
         switch content {
         case .idle: ((agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
-        case .wings, .banner, .downloaded, .event, .agent, .notification: Radius.islandWings
+        case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: Radius.islandWings
         case .player, .shelf, .timer, .calendar: Radius.islandExpanded
         }
     }
@@ -197,7 +204,7 @@ enum IslandContent: Equatable {
     var earRadius: CGFloat {
         switch content {
         case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
-        case .wings, .banner, .downloaded, .event, .agent, .notification: 7
+        case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: 7
         case .player, .shelf, .timer, .calendar: 14
         }
     }

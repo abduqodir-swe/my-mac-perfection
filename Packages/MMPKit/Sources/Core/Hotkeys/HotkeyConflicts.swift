@@ -84,8 +84,13 @@ public enum HotkeyConflicts {
 
     private static func systemConflict(_ s: KeyboardShortcuts.Shortcut) -> String? {
         let wanted = s.modifiers.intersection([.command, .option, .control, .shift])
-        if let d = systemDefaults.first(where: { $0.key == s.carbonKeyCode && $0.mods == wanted }) { return d.name }
-        guard let dict = UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys") else { return nil }
+        let dict = UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys") ?? [:]
+        if let d = systemDefaults.first(where: { $0.key == s.carbonKeyCode && $0.mods == wanted }) {
+            // Стандартное действует, только пока его не меняли: есть запись — значит выключено или переназначено
+            // (переназначенное проверяется ниже по самой записи).
+            let ids = systemNames.filter { $0.value == d.name }.map(\.key)
+            if ids.isEmpty || ids.contains(where: { dict[String($0)] == nil }) { return d.name }
+        }
         for (key, value) in dict {
             guard let entry = value as? [String: Any], (entry["enabled"] as? Bool) == true,
                   let params = (entry["value"] as? [String: Any])?["parameters"] as? [Int], params.count >= 3,

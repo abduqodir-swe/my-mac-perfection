@@ -51,7 +51,7 @@ public final class NotchModule: Module {
         downloads = dw
         // Скачалось — строка под вырезом на экране с челкой.
         dw.onFinish = { [weak c] url in
-            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            guard let w = c?.window() else { return }
             if w.model.content.isExpanded { return }
             w.show(.downloaded(url), for: 5)
             Haptics.tap()
@@ -62,7 +62,7 @@ public final class NotchModule: Module {
         calendar = cal
         // За N минут до встречи — строка под вырезом (поверх развёрнутого острова — тоже, потом вернётся).
         cal.onReminder = { [weak c] e in
-            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            guard let w = c?.window() else { return }
             w.show(.event(e), for: 12)
             NSSound(named: "Tink")?.play()
             Haptics.tap()
@@ -74,7 +74,7 @@ public final class NotchModule: Module {
         agents = ag
         // Агент ждёт ответа — строка держится, пока не ответишь (до 20 с); закончил — 4 с.
         ag.onNotice = { [weak c] n in
-            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            guard let w = c?.window() else { return }
             w.show(.agent(n), for: n.waiting ? 20 : 4)
             if n.waiting { NSSound(named: "Funk")?.play() }
             Haptics.tap()
@@ -84,7 +84,7 @@ public final class NotchModule: Module {
         notifications = nm
         // Уведомление macOS — строкой из-под выреза (на экране с челкой; поверх развёрнутого — тоже).
         nm.onNote = { [weak c] note in
-            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            guard let w = c?.window() else { return }
             w.show(.notification(note), for: 6)
             Haptics.tap()
         }
@@ -94,7 +94,7 @@ public final class NotchModule: Module {
         timer = t
         // Время вышло — остров с челкой сам раскрывается на вкладке таймера.
         t.onFinish = { [weak c] in
-            guard let w = c?.windows.values.first(where: { $0.model.geometry.hasNotch }) else { return }
+            guard let w = c?.window() else { return }
             w.open(.timer)
         }
         c.start()
@@ -176,7 +176,7 @@ public final class NotchModule: Module {
     /// Показ всех состояний подряд на экране с челкой — для настроек и самопроверки.
     public func demo() {
         guard let c = controller else { return }
-        let screen = NSScreen.screens.first { IslandGeometry(screen: $0).hasNotch }
+        let screen = NSScreen.screens.first { !IslandGeometry(screen: $0).isVirtual }
         let tint = ModuleColor.notch.color
         let steps: [(TimeInterval, IslandContent, TimeInterval)] = [
             (0.0, .wings(Wings(symbol: "speaker.wave.2.fill", tint: tint, leading: nil, trailing: .meter(0.45))), 1.0),
@@ -197,10 +197,10 @@ public final class NotchModule: Module {
     public func debugShow(_ arg: String) {
         guard let c = controller else { return }
         var arg = arg
-        var screen = NSScreen.screens.first { IslandGeometry(screen: $0).hasNotch }
+        var screen = NSScreen.screens.first { !IslandGeometry(screen: $0).isVirtual }
         if arg.hasPrefix("ext ") {
             arg = String(arg.dropFirst(4))
-            screen = NSScreen.screens.first { !IslandGeometry(screen: $0).hasNotch }
+            screen = NSScreen.screens.first { IslandGeometry(screen: $0).isVirtual }
         }
         let tint = ModuleColor.notch.color
         switch arg {

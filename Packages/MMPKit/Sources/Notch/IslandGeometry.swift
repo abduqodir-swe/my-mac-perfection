@@ -8,24 +8,16 @@ struct IslandGeometry: Equatable {
     var notch: NSRect
     var hasNotch: Bool
 
-    /// Ширина «выреза» на экране без челки: зазор между крыльями пилюли.
-    static let externalGap: CGFloat = 36
+    /// Вырез настоящий (челка MacBook), а не нарисованный на внешнем мониторе.
+    var isVirtual: Bool
 
+    /// На экране без челки остров рисует свой вырез и работает как настоящий: наведение, клик, вкладки.
     init(screen s: NSScreen) {
-        let f = s.frame
-        let top = s.safeAreaInsets.top
-        screenFrame = f
-        if top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
-            let w = f.width - l.width - r.width
-            notch = NSRect(x: f.minX + l.width, y: f.maxY - top, width: w, height: top)
-            hasNotch = true
-        } else {
-            // Высота менюбара этого экрана; если менюбар скрыт, visibleFrame его не вычитает.
-            let mb = f.maxY - s.visibleFrame.maxY
-            let h = mb > 0 ? mb : NSStatusBar.system.thickness
-            notch = NSRect(x: f.midX - Self.externalGap / 2, y: f.maxY - h, width: Self.externalGap, height: h)
-            hasNotch = false
-        }
+        screenFrame = s.frame
+        let n = s.islandNotch
+        notch = n.rect
+        hasNotch = true
+        isVirtual = !n.real
     }
 
     var notchSize: CGSize { notch.size }

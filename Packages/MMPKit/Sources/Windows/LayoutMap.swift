@@ -69,16 +69,8 @@ final class LayoutMap {
 
     // MARK: Геометрия
 
-    /// Вырез экрана в координатах Cocoa; без выреза — узкая полоса менюбара по центру.
-    static func notch(of s: NSScreen) -> (rect: NSRect, real: Bool) {
-        let f = s.frame, top = s.safeAreaInsets.top
-        if top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
-            return (NSRect(x: f.minX + l.width, y: f.maxY - top, width: f.width - l.width - r.width, height: top), true)
-        }
-        let mb = f.maxY - s.visibleFrame.maxY
-        let h = mb > 0 ? mb : NSStatusBar.system.thickness
-        return (NSRect(x: f.midX - 18, y: f.maxY - h, width: 36, height: h), false)
-    }
+    /// Вырез экрана в координатах Cocoa (на внешнем мониторе — нарисованный островом).
+    static func notch(of s: NSScreen) -> (rect: NSRect, real: Bool) { s.islandNotch }
 
     private static var primaryTop: CGFloat { NSScreen.screens.first?.frame.maxY ?? 0 }
 
@@ -87,7 +79,7 @@ final class LayoutMap {
         let n = notch(of: s).rect
         let top = primaryTop - s.frame.maxY
         let y = p.y - top
-        let side: CGFloat = n.width > 40 ? 40 : 110
+        let side: CGFloat = 40
         return y >= -1 && y <= n.height + 2 && p.x >= n.minX - side && p.x <= n.maxX + side
     }
 

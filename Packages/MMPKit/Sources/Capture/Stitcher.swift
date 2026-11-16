@@ -12,33 +12,46 @@ nonisolated final class Stitcher: @unchecked Sendable {
     /// Высота неподвижного низа (подвала) в пикселях.
     private var footer = 0
     private var footerFixed = false
-    /// Сколько раз кадры не удалось сшить (прокрутка обгоняла снимки).
+    /// Сколько раз прокрутка обгоняла снимки.
     private(set) var gaps = 0
+
+    enum Result: Equatable {
+        /// Снимок вырос: сдвиг и его доля от видимой высоты (для подсказки «медленнее»).
+        case grew(dy: Int, share: Double)
+        /// Ничего не сдвинулось.
+        case same
+        /// Прокрутили вверх, выше уже снятого.
+        case up
+        /// Кадр другой, но с последним снятым не сходится: прокрутка обогнала снимки.
+        case lost
+    }
     static let maxHeight = 40_000
 
     var full: Bool { height >= Self.maxHeight }
 
-    /// Добавить кадр. true — снимок вырос.
+    /// Добавить кадр. Новый кадр сравнивается с последним сшитым. Если не сходится (прокрутка обогнала снимки),
+    /// ничего не пришивается и последний сшитый не меняется: стоит вернуться чуть выше — и сшивка продолжится
+    /// ровно с того места, без рваных строк.
     @discardableResult
-    func add(_ img: CGImage) -> Bool {
-        guard let hashes = Self.rowHashes(img) else { return false }
+    func add(_ img: CGImage) -> Result {
+        guard let hashes = Self.rowHashes(img) else { return .same }
         guard let prev = last, prev.image.width == img.width, prev.image.height == img.height else {
             if last == nil {
                 strips = [img]
                 width = img.width
                 height = img.height
                 last = (img, hashes)
-                return true
+                return .grew(dy: 0, share: 0)
             }
-            return false
+            return .same
         }
         let h = img.height
-        guard let dy = Self.offset(prev.hashes, hashes), dy > 0 else {
-            // Кадр другой, но общих строк не нашлось (прокрутили слишком быстро): сшиваем дальше от него,
-            // иначе все следующие кадры сравнивались бы со старым и сшивка встала бы.
-            if Self.changed(prev.hashes, hashes) { last = (img, hashes); gaps += 1 }
-            return false
+        guard let dy = Self.offset(prev.hashes, hashes) else {
+            if Self.changed(prev.hashes, hashes) { gaps += 1; return .lost }
+            return .same
         }
+        if dy < 0 { return .up }
+        if dy == 0 { return .same }
         // Неподвижный низ (закреплённый подвал): строки, совпадающие на тех же местах в обоих кадрах.
         // Границу задаём один раз, на первом сдвиге, и дальше не меняем: важна не точность (над подвалом
         // могут случайно совпасть пустые строки страницы), а то, что каждый кадр режется одинаково —
@@ -56,11 +69,11 @@ nonisolated final class Stitcher: @unchecked Sendable {
         }
         let bottom = h - footer
         let top = max(bottom - dy, 0)
-        guard bottom > top, let strip = img.cropping(to: CGRect(x: 0, y: top, width: img.width, height: bottom - top)) else { return false }
+        guard bottom > top, let strip = img.cropping(to: CGRect(x: 0, y: top, width: img.width, height: bottom - top)) else { return .same }
         strips.append(strip)
         height += strip.height
         last = (img, hashes)
-        return true
+        return .grew(dy: dy, share: Double(dy) / Double(max(bottom, 1)))
     }
 
     /// Готовый снимок: полосы сверху вниз и подвал из последнего кадра.
@@ -133,7 +146,7 @@ nonisolated final class Stitcher: @unchecked Sendable {
         return zip(a, b).filter { $0 != $1 }.count > a.count / 3
     }
 
-    /// Насколько содержимое уехало вверх между кадрами (в пикселях). nil — не понять.
+    /// Насколько содержимое уехало вверх между кадрами (в пикселях, вверх — отрицательно). nil — не понять.
     static func offset(_ a: [UInt64], _ b: [UInt64]) -> Int? {
         var countA: [UInt64: Int] = [:], countB: [UInt64: Int] = [:], posB: [UInt64: Int] = [:]
         for h in a { countA[h, default: 0] += 1 }
@@ -145,9 +158,20 @@ nonisolated final class Stitcher: @unchecked Sendable {
         }
         // Неподвижные строки (шапка, подвал) голосуют за 0 — их не считаем. Победитель должен набрать
         // хотя бы 6 голосов и втрое опережать следующий сдвиг: иначе это случайные совпадения.
-        let moving = votes.filter { $0.key > 0 }.sorted { $0.value > $1.value }
+        let moving = votes.filter { $0.key != 0 }.sorted { $0.value > $1.value }
         guard let best = moving.first, best.value >= 6 else { return nil }
         if moving.count > 1, best.value < moving[1].value * 3 { return nil }
-        return best.key
+        // Проверка всем перекрытием: подвижные строки должны почти все совпасть со сдвигом.
+        // Ошибочный сдвиг дал бы рваные строки на стыке — лучше не пришить кадр, чем пришить криво.
+        let dy = best.key, n = a.count
+        var match = 0, miss = 0
+        for y in 0..<n {
+            let ya = y + dy
+            // Только подвижные строки: неподвижные (шапка, подвал) на любой из двух позиций не в счёт.
+            guard ya >= 0, ya < n, b[y] != a[y], a[ya] != b[ya] else { continue }
+            if a[ya] == b[y] { match += 1 } else { miss += 1 }
+        }
+        guard match + miss > 0, Double(match) / Double(match + miss) >= 0.85 else { return nil }
+        return dy
     }
 }

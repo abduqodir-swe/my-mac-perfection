@@ -105,8 +105,10 @@ final class ScrollSession {
         // заметно быстрее, чем при отдельных снимках. Не вышло — запасной путь отдельными снимками.
         let s = stitcher
         let st = RegionStream(queue: queue) { [weak self] img in
+            let t0 = Date()
             let r = s.add(img)
             let now = Date()
+            self?.timing.add(now.timeIntervalSince(t0))
             var preview: CGImage?
             if r != .same, r != .up, r != .lost, now.timeIntervalSince(self?.previewStamp.value ?? .distantPast) > 0.15 {
                 preview = s.preview(width: 300)
@@ -128,6 +130,9 @@ final class ScrollSession {
         }
         Task { @MainActor in await watchdog() }
     }
+
+    /// Сколько уходит на сшивку кадра (для лога).
+    private let timing = TimingBox()
 
     /// Время последнего превью — читается из очереди сшивки.
     private let previewStamp = StampBox()
@@ -222,7 +227,7 @@ final class ScrollSession {
     func finish(cancel: Bool) {
         guard running else { return }
         running = false
-        log.info("Прокрутка: кадров \(self.stream?.received ?? -1), готовых \(self.stream?.complete ?? -1), итоги \(self.tally, privacy: .public)")
+        log.info("Прокрутка: кадров \(self.stream?.received ?? -1), готовых \(self.stream?.complete ?? -1), итоги \(self.tally, privacy: .public), сшивка кадра в среднем \(Int(self.timing.average * 1000)) мс, макс \(Int(self.timing.max * 1000)) мс")
         stream?.stop()
         stream = nil
         autoTimer?.invalidate()
@@ -418,4 +423,11 @@ nonisolated final class RegionStream: NSObject, SCStreamOutput, SCStreamDelegate
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
         if let copy = ctx.makeImage() { onFrame(copy) }
     }
+}
+
+nonisolated final class TimingBox: @unchecked Sendable {
+    private var total: Double = 0, count = 0
+    private(set) var max: Double = 0
+    func add(_ t: Double) { total += t; count += 1; if t > max { max = t } }
+    var average: Double { count > 0 ? total / Double(count) : 0 }
 }

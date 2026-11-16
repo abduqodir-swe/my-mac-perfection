@@ -60,7 +60,9 @@ let package = Package(
         .target(
             name: "Capture",
             dependencies: ["Core", "KeyboardShortcuts"],
-            swiftSettings: isolation
+            // Сшивка снимка с прокруткой перебирает миллионы пикселей на кадр: без оптимизации (отладочная
+            // сборка) кадр сшивается 300 мс вместо ~10, и прокрутка «обгоняет» снимки.
+            swiftSettings: isolation + [.unsafeFlags(["-O"])]
         ),
         .target(
             name: "TestModules",

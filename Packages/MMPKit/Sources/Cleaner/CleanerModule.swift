@@ -32,6 +32,8 @@ public final class CleanerModule: Module {
         log = context.log
         window.model.log = { [log] in log.notice("\($0, privacy: .public)") }
         window.model.onUninstall = { [weak self] in self?.watcher.ignore($0) }
+        window.model.updates.log = { [log] in log.notice("\($0, privacy: .public)") }
+        window.model.brew.log = { [log] in log.notice("\($0, privacy: .public)") }
         watcher.log = { [log] in log.notice("\($0, privacy: .public)") }
         watcher.onGone = { [weak self] in self?.offerCleanup($0) }
         running = true
@@ -110,7 +112,7 @@ public final class CleanerModule: Module {
         case "section":
             // section overview|dev|caches
             guard p.count > 1 else { return }
-            window.model.section = CleanCategory(rawValue: p[1]).map { .category($0) } ?? .overview
+            window.model.section = ["apps": .apps, "updates": .updates, "brew": .brew][p[1]] ?? CleanCategory(rawValue: p[1]).map { .category($0) } ?? .overview
         case "scan":
             Task {
                 let t0 = Date()
@@ -231,6 +233,51 @@ public final class CleanerModule: Module {
                 for u in sparkle {
                     log.notice("clean: Sparkle \(u.name, privacy: .public) \(u.installed, privacy: .public) → \(u.available, privacy: .public) подпись \(u.signature != nil) \(u.downloadURL?.pathExtension ?? "-", privacy: .public)")
                 }
+            }
+        case "sparkletest":
+            // sparkletest <имя> — скачать и проверить обновление, не заменяя; плюс испорченная подпись
+            let name = p.dropFirst().joined(separator: " ")
+            Task {
+                guard let app = await Task.detached(operation: { AppCatalog.apps(sizes: false) }).value.first(where: { $0.name == name }),
+                      let u = await Sparkle.check(app) else { log.notice("clean: \(name, privacy: .public) — обновления нет"); return }
+                do {
+                    let new = try await SparkleInstaller.prepare(u) { s in log.notice("clean: \(s, privacy: .public)") }
+                    let v = Bundle(url: new)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+                    log.notice("clean: \(name, privacy: .public) готово к замене: версия \(v, privacy: .public), команда \(SparkleInstaller.team(new) ?? "-", privacy: .public) = \(SparkleInstaller.team(app.url) ?? "-", privacy: .public)")
+                    try? FileManager.default.removeItem(at: new.deletingLastPathComponent().deletingLastPathComponent())
+                } catch {
+                    log.notice("clean: \(name, privacy: .public) отказ: \(String(describing: error), privacy: .public)")
+                }
+                var sig = u.signature ?? ""
+                sig = (sig.first == "A" ? "B" : "A") + sig.dropFirst()
+                let bad = AppUpdate(source: u.source, name: u.name, key: u.key, installed: u.installed, available: u.available, appURL: u.appURL,
+                                    notesURL: nil, downloadURL: u.downloadURL, signature: sig, length: u.length)
+                do { _ = try await SparkleInstaller.prepare(bad) { _ in }; log.notice("clean: испорченная подпись ПРИНЯТА!") }
+                catch { log.notice("clean: испорченная подпись: \(String(describing: error), privacy: .public)") }
+            }
+        case "replacetest":
+            // replacetest — замена ненастоящего приложения новой версией (и откат при ошибке)
+            Task.detached {
+                let fm = FileManager.default
+                let old = SafePaths.home.appendingPathComponent("Applications/MMP Selftest.app")
+                let stage = fm.temporaryDirectory.appendingPathComponent("mmp-update-test/unpacked")
+                let new = stage.appendingPathComponent("MMP Selftest.app")
+                for (u, v) in [(old, "1.0"), (new, "2.0")] {
+                    try? fm.removeItem(at: u)
+                    try? fm.createDirectory(at: u.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+                    (["CFBundleIdentifier": "local.mmp.selftest", "CFBundleShortVersionString": v] as NSDictionary)
+                        .write(to: u.appendingPathComponent("Contents/Info.plist"), atomically: true)
+                }
+                let trashed = try? SparkleInstaller.replace(old, with: new)
+                let v = Bundle(url: old).flatMap { _ in NSDictionary(contentsOf: old.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String }
+                log.notice("clean: замена — на месте версия \(v ?? "-", privacy: .public), старая в Корзине \(trashed.map { fm.fileExists(atPath: $0.path) } ?? false)")
+                // Ошибка при переносе (новой версии нет) — старая должна вернуться.
+                let ghost = stage.appendingPathComponent("Нет такого.app")
+                let r = (try? SparkleInstaller.replace(old, with: ghost)) == nil
+                log.notice("clean: замена с ошибкой отклонена=\(r), старая на месте=\(fm.fileExists(atPath: old.path))")
+                if let t = trashed { try? fm.removeItem(at: t) }
+                try? fm.removeItem(at: old)
+                try? fm.removeItem(at: fm.temporaryDirectory.appendingPathComponent("mmp-update-test"))
             }
         case "offerdemo":
             // offerdemo [ext] — пробное предложение на главном экране (ext — на экране без челки)

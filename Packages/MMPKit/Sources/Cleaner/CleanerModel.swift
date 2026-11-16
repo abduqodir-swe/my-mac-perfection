@@ -42,6 +42,8 @@ enum CleanSection: Hashable {
     case overview
     case category(CleanCategory)
     case apps
+    case updates
+    case brew
 }
 
 /// Состояние окна очистки.
@@ -104,6 +106,8 @@ enum CleanSection: Hashable {
     @ObservationIgnored let journal = CleanJournal()
     /// Раздел «Приложения».
     let apps = AppsModel()
+    let updates = UpdatesModel()
+    let brew = BrewModel()
     /// Вопрос «закрыть?» задан для удаления приложения, а не для очистки.
     @ObservationIgnored private var quitForUninstall = false
     /// Удаляем это приложение сами — наблюдатель не должен предлагать «дочистить».

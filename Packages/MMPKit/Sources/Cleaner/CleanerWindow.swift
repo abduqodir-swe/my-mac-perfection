@@ -42,6 +42,8 @@ final class CleanerWindow: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         model.stop()
         model.apps.stop()
+        model.updates.stop()
+        model.brew.stop()
         window = nil
         // Значок в Dock убираем, только если других обычных окон приложения не осталось (редактор снимков).
         DispatchQueue.main.async {
@@ -126,6 +128,10 @@ private struct Sidebar: View {
             Rectangle().fill(Palette.panelBorder).frame(height: 1).padding(.vertical, 6).padding(.horizontal, 10)
             item(.apps, "Приложения", "square.grid.2x2", size: 0, busy: model.apps.loading && !model.apps.loaded,
                  count: model.apps.loaded ? model.apps.apps.count : nil)
+            item(.updates, "Обновления", "arrow.down.circle", size: 0, busy: model.updates.loading,
+                 count: model.updates.loaded ? model.updates.appItems.count : nil)
+            item(.brew, "Homebrew", "mug", size: 0, busy: model.brew.loading && !model.brew.loaded,
+                 count: model.brew.loaded ? model.brew.shown.count : nil)
             Spacer()
         }
         .padding(.horizontal, 10)
@@ -164,11 +170,13 @@ private struct SectionContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
             header
-            if model.section != .apps { DiskBar(model: model) }
+            if ![.apps, .updates, .brew].contains(model.section) { DiskBar(model: model) }
             switch model.section {
             case .overview: Overview(model: model)
             case let .category(c): ItemList(model: model, category: c, list: model.items(in: c))
             case .apps: AppsSection(model: model)
+            case .updates: UpdatesSection(updates: model.updates)
+            case .brew: BrewSection(brew: model.brew)
             }
         }
         .padding(.horizontal, Spacing.xxl).padding(.top, 40)
@@ -180,6 +188,8 @@ private struct SectionContent: View {
         case .overview: "Обзор"
         case let .category(c): c.title
         case .apps: "Приложения"
+        case .updates: "Обновления"
+        case .brew: "Homebrew"
         }
     }
 
@@ -191,7 +201,12 @@ private struct SectionContent: View {
             }
             Spacer()
             Button {
-                if model.section == .apps { model.apps.load() } else { model.scan() }
+                switch model.section {
+                case .apps: model.apps.load()
+                case .updates: model.updates.load(refresh: true)
+                case .brew: model.brew.load()
+                default: model.scan()
+                }
             } label: {
                 Label("Искать заново", systemImage: "arrow.clockwise")
             }
@@ -205,6 +220,8 @@ private struct SectionContent: View {
         case .overview: model.scanning || model.filesState == .scanning
         case let .category(c): model.isScanning(c)
         case .apps: model.apps.loading
+        case .updates: model.updates.loading || model.updates.running
+        case .brew: model.brew.loading || model.brew.busy != nil
         }
     }
 }
@@ -413,18 +430,37 @@ private struct BottomBar: View {
                 Text(m).font(Typo.caption).foregroundStyle(model.messageIsWarning ? Palette.warning : Palette.textSecondary).lineLimit(1)
             }
             Spacer()
-            if let f = model.freed {
-                FreedCounter(bytes: f).id(f)
-            } else {
-                Text("Уйдёт в Корзину").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            // Корзина — там, где что-то в неё уходит (очистка, удаление приложений).
+            if model.section != .updates && model.section != .brew {
+                if let f = model.freed {
+                    FreedCounter(bytes: f).id(f)
+                } else {
+                    Text("Уйдёт в Корзину").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                }
+                Image(systemName: model.landed > 0 ? "trash.fill" : "trash")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(model.flying.isEmpty ? Palette.textSecondary : cleanTint)
+                    .symbolEffect(.bounce.down, value: model.landed)
+                    .frame(width: 26, height: 26)
+                    .reportFrame("trash")
             }
-            Image(systemName: model.landed > 0 ? "trash.fill" : "trash")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(model.flying.isEmpty ? Palette.textSecondary : cleanTint)
-                .symbolEffect(.bounce.down, value: model.landed)
-                .frame(width: 26, height: 26)
-                .reportFrame("trash")
-            if model.section == .apps {
+            if model.section == .brew {
+                EmptyView()
+            } else if model.section == .updates {
+                let u = model.updates
+                let n = u.chosenItems.count
+                Button {
+                    u.start()
+                } label: {
+                    if u.running {
+                        ProgressView().controlSize(.small).frame(width: 120)
+                    } else {
+                        Text(n > 0 ? "Обновить · \(n)" : "Нечего обновлять")
+                    }
+                }
+                .buttonStyle(CleanButtonStyle(enabled: n > 0 && !u.running && !u.loading))
+                .disabled(n == 0 || u.running || u.loading)
+            } else if model.section == .apps {
                 let a = model.apps
                 let ready = a.selected != nil && !a.chosenLeftovers.isEmpty && !a.finding && !model.cleaning
                 Button {

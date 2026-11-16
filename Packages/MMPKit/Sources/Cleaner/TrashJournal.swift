@@ -26,10 +26,13 @@ nonisolated struct TrashOutcome: Sendable {
 nonisolated enum TrashMover {
     static func trash(_ items: [CleanItem]) -> TrashOutcome {
         var out = TrashOutcome()
+        var done = Set<String>()
         for item in items {
             for url in item.urls {
+                // Один файл может быть и в «Больших», и в «Дубликатах» — второй раз не трогаем.
+                guard done.insert(url.path).inserted else { continue }
                 do {
-                    let real = try SafePaths.check(url)
+                    let real = item.isUserFile ? try SafePaths.checkUserFile(url) : try SafePaths.check(url)
                     let size = Sizer.size(of: real)
                     var result: NSURL?
                     try FileManager.default.trashItem(at: real, resultingItemURL: &result)

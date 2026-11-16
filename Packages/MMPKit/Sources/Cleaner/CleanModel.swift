@@ -41,6 +41,11 @@ nonisolated struct CleanItem: Identifiable, Sendable, Hashable {
     var size: Int64
     /// Приложение-владелец: его надо закрыть перед очисткой; по нему же значок и имя.
     let bundleID: String?
+    /// Дубликаты: все копии группы (в `urls` — все, кроме оставляемой).
+    var copies: [URL] = []
+
+    /// Файлы пользователя (большие, дубликаты) — своя проверка путей, не как у кешей.
+    var isUserFile: Bool { category == .large || category == .duplicates }
 
     init(category: CleanCategory, title: String, reason: String, safety: Safety, urls: [URL], bundleID: String? = nil, size: Int64 = 0) {
         id = urls.map(\.path).joined(separator: "|")

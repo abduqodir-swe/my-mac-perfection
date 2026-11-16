@@ -30,6 +30,7 @@ final class CleanerWindow: NSObject, NSWindowDelegate {
         w.contentView = NSHostingView(rootView: CleanerView(model: model))
         w.delegate = self
         window = w
+        model.resetFiles()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         w.makeKeyAndOrderFront(nil)
@@ -84,7 +85,7 @@ struct CleanerView: View {
     var body: some View {
         HStack(spacing: 0) {
             Sidebar(model: model)
-                .frame(width: 214)
+                .frame(width: 232)
                 .background(Color.white.opacity(0.035))
             Rectangle().fill(Palette.panelBorder).frame(width: 1)
             VStack(spacing: 0) {
@@ -117,16 +118,16 @@ private struct Sidebar: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Очистка").font(Typo.panelTitle).foregroundStyle(Palette.textSecondary)
                 .padding(.horizontal, 12).padding(.top, 44).padding(.bottom, 10)
-            item(.overview, "Обзор", "gauge.with.dots.needle.33percent", size: model.total(model.items))
+            item(.overview, "Обзор", "gauge.with.dots.needle.33percent", size: model.total(model.items), busy: model.scanning)
             ForEach(CleanerModel.categories) { c in
-                item(.category(c), c.title, c.symbol, size: model.total(model.items(in: c)))
+                item(.category(c), c.title, c.symbol, size: model.total(model.items(in: c)), busy: model.isScanning(c))
             }
             Spacer()
         }
         .padding(.horizontal, 10)
     }
 
-    private func item(_ s: CleanSection, _ title: String, _ symbol: String, size: Int64) -> some View {
+    private func item(_ s: CleanSection, _ title: String, _ symbol: String, size: Int64, busy: Bool) -> some View {
         let on = model.section == s
         return Button {
             withAnimation(Springs.control) { model.section = s }
@@ -134,9 +135,9 @@ private struct Sidebar: View {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 18)
                     .foregroundStyle(on ? cleanTint : Palette.textSecondary)
-                Text(title).font(Typo.body)
+                Text(title).font(Typo.body).lineLimit(1)
                 Spacer(minLength: 4)
-                if model.scanning && size == 0 {
+                if busy && size == 0 {
                     ProgressView().controlSize(.mini)
                 } else {
                     Text(size > 0 ? Bytes.text(size) : "—").font(Typo.numeric).foregroundStyle(Palette.textSecondary)
@@ -162,7 +163,7 @@ private struct SectionContent: View {
             DiskBar(model: model)
             switch model.section {
             case .overview: Overview(model: model)
-            case let .category(c): ItemList(model: model, list: model.items(in: c))
+            case let .category(c): ItemList(model: model, category: c, list: model.items(in: c))
             }
         }
         .padding(.horizontal, Spacing.xxl).padding(.top, 40)
@@ -179,7 +180,7 @@ private struct SectionContent: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).font(Typo.windowTitle)
-            if model.scanning {
+            if busy {
                 Text("Ищу…").font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
             Spacer()
@@ -189,7 +190,14 @@ private struct SectionContent: View {
                 Label("Искать заново", systemImage: "arrow.clockwise")
             }
             .buttonStyle(.secondary)
-            .disabled(model.scanning || model.cleaning)
+            .disabled(busy || model.cleaning)
+        }
+    }
+
+    private var busy: Bool {
+        switch model.section {
+        case .overview: model.scanning || model.filesState == .scanning
+        case let .category(c): model.isScanning(c)
         }
     }
 }
@@ -227,7 +235,7 @@ private struct DiskBar: View {
             }
             .frame(height: 10)
             HStack(spacing: 14) {
-                ForEach(parts, id: \.0) { c, size in legend(c.color, "\(c.title) \(Bytes.text(size))") }
+                ForEach(parts.filter { $0.1 > 0 }, id: \.0) { c, size in legend(c.color, "\(c.title) \(Bytes.text(size))") }
                 legend(Color.white.opacity(0.28), "Остальное")
                 legend(Color.white.opacity(0.08), "Свободно")
             }
@@ -259,7 +267,8 @@ private struct Overview: View {
                         IconTile(c.symbol, color: c.color, size: 30).reportFrame("cat:" + c.rawValue)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.title).font(Typo.body)
-                            Text(list.isEmpty ? (model.scanning ? "Ищу…" : "Ничего не найдено")
+                            Text(list.isEmpty ? (model.isScanning(c) ? "Ищу…"
+                                    : (c == .large || c == .duplicates) && model.filesState == .idle ? "Ещё не искали" : "Ничего не найдено")
                                  : "Выбрано \(Bytes.text(model.selectedTotal(list))) из \(Bytes.text(model.total(list)))")
                                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
@@ -281,14 +290,26 @@ private struct Overview: View {
 /// Список — он же предпросмотр: галочка, что это, почему можно, метка, размер.
 private struct ItemList: View {
     @Bindable var model: CleanerModel
+    let category: CleanCategory
     let list: [CleanItem]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !list.isEmpty {
-                let all = list.allSatisfy { model.selected.contains($0.id) }
+            if (category == .large || category == .duplicates) && !model.denied.isEmpty {
+                DeniedNote(folders: model.denied)
+            }
+            if !list.isEmpty || category == .large {
+                let all = !list.isEmpty && list.allSatisfy { model.selected.contains($0.id) }
                 HStack {
                     Text("\(list.count) · \(Bytes.text(model.total(list)))").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    if category == .large {
+                        Menu("От \(Bytes.text(model.largeMin))") {
+                            ForEach(CleanerModel.largeChoices, id: \.self) { v in
+                                Button("От \(Bytes.text(v))") { model.largeMin = v }
+                            }
+                        }
+                        .menuStyle(.borderlessButton).fixedSize().font(Typo.caption)
+                    }
                     Spacer()
                     Button(all ? "Снять всё" : "Выбрать всё") { model.setAll(list, on: !all) }
                         .buttonStyle(.plain).font(Typo.caption).foregroundStyle(cleanTint)
@@ -302,7 +323,8 @@ private struct ItemList: View {
             }
             .overlay {
                 if list.isEmpty {
-                    Text(model.scanning ? "Ищу…" : "Здесь чисто").font(Typo.body).foregroundStyle(Palette.textSecondary)
+                    Text(model.isScanning(category) ? (category == .duplicates ? "Сравниваю файлы…" : "Ищу…") : "Здесь чисто")
+                        .font(Typo.body).foregroundStyle(Palette.textSecondary)
                 }
             }
         }
@@ -328,7 +350,7 @@ private struct ItemRow: View {
                     .reportFrame(item.id)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(label.name).font(Typo.body).lineLimit(1)
-                    Text(item.reason).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                    Text(item.reason).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1).truncationMode(.middle)
                 }
                 .help(item.urls.map { SafePaths.short($0.path) }.prefix(12).joined(separator: "\n"))
                 Spacer(minLength: 8)
@@ -343,6 +365,13 @@ private struct ItemRow: View {
         .onHover { hover = $0 }
         .contextMenu {
             Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting(item.urls.prefix(20).map { $0 }) }
+            if item.category == .duplicates {
+                Menu("Оставить") {
+                    ForEach(item.copies, id: \.self) { u in
+                        Button(SafePaths.short(u.path)) { model.keep(item, u) }
+                    }
+                }
+            }
             Button("Больше не показывать") { withAnimation(Springs.panel) { model.hide(item) } }
         }
     }
@@ -520,5 +549,27 @@ private struct Arc: ViewModifier, Animatable {
             .rotationEffect(.degrees(Double(t) * 24))
             .opacity(t > 0.9 ? Double((1 - t) * 10) : 1)
             .position(p)
+    }
+}
+
+/// macOS не пустила в папки — как разрешить.
+private struct DeniedNote: View {
+    let folders: [String]
+
+    var body: some View {
+        HStack(spacing: Spacing.s) {
+            Image(systemName: "lock.fill").foregroundStyle(Palette.warning)
+            Text("Нет доступа: \(folders.joined(separator: ", ")). Разреши в «Конфиденциальность → Файлы и папки»")
+                .font(Typo.caption).lineLimit(2)
+            Spacer()
+            Button("Открыть") {
+                if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
+                    NSWorkspace.shared.open(u)
+                }
+            }
+            .buttonStyle(.secondary)
+        }
+        .padding(Spacing.m)
+        .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.warning.opacity(0.12)))
     }
 }

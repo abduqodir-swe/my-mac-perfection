@@ -72,6 +72,36 @@ public final class CleanerModule: Module {
                 log.notice("clean: поиск \(String(format: "%.1f", Date().timeIntervalSince(t0)), privacy: .public) с")
             }
         case "selftest": selftest(log: log)
+        case "filedemo":
+            // filedemo <папка> [large] — тестовые большие файлы и дубли в окне (обход только этой папки)
+            guard p.count > 1 else { return }
+            let home = URL(fileURLWithPath: p[1])
+            let fm = FileManager.default
+            try? fm.removeItem(at: home)
+            for (path, mb, seed) in [("Documents/Отчёт за год.pdf", 3, 1), ("Downloads/Отчёт за год (1).pdf", 3, 1), ("Desktop/Отчёт за год копия.pdf", 3, 1),
+                                     ("Movies/Отпуск.mov", 9, 2), ("Downloads/ubuntu.iso", 14, 3), ("Downloads/Фото.zip", 5, 4), ("Pictures/IMG_2041.heic", 5, 4)] {
+                let u = home.appendingPathComponent(path)
+                try? fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                var g = SystemRandomNumberGenerator()
+                var d = Data((0..<4096).map { _ in UInt8.random(in: 0...255, using: &g) })
+                d.append(Data(repeating: UInt8(seed), count: mb * 1_000_000))
+                d.replaceSubrange(0..<8, with: withUnsafeBytes(of: seed) { Data($0) })
+                d.replaceSubrange(8..<4096, with: Data(repeating: UInt8(seed), count: 4088))
+                try? d.write(to: u)
+            }
+            Task {
+                let r = FileScan.walk(home: home)
+                let groups = await FileScan.duplicates(r.files)
+                let dups = groups.map { g in FileScan.duplicateItem(g.map(\.url), keep: FileScan.keeper(g.map(\.url)), size: g[0].allocated) }
+                let large = FileScan.large(r.files, min: 4_000_000)
+                window.model.debugShow(large + dups, section: .category(p.count > 2 && p[2] == "large" ? .large : .duplicates))
+                window.model.selected = []
+            }
+        case "filetest":
+            // filetest <папка> — искусственный дом: большие файлы, дубликаты, клоны, ссылки, медиатеки
+            guard p.count > 1 else { return }
+            let base = URL(fileURLWithPath: p.dropFirst().joined(separator: " "))
+            Task.detached { await Self.filetest(base, log: log) }
         case "demo":
             // demo — 6 тестовых папок в ~/Library/Caches/mmp-cleaner-demo, только они в списке и выбраны
             let base = SafePaths.home.appendingPathComponent("Library/Caches/mmp-cleaner-demo")
@@ -94,6 +124,61 @@ public final class CleanerModule: Module {
             log.notice("clean: тестовые папки убраны")
         default: log.notice("clean: неизвестная команда \(arg, privacy: .public)")
         }
+    }
+
+    private nonisolated static func filetest(_ home: URL, log: Logger) async {
+        let fm = FileManager.default
+        try? fm.removeItem(at: home)
+        func dir(_ p: String) -> URL { let u = home.appendingPathComponent(p); try? fm.createDirectory(at: u, withIntermediateDirectories: true); return u }
+        var rng = SystemRandomNumberGenerator()
+        func random(_ n: Int) -> Data { Data((0..<n).map { _ in UInt8.random(in: 0...255, using: &rng) }) }
+        let a = random(3 * 1024 * 1024)
+        try? a.write(to: dir("Documents").appendingPathComponent("report.pdf"))
+        try? a.write(to: dir("Downloads").appendingPathComponent("report (1).pdf"))
+        try? a.write(to: dir("Desktop").appendingPathComponent("report copy.pdf"))
+        try? random(3 * 1024 * 1024).write(to: home.appendingPathComponent("Documents/same-size.bin"))
+        var mid = a
+        mid.replaceSubrange(1_000_000..<1_000_100, with: Data(repeating: 1, count: 100))
+        try? mid.write(to: home.appendingPathComponent("Documents/head-tail.bin"))
+        try? fm.copyItem(at: home.appendingPathComponent("Documents/report.pdf"), to: home.appendingPathComponent("Pictures/clone.pdf").deletingLastPathComponent().appendingPathComponent("clone.pdf"))
+        _ = dir("Pictures")
+        try? fm.copyItem(at: home.appendingPathComponent("Documents/report.pdf"), to: home.appendingPathComponent("Pictures/clone.pdf"))
+        try? fm.linkItem(at: home.appendingPathComponent("Documents/report.pdf"), to: home.appendingPathComponent("Music/hard.pdf").deletingLastPathComponent().appendingPathComponent("hard.pdf"))
+        _ = dir("Music")
+        try? fm.linkItem(at: home.appendingPathComponent("Documents/report.pdf"), to: home.appendingPathComponent("Music/hard.pdf"))
+        let big = Data(repeating: 9, count: 150 * 1_000_000)
+        try? big.write(to: home.appendingPathComponent("Downloads/big.iso"))
+        try? fm.createSymbolicLink(at: home.appendingPathComponent("Movies/link.iso").deletingLastPathComponent().appendingPathComponent("link.iso"),
+                                   withDestinationURL: home.appendingPathComponent("Downloads/big.iso"))
+        let hidden120 = Data(repeating: 3, count: 120 * 1_000_000)
+        try? hidden120.write(to: dir("Pictures/Photos Library.photoslibrary").appendingPathComponent("x.bin"))
+        try? hidden120.write(to: dir("Documents/node_modules").appendingPathComponent("x.bin"))
+        try? hidden120.write(to: dir("Documents/.hidden").appendingPathComponent("x.bin"))
+        let old = Date(timeIntervalSince1970: 1_600_000_000)
+        try? fm.setAttributes([.modificationDate: old], ofItemAtPath: home.appendingPathComponent("Downloads/report (1).pdf").path)
+        var tv = [timeval(tv_sec: 1_600_000_000, tv_usec: 0), timeval(tv_sec: 1_600_000_000, tv_usec: 0)]
+        _ = utimes(home.appendingPathComponent("Downloads/report (1).pdf").path, &tv)
+
+        let r = FileScan.walk(home: home)
+        let names = r.files.map { SafePaths.short($0.url.path).replacingOccurrences(of: home.path, with: "") }.sorted()
+        log.notice("filetest: файлы \(names.joined(separator: ", "), privacy: .public)")
+        let large = FileScan.large(r.files, min: 100 * 1_000_000)
+        log.notice("filetest: большие \(large.map { "\($0.title) \(Bytes.text($0.size))" }.joined(separator: ", "), privacy: .public)")
+        log.notice("filetest: клон \(Clone.sharesAllBlocks(home.appendingPathComponent("Pictures/clone.pdf").path)) оригинал \(Clone.sharesAllBlocks(home.appendingPathComponent("Documents/report.pdf").path))")
+        for f in r.files where f.logical == 3 * 1024 * 1024 {
+            log.notice("filetest: \(f.url.lastPathComponent, privacy: .public) links \(f.links) icloud \(f.ubiquitous) clone \(Clone.sharesAllBlocks(f.url.path)) part \(String(Hash.partial(f.url, size: f.logical)?.prefix(8) ?? "nil"), privacy: .public) full \(String(Hash.full(f.url)?.prefix(8) ?? "nil"), privacy: .public)")
+        }
+        let groups = await FileScan.duplicates(r.files)
+        for g in groups {
+            let urls = g.map(\.url)
+            let k = FileScan.keeper(urls)
+            log.notice("filetest: дубли \(urls.map { $0.path.replacingOccurrences(of: home.path, with: "") }.sorted().joined(separator: " | "), privacy: .public) → оставить \(k.path.replacingOccurrences(of: home.path, with: ""), privacy: .public)")
+        }
+        let atime = (try? home.appendingPathComponent("Downloads/report (1).pdf").resourceValues(forKeys: [.contentAccessDateKey]))?.contentAccessDate
+        log.notice("filetest: групп \(groups.count); дата открытия после хеша \(atime.map { Int($0.timeIntervalSince1970) } ?? -1) (было 1600000000)")
+        // Проверка путей для файлов пользователя: вне папок поиска — отказ.
+        log.notice("filetest: путь вне дома отклонён \((try? SafePaths.checkUserFile(home.appendingPathComponent("Downloads/big.iso"))) == nil)")
+        try? fm.removeItem(at: home)
     }
 
     /// Своя папка в ~/Library/Caches: проверка путей, в Корзину, возврат, уборка за собой.

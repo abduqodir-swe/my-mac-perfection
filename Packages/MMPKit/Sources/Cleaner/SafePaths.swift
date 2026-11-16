@@ -92,4 +92,25 @@ nonisolated enum SafePaths {
     }
 
     static func allowed(_ url: URL) -> Bool { (try? check(url)) != nil }
+
+    /// Файлы пользователя: только внутри папок поиска больших файлов, не скрытое, не внутри медиатек.
+    static func checkUserFile(_ url: URL) throws -> URL {
+        guard url.isFileURL, url.path.hasPrefix("/"), !url.pathComponents.contains(where: { $0 == ".." || $0 == "." }) else {
+            throw Refusal.outside(url.path)
+        }
+        let name = url.lastPathComponent
+        let parent = url.deletingLastPathComponent().resolvingSymlinksInPath()
+        let real = parent.appendingPathComponent(name)
+        var st = stat()
+        guard lstat(real.path, &st) == 0 else { throw Refusal.missing(real.path) }
+        let roots = FileScan.roots.map { home.appendingPathComponent($0).resolvingSymlinksInPath().path }
+        let p = real.path
+        if roots.contains(p) { throw Refusal.root(p) }
+        guard let root = roots.first(where: { p.hasPrefix($0 + "/") }) else { throw Refusal.outside(p) }
+        let inside = p.dropFirst(root.count + 1).split(separator: "/")
+        if inside.contains(where: { $0.hasPrefix(".") || FileScan.libraryExtensions.contains(($0 as NSString).pathExtension.lowercased()) }) {
+            throw Refusal.outside(p)
+        }
+        return real
+    }
 }

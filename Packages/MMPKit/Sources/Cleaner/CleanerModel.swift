@@ -46,9 +46,32 @@ enum CleanSection: Hashable {
 /// Состояние окна очистки.
 @Observable final class CleanerModel {
     /// Какие разделы уже умеют искать.
-    static let categories: [CleanCategory] = [.dev, .caches]
+    static let categories: [CleanCategory] = [.dev, .caches, .large, .duplicates]
 
-    var section: CleanSection = .overview
+    /// Файлы пользователя ищутся, только когда открыли их раздел: тогда же macOS спросит доступ к папкам.
+    enum FilesState { case idle, scanning, done }
+
+    var section: CleanSection = .overview {
+        didSet {
+            if case let .category(c) = section, c == .large || c == .duplicates, filesState == .idle { scanFiles() }
+        }
+    }
+    private(set) var filesState: FilesState = .idle
+    /// Папки, куда macOS не пустила (имена по-русски).
+    private(set) var denied: [String] = []
+    /// Порог «больших» файлов.
+    var largeMin: Int64 = CleanerModel.savedLargeMin {
+        didSet {
+            UserDefaults.standard.set(largeMin, forKey: Self.largeMinKey)
+            rebuildLarge()
+        }
+    }
+    static let largeMinKey = ModuleDefaults(moduleID: "cleaner").key("largeMin")
+    static var savedLargeMin: Int64 {
+        let v = UserDefaults.standard.object(forKey: largeMinKey) as? Int64 ?? 0
+        return v > 0 ? v : 100 * 1_000_000
+    }
+    static let largeChoices: [Int64] = [50, 100, 250, 500, 1000].map { $0 * 1_000_000 }
     private(set) var items: [CleanItem] = []
     var selected: Set<String> = []
     private(set) var scanning = false
@@ -68,6 +91,8 @@ enum CleanSection: Hashable {
 
     @ObservationIgnored let journal = CleanJournal()
     @ObservationIgnored private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private var filesTask: Task<Void, Never>?
+    @ObservationIgnored private var files: [FileScan.Found] = []
     @ObservationIgnored private var names: [String: (name: String, icon: NSImage?)] = [:]
     @ObservationIgnored var log: (String) -> Void = { _ in }
 
@@ -96,6 +121,7 @@ enum CleanSection: Hashable {
         items = []
         selected = []
         scanning = true
+        if filesState != .idle { scanFiles() }
         refreshDisk()
         let started = Date()
         scanTask = Task { [weak self] in
@@ -113,12 +139,81 @@ enum CleanSection: Hashable {
         }
     }
 
-    func stop() { scanTask?.cancel() }
+    func stop() {
+        scanTask?.cancel()
+        filesTask?.cancel()
+    }
+
+    /// Большие файлы и дубликаты: обход папок пользователя, потом хеши. В лог — только числа, без имён файлов.
+    func scanFiles() {
+        filesTask?.cancel()
+        filesState = .scanning
+        items.removeAll { $0.isUserFile }
+        let started = Date()
+        filesTask = Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) { FileScan.walk() }.value
+            guard let self, !Task.isCancelled else { return }
+            self.files = found.files
+            self.denied = found.denied.map(Self.folderName)
+            self.rebuildLarge()
+            let groups = await Task.detached(priority: .utility) { await FileScan.duplicates(found.files) }.value
+            guard !Task.isCancelled else { return }
+            let hidden = Self.excluded
+            let dups = groups.map { g -> CleanItem in
+                let urls = g.map(\.url)
+                return FileScan.duplicateItem(urls, keep: FileScan.keeper(urls), size: g[0].allocated)
+            }.filter { !$0.urls.contains(where: { hidden.contains(SafePaths.short($0.path)) }) }
+            self.items.removeAll { $0.category == .duplicates }
+            self.items += dups
+            self.filesState = .done
+            self.log("clean: файлов от 1 МБ \(found.files.count), больших \(self.items(in: .large).count), групп дублей \(dups.count), нет доступа \(found.denied.count) за \(String(format: "%.1f", Date().timeIntervalSince(started))) с")
+        }
+    }
+
+    /// Новое окно — файлы пользователя ищутся заново, когда откроют их раздел.
+    func resetFiles() {
+        filesTask?.cancel()
+        filesState = .idle
+        files = []
+        denied = []
+        items.removeAll { $0.isUserFile }
+        section = .overview
+    }
+
+    private func rebuildLarge() {
+        let hidden = Self.excluded
+        let old = Set(items(in: .large).map(\.id))
+        items.removeAll { $0.category == .large }
+        selected.subtract(old)
+        items += FileScan.large(files, min: largeMin).filter { !hidden.contains(SafePaths.short($0.urls[0].path)) }
+    }
+
+    /// Оставить эту копию, остальные — в Корзину.
+    func keep(_ item: CleanItem, _ url: URL) {
+        guard let i = items.firstIndex(where: { $0.id == item.id }) else { return }
+        let each = item.urls.isEmpty ? 0 : item.size / Int64(item.urls.count)
+        let was = selected.remove(item.id) != nil
+        let new = FileScan.duplicateItem(item.copies, keep: url, size: each)
+        items[i] = new
+        if was { selected.insert(new.id) }
+    }
+
+    func isScanning(_ c: CleanCategory) -> Bool {
+        c == .large || c == .duplicates ? filesState == .scanning : scanning
+    }
+
+    static func folderName(_ root: String) -> String {
+        ["Desktop": "Рабочий стол", "Documents": "Документы", "Downloads": "Загрузки",
+         "Movies": "Фильмы", "Music": "Музыка", "Pictures": "Изображения"][root] ?? root
+    }
 
     /// Самопроверка: показать только эти строки (тестовые папки), все выбраны.
     func debugShow(_ list: [CleanItem], section: CleanSection) {
         scanTask?.cancel()
+        filesTask?.cancel()
         scanning = false
+        // Иначе открытие раздела запустит настоящий обход папок пользователя.
+        filesState = .done
         items = list
         selected = Set(list.map(\.id))
         self.section = section
@@ -146,6 +241,12 @@ enum CleanSection: Hashable {
 
     /// Имя и значок приложения-владельца (по идентификатору); нет такого приложения — имя папки.
     func label(for item: CleanItem) -> (name: String, icon: NSImage?) {
+        if item.isUserFile, let f = item.copies.first ?? item.urls.first {
+            if let n = names[f.path] { return n }
+            let r = (item.title, Optional(NSWorkspace.shared.icon(forFile: f.path)))
+            names[f.path] = r
+            return r
+        }
         guard let id = item.bundleID, item.category == .caches else { return (item.title, nil) }
         if let n = names[id] { return n }
         var r: (String, NSImage?) = (item.title, nil)

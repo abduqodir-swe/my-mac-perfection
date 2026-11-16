@@ -50,7 +50,7 @@ final class ThumbnailCenter {
 
     func show(_ shot: Shot) {
         let model = CardModel(.shot(shot))
-        add(model, size: Self.size(for: shot), from: shot.rect, screen: shot.screen)
+        add(model, size: Self.size(for: shot), from: shot.rect, screen: shot.screen, image: shot.image)
     }
 
     func showText(title: String, body: String, link: URL?, from rect: NSRect, screen: NSScreen) {
@@ -58,7 +58,7 @@ final class ThumbnailCenter {
         add(model, size: CGSize(width: 280, height: link == nil ? 118 : 146), from: rect, screen: screen)
     }
 
-    private func add(_ model: CardModel, size: CGSize, from rect: NSRect, screen: NSScreen) {
+    private func add(_ model: CardModel, size: CGSize, from rect: NSRect, screen: NSScreen, image: CGImage? = nil) {
         let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false
         p.backgroundColor = .clear
@@ -73,33 +73,47 @@ final class ThumbnailCenter {
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
         p.contentView = host
-        // Старт — там, где снимали (не меньше 60 pt), финиш — в стопке у правого нижнего угла.
-        let start = rect.width < 60 || rect.height < 60
-            ? NSRect(x: rect.midX - 30, y: rect.midY - 30, width: 60, height: 60) : rect
-        p.setFrame(start, display: false)
-        p.alphaValue = 0.96
-        p.orderFrontRegardless()
         entries.insert(entry, at: 0)
-        relayout(newSize: size, animateNew: true)
+        // Карточка сразу встаёт на своё место в стопке (без изменения размера окна: при перелёте между
+        // экранами с разной плотностью окно оставалось с растянутой старой картинкой), а из места съёмки
+        // к ней летит отдельное окно с самим снимком.
+        let target = relayout(newSize: size)
+        p.setFrame(target, display: true)
+        p.alphaValue = 0
+        p.orderFrontRegardless()
+        if let image {
+            let start = rect.width < 60 || rect.height < 60
+                ? NSRect(x: rect.midX - 30, y: rect.midY - 30, width: 60, height: 60) : rect
+            Flyer.fly(image, from: start, to: target) { p.alphaValue = 1 }
+        } else {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.2
+                p.animator().alphaValue = 1
+            }
+        }
         schedule(entry)
     }
 
-    /// Стопка снизу вверх у правого нижнего угла экрана.
-    private func relayout(newSize: CGSize? = nil, animateNew: Bool = false) {
+    /// Стопка снизу вверх у правого нижнего угла экрана. Новая (`newSize`) — первая, её место возвращается;
+    /// остальные сдвигаются только по высоте, размер их окон не меняется.
+    @discardableResult
+    private func relayout(newSize: CGSize? = nil) -> NSRect {
         var y: [CGDirectDisplayID: CGFloat] = [:]
+        var first = NSRect.zero
         for (i, e) in entries.enumerated() {
             let v = e.screen.visibleFrame
             let size = (i == 0 ? newSize : nil) ?? e.panel.frame.size
             let base = y[e.screen.displayID] ?? v.minY + 16
             let target = NSRect(x: v.maxX - size.width - 16, y: base, width: size.width, height: size.height)
             y[e.screen.displayID] = base + size.height + 10
+            if i == 0, newSize != nil { first = target; continue }
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = i == 0 && animateNew ? 0.42 : 0.25
+                ctx.duration = 0.25
                 ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
-                e.panel.animator().setFrame(target, display: true)
-                e.panel.animator().alphaValue = 1
+                e.panel.animator().setFrameOrigin(target.origin)
             }
         }
+        return first
     }
 
     private func schedule(_ e: Entry) {
@@ -234,6 +248,36 @@ struct CardButton: View {
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.16)))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Полёт снимка из места съёмки в угол: окно-картинка (слой, растягивается без перерисовки).
+enum Flyer {
+    static func fly(_ image: CGImage, from start: NSRect, to target: NSRect, done: @escaping () -> Void) {
+        let p = NSPanel(contentRect: start, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.ignoresMouseEvents = true
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 2)
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        let v = NSView()
+        v.wantsLayer = true
+        v.layer?.contents = image
+        v.layer?.contentsGravity = .resizeAspectFill
+        v.layer?.cornerRadius = 14
+        v.layer?.masksToBounds = true
+        p.contentView = v
+        p.setFrame(start, display: true)
+        p.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.42
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+            p.animator().setFrame(target, display: true)
+        }, completionHandler: {
+            done()
+            p.orderOut(nil)
+        })
     }
 }
 

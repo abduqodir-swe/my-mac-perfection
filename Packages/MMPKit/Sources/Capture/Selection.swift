@@ -14,7 +14,7 @@ enum SelectionStyle: String, CaseIterable, Identifiable {
     }
 }
 
-@Observable final class OverlayModel {
+final class OverlayModel {
     /// Замороженный кадр экрана (в режиме «Замороженный экран»).
     var frozen: CGImage?
     var scale: CGFloat = 2
@@ -37,11 +37,14 @@ final class SelectionSession {
         case cancel
     }
 
-    private var panels: [(panel: NSPanel, model: OverlayModel, screen: NSScreen)] = []
+    private var panels: [(panel: NSPanel, model: OverlayModel, screen: NSScreen, view: OverlayView)] = []
+    /// Приложение, что было впереди: вернём ему фокус после выделения.
+    private var previous: NSRunningApplication?
     private var done: ((Result) -> Void)?
     private var keyToken: InputHandlerToken?
     private let hub: InputHub
     private var start: CGPoint?
+    private var lastWindowCheck = Date.distantPast
     private var startScreen: Int?
     private(set) var running = false
     private let textMode: Bool
@@ -93,9 +96,16 @@ final class SelectionSession {
             p.contentView = view
             p.setFrame(s.frame, display: true)
             p.orderFrontRegardless()
-            panels.append((p, model, s))
-            withAnimation(.easeOut(duration: 0.12)) { model.visible = true }
+            panels.append((p, model, s, view))
+            view.render()
         }
+        // Курсор-прицел: приложение — вперёд (если система позволит), и в любом случае разрешаем
+        // ставить курсор из фона, иначе система оставляет стрелку чужого приложения.
+        BackgroundCursor.allow()
+        previous = NSWorkspace.shared.frontmostApplication
+        NSApp.activate()
+        let m0 = NSEvent.mouseLocation
+        (panels.first { NSMouseInRect(m0, $0.screen.frame, false) } ?? panels.first)?.panel.makeKeyAndOrderFront(nil)
         keyToken = hub.register(owner: "capture.selection", priority: 400, events: [.keyDown, .keyUp]) { [weak self] type, event in
             guard let self, self.running else { return .pass }
             if type == .keyDown {
@@ -112,7 +122,7 @@ final class SelectionSession {
         if let i = panels.firstIndex(where: { NSMouseInRect(m, $0.screen.frame, false) }) {
             move(local(m, i), screen: i)
         }
-        NSCursor.crosshair.push()
+        NSCursor.crosshair.set()
     }
 
     private func local(_ m: NSPoint, _ i: Int) -> CGPoint {
@@ -121,11 +131,10 @@ final class SelectionSession {
     }
 
     private func toggleWindowMode() {
-        for (_, model, _) in panels {
-            withAnimation(.easeOut(duration: 0.12)) {
-                model.windowMode.toggle()
-                model.selection = nil
-            }
+        for e in panels {
+            e.model.windowMode.toggle()
+            e.model.selection = nil
+            e.view.render()
         }
         start = nil
         let m = NSEvent.mouseLocation
@@ -135,15 +144,17 @@ final class SelectionSession {
     // MARK: Мышь
 
     private func move(_ p: CGPoint, screen i: Int) {
-        for (j, entry) in panels.enumerated() where j != i { entry.model.cursor = nil; entry.model.windowRect = nil }
+        for (j, entry) in panels.enumerated() where j != i && entry.model.cursor != nil {
+            entry.model.cursor = nil; entry.model.windowRect = nil; entry.view.render()
+        }
         let model = panels[i].model
         model.cursor = p
-        if start == nil {
-            let r = windowRect(at: p, screen: i)
-            if model.windowRect != r {
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { model.windowRect = r }
-            }
+        // Окно под курсором ищем не чаще 30 раз в секунду: список окон WindowServer дорогой.
+        if start == nil, Date().timeIntervalSince(lastWindowCheck) > 0.033 {
+            lastWindowCheck = Date()
+            model.windowRect = windowRect(at: p, screen: i)
         }
+        panels[i].view.render()
     }
 
     private func down(_ p: CGPoint, screen i: Int) {
@@ -159,6 +170,7 @@ final class SelectionSession {
         model.cursor = q
         model.windowRect = nil
         model.selection = CGRect(x: min(start.x, q.x), y: min(start.y, q.y), width: abs(q.x - start.x), height: abs(q.y - start.y))
+        panels[si].view.render()
     }
 
     private func up(_ p: CGPoint, screen i: Int) {
@@ -170,6 +182,7 @@ final class SelectionSession {
         if entry.model.windowMode || sel.width < 4 || sel.height < 4 {
             guard let r = entry.model.windowRect, let hit = Self.window(at: cocoa(p, si)) else {
                 entry.model.selection = nil
+                entry.view.render()
                 return
             }
             if textMode { finishArea(r, si) } else { finish(.window(hit.id, globalRect(r, si), entry.screen)) }
@@ -231,9 +244,11 @@ final class SelectionSession {
         running = false
         if let keyToken { hub.unregister(keyToken) }
         keyToken = nil
-        NSCursor.pop()
-        for (p, _, _) in panels { p.orderOut(nil) }
+        for e in panels { e.panel.orderOut(nil) }
         panels = []
+        // Фокус — обратно тому, кто был впереди.
+        if let previous, previous != NSRunningApplication.current { previous.activate() }
+        previous = nil
         let d = done
         done = nil
         // Дать подложкам уйти с экрана до живого снимка.
@@ -246,6 +261,7 @@ final class SelectionSession {
         let f = panels[i].screen.frame
         let sel = CGRect(x: rect.minX - f.minX, y: f.maxY - rect.maxY, width: rect.width, height: rect.height)
         panels[i].model.selection = sel
+        panels[i].view.render()
         finishArea(sel, i)
     }
 
@@ -256,7 +272,8 @@ final class OverlayPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
-/// Окно-подложка: ловит мышь само, рисует SwiftUI поверх.
+/// Окно-подложка: ловит мышь само и рисует слоями (без SwiftUI: на каждое движение мыши
+/// перерисовывается только то, что поменялось, и лупа не отстаёт от курсора).
 final class OverlayView: NSView {
     var onDown: (CGPoint) -> Void = { _ in }
     var onDrag: (CGPoint) -> Void = { _ in }
@@ -264,23 +281,143 @@ final class OverlayView: NSView {
     var onMove: (CGPoint) -> Void = { _ in }
     var onCancel: () -> Void = {}
 
+    private let model: OverlayModel
+    private let root = CALayer()
+    private let background = CALayer()
+    private let dim = CAShapeLayer()
+    private let windowFrame = CAShapeLayer()
+    private let selectionFrame = CAShapeLayer()
+    private let sizeLabel = CATextLayer()
+    private let sizeBack = CALayer()
+    private let loupe = CALayer()
+    private let loupeImage = CALayer()
+    private let loupeCenter = CALayer()
+    private let loupeLabel = CATextLayer()
+    private let loupeLabelBack = CALayer()
+    private let tint = NSColor(ModuleColor.capture.color)
+    static let loupeSize: CGFloat = 132
+    static let loupePixels = 15
+
     init(model: OverlayModel) {
-        super.init(frame: .zero)
-        let host = NSHostingView(rootView: OverlayContent(model: model))
-        host.sizingOptions = []
-        host.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(host)
-        NSLayoutConstraint.activate([
-            host.leadingAnchor.constraint(equalTo: leadingAnchor), host.trailingAnchor.constraint(equalTo: trailingAnchor),
-            host.topAnchor.constraint(equalTo: topAnchor), host.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        self.model = model
+        super.init(frame: NSRect(origin: .zero, size: model.size))
+        wantsLayer = true
+        layer = CALayer()
+        let scale = model.scale
+        root.isGeometryFlipped = true
+        root.frame = CGRect(origin: .zero, size: model.size)
+        layer?.addSublayer(root)
+        background.frame = root.bounds
+        background.contents = model.frozen
+        background.contentsGravity = .resize
+        dim.fillRule = .evenOdd
+        windowFrame.fillColor = nil
+        windowFrame.lineWidth = 2
+        selectionFrame.fillColor = nil
+        selectionFrame.lineWidth = 1.2
+        selectionFrame.strokeColor = (model.textMode ? tint : .white).cgColor
+        sizeBack.backgroundColor = NSColor.black.withAlphaComponent(0.72).cgColor
+        sizeBack.cornerRadius = 9
+        for t in [sizeLabel, loupeLabel] {
+            t.fontSize = 11
+            t.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+            t.foregroundColor = NSColor.white.cgColor
+            t.alignmentMode = .center
+            t.contentsScale = scale
+        }
+        sizeBack.addSublayer(sizeLabel)
+        loupe.bounds = CGRect(x: 0, y: 0, width: Self.loupeSize, height: Self.loupeSize)
+        loupe.cornerRadius = 12
+        loupe.masksToBounds = true
+        loupe.borderWidth = 1
+        loupe.borderColor = NSColor.white.withAlphaComponent(0.65).cgColor
+        loupe.backgroundColor = NSColor.black.cgColor
+        loupeImage.frame = loupe.bounds
+        loupeImage.magnificationFilter = .nearest
+        loupeImage.contentsGravity = .resize
+        let cell = Self.loupeSize / CGFloat(Self.loupePixels)
+        loupeCenter.frame = CGRect(x: (Self.loupeSize - cell) / 2 - 1, y: (Self.loupeSize - cell) / 2 - 1, width: cell + 2, height: cell + 2)
+        loupeCenter.borderColor = tint.cgColor
+        loupeCenter.borderWidth = 1.5
+        loupe.addSublayer(loupeImage)
+        loupe.addSublayer(loupeCenter)
+        loupeLabelBack.backgroundColor = NSColor.black.withAlphaComponent(0.72).cgColor
+        loupeLabelBack.cornerRadius = 8
+        loupeLabelBack.addSublayer(loupeLabel)
+        for l in [background, dim, windowFrame, selectionFrame, sizeBack, loupe, loupeLabelBack] { root.addSublayer(l) }
+        for l in [loupe, loupeLabelBack] {
+            l.shadowColor = NSColor.black.cgColor
+            l.shadowOpacity = 0.4
+            l.shadowRadius = 8
+            l.shadowOffset = CGSize(width: 0, height: 3)
+        }
+        loupe.masksToBounds = true
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseMoved, .inVisibleRect, .cursorUpdate], owner: self))
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Перерисовать по модели — без анимаций слоёв.
+    func render() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let size = model.size
+        let hole = model.selection ?? model.windowRect
+        let path = CGMutablePath()
+        path.addRect(CGRect(origin: .zero, size: size))
+        if let hole {
+            if model.selection == nil { path.addRoundedRect(in: hole, cornerWidth: 10, cornerHeight: 10) } else { path.addRect(hole) }
+        }
+        dim.path = path
+        dim.fillColor = NSColor.black.withAlphaComponent(model.selection != nil || model.windowMode ? 0.38 : 0.2).cgColor
+
+        if model.selection == nil, let r = model.windowRect {
+            windowFrame.isHidden = false
+            windowFrame.path = CGPath(roundedRect: r.insetBy(dx: 1, dy: 1), cornerWidth: 10, cornerHeight: 10, transform: nil)
+            windowFrame.strokeColor = (model.windowMode ? tint : NSColor.white.withAlphaComponent(0.5)).cgColor
+            windowFrame.lineWidth = model.windowMode ? 2 : 1
+            windowFrame.fillColor = model.windowMode ? tint.withAlphaComponent(0.12).cgColor : nil
+        } else {
+            windowFrame.isHidden = true
+        }
+
+        if let s = model.selection {
+            selectionFrame.isHidden = false
+            sizeBack.isHidden = false
+            selectionFrame.path = CGPath(rect: s.insetBy(dx: 0.6, dy: 0.6), transform: nil)
+            sizeLabel.string = "\(Int(s.width.rounded())) × \(Int(s.height.rounded()))"
+            let w = CGFloat((sizeLabel.string as? String)?.count ?? 9) * 7 + 14
+            let y = s.maxY + 6 + 20 > size.height ? s.minY - 26 : s.maxY + 6
+            sizeBack.frame = CGRect(x: min(max(s.minX, 4), size.width - w - 4), y: y, width: w, height: 20)
+            sizeLabel.frame = CGRect(x: 0, y: 3, width: w, height: 16)
+        } else {
+            selectionFrame.isHidden = true
+            sizeBack.isHidden = true
+        }
+
+        if let c = model.cursor, let f = model.frozen, !model.windowMode {
+            loupe.isHidden = false
+            loupeLabelBack.isHidden = false
+            let n = Self.loupePixels, px = Int(c.x * model.scale), py = Int(c.y * model.scale)
+            loupeImage.contents = f.cropping(to: CGRect(x: px - n / 2, y: py - n / 2, width: n, height: n))
+            let L = Self.loupeSize
+            let x = c.x + 22 + L > size.width ? c.x - 22 - L : c.x + 22
+            let y = c.y + 22 + L + 26 > size.height ? c.y - 22 - L - 26 : c.y + 22
+            loupe.frame = CGRect(x: x, y: y, width: L, height: L)
+            loupeLabel.string = "\(Int(c.x)), \(Int(c.y))"
+            let w = CGFloat((loupeLabel.string as? String)?.count ?? 8) * 7 + 12
+            loupeLabelBack.frame = CGRect(x: x + (L - w) / 2, y: y + L + 6, width: w, height: 18)
+            loupeLabel.frame = CGRect(x: 0, y: 2, width: w, height: 16)
+        } else {
+            loupe.isHidden = true
+            loupeLabelBack.isHidden = true
+        }
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
     override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
 
     private func p(_ e: NSEvent) -> CGPoint {
@@ -290,85 +427,25 @@ final class OverlayView: NSView {
 
     override func mouseMoved(with e: NSEvent) { NSCursor.crosshair.set(); onMove(p(e)) }
     override func mouseDown(with e: NSEvent) { onDown(p(e)) }
-    override func mouseDragged(with e: NSEvent) { onDrag(p(e)) }
+    override func mouseDragged(with e: NSEvent) { NSCursor.crosshair.set(); onDrag(p(e)) }
     override func mouseUp(with e: NSEvent) { onUp(p(e)) }
     override func rightMouseDown(with e: NSEvent) { onCancel() }
 }
 
-struct OverlayContent: View {
-    let model: OverlayModel
+/// Закрытое свойство WindowServer: приложению в фоне можно менять курсор (так делают все снимальщики экрана).
+/// Нет символов — просто остаётся как есть.
+enum BackgroundCursor {
+    private typealias Main = @convention(c) () -> Int32
+    private typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+    private static var done = false
 
-    var body: some View {
-        let tint = ModuleColor.capture.color
-        ZStack(alignment: .topLeading) {
-            if let f = model.frozen {
-                Image(decorative: f, scale: model.scale).resizable().frame(width: model.size.width, height: model.size.height)
-            }
-            // Затемнение вне выделения или вне окна под курсором.
-            let hole = model.selection ?? model.windowRect
-            let corner: CGFloat = model.selection == nil ? 10 : 0
-            Path { p in
-                p.addRect(CGRect(origin: .zero, size: model.size))
-                if let hole { p.addRoundedRect(in: hole, cornerSize: CGSize(width: corner, height: corner)) }
-            }
-            .fill(Color.black.opacity(model.selection != nil || model.windowMode ? 0.38 : 0.2), style: FillStyle(eoFill: true))
-            if model.selection == nil, let r = model.windowRect {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(tint.opacity(model.windowMode ? 0.12 : 0))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(model.windowMode ? tint : Color.white.opacity(0.5), lineWidth: model.windowMode ? 2 : 1))
-                    .frame(width: r.width, height: r.height)
-                    .offset(x: r.minX, y: r.minY)
-            }
-            if let s = model.selection {
-                Rectangle().strokeBorder(model.textMode ? tint : Color.white, lineWidth: 1.2)
-                    .frame(width: max(s.width, 1), height: max(s.height, 1))
-                    .offset(x: s.minX, y: s.minY)
-                Text("\(Int(s.width.rounded())) × \(Int(s.height.rounded()))")
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Capsule().fill(Color.black.opacity(0.7)))
-                    .fixedSize()
-                    .offset(x: s.minX, y: s.maxY + 6 > model.size.height - 24 ? s.minY - 26 : s.maxY + 6)
-            }
-            if let c = model.cursor, let f = model.frozen, !model.windowMode {
-                Loupe(image: f, scale: model.scale, point: c, tint: tint)
-                    .offset(x: c.x + 22 + 132 > model.size.width ? c.x - 22 - 132 : c.x + 22,
-                            y: c.y + 22 + 150 > model.size.height ? c.y - 22 - 150 : c.y + 22)
-            }
-        }
-        .frame(width: model.size.width, height: model.size.height, alignment: .topLeading)
-        .opacity(model.visible ? 1 : 0)
-        .environment(\.colorScheme, .dark)
-    }
-}
-
-/// Лупа: 15×15 пикселей вокруг курсора, крупно и без сглаживания; центр — рамкой.
-struct Loupe: View {
-    let image: CGImage
-    let scale: CGFloat
-    let point: CGPoint
-    let tint: Color
-
-    var body: some View {
-        let n = 15, px = Int(point.x * scale), py = Int(point.y * scale)
-        let crop = image.cropping(to: CGRect(x: px - n / 2, y: py - n / 2, width: n, height: n))
-        VStack(spacing: 4) {
-            ZStack {
-                Color.black
-                if let crop { Image(decorative: crop, scale: 1).resizable().interpolation(.none) }
-                Rectangle().strokeBorder(tint, lineWidth: 1.5).frame(width: 132.0 / 15 + 2, height: 132.0 / 15 + 2)
-            }
-            .frame(width: 132, height: 132)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.6), lineWidth: 1))
-            Text("\(Int(point.x)), \(Int(point.y))")
-                .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                .foregroundStyle(.white)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(Color.black.opacity(0.7)))
-        }
-        .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+    static func allow() {
+        guard !done else { return }
+        done = true
+        guard let sl = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
+              let m = dlsym(sl, "SLSMainConnectionID"), let s = dlsym(sl, "SLSSetConnectionProperty") else { return }
+        let main = unsafeBitCast(m, to: Main.self), set = unsafeBitCast(s, to: SetProperty.self)
+        let cid = main()
+        _ = set(cid, cid, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
     }
 }

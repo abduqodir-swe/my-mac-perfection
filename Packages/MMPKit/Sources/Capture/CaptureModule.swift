@@ -218,6 +218,12 @@ public final class CaptureModule: Module {
                   let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil), let s = NSScreen.main else { return }
             let shot = Shot(image: cg, rect: NSRect(x: s.frame.midX - 200, y: s.frame.midY - 120, width: 400, height: 240), screen: s, scale: 2)
             if p[0] == "pinfile" { pins.pin(shot) } else if p[0] == "textfile" { recognize(shot) } else { thumbs.show(shot) }
+        case "cursor":
+            let cur = NSCursor.currentSystem, x = NSCursor.crosshair
+            log.notice("cursor: сейчас \(cur.map { "\($0.hotSpot) \($0.image.size)" } ?? "-", privacy: .public) прицел \("\(x.hotSpot) \(x.image.size)", privacy: .public)")
+        case "pinclick":
+            // pinclick — щелчок по последнему закреплённому снимку (событием в само окно) и его состояние
+            pins.debugClick(log: log)
         case "windows":
             log.notice("cap: миниатюра \(self.thumbs.debugWindowNumber) закреп \(self.pins.debugWindowNumber)")
         case "closeall":

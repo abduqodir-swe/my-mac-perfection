@@ -2,9 +2,10 @@ import AppKit
 import Core
 import SwiftUI
 import Vision
+import os
 
 /// Закреплённые снимки: окна поверх остальных, в натуральную величину там, где снимали.
-/// Тянуть — за любое место; колесо или щипок — масштаб; ⌥ + колесо — прозрачность; Esc или двойной щелчок — закрыть.
+/// Тянуть — за любое место; колесо или щипок — масштаб; ⌥ + колесо — прозрачность; Esc или крестик при наведении — закрыть.
 final class PinCenter {
     private var pins: [PinPanel] = []
     var onCopy: (Shot) -> Void = { _ in }
@@ -34,6 +35,20 @@ final class PinCenter {
 
     func closeAll() { pins.forEach { $0.close() }; pins = [] }
     var debugWindowNumber: Int { pins.last?.windowNumber ?? 0 }
+
+    func debugClick(log: os.Logger) {
+        guard let p = pins.last else { log.notice("pin: нет"); return }
+        let c = NSPoint(x: p.frame.width / 2, y: p.frame.height / 2)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let e = NSEvent.mouseEvent(with: type, location: c, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: p.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                p.sendEvent(e)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            log.notice("pin: видим=\(p.isVisible) на экране=\(p.isOnActiveSpace) уровень=\(p.level.rawValue) рамка=\(Int(p.frame.minX)),\(Int(p.frame.minY)) \(Int(p.frame.width))×\(Int(p.frame.height)) закрепов=\(self.pins.count)")
+        }
+    }
 }
 
 final class PinPanel: NSPanel {
@@ -101,8 +116,33 @@ final class PinView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// Крестик в углу — только при наведении. Двойной щелчок больше не закрывает: его легко сделать нечаянно.
+    private lazy var closeButton: NSButton = {
+        let b = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Закрыть")!,
+                         target: self, action: #selector(closePin))
+        b.isBordered = false
+        b.contentTintColor = .white
+        b.symbolConfiguration = .init(pointSize: 18, weight: .semibold)
+        b.wantsLayer = true
+        b.layer?.shadowOpacity = 0.6
+        b.layer?.shadowRadius = 3
+        b.frame = NSRect(x: 6, y: bounds.height - 30, width: 24, height: 24)
+        b.autoresizingMask = [.maxXMargin, .minYMargin]
+        b.isHidden = true
+        addSubview(b)
+        return b
+    }()
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach { removeTrackingArea($0) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with e: NSEvent) { closeButton.isHidden = false }
+    override func mouseExited(with e: NSEvent) { closeButton.isHidden = true }
+
     override func mouseDown(with e: NSEvent) {
-        if e.clickCount == 2 { owner?.close(); return }
         owner?.makeKey()
         super.mouseDown(with: e)
     }

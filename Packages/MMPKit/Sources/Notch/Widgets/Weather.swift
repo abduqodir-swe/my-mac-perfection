@@ -308,7 +308,7 @@ struct WeatherWidget: View {
                     if size.isWide {
                         Spacer(minLength: 0)
                         HStack(spacing: 8) {
-                            ForEach(d.hours.prefix(size.width > 200 ? 4 : 2), id: \.time) { h in hourColumn(h, d.timeZone) }
+                            ForEach(d.hours.prefix(size.width > 260 ? 4 : 2), id: \.time) { h in hourColumn(h, d.timeZone) }
                         }
                         .padding(.top, 14)
                     }

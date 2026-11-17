@@ -189,7 +189,7 @@ struct BentoHome: View {
         return BentoTile(model: model, place: p, rect: r, editing: editing, selected: editing && selected == p.id, dragging: dragging)
             .frame(width: r.width, height: r.height)
             .modifier(BentoFly(on: appeared, dx: dx, dy: dy))
-            .animation(.spring(response: 0.55, dampingFraction: 0.7).delay(delay), value: appeared)
+            .animation(HomeAnim.spring(0.55, 0.7, delay: delay), value: appeared)
             // Правка: покачивание (соседи — в противофазе), «−» и значок «Авто» у героя.
             .rotationEffect(.degrees(editing && !dragging ? (jiggle ? 1 : -1) * (index.isMultiple(of: 2) ? 0.9 : -0.75) * (p.hero ? 0.5 : 1) : 0))
             .overlay(alignment: .topLeading) {

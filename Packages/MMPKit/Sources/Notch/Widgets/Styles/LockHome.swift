@@ -157,7 +157,7 @@ struct LockHome: View {
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 8)
         .blur(radius: appeared ? 0 : 5)
-        .animation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.08), value: appeared)
+        .animation(HomeAnim.spring(0.5, 0.8, delay: 0.08), value: appeared)
         .animation(Springs.island, value: model.player?.info?.playing)
     }
 
@@ -420,7 +420,7 @@ struct LockHome: View {
             .scaleEffect(appeared ? 1 : 0.85)
             .offset(y: appeared ? 0 : 12)
             .blur(radius: appeared ? 0 : 5)
-            .animation(.spring(response: 0.6, dampingFraction: 0.66).delay(0.38 + Double(index) * 0.06), value: appeared)
+            .animation(HomeAnim.spring(0.6, 0.66, delay: 0.38 + Double(index) * 0.06), value: appeared)
         return entered
             .rotationEffect(.degrees(sway))
             .offset(x: dragging ? dragX : 0)
@@ -505,7 +505,7 @@ struct LockHome: View {
         }
         .frame(height: 16)
         .opacity(appeared ? 1 : 0)
-        .animation(.easeOut(duration: 0.4).delay(0.6), value: appeared)
+        .animation(HomeAnim.ease(0.4, delay: 0.6), value: appeared)
         .animation(.easeOut(duration: 0.18), value: caption)
     }
 
@@ -811,7 +811,7 @@ private struct LockDrop: ViewModifier {
     private var animation: Animation {
         if reduce { return .easeOut(duration: 0.2) }
         return on
-            ? .spring(response: 0.55, dampingFraction: 0.56).delay(0.12 + Double(index) * 0.06)
+            ? HomeAnim.spring(0.55, 0.56, delay: 0.12 + Double(index) * 0.06)
             : .easeIn(duration: 0.2).delay(Double(index) * 0.02)
     }
 }
@@ -826,7 +826,7 @@ private struct LockPop: ViewModifier {
             .scaleEffect(on ? 1 : 0.4)
             .opacity(on ? 1 : 0)
             .onAppear {
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.6).delay(0.05 + Double(index) * 0.03)) { on = true }
+                withAnimation(HomeAnim.spring(0.42, 0.6, delay: 0.05 + Double(index) * 0.03)) { on = true }
             }
     }
 }

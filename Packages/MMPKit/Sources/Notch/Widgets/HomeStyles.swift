@@ -213,3 +213,20 @@ struct HomeView: View {
         .onAppear { model.updateHero() }
     }
 }
+
+/// Скорость появления «Главной»: задержки каскада и длительность пружин умножаются на общий множитель.
+/// Ползунок в настройках: 0 — почти мгновенно, 1 — медленно и торжественно.
+enum HomeAnim {
+    static let key = "module.notch.homeAnim"
+    static var value: Double { UserDefaults.standard.object(forKey: key) as? Double ?? 0.3 }
+    /// 0 → ×0,15, 0,3 → ×0,6, 0,5 → ×0,9, 1 → ×1,65.
+    static var k: Double { 0.15 + 1.5 * value }
+
+    static func spring(_ response: Double, _ damping: Double, delay: Double = 0) -> Animation {
+        .spring(response: max(response * min(k, 1.2), 0.18), dampingFraction: damping).delay(delay * k)
+    }
+
+    static func ease(_ duration: Double, delay: Double = 0) -> Animation {
+        .easeOut(duration: max(duration * k, 0.08)).delay(delay * k)
+    }
+}

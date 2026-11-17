@@ -97,12 +97,12 @@ struct GlanceHome: View {
                 .opacity(appeared ? 1 : 0)
                 .offset(y: appeared ? 0 : 16)
                 .scaleEffect(appeared ? 1 : 0.96)
-                .animation(.spring(response: 0.55, dampingFraction: 0.78).delay(0.22), value: appeared)
+                .animation(HomeAnim.spring(0.55, 0.78, delay: 0.22), value: appeared)
             chips
                 .padding(.top, 8)
                 .opacity(appeared ? 1 : 0)
                 .offset(y: appeared ? 0 : 12)
-                .animation(.spring(response: 0.55, dampingFraction: 0.78).delay(0.3), value: appeared)
+                .animation(HomeAnim.spring(0.55, 0.78, delay: 0.3), value: appeared)
         }
     }
 
@@ -131,7 +131,7 @@ struct GlanceHome: View {
             .offset(appeared ? .zero : fly)
             .opacity(appeared ? 1 : 0)
             .blur(radius: appeared ? 0 : 4)
-            .animation(.spring(response: 0.7, dampingFraction: 0.72).delay(0.08), value: appeared)
+            .animation(HomeAnim.spring(0.7, 0.72, delay: 0.08), value: appeared)
 
             VStack(alignment: .leading, spacing: 2) {
                 if sunHover, let rise = day.rise, let set = day.set {
@@ -159,7 +159,7 @@ struct GlanceHome: View {
             .padding(.bottom, 1)
             .opacity(appeared ? 1 : 0)
             .offset(y: appeared ? 0 : 10)
-            .animation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.2), value: appeared)
+            .animation(HomeAnim.spring(0.5, 0.8, delay: 0.2), value: appeared)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: sunHover)
             Spacer(minLength: 0)
         }
@@ -430,7 +430,7 @@ struct GlanceHome: View {
         .frame(height: 18)
         .opacity(appeared ? 1 : 0)
         .offset(x: appeared ? 0 : 22)
-        .animation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.12), value: appeared)
+        .animation(HomeAnim.spring(0.5, 0.8, delay: 0.12), value: appeared)
     }
 
     /// Порядок строк: в правке и в «Моём порядке» — пользовательский, иначе по важности.
@@ -737,7 +737,7 @@ private struct GlanceRow: View {
                         .opacity(appeared ? 1 : 0)
                         .offset(y: appeared ? 0 : 9)
                         .blur(radius: appeared ? 0 : 3)
-                        .animation(.spring(response: 0.5, dampingFraction: 0.75).delay(delay + 0.15), value: appeared)
+                        .animation(HomeAnim.spring(0.5, 0.75, delay: delay + 0.15), value: appeared)
                         .transition(.opacity)
                 }
                 if editing {
@@ -773,7 +773,7 @@ private struct GlanceRow: View {
         // Каскад: строки въезжают справа одна за другой.
         .opacity(appeared ? 1 : 0)
         .offset(x: appeared ? 0 : 24)
-        .animation(.spring(response: 0.5, dampingFraction: 0.78).delay(delay), value: appeared)
+        .animation(HomeAnim.spring(0.5, 0.78, delay: delay), value: appeared)
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: dragging)
     }
 
@@ -822,7 +822,7 @@ private struct GlanceMeter: View {
             Capsule().fill(tint).frame(width: 40 * (shown ? p : 0))
         }
         .animation(.spring(response: 0.6, dampingFraction: 0.85), value: p)
-        .onAppear { withAnimation(.easeOut(duration: 0.9).delay(0.35)) { shown = true } }
+        .onAppear { withAnimation(HomeAnim.ease(0.9, delay: 0.35)) { shown = true } }
     }
 }
 
@@ -849,7 +849,7 @@ private struct GlanceHeroCard: View {
         }
         .onAppear {
             model.watchWidget(id, true)
-            withAnimation(.spring(response: 1.1, dampingFraction: 0.85).delay(0.15)) { ringIn = true }
+            withAnimation(HomeAnim.spring(1.1, 0.85, delay: 0.15)) { ringIn = true }
         }
         .onDisappear { model.watchWidget(id, false) }
     }

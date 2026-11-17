@@ -413,7 +413,7 @@ struct HeroHome: View {
             .opacity(appeared ? 1 : 0)
             .offset(x: appeared ? 0 : 40)
             .blur(radius: appeared ? 0 : 4)
-            .animation(.spring(response: 0.5, dampingFraction: 0.74).delay(0.12 + Double(i) * 0.055), value: appeared)
+            .animation(HomeAnim.spring(0.5, 0.74, delay: 0.12 + Double(i) * 0.055), value: appeared)
             // Правка: покачивание, перетаскивание.
             .rotationEffect(.degrees(editing && !dragging ? (jiggle ? 1.2 : -1.2) * (i.isMultiple(of: 2) ? 1 : -1) : 0))
             .offset(y: dragging && !flying ? drag.height : 0)

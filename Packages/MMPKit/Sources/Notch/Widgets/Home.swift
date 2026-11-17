@@ -274,7 +274,7 @@ struct CardsHome: View {
             .scaleEffect(appeared ? 1 : 0.82)
             .offset(y: appeared ? 0 : -14)
             .blur(radius: appeared ? 0 : 6)
-            .animation(.spring(response: 0.5, dampingFraction: 0.72).delay(0.06 + Double(index) * 0.055), value: appeared)
+            .animation(HomeAnim.spring(0.5, 0.72, delay: 0.06 + Double(index) * 0.055), value: appeared)
             // Правка: покачивание, «−», смена размера, перетаскивание.
             .rotationEffect(.degrees(editing && !dragging ? (jiggle ? 1.1 : -1.1) * (index.isMultiple(of: 2) ? 1 : -1) : 0))
             .overlay(alignment: .topLeading) {

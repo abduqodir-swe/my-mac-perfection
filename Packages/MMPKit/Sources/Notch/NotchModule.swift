@@ -266,6 +266,8 @@ public final class NotchModule: Module {
         case let a where a.hasPrefix("heropin "):
             let v = String(a.dropFirst(8))
             c.window(for: screen)?.model.pinHero(v == "auto" ? nil : v)
+        case let a where a.hasPrefix("homeanim "):
+            UserDefaults.standard.set(Double(a.dropFirst(9)) ?? 0.3, forKey: HomeAnim.key)
         case "hero":
             if let m = c.window(for: screen)?.model {
                 log?.notice("hero: \(m.hero ?? "-", privacy: .public) авто \(m.autoHero ?? "-", privacy: .public) закреплён \(IslandPrefs.heroPin ?? "-", privacy: .public) | \(m.glances.map { "\($0.id)=\(Int($0.glance.relevance)) \($0.glance.value)" }.joined(separator: ", "), privacy: .public)")
@@ -384,6 +386,7 @@ struct NotchSettings: View {
     @AppStorage(IslandPrefs.openTargetKey) private var openTarget = HomeOpen.home.rawValue
     @AppStorage(IslandPrefs.layoutKey) private var layout = HomeLayout.mixed.rawValue
     @AppStorage(IslandPrefs.homeStyleKey) private var homeStyle = HomeStyle.bento.rawValue
+    @AppStorage(HomeAnim.key) private var homeAnim = 0.3
     @AppStorage(RatesService.baseKey) private var ratesBase = ""
     @AppStorage(RatesService.listKey) private var ratesList = ""
     @State private var placeName = ""
@@ -662,6 +665,15 @@ struct NotchSettings: View {
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: homeStyle) { _, _ in module.islandPrefsChanged() }
+                }
+                Row("Скорость появления", subtitle: "Как быстро виджеты вылетают, когда остров открывается") {
+                    IconTile("hare", color: tint, size: 28)
+                } trailing: {
+                    HStack(spacing: Spacing.s) {
+                        Text("Быстро").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        Slider(value: $homeAnim, in: 0...1).tint(tint).frame(width: 150)
+                        Text("Медленно").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
                 }
                 if homeStyle == HomeStyle.cards.rawValue {
                 Row("Раскладка", subtitle: "Набор, порядок и размер — прямо в острове: подержи виджет или нажми ползунки справа внизу") {

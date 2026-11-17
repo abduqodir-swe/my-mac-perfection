@@ -52,6 +52,8 @@ enum MenuStyle: String, CaseIterable, Identifiable {
     var gridFrame: CGRect = .zero
     @ObservationIgnored private var dwell: Task<Void, Never>?
     @ObservationIgnored private var pendingCombine: String?
+    @ObservationIgnored private var reorderDwell: Task<Void, Never>?
+    @ObservationIgnored private var pendingTarget: Int?
     @ObservationIgnored private var edgeTask: Task<Void, Never>?
     /// 0 — закрыто, 1 — открыто; между — во время жеста или анимации.
     var reveal: Double = 0
@@ -195,14 +197,23 @@ enum MenuStyle: String, CaseIterable, Identifiable {
         let local = row * cols + col
         let shown = page < shownPages.count ? shownPages[page] : []
         let cx = g.minX + (CGFloat(col) + 0.5) * cw, cy = g.minY + CGFloat(row) * rh + rh * 0.42
-        let overIcon = abs(point.x - cx) < cw * 0.26 && abs(point.y - cy) < rh * 0.28
+        // Над значком — почти весь значок, а не его середина.
+        let overIcon = abs(point.x - cx) < cw * 0.34 && abs(point.y - cy) < rh * 0.36
+        // Папка уже «собирается» — небольшое движение руки её не отменяет.
+        if let c = drag?.combine, let i = shown.firstIndex(where: { $0.id == c }) {
+            let ccx = g.minX + (CGFloat(i % cols) + 0.5) * cw, ccy = g.minY + CGFloat(i / cols) * rh + rh * 0.42
+            if abs(point.x - ccx) < cw * 0.46 && abs(point.y - ccy) < rh * 0.46 { return }
+        }
         if local < shown.count, overIcon, case .app = entry, shown[local].id != entry.id {
+            // Над чужим значком: никто не двигается; постоял 0,3 с — подсветка, отпустишь — папка.
+            reorderDwell?.cancel()
+            pendingTarget = nil
             let target = shown[local].id
             if pendingCombine != target {
                 pendingCombine = target
                 dwell?.cancel()
                 dwell = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(350))
+                    try? await Task.sleep(for: .milliseconds(300))
                     guard let self, !Task.isCancelled, self.pendingCombine == target else { return }
                     withAnimation(.spring(duration: 0.25)) { self.drag?.combine = target }
                 }
@@ -211,17 +222,23 @@ enum MenuStyle: String, CaseIterable, Identifiable {
         }
         dwell?.cancel()
         pendingCombine = nil
+        if drag?.combine != nil { withAnimation(.spring(duration: 0.25)) { drag?.combine = nil } }
+        // Между значками: расступаются, только когда рука остановилась (как в старом меню), а не на лету.
         let global = min(page * perPage + local, layout.flat.count - 1)
-        if drag?.combine != nil || drag?.target != global {
-            withAnimation(.spring(duration: 0.32, bounce: 0.15)) {
-                drag?.combine = nil
-                drag?.target = global
-            }
+        guard drag?.target != global, pendingTarget != global else { return }
+        pendingTarget = global
+        reorderDwell?.cancel()
+        reorderDwell = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let self, !Task.isCancelled, self.pendingTarget == global, self.drag != nil else { return }
+            withAnimation(.spring(duration: 0.32, bounce: 0.15)) { self.drag?.target = global }
         }
     }
 
     func dragEnded() {
         dwell?.cancel()
+        reorderDwell?.cancel()
+        pendingTarget = nil
         edgeTask?.cancel()
         edgeTask = nil
         pendingCombine = nil

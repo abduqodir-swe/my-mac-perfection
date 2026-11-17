@@ -12,6 +12,7 @@ public final class MacFixesModule: Module {
         symbol: "wrench.and.screwdriver", color: .finder, permissions: [.accessibility])
 
     let finder = FinderFix()
+    let finderExtras = FinderExtras()
     let quitGuard = QuitGuard()
     let musicBlock = MusicBlock()
     public let dmg = DMGInstaller()
@@ -23,6 +24,7 @@ public final class MacFixesModule: Module {
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         hub = context.input
         finder.configure(defaults: context.defaults, log: context.log)
+        finderExtras.configure(defaults: context.defaults, log: context.log)
         quitGuard.configure(defaults: context.defaults, log: context.log)
         musicBlock.configure(defaults: context.defaults, log: context.log)
         musicBlock.start()
@@ -43,6 +45,7 @@ public final class MacFixesModule: Module {
 
     public func deactivate() {
         finder.reset()
+        finderExtras.reset()
         quitGuard.reset()
         musicBlock.stop()
         dmg.stop()
@@ -50,12 +53,27 @@ public final class MacFixesModule: Module {
         token = nil
     }
 
+    /// Самопроверка: newfile <тип> <папка> — создать файл, как из меню ⌥⌘N, без Finder.
+    public func debugNewFile(_ arg: String) {
+        let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+        guard p.count == 2, let t = NewFileType(rawValue: p[0]) else { return }
+        let url = FinderExtras.uniqueURL(in: URL(fileURLWithPath: p[1]), type: t)
+        try? t.content.write(to: url, atomically: true, encoding: .utf8)
+        Log.logger("macfixes").notice("newfile: \(url.lastPathComponent, privacy: .public) есть=\(FileManager.default.fileExists(atPath: url.path)) апплеты=\(OpenHereApp.installed.map(\.name).joined(separator: ", "), privacy: .public)")
+    }
+
     public func settingsView() -> AnyView { AnyView(MacFixesSettings(module: self)) }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
         if type.rawValue == 14 { return musicBlock.isEnabled ? musicBlock.handle(type, event) : .pass }
         if quitGuard.isEnabled, quitGuard.handle(type, event) == .swallow { return .swallow }
-        if finder.isEnabled, finder.handle(type, event) == .swallow { return .swallow }
+        if finder.isEnabled {
+            // Новый файл, «открыть здесь», Delete — только когда впереди Finder.
+            let front = NSWorkspace.shared.frontmostApplication
+            let pid = front?.bundleIdentifier == "com.apple.finder" ? front?.processIdentifier : nil
+            if finderExtras.handle(type, event, pid: pid) == .swallow { return .swallow }
+            if finder.handle(type, event) == .swallow { return .swallow }
+        }
         return .pass
     }
 }
@@ -98,6 +116,7 @@ struct MacFixesSettings: View {
             FixSection(title: "Finder", summary: "Вырезание файлов по ⌘X и переименование по F2",
                        symbol: "folder", isOn: $finderOn) {
                 FinderSection(fix: module.finder)
+                FinderExtrasSection()
             }
             .onChange(of: finderOn) { _, on in if !on { module.finder.reset() } }
             FixSection(title: "Защита от ⌘Q и ⌘W", summary: "Случайное нажатие не закрывает приложение",

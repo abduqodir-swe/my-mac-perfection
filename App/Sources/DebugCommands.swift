@@ -98,6 +98,9 @@ enum DebugCommands {
         case "dmg":
             // dmg <точка монтирования> — показать карточку установки для уже смонтированного образа.
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.offer(volume: URL(fileURLWithPath: arg))
+        case "newfile":
+            // newfile <тип> <папка> — создать файл как из меню ⌥⌘N (без Finder)
+            (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugNewFile(arg)
         case "dmgaction":
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.debugAction(arg)
         case "clip":

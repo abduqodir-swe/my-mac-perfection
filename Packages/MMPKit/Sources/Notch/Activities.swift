@@ -105,6 +105,14 @@ extension IslandModel {
         return n == 0 ? 0 : n * (bubbleSize + Self.bubbleGap) + 2
     }
 
+    /// Выбрали в списке (первый щелчок по острову): «По очереди» — встаём на него, иначе — он главный.
+    func choose(_ a: IslandActivity) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+            if IslandPrefs.multi == .rotate, let i = activeOrdered.firstIndex(of: a) { rotation = i } else { pinned = a }
+        }
+        Haptics.tap()
+    }
+
     /// Щелчок по пузырю — он главный, пока активен.
     func pin(_ a: IslandActivity) {
         withAnimation(Springs.island) { pinned = a }
@@ -188,6 +196,76 @@ private struct Bubble: View {
                 Image(systemName: "tray.full.fill").font(.system(size: 9, weight: .semibold)).foregroundStyle(ModuleColor.notch.color)
                 Text("\(model.shelfCount)").font(.system(size: 9, weight: .bold).monospacedDigit()).foregroundStyle(Palette.textPrimary)
             }
+        }
+    }
+}
+
+/// Выбор главного: сверху — полоска главного процесса (меняется на месте), ниже — процессы сеткой до трёх в ряд;
+/// выбранный — белый, белая подложка переезжает к новому. Щелчок по полоске (или второй по острову) — открыть остров.
+struct ActivityChooser: View {
+    let model: IslandModel
+    @Namespace private var choice
+
+    var body: some View {
+        let _ = model.tick
+        let list = model.activeOrdered
+        let cols = min(3, max(list.count, 1))
+        VStack(spacing: 0) {
+            PrimaryStrip(model: model)
+                .frame(height: model.notch.height)
+                .contentShape(Rectangle())
+                .onTapGesture { model.onTap?() }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: 6) {
+                ForEach(list) { a in
+                    let on = a == model.primary
+                    Button { model.choose(a) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: a.symbol)
+                            Text(a.title).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(on ? Color.black : Color.white)
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity).frame(height: 32)
+                        .background {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.12))
+                                if on {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white)
+                                        .matchedGeometryEffect(id: "choice", in: choice)
+                                }
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 24).padding(.vertical, 12)
+        }
+    }
+}
+
+/// Полоска главного процесса — та же, что у челки в покое.
+struct PrimaryStrip: View {
+    let model: IslandModel
+
+    var body: some View {
+        switch model.primary {
+        case .agentWaiting?, .agentLive?:
+            if let agents = model.agents { AgentLiveView(tracker: agents, notch: model.notch) }
+        case .timer?:
+            if let t = model.timer { TimerLiveView(timer: t, notch: model.notch) }
+        case .download?:
+            if let d = model.downloads { DownloadLiveView(watcher: d, notch: model.notch) }
+        case .music?:
+            if let live = model.live { LiveMusicView(info: live, notch: model.notch, nudge: 0) }
+        case .extra?:
+            if let e = model.extraLive { ExtraLiveView(live: e, notch: model.notch, side: IslandModel.liveSide + 4) }
+        case .shelf?:
+            ShelfBadgeView(count: model.shelfCount, notch: model.notch)
+        case nil:
+            EmptyView()
         }
     }
 }

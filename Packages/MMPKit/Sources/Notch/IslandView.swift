@@ -96,6 +96,10 @@ struct IslandContentView: View {
             case .calendar:
                 CalendarView(model: model)
                     .transition(.tab(from: .leading))
+            case .chooser:
+                ActivityChooser(model: model)
+                    .id(model.revision)
+                    .transition(.reveal)
             case .extra(let id):
                 if let tab = IslandExtras.shared.tabs.first(where: { $0.id == id }) {
                     tab.view()

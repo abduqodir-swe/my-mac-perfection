@@ -78,7 +78,7 @@ final class IslandWindow {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let sticky: Bool = switch self.model.content {
-            case .downloaded, .event, .agent, .notification, .offer: true
+            case .downloaded, .event, .agent, .notification, .offer, .chooser: true
             default: false
             }
             if sticky, self.model.hovering {
@@ -98,6 +98,16 @@ final class IslandWindow {
     private var closeWork: DispatchWorkItem?
     /// Полку раскрыл перетаскиваемый файл (а не клик): после броска или ухода — свернуть.
     private var openedByDrag = false
+
+    /// Щелчок по острову: активно несколько процессов — сначала выбор главного; второй щелчок — сам остров.
+    func tapped() {
+        if model.content.isIdle, model.activeOrdered.count > 1 {
+            show(.chooser, for: 4)
+            Haptics.tap()
+        } else {
+            openExpanded()
+        }
+    }
 
     /// Клик по острову: последняя вкладка. Если ничего не играет, а на полке есть файлы, — полка.
     func openExpanded() {
@@ -463,7 +473,7 @@ final class IslandController: ToastPresenter, OfferPresenter {
                 w.model.calendar = calendar
                 w.model.agents = agents
                 w.model.liveEnabled = liveEnabled
-                w.model.onTap = { [weak w] in w?.openExpanded() }
+                w.model.onTap = { [weak w] in w?.tapped() }
                 windows[id] = w
             }
         }

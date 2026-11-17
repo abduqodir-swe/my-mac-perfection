@@ -250,6 +250,11 @@ public final class NotchModule: Module {
         case "eq":
             // Перехват звука вручную (без музыки) — проверка запуска и разрешения.
             audioTap?.running == true ? audioTap?.stop() : audioTap?.start()
+        case "tap":
+            // tap — как щелчок по острову (на экране под курсором)
+            c.window()?.tapped()
+        case let a where a.hasPrefix("choose "):
+            if let act = IslandActivity(rawValue: String(a.dropFirst(7))) { c.window()?.model.choose(act) }
         case let a where a.hasPrefix("pin "):
             // pin <activity> — как щелчок по пузырю
             if let act = IslandActivity(rawValue: String(a.dropFirst(4))) { c.window(for: screen)?.model.pin(act) }

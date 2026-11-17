@@ -48,6 +48,8 @@ enum IslandContent: Equatable {
     case notification(MirroredNote)
     /// Вкладка другого модуля (например, «Система») — развёрнутый остров.
     case extra(String)
+    /// Выбор главного процесса (первый щелчок, когда активно несколько).
+    case chooser
     /// Предложение модуля с кнопкой («Дочистить»): строка под вырезом.
     case offer(OfferMessage)
 
@@ -111,6 +113,19 @@ enum IslandContent: Equatable {
         content = tab
     }
 
+    /// Ширина полоски у челки для процесса (как в покое).
+    func stripWidth(_ a: IslandActivity) -> CGFloat {
+        let w = notch.width
+        switch a {
+        case .agentWaiting, .agentLive: return w + 2 * Self.agentSide
+        case .timer: return w + 2 * Self.timerSide
+        case .download: return w + 2 * Self.downloadSide
+        case .music: return w + 2 * Self.liveSide
+        case .extra: return w + 2 * Self.liveSide + 8
+        case .shelf: return w + 2 * Self.badgeSide
+        }
+    }
+
     /// Значок другого модуля в покое («Не спать»): после музыки, раньше полки.
     var extraLive: IslandExtras.Live? { geometry.hasNotch ? IslandExtras.shared.currentLive : nil }
 
@@ -152,15 +167,9 @@ enum IslandContent: Equatable {
         case .idle:
             if !geometry.hasNotch { return CGSize(width: w, height: 0) }
             // Размер — по главному процессу (порядок важности и режим — в настройках).
-            let hw: CGFloat = hovering ? 10 : 0, hh: CGFloat = hovering ? 3 : 0
-            switch primary {
-            case .agentWaiting?, .agentLive?: return CGSize(width: w + 2 * Self.agentSide + hw, height: h + hh)
-            case .timer?: return CGSize(width: w + 2 * Self.timerSide + hw, height: h + hh)
-            case .download?: return CGSize(width: w + 2 * Self.downloadSide + hw, height: h + hh)
-            case .music?: return CGSize(width: w + 2 * Self.liveSide + hw, height: h + hh)
-            case .extra?: return CGSize(width: w + 2 * Self.liveSide + 8 + hw, height: h + hh)
-            case .shelf?: return CGSize(width: w + 2 * Self.badgeSide + hw, height: h + hh)
-            case nil: break
+            if let p = primary {
+                let strip = stripWidth(p)
+                return CGSize(width: strip + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
             return hovering ? CGSize(width: w + 18, height: h + 4) : CGSize(width: w - 2, height: h - 1)
         case .wings(let wings):
@@ -175,6 +184,14 @@ enum IslandContent: Equatable {
         case .calendar:
             // Неделя и список встреч дня — календарю нужно чуть больше высоты.
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.calendarBand)
+        case .chooser:
+            let list = activeOrdered
+            let cols = min(3, max(list.count, 1)), rows = (list.count + cols - 1) / cols
+            let label = list.map { Self.width($0.title, weight: .medium) }.max() ?? 80
+            let grid = CGFloat(cols) * (label + 48) + CGFloat(cols - 1) * 6 + 2 * 24
+            let strip = primary.map(stripWidth) ?? w
+            return CGSize(width: min(max(strip + 48, grid), Self.maxBannerWidth),
+                          height: h + CGFloat(rows) * 32 + CGFloat(rows - 1) * 6 + 24)
         case .extra(let id):
             let band = IslandExtras.shared.tabs.first { $0.id == id }?.height ?? Self.calendarBand
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + band)
@@ -205,6 +222,7 @@ enum IslandContent: Equatable {
         case .idle: ((agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: Radius.islandWings
         case .player, .shelf, .timer, .calendar, .extra: Radius.islandExpanded
+        case .chooser: 22
         }
     }
 
@@ -214,6 +232,7 @@ enum IslandContent: Equatable {
         case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: 7
         case .player, .shelf, .timer, .calendar, .extra: 14
+        case .chooser: 10
         }
     }
 

@@ -100,6 +100,8 @@ enum DebugCommands {
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.offer(volume: URL(fileURLWithPath: arg))
         case "emoji":
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugEmoji(arg)
+        case "menufile":
+            (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugMenuFile(arg)
         case "newfile":
             // newfile <тип> <папка> — создать файл как из меню ⌥⌘N (без Finder)
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugNewFile(arg)

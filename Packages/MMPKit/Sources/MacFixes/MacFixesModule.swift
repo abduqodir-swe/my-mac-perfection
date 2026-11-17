@@ -14,6 +14,7 @@ public final class MacFixesModule: Module {
     let finder = FinderFix()
     let finderExtras = FinderExtras()
     let emoji = EmojiPicker()
+    let finderMenu = FinderMenuBridge()
     let quitGuard = QuitGuard()
     let musicBlock = MusicBlock()
     public let dmg = DMGInstaller()
@@ -28,6 +29,8 @@ public final class MacFixesModule: Module {
         finderExtras.configure(defaults: context.defaults, log: context.log)
         emoji.configure(defaults: context.defaults, log: context.log)
         if emoji.isEnabled { emoji.start() }
+        finderMenu.configure(log: context.log)
+        if finderMenu.isEnabled { finderMenu.start() }
         quitGuard.configure(defaults: context.defaults, log: context.log)
         musicBlock.configure(defaults: context.defaults, log: context.log)
         musicBlock.start()
@@ -50,6 +53,7 @@ public final class MacFixesModule: Module {
         finder.reset()
         finderExtras.reset()
         emoji.stop()
+        finderMenu.stop()
         quitGuard.reset()
         musicBlock.stop()
         dmg.stop()
@@ -64,6 +68,15 @@ public final class MacFixesModule: Module {
         let url = FinderExtras.uniqueURL(in: URL(fileURLWithPath: p[1]), type: t)
         try? t.content.write(to: url, atomically: true, encoding: .utf8)
         Log.logger("macfixes").notice("newfile: \(url.lastPathComponent, privacy: .public) есть=\(FileManager.default.fileExists(atPath: url.path)) апплеты=\(OpenHereApp.installed.map(\.name).joined(separator: ", "), privacy: .public)")
+    }
+
+    /// Самопроверка: menufile <id> <папка> — создать файл из меню «Новый файл» без Finder.
+    public func debugMenuFile(_ arg: String) {
+        let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+        guard p.count == 2, let t = MenuFileType.all.first(where: { $0.id == p[0] }) else { return }
+        let url = FinderMenuBridge.free(URL(fileURLWithPath: p[1]).appendingPathComponent(t.fileName))
+        do { try t.make(url); Log.logger("macfixes").notice("menufile: \(url.lastPathComponent, privacy: .public) ok") }
+        catch { Log.logger("macfixes").notice("menufile: ошибка \(error.localizedDescription, privacy: .public)") }
     }
 
     /// Самопроверка: emoji <запрос> — что найдётся.
@@ -123,6 +136,7 @@ struct MacFixesSettings: View {
     @AppStorage(MusicBlock.enabledKey) private var musicOn = true
     @AppStorage(DMGInstaller.enabledKey) private var dmgOn = true
     @AppStorage(EmojiPicker.enabledKey) private var emojiOn = true
+    @AppStorage(FinderMenuBridge.enabledKey) private var menuOn = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
@@ -133,6 +147,11 @@ struct MacFixesSettings: View {
                 FinderExtrasSection()
             }
             .onChange(of: finderOn) { _, on in if !on { module.finder.reset() } }
+            FixSection(title: "Правый клик в Finder", summary: "Новый файл, путь, вырезать, «Открыть в…», скрытые файлы, значок папки — прямо в меню Finder",
+                       symbol: "contextualmenu.and.cursorarrow", isOn: $menuOn) {
+                FinderMenuSection(bridge: module.finderMenu)
+            }
+            .onChange(of: menuOn) { _, on in on ? module.finderMenu.start() : module.finderMenu.stop() }
             FixSection(title: "Эмодзи по имени", summary: "Набери «:» и слово — :огонь, :fire — и выбери эмодзи прямо там, где печатаешь",
                        symbol: "face.smiling", isOn: $emojiOn) {
                 EmojiSection()

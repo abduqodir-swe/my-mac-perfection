@@ -37,6 +37,8 @@ targets:
         type: folder
         buildPhase: resources
     dependencies:
+      # Расширение Finder (пункты правого клика) — внутри приложения, в PlugIns.
+      - target: FinderMenu
       - package: MMPKit
         product: Core
       - package: MMPKit
@@ -86,6 +88,38 @@ targets:
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.app
           PRODUCT_NAME: My Mac Perfection
+  # Пункты правого клика в Finder. Живёт в песочнице: выбор пункта уходит приложению уведомлением.
+  FinderMenu:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: FinderMenu
+    info:
+      path: FinderMenu/Info.plist
+      properties:
+        CFBundleDisplayName: $(MMP_EXT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: "27.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.FinderSync
+          NSExtensionPrincipalClass: FinderMenu
+    entitlements:
+      path: FinderMenu/FinderMenu.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        PRODUCT_NAME: FinderMenu
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.app.dev.FinderMenu
+          MMP_EXT_NAME: My Mac Perfection Dev
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.app.FinderMenu
+          MMP_EXT_NAME: My Mac Perfection
 schemes:
   MyMacPerfection:
     build:

@@ -224,16 +224,20 @@ struct KeepAwakeRow: View {
 struct SystemMenuCard: View {
     let metrics: Metrics
     let awake: KeepAwake
+    let toggles: QuickToggles
+    let ports: Ports
     @Environment(\.panelVisible) private var visible
     @State private var retained = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             SectionLabel("Система")
+            if !QuickToggles.shown.isEmpty { ToggleGrid(toggles: toggles) }
             KeepAwakeRow(awake: awake)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Spacing.s), GridItem(.flexible())], spacing: Spacing.s) {
                 ForEach(MetricKind.allCases) { MetricTile(metrics: metrics, kind: $0) }
             }
+            PortsRow(ports: ports)
         }
         .onAppear { sync(visible) }
         .onChange(of: visible) { _, v in sync(v) }
@@ -241,6 +245,8 @@ struct SystemMenuCard: View {
     }
 
     private func sync(_ on: Bool) {
+        // Меню открыли — состояние тумблеров могли поменять в системе.
+        if on { toggles.refresh() }
         guard on != retained else { return }
         retained = on
         if on { metrics.retain() } else { metrics.release() }
@@ -310,6 +316,132 @@ struct SystemIslandTab: View {
         case .memory: "\(Fmt.gb(metrics.memUsed)) ГБ"
         case .network: "↓ \(Fmt.speed(metrics.netIn))"
         case .battery: metrics.battery.map { "\($0.percent)%\($0.charging ? " ⚡︎" : "")" } ?? "сеть"
+        }
+    }
+}
+
+/// Быстрые тумблеры кружками, по четыре в ряд; включённый — белый круг.
+struct ToggleGrid: View {
+    let toggles: QuickToggles
+
+    var body: some View {
+        let kinds = QuickToggles.shown
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 8) {
+            ForEach(kinds) { k in
+                let on = toggles.state[k] ?? false
+                Button { toggles.toggle(k) } label: {
+                    VStack(spacing: 4) {
+                        ZStack {
+                            Circle().fill(on ? Color.white : Color.white.opacity(0.1)).frame(width: 34, height: 34)
+                            if toggles.busy == k {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: k.symbol).font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(on ? Color.black.opacity(0.85) : Palette.textPrimary)
+                            }
+                        }
+                        Text(k.title).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(k.longTitle)
+                .animation(Springs.control, value: on)
+            }
+        }
+        .padding(.vertical, 8).padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
+    }
+}
+
+/// «Порты»: сколько занято; щелчок — список с поиском и «Завершить».
+struct PortsRow: View {
+    let ports: Ports
+    @State private var open = false
+
+    var body: some View {
+        Button { open.toggle(); if open { ports.refresh() } } label: {
+            HStack(spacing: 10) {
+                IconTile("network", color: ModuleColor.system.color, size: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Кто занял порт").font(Typo.body)
+                    Text(ports.list.isEmpty ? "Список занятых портов" : "Занято: \(ports.list.count)")
+                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $open, arrowEdge: .trailing) { PortsList(ports: ports).frame(width: 340, height: 380) }
+    }
+}
+
+struct PortsList: View {
+    @Bindable var ports: Ports
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.textSecondary)
+                TextField("Порт или приложение", text: $ports.query).textFieldStyle(.plain).font(Typo.body)
+                Button { ports.refresh() } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.fill))
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(ports.shown) { p in PortRow(ports: ports, item: p) }
+                }
+            }
+            .overlay {
+                if ports.loading && ports.list.isEmpty { ProgressView().controlSize(.small) }
+                else if ports.shown.isEmpty { Text(ports.list.isEmpty ? "Никто не слушает" : "Не найдено").font(Typo.caption).foregroundStyle(Palette.textSecondary) }
+            }
+            Text("Видно ваши процессы; системные — только с правами администратора").font(.system(size: 10)).foregroundStyle(Palette.textSecondary)
+        }
+        .padding(Spacing.m)
+    }
+}
+
+private struct PortRow: View {
+    let ports: Ports
+    let item: ListeningPort
+
+    var body: some View {
+        let app = ports.app(for: item)
+        HStack(spacing: 8) {
+            Group {
+                if let icon = app?.icon { Image(nsImage: icon).resizable() }
+                else { Image(systemName: "terminal").foregroundStyle(Palette.textSecondary) }
+            }
+            .frame(width: 22, height: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(":\(item.port)").font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    Text(ports.name(for: item)).font(Typo.body).lineLimit(1)
+                }
+                Text("\(item.local ? "только этот Mac" : item.address) · PID \(item.pid)").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            }
+            Spacer(minLength: 4)
+            if ports.stubborn.contains(item.pid) {
+                Button("Принудительно") { ports.terminate(item, force: true) }.buttonStyle(.danger)
+            } else {
+                Button("Завершить") { ports.terminate(item) }.buttonStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 6).frame(height: 44)
+        .contextMenu {
+            Button("Открыть в браузере") { if let u = URL(string: "http://localhost:\(item.port)") { NSWorkspace.shared.open(u) } }
+            Button("Скопировать localhost:\(item.port)") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("localhost:\(item.port)", forType: .string)
+            }
         }
     }
 }

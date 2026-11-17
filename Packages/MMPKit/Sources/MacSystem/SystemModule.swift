@@ -13,6 +13,9 @@ public final class SystemModule: Module {
 
     let metrics = Metrics()
     lazy var awake = KeepAwake(metrics: metrics)
+    let toggles = QuickToggles()
+    let ports = Ports()
+    let btSleep = BluetoothSleep()
     private var log = Logger(subsystem: "system", category: "system")
     private var running = false
 
@@ -24,11 +27,18 @@ public final class SystemModule: Module {
         }]
     }
 
-    public var menuCard: AnyView? { running ? AnyView(SystemMenuCard(metrics: metrics, awake: awake)) : nil }
+    public var menuCard: AnyView? {
+        running ? AnyView(SystemMenuCard(metrics: metrics, awake: awake, toggles: toggles, ports: ports)) : nil
+    }
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         log = context.log
         awake.log = { [log] in log.notice("\($0, privacy: .public)") }
+        toggles.log = awake.log
+        ports.log = awake.log
+        btSleep.log = awake.log
+        btSleep.start()
+        toggles.refresh()
         running = true
         let m = metrics, a = awake
         IslandExtras.shared.addTab(IslandExtras.Tab(id: "system", symbol: "gauge.with.dots.needle.67percent", title: "Система", height: 112) {
@@ -40,10 +50,11 @@ public final class SystemModule: Module {
     public func deactivate() {
         running = false
         awake.stop()
+        btSleep.stop()
         IslandExtras.shared.removeTab("system")
     }
 
-    public func settingsView() -> AnyView { AnyView(SystemSettings(awake: awake)) }
+    public func settingsView() -> AnyView { AnyView(SystemSettings(awake: awake, toggles: toggles)) }
 
     // MARK: Самопроверка
 
@@ -68,6 +79,24 @@ public final class SystemModule: Module {
             }
             log.notice("system: не спать — \(self.awake.describe, privacy: .public), у челки «\(self.awake.shortText, privacy: .public)»")
         case "screen": awake.screen = p.count > 1 && p[1] == "on"
+        case "toggles":
+            toggles.refresh()
+            log.notice("system: тумблеры \(QuickToggles.Kind.allCases.map { "\($0.rawValue)=\(self.toggles.state[$0].map { $0 ? "вкл" : "выкл" } ?? "нет доступа")" }.joined(separator: " "), privacy: .public)")
+        case "portkill":
+            // portkill <порт> — завершить того, кто слушает (для самопроверки на своём тестовом сервере)
+            guard p.count > 1, let port = Int(p[1]) else { return }
+            Task {
+                let l = await Task.detached { Ports.scan() }.value
+                guard let item = l.first(where: { $0.port == port }) else { log.notice("system: :\(port) никто не слушает"); return }
+                self.ports.terminate(item)
+                try? await Task.sleep(for: .seconds(2.5))
+                log.notice("system: :\(port) после завершения жив=\(kill(item.pid, 0) == 0)")
+            }
+        case "ports":
+            Task.detached {
+                let l = Ports.scan()
+                log.notice("system: портов \(l.count): \(l.prefix(12).map { ":\($0.port) \($0.command) \($0.local ? "lo" : "all")" }.joined(separator: ", "), privacy: .public)")
+            }
         default: log.notice("system: неизвестная команда \(arg, privacy: .public)")
         }
     }
@@ -75,7 +104,10 @@ public final class SystemModule: Module {
 
 struct SystemSettings: View {
     let awake: KeepAwake
+    let toggles: QuickToggles
     @AppStorage(KeepAwake.defaultKey) private var minutes = 60
+    @AppStorage(BluetoothSleep.key) private var btSleep = false
+    @State private var shown = Set(QuickToggles.shown)
 
     var body: some View {
         let tint = ModuleColor.system.color
@@ -95,6 +127,27 @@ struct SystemSettings: View {
                 } trailing: {
                     Toggle("", isOn: Binding(get: { awake.screen }, set: { awake.screen = $0 }))
                         .toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                }
+            }
+            SectionLabel("Сон").padding(.top, Spacing.m)
+            Card {
+                Row("Выключать Bluetooth во сне", subtitle: "Mac заснул — Bluetooth выключен, проснулся — снова включён. Будить Mac Bluetooth-клавиатурой или мышью тогда не выйдет") {
+                    IconTile("moon.zzz", color: tint, size: 24)
+                } trailing: {
+                    Toggle("", isOn: $btSleep).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                        .onChange(of: btSleep) { _, on in if on { Task { await BluetoothAccess.request() } } }
+                }
+            }
+            SectionLabel("Быстрые тумблеры в главном меню").padding(.top, Spacing.m)
+            Card {
+                ForEach(QuickToggles.Kind.allCases) { k in
+                    Row(k.longTitle) { IconTile(k.symbol, color: tint, size: 24) } trailing: {
+                        Toggle("", isOn: Binding(get: { shown.contains(k) }, set: { on in
+                            if on { shown.insert(k) } else { shown.remove(k) }
+                            QuickToggles.shown = QuickToggles.Kind.allCases.filter { shown.contains($0) }
+                        }))
+                        .toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                    }
                 }
             }
         }

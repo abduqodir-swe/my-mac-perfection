@@ -7,6 +7,8 @@ struct MainMenuView: View {
     let registry: ModuleRegistry
     let launchGuard: LaunchGuard
     private let hub = InputHub.shared
+    /// Список модулей свёрнут — меню короче (сводка и так в шапке).
+    @AppStorage("mainMenu.modulesOpen") private var modulesOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
@@ -88,11 +90,29 @@ struct MainMenuView: View {
 
     private var modules: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Модули")
-            Card {
-                ForEach(registry.modules, id: \.descriptor.id) { m in
-                    ModuleRow(module: m, registry: registry)
+            Button {
+                withAnimation(Springs.panel) { modulesOpen.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    SectionLabel("Модули")
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.textSecondary)
+                        .rotationEffect(.degrees(modulesOpen ? 90 : 0))
+                    Spacer()
                 }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if modulesOpen {
+                // Не выше ~6 строк: дальше прокрутка, чтобы меню не вылезало за экран.
+                ScrollView {
+                    Card {
+                        ForEach(registry.modules, id: \.descriptor.id) { m in
+                            ModuleRow(module: m, registry: registry)
+                        }
+                    }
+                }
+                .frame(height: min(CGFloat(registry.modules.count) * 54 + 4, 330))
+                .transition(.opacity)
             }
         }
     }

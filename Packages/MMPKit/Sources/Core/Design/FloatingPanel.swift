@@ -52,7 +52,25 @@ public final class FloatingPanelController {
         if let other = Self.current, other !== self { other.close() }
         Self.current = self
         closeWork?.cancel()
-        guard let host = panel.contentView else { return }
+        lastPlace = (point, anchor)
+        state.onResize = { [weak self] in self?.relayout() }
+        guard place(at: point, anchor: anchor) else { return }
+        finishShow(anchor: anchor)
+    }
+
+    /// Содержимое выросло или сжалось (раскрыли список) — панель подстраивается, привязка остаётся на месте.
+    private func relayout() {
+        guard state.visible, let (point, anchor) = lastPlace, let host = panel.contentView else { return }
+        guard abs(host.fittingSize.height - panel.frame.height) > 0.5 || abs(host.fittingSize.width - panel.frame.width) > 0.5 else { return }
+        _ = place(at: point, anchor: anchor)
+    }
+
+    private var lastPlace: (NSPoint, Anchor)?
+
+    /// Рамка панели по размеру содержимого в точке привязки (не вылезая за экран).
+    @discardableResult
+    private func place(at point: NSPoint, anchor: Anchor) -> Bool {
+        guard let host = panel.contentView else { return false }
         let size = host.fittingSize
         let m = Self.shadowMargin
         var origin: NSPoint = switch anchor {
@@ -63,13 +81,16 @@ public final class FloatingPanelController {
         case .bottomRight: NSPoint(x: point.x - size.width + m.right, y: point.y - m.bottom)
         case .center: NSPoint(x: point.x - size.width / 2, y: point.y - (size.height - m.top - m.bottom) / 2 - m.bottom)
         }
-        // Не вылезать за края экрана.
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main {
             let vf = screen.visibleFrame
             origin.x = min(max(origin.x, vf.minX - m.left + 8), vf.maxX - size.width + m.right - 8)
             origin.y = min(max(origin.y, vf.minY - m.bottom + 8), vf.maxY - size.height + m.top)
         }
-        panel.setFrame(NSRect(origin: origin, size: size), display: false)
+        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        return true
+    }
+
+    private func finishShow(anchor: Anchor) {
         // Панель вырастает из той стороны, к которой привязана: из угла, сверху или из центра.
         state.growFrom = switch anchor {
         case .topCenter: .top
@@ -138,6 +159,8 @@ final class KeyablePanel: NSPanel {
 @Observable final class PanelState {
     var visible = false
     var growFrom: UnitPoint = .top
+    /// Размер содержимого поменялся — панели пересчитать рамку.
+    @ObservationIgnored var onResize: (() -> Void)?
 }
 
 struct PanelChrome<Content: View>: View {
@@ -163,6 +186,10 @@ struct PanelChrome<Content: View>: View {
             .animation(Springs.panel, value: state.visible)
             .environment(\.colorScheme, .dark)
             .environment(\.panelVisible, state.visible)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+                // Следующим проходом: AppKit должен успеть пересчитать fittingSize.
+                DispatchQueue.main.async { state.onResize?() }
+            }
     }
 }
 

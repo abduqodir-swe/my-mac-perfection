@@ -121,6 +121,9 @@ enum DebugCommands {
         case "cap":
             // cap full | area | text | window | areaat x y w h | pin <путь> | thumb <путь> | cancel
             (ModuleRegistry.shared.module("capture") as? CaptureModule)?.debug(arg, log: log)
+        case "menumodules":
+            // menumodules on|off — раскрыть или свернуть список модулей в главном меню
+            UserDefaults.standard.set(arg == "on", forKey: "mainMenu.modulesOpen")
         case "sys":
             // sys sample | awake <мин|app id|busy|off> | screen on|off
             (ModuleRegistry.shared.module("system") as? SystemModule)?.debug(arg, log: log)

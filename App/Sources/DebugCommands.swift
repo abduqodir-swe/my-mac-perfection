@@ -119,6 +119,13 @@ enum DebugCommands {
         case "cap":
             // cap full | area | text | window | areaat x y w h | pin <путь> | thumb <путь> | cancel
             (ModuleRegistry.shared.module("capture") as? CaptureModule)?.debug(arg, log: log)
+        case "gest":
+            // gest watch | swallow | stop — проба жестов трекпада (фаза 7)
+            switch arg {
+            case "watch": GestureProbe.start(log: log, swallow: false)
+            case "swallow": GestureProbe.start(log: log, swallow: true)
+            default: GestureProbe.stop()
+            }
         case "clean":
             // clean open | close | scan | win | section <overview|dev|caches> | selftest
             (ModuleRegistry.shared.module("cleaner") as? CleanerModule)?.debug(arg, log: log)

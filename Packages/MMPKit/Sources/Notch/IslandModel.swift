@@ -160,6 +160,11 @@ enum IslandContent: Equatable {
     /// Автогерой «Главной» (с удержанием) и с какого момента он герой.
     var heroHeld: String?
     @ObservationIgnored var heroSince = Date.distantPast
+    /// Вид «Главной» листает свои страницы свайпом двумя пальцами вбок: +1 — дальше, -1 — назад.
+    /// Вернул true — свайп его. nil — листаются страницы ряда карточек.
+    @ObservationIgnored var homePager: ((Int) -> Bool)?
+    /// На «Главной» есть вертикальный список (лента, сводка): вертикальная прокрутка — ему, а не сворачиванию острова.
+    @ObservationIgnored var homeVerticalScroll = false
     /// Поменяли набор или раскладку — перерисовать острова на всех экранах.
     @ObservationIgnored var onWidgetsChanged: (() -> Void)?
     @ObservationIgnored var onNoteEditing: ((Bool) -> Void)?

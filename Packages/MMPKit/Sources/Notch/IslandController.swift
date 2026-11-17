@@ -198,6 +198,7 @@ final class IslandWindow {
         if model.content == .calendar { return calendarSwipe(e) }
         // На «Главной» вбок листаются страницы виджетов.
         if model.content == .home, homeSwipe(e) { return true }
+        if model.content == .home, model.homeVerticalScroll, abs(e.scrollingDeltaY) >= abs(e.scrollingDeltaX) { return false }
         // Инерция после отрыва пальцев — не жест.
         if !e.momentumPhase.isEmpty { return true }
         // Направление пальцев, независимо от «естественной» прокрутки.
@@ -252,8 +253,13 @@ final class IslandWindow {
         let sign: CGFloat = e.isDirectionInvertedFromDevice ? 1 : -1
         if e.phase.contains(.began) { pageSwipe = 0; pageFired = false }
         pageSwipe += e.scrollingDeltaX * sign
+        if !pageFired, abs(pageSwipe) > 50, let pager = model.homePager {
+            pageFired = true
+            // Пальцы влево — следующая страница.
+            if pager(pageSwipe < 0 ? 1 : -1) { Haptics.tap() }
+        }
         let pages = model.homePages.count
-        if !pageFired, abs(pageSwipe) > 50, pages > 1 {
+        if !pageFired, abs(pageSwipe) > 50, pages > 1, model.homePager == nil {
             pageFired = true
             // Пальцы влево — следующая страница.
             let next = min(max(model.homePage + (pageSwipe < 0 ? 1 : -1), 0), pages - 1)

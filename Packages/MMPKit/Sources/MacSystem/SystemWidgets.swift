@@ -6,18 +6,38 @@ enum SystemWidgets {
     static func register(metrics: Metrics, awake: KeepAwake, toggles: QuickToggles) {
         let tint = ModuleColor.system.color
         let x = IslandExtras.shared
-        x.addWidget(.init(id: "system.metrics", symbol: "gauge.with.dots.needle.67percent", title: "Процессор и память", tint: tint, tab: "system") {
+        x.addWidget(.init(id: "system.metrics", symbol: "gauge.with.dots.needle.67percent", title: "Процессор и память", tint: tint, tab: "system",
+                          glance: { metricsGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }) {
             AnyView(MetricsWidget(metrics: metrics, size: $0))
         })
-        x.addWidget(.init(id: "system.devices", symbol: "battery.75percent", title: "Заряд устройств", tint: Color(hex: 0x4ADE80)) {
+        x.addWidget(.init(id: "system.devices", symbol: "battery.75percent", title: "Заряд устройств", tint: Color(hex: 0x4ADE80),
+                          glance: { devicesGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }) {
             AnyView(DeviceRingsWidget(metrics: metrics, size: $0))
         })
-        x.addWidget(.init(id: "system.awake", symbol: "cup.and.saucer.fill", title: "Не спать", tint: Color(hex: 0xFBBF24)) {
+        x.addWidget(.init(id: "system.awake", symbol: "cup.and.saucer.fill", title: "Не спать", tint: Color(hex: 0xFBBF24),
+                          glance: { .init(value: awake.active ? awake.shortText : "Выкл", detail: awake.active ? awake.describe : "Mac засыпает как обычно", relevance: awake.active ? 30 : 0) }) {
             AnyView(AwakeWidget(awake: awake, size: $0))
         })
-        x.addWidget(.init(id: "system.toggles", symbol: "switch.2", title: "Тумблеры", tint: tint) {
+        x.addWidget(.init(id: "system.toggles", symbol: "switch.2", title: "Тумблеры", tint: tint,
+                          glance: { .init(value: QuickToggles.shown.prefix(4).map { (toggles.state[$0] ?? false) ? "●" : "○" }.joined(separator: " "),
+                                          detail: QuickToggles.shown.prefix(4).map(\.title).joined(separator: ", ")) }) {
             AnyView(TogglesWidget(toggles: toggles, size: $0))
         })
+    }
+
+    static func metricsGlance(_ m: Metrics) -> IslandExtras.Glance {
+        let mem = m.memTotal > 0 ? Double(m.memUsed) / Double(m.memTotal) : 0
+        return .init(value: "ЦП \(Fmt.percent(m.cpu))", detail: "Память \(Fmt.gb(m.memUsed)) из \(Fmt.gb(m.memTotal)) ГБ", progress: m.cpu,
+                     relevance: m.cpu > 0.85 ? 45 : 0 + mem * 0)
+    }
+
+    static func devicesGlance(_ m: Metrics) -> IslandExtras.Glance {
+        var parts: [String] = []
+        if let b = m.battery { parts.append("Mac \(b.percent)%") }
+        parts += m.devices.prefix(2).map { "\($0.name) \($0.percent)%" }
+        let low = ([m.battery?.percent].compactMap { $0 } + m.devices.map(\.percent)).min() ?? 100
+        return .init(value: parts.first ?? "Нет устройств", detail: parts.dropFirst().joined(separator: " · "),
+                     progress: m.battery.map { Double($0.percent) / 100 }, relevance: low <= 15 ? 60 : 0)
     }
 
     static func unregister() {

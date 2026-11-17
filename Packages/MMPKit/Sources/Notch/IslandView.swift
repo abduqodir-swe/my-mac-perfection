@@ -32,7 +32,8 @@ struct IslandRootView: View {
                         radius: expanded ? 24 : 10, y: expanded ? 12 : 4)
                 IslandContentView(model: model)
                     .padding(.horizontal, ear)
-                if expanded {
+                // В правке «Главной» полоса у выреза отдаётся под её панель.
+                if expanded, !(model.content == .home && model.homeEditing) {
                     IslandTabs(model: model)
                         .padding(.horizontal, ear + Spacing.s)
                         .transition(.reveal)

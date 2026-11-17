@@ -157,6 +157,9 @@ enum IslandContent: Equatable {
         didSet { if noteEditing != oldValue { onNoteEditing?(noteEditing) } }
     }
     @ObservationIgnored weak var hub: WidgetHub?
+    /// Автогерой «Главной» (с удержанием) и с какого момента он герой.
+    var heroHeld: String?
+    @ObservationIgnored var heroSince = Date.distantPast
     /// Поменяли набор или раскладку — перерисовать острова на всех экранах.
     @ObservationIgnored var onWidgetsChanged: (() -> Void)?
     @ObservationIgnored var onNoteEditing: ((Bool) -> Void)?
@@ -271,7 +274,7 @@ enum IslandContent: Equatable {
             let band = IslandExtras.shared.tabs.first { $0.id == id }?.height ?? Self.calendarBand
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + band)
         case .home:
-            return CGSize(width: max(Self.homeWidth, w + 160), height: h + homeBand)
+            return homeSize
         case .widget:
             return CGSize(width: max(Self.homeWidth, w + 160), height: h + Self.widgetBand)
         case .agent(let n):

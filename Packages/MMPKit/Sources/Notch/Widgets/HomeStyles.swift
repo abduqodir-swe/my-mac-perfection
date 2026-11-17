@@ -1,0 +1,215 @@
+import AppKit
+import Core
+import SwiftUI
+
+/// Вид «Главной» острова — на выбор.
+enum HomeStyle: String, CaseIterable, Identifiable {
+    /// Бенто-сетка 6×2 с героем 2×2 и плитками четырёх размеров.
+    case bento
+    /// Большой герой момента слева и лента пилюль справа.
+    case hero
+    /// Как экран блокировки: крупное время и компликации прямо на чёрном.
+    case lock
+    /// Слева «Сейчас», справа умный список строк-сводок.
+    case glance
+    /// Ряд карточек (прежний вид).
+    case cards
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .bento: "Бенто с героем"
+        case .hero: "Герой момента"
+        case .lock: "Экран блокировки"
+        case .glance: "Сейчас и сводка"
+        case .cards: "Ряд карточек"
+        }
+    }
+}
+
+extension IslandPrefs {
+    static let homeStyleKey = "module.notch.homeStyle"
+    static let heroPinKey = "module.notch.heroPin"
+
+    static var homeStyle: HomeStyle {
+        get { HomeStyle(rawValue: UserDefaults.standard.string(forKey: homeStyleKey) ?? "") ?? .bento }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: homeStyleKey) }
+    }
+
+    /// Герой, закреплённый вручную (nil — «Авто»: остров выбирает сам).
+    static var heroPin: String? {
+        get { UserDefaults.standard.string(forKey: heroPinKey) }
+        set { UserDefaults.standard.set(newValue, forKey: heroPinKey) }
+    }
+}
+
+/// Виджет одной строкой: для пилюль, строк сводки и компликаций.
+struct WidgetGlance: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let symbol: String
+    let tint: Color
+    var glance: IslandExtras.Glance
+}
+
+extension IslandModel {
+    /// Размер раскрытой «Главной» — у каждого вида свой.
+    var homeSize: CGSize {
+        switch IslandPrefs.homeStyle {
+        case .bento: BentoHome.size(self)
+        case .hero: HeroHome.size(self)
+        case .lock: LockHome.size(self)
+        case .glance: GlanceHome.size(self)
+        case .cards: CGSize(width: max(Self.homeWidth, notch.width + 160), height: notch.height + homeBand)
+        }
+    }
+
+    /// Вид виджета по имени (свой или модульный).
+    func entry(_ id: String) -> WidgetEntry? { WidgetEntry.all.first { $0.id == id } }
+
+    /// Сводки выбранных виджетов в порядке пользователя.
+    var glances: [WidgetGlance] { homeIDs.compactMap { glance($0) } }
+
+    /// Сводка виджета: живое значение, подробность, доля и важность сейчас.
+    func glance(_ id: String, now: Date = Date()) -> WidgetGlance? {
+        if let w = IslandExtras.shared.widgets.first(where: { $0.id == id }) {
+            return WidgetGlance(id: id, title: w.title, symbol: w.symbol, tint: w.tint, glance: w.glance?() ?? .init(value: w.title))
+        }
+        guard let b = BuiltinWidget(rawValue: id) else { return nil }
+        return WidgetGlance(id: id, title: b.title, symbol: b.symbol, tint: b.tint, glance: builtinGlance(b, now: now))
+    }
+
+    private func builtinGlance(_ b: BuiltinWidget, now: Date) -> IslandExtras.Glance {
+        switch b {
+        case .player:
+            guard let i = player?.info else { return .init(value: "Ничего не играет") }
+            let p = i.duration.flatMap { d in i.position(at: now).map { d > 0 ? $0 / d : 0 } }
+            return .init(value: i.title, detail: i.artist, progress: p, relevance: i.playing ? 55 : 15)
+        case .calendar:
+            if calendar?.access == .denied { return .init(value: "Нет доступа") }
+            guard let e = (calendar?.events ?? []).first(where: { !$0.allDay && $0.end > now }) else {
+                return .init(value: "Встреч нет", detail: now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "ru_RU"))))
+            }
+            let mins = e.start.timeIntervalSince(now) / 60
+            let rel: Double = e.isNow(now) ? 85 : (mins <= 10 ? 90 : (mins <= 30 ? 70 : 10))
+            let span = e.end.timeIntervalSince(e.start)
+            let prog: Double? = e.isNow(now) ? now.timeIntervalSince(e.start) / max(span, 1) : (mins <= 60 ? 1 - mins / 60 : nil)
+            return .init(value: CalendarWidget.until(e, now: now), detail: e.title, progress: prog, relevance: rel)
+        case .timer:
+            guard let t = timer else { return .init(value: "Таймер") }
+            guard t.isActive else { return .init(value: IslandTimer.format(t.duration), detail: "Запустить") }
+            let left = t.remaining(at: now)
+            let running: Bool = { if case .running = t.state { return true } else { return false } }()
+            let rel: Double = t.state == .finished ? 100 : (running ? (left <= 300 ? 80 : 65) : 40)
+            return .init(value: t.state == .finished ? "Время вышло" : IslandTimer.format(left),
+                         detail: t.mode == .pomodoro ? "Помодоро · \(t.phase.title)" : (running ? "Идёт" : "Пауза"),
+                         progress: 1 - t.progress(at: now), relevance: rel)
+        case .weather:
+            guard let d = hub?.weather.data else { return .init(value: "—", detail: "Погода загружается") }
+            let sky = Sky(code: d.code)
+            let rainSoon = d.hours.prefix(3).contains { [.rain, .drizzle, .thunder, .snow].contains(Sky(code: $0.code)) }
+            let lohi = d.days.first.map { " · ↑\(Int($0.max.rounded()))° ↓\(Int($0.min.rounded()))°" } ?? ""
+            return .init(value: "\(Int(d.temp.rounded()))°", detail: (hub?.weather.place?.name ?? "") + " · " + sky.title + lohi,
+                         relevance: rainSoon ? 50 : 20)
+        case .sun:
+            guard let d = hub?.weather.data, let today = d.days.first else { return .init(value: "—") }
+            if now < today.sunrise { return .init(value: "восход " + today.sunrise.formatted(date: .omitted, time: .shortened), detail: Moon.name(Moon.age(now))) }
+            if now < today.sunset {
+                let f = now.timeIntervalSince(today.sunrise) / today.sunset.timeIntervalSince(today.sunrise)
+                let left = today.sunset.timeIntervalSince(now)
+                return .init(value: "закат " + today.sunset.formatted(date: .omitted, time: .shortened),
+                             detail: "до заката " + SunMoonWidget.span(left), progress: f, relevance: left < 1800 ? 45 : 5)
+            }
+            let next = d.days.dropFirst().first?.sunrise
+            return .init(value: Moon.name(Moon.age(now)), detail: next.map { "восход " + $0.formatted(date: .omitted, time: .shortened) },
+                         progress: Moon.illumination(Moon.age(now)))
+        case .clocks:
+            guard let z = WorldClocks.zones.first, let tz = TimeZone(identifier: z) else { return .init(value: "Нет городов") }
+            let f = DateFormatter()
+            f.timeZone = tz
+            f.dateFormat = "HH:mm"
+            return .init(value: f.string(from: now), detail: WorldClocks.name(z) + " · " + WorldClocks.offset(tz, at: now), relevance: 5)
+        case .rates:
+            guard let r = hub?.rates, let code = RatesService.list.first, let v = r.today[code] else { return .init(value: "—", detail: "Курсы загружаются") }
+            var detail = "1 \(code) в \(RatesService.base)"
+            if let p = r.yesterday[code], p > 0 {
+                let pct = (v - p) / p * 100
+                detail += String(format: " · %@%.2f%%", pct >= 0 ? "▲" : "▼", abs(pct)).replacingOccurrences(of: ".", with: ",")
+            }
+            return .init(value: RatesService.format(v), detail: detail, relevance: 5)
+        case .note:
+            let text = UserDefaults.standard.string(forKey: "module.notch.note") ?? ""
+            let first = text.split(separator: "\n").first.map(String.init) ?? ""
+            return .init(value: first.isEmpty ? "Пусто" : first, detail: text.isEmpty ? "Щёлкни, чтобы написать" : nil, relevance: text.isEmpty ? 0 : 10)
+        case .shelf:
+            let n = shelfCount
+            return .init(value: n == 0 ? "Пусто" : ShelfView.summary(n), detail: shelf?.items.last?.name, relevance: n > 0 ? 20 : 0)
+        case .agents:
+            guard let s = agents?.headline else { return .init(value: "Отдыхают") }
+            let rel: Double = { switch s.state { case .waiting: 95; case .working: 25; case .done: 0 } }()
+            return .init(value: AgentsWidget.state(s), detail: s.name + " · " + s.project, relevance: rel)
+        }
+    }
+
+    /// Кого остров сам сделал бы героем сейчас: самый важный из выбранных; ничего не происходит — первый в списке.
+    var autoHero: String? {
+        let list = glances
+        guard let best = list.max(by: { $0.glance.relevance < $1.glance.relevance }) else { return nil }
+        return best.glance.relevance > 0 ? best.id : list.first?.id
+    }
+
+    /// Герой: закреплённый вручную, иначе выбранный автоматически (с удержанием, чтобы не мигал).
+    var hero: String? {
+        if let pin = IslandPrefs.heroPin, homeIDs.contains(pin) { return pin }
+        if let h = heroHeld, homeIDs.contains(h) { return h }
+        return autoHero
+    }
+
+    /// Пересчитать автогероя. Новый сменяет прежнего не чаще раза в 30 с (срочное — сразу)
+    /// и никогда, пока курсор на открытой «Главной».
+    func updateHero(now: Date = Date()) {
+        guard let next = autoHero else { heroHeld = nil; return }
+        guard next != heroHeld else { return }
+        if content == .home, hovering, heroHeld != nil { return }
+        let urgent = (glance(next, now: now)?.glance.relevance ?? 0) >= 80
+        if heroHeld == nil || urgent || now.timeIntervalSince(heroSince) > 30 {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) { heroHeld = next }
+            heroSince = now
+        }
+    }
+
+    /// Закрепить героя вручную или вернуть «Авто» (nil).
+    func pinHero(_ id: String?) {
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) {
+            IslandPrefs.heroPin = id
+            if let id { heroHeld = id }
+            widgetsChanged()
+        }
+        Haptics.tap()
+    }
+
+    /// Виджет показывают или убрали — модульному включить замеры (процессор, заряд).
+    func watchWidget(_ id: String, _ on: Bool) {
+        IslandExtras.shared.widgets.first { $0.id == id }?.watch?(on)
+    }
+}
+
+/// «Главная»: вид по настройке.
+struct HomeView: View {
+    let model: IslandModel
+
+    var body: some View {
+        let _ = model.tick
+        Group {
+            switch IslandPrefs.homeStyle {
+            case .bento: BentoHome(model: model)
+            case .hero: HeroHome(model: model)
+            case .lock: LockHome(model: model)
+            case .glance: GlanceHome(model: model)
+            case .cards: CardsHome(model: model)
+            }
+        }
+        .id(IslandPrefs.homeStyle)
+        .onAppear { model.updateHero() }
+    }
+}

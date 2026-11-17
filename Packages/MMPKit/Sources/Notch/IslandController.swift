@@ -447,6 +447,7 @@ final class IslandController: ToastPresenter, OfferPresenter {
             w.model.tick &+= 1
             // Мини-капля появилась или ушла — капля падает или поднимается.
             w.model.syncDrop()
+            w.model.updateHero()
             // Выбранный щелчком процесс закончился — снова решает порядок важности.
             if let p = w.model.pinned, !w.model.isActive(p) { w.model.pinned = nil }
         }
@@ -464,7 +465,10 @@ final class IslandController: ToastPresenter, OfferPresenter {
         rotateTimer?.invalidate()
         let rt = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, IslandPrefs.multi == .rotate else { return }
+                guard let self else { return }
+                // Автогерой «Главной»: время идёт — встреча приближается, таймер кончается.
+                for w in self.windows.values { w.model.updateHero() }
+                guard IslandPrefs.multi == .rotate else { return }
                 for w in self.windows.values where w.model.content.isIdle && w.model.activeOrdered.count > 1 && !w.model.hovering {
                     w.model.rotation &+= 1
                 }

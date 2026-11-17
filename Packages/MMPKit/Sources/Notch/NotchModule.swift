@@ -261,6 +261,15 @@ public final class NotchModule: Module {
             audioTap?.running == true ? audioTap?.stop() : audioTap?.start()
         case "home":
             c.window(for: screen)?.open(.home)
+        case let a where a.hasPrefix("homestyle "):
+            if let s = HomeStyle(rawValue: String(a.dropFirst(10))) { IslandPrefs.homeStyle = s; c.refresh() }
+        case let a where a.hasPrefix("heropin "):
+            let v = String(a.dropFirst(8))
+            c.window(for: screen)?.model.pinHero(v == "auto" ? nil : v)
+        case "hero":
+            if let m = c.window(for: screen)?.model {
+                log?.notice("hero: \(m.hero ?? "-", privacy: .public) авто \(m.autoHero ?? "-", privacy: .public) закреплён \(IslandPrefs.heroPin ?? "-", privacy: .public) | \(m.glances.map { "\($0.id)=\(Int($0.glance.relevance)) \($0.glance.value)" }.joined(separator: ", "), privacy: .public)")
+            }
         case let a where a.hasPrefix("style "):
             // style <notch|floating|popup> [right|center] — вид на внешних мониторах
             let p = a.split(separator: " ").map(String.init)
@@ -374,6 +383,7 @@ struct NotchSettings: View {
     @State private var order = IslandPrefs.order
     @AppStorage(IslandPrefs.openTargetKey) private var openTarget = HomeOpen.home.rawValue
     @AppStorage(IslandPrefs.layoutKey) private var layout = HomeLayout.mixed.rawValue
+    @AppStorage(IslandPrefs.homeStyleKey) private var homeStyle = HomeStyle.bento.rawValue
     @AppStorage(RatesService.baseKey) private var ratesBase = ""
     @AppStorage(RatesService.listKey) private var ratesList = ""
     @State private var placeName = ""
@@ -644,6 +654,16 @@ struct NotchSettings: View {
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
+                Row("Вид «Главной»", subtitle: "Набор и порядок виджетов настраиваются прямо в острове — долгим нажатием") {
+                    IconTile("rectangle.3.group", color: tint, size: 28)
+                } trailing: {
+                    Picker("", selection: $homeStyle) {
+                        ForEach(HomeStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    .onChange(of: homeStyle) { _, _ in module.islandPrefsChanged() }
+                }
+                if homeStyle == HomeStyle.cards.rawValue {
                 Row("Раскладка", subtitle: "Набор, порядок и размер — прямо в острове: подержи виджет или нажми ползунки справа внизу") {
                     IconTile("rectangle.split.3x1", color: tint, size: 28)
                 } trailing: {
@@ -652,6 +672,7 @@ struct NotchSettings: View {
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: layout) { _, _ in module.islandPrefsChanged() }
+                }
                 }
             }
             Card {

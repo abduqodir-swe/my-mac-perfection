@@ -208,8 +208,8 @@ extension IslandModel {
     }
 }
 
-/// «Главная»: ряд виджетов, листается двумя пальцами вбок. Долгое нажатие или карандаш — правка.
-struct HomeView: View {
+/// «Главная» в виде ряда карточек: листается двумя пальцами вбок. Долгое нажатие или карандаш — правка.
+struct CardsHome: View {
     let model: IslandModel
     @State private var frames: [String: CGRect] = [:]
     @State private var appeared = false

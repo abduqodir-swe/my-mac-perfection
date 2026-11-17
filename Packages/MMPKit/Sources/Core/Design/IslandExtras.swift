@@ -36,8 +36,26 @@ import SwiftUI
         /// Какую вкладку открыть щелчком по карточке (nil — щелчок делает сам виджет).
         public let tab: String?
         public let view: (CGSize) -> AnyView
-        public init(id: String, symbol: String, title: String, tint: Color, tab: String? = nil, view: @escaping (CGSize) -> AnyView) {
-            self.id = id; self.symbol = symbol; self.title = title; self.tint = tint; self.tab = tab; self.view = view
+        /// Краткая сводка — для строк, пилюль и компликаций «Главной».
+        public let glance: (() -> Glance)?
+        /// Сводку показывают (true) или убрали (false) — модулю включить или выключить замеры.
+        public let watch: ((Bool) -> Void)?
+        public init(id: String, symbol: String, title: String, tint: Color, tab: String? = nil,
+                    glance: (() -> Glance)? = nil, watch: ((Bool) -> Void)? = nil, view: @escaping (CGSize) -> AnyView) {
+            self.id = id; self.symbol = symbol; self.title = title; self.tint = tint; self.tab = tab
+            self.glance = glance; self.watch = watch; self.view = view
+        }
+    }
+
+    /// Виджет в одну строку: подпись, живое значение, подробность, доля (кольцо или полоска).
+    public struct Glance: Equatable {
+        public var value: String
+        public var detail: String?
+        public var progress: Double?
+        /// Насколько это важно сейчас, 0…100 (выше — ближе к «герою»).
+        public var relevance: Double
+        public init(value: String, detail: String? = nil, progress: Double? = nil, relevance: Double = 0) {
+            self.value = value; self.detail = detail; self.progress = progress; self.relevance = relevance
         }
     }
 

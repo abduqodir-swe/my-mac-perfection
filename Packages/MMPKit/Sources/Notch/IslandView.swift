@@ -24,7 +24,7 @@ struct IslandRootView: View {
                         .transition(.reveal)
                 }
             }
-            .frame(width: size.width + 2 * ear, height: size.height)
+            .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
             .contentShape(IslandShape(ear: ear, bottom: model.bottomRadius))
             .onTapGesture { model.onTap?() }
             .opacity(model.visible ? 1 : 0)
@@ -86,16 +86,23 @@ struct IslandContentView: View {
                     .transition(.reveal)
             case .player:
                 PlayerView(model: model)
-                    .transition(.tab(from: .leading))
+                    .transition(tabTransition(.leading))
             case .shelf:
                 ShelfView(model: model)
-                    .transition(.tab(from: .trailing))
+                    .transition(tabTransition(.trailing))
             case .timer:
                 TimerView(model: model)
-                    .transition(.tab(from: .trailing))
+                    .transition(tabTransition(.trailing))
             case .calendar:
                 CalendarView(model: model)
+                    .transition(tabTransition(.leading))
+            case .home:
+                HomeView(model: model)
                     .transition(.tab(from: .leading))
+            case .widget(let id):
+                if id == "weather" {
+                    WeatherDetail(model: model).transition(tabTransition(.leading))
+                }
             case .chooser:
                 ActivityChooser(model: model)
                     .id(model.revision)
@@ -106,7 +113,7 @@ struct IslandContentView: View {
                         .padding(.horizontal, Spacing.l)
                         .padding(.top, model.notch.height + 8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .transition(.tab(from: .leading))
+                        .transition(tabTransition(.leading))
                 }
             case .notification(let n):
                 NotificationBanner(note: n, notchHeight: model.bannerTop)
@@ -136,6 +143,11 @@ struct IslandContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipped()
+    }
+
+    /// Открыли щелчком по виджету — вкладка вырастает из карточки; иначе въезжает сбоку.
+    private func tabTransition(_ edge: Edge) -> AnyTransition {
+        model.zoomAnchor.map { AnyTransition.zoom(from: $0) } ?? .tab(from: edge)
     }
 }
 

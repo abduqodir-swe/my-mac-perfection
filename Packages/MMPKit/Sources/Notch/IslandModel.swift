@@ -52,12 +52,17 @@ enum IslandContent: Equatable {
     case chooser
     /// Предложение модуля с кнопкой («Дочистить»): строка под вырезом.
     case offer(OfferMessage)
+    /// «Главная»: ряд виджетов.
+    case home
+    /// Виджет, раскрытый во весь остров (погода).
+    case widget(String)
 
     var isIdle: Bool { self == .idle }
     /// Развёрнутый остров со вкладками.
     var isExpanded: Bool {
         if case .extra = self { return true }
-        return self == .player || self == .shelf || self == .timer || self == .calendar
+        if case .widget = self { return true }
+        return self == .player || self == .shelf || self == .timer || self == .calendar || self == .home
     }
 }
 
@@ -91,6 +96,24 @@ enum IslandContent: Equatable {
     /// Шаг режима «По очереди».
     var rotation = 0
 
+    // MARK: «Главная»
+
+    var homePage = 0
+    /// Правка виджетов прямо в острове: карточки покачиваются, их можно двигать, убирать, менять размер.
+    var homeEditing = false
+    /// Откуда раскрывается вкладка (щелчок по карточке) — вкладка вырастает из неё.
+    var zoomAnchor: UnitPoint?
+    /// Курсор в координатах тела острова — карточки наклоняются за ним.
+    var pointer: CGPoint?
+    /// Печатают заметку: окну острова нужен ввод с клавиатуры.
+    var noteEditing = false {
+        didSet { if noteEditing != oldValue { onNoteEditing?(noteEditing) } }
+    }
+    @ObservationIgnored weak var hub: WidgetHub?
+    /// Поменяли набор или раскладку — перерисовать острова на всех экранах.
+    @ObservationIgnored var onWidgetsChanged: (() -> Void)?
+    @ObservationIgnored var onNoteEditing: ((Bool) -> Void)?
+
     /// Агент ждёт ответа — в покое это важнее всего.
     var agentWaiting: Bool { geometry.hasNotch && !(agents?.waiting.isEmpty ?? true) }
     /// Агент работает или только что закончил (после таймера и загрузок, раньше музыки).
@@ -109,6 +132,9 @@ enum IslandContent: Equatable {
     func switchTab(_ tab: IslandContent) {
         guard tab.isExpanded, content.isExpanded, content != tab else { return }
         setDevicesOpen(false)
+        zoomAnchor = nil
+        homeEditing = false
+        noteEditing = false
         lastTab = tab
         content = tab
     }
@@ -195,6 +221,10 @@ enum IslandContent: Equatable {
         case .extra(let id):
             let band = IslandExtras.shared.tabs.first { $0.id == id }?.height ?? Self.calendarBand
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + band)
+        case .home:
+            return CGSize(width: max(Self.homeWidth, w + 160), height: h + homeBand)
+        case .widget:
+            return CGSize(width: max(Self.homeWidth, w + 160), height: h + Self.widgetBand)
         case .agent(let n):
             let textW = max(Self.width(n.message ?? "Можно смотреть результат", weight: .medium),
                             Self.width("\(n.session.name) ждёт ответа · \(n.session.project)", weight: .semibold) * 0.92)
@@ -221,7 +251,7 @@ enum IslandContent: Equatable {
         switch content {
         case .idle: ((agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: Radius.islandWings
-        case .player, .shelf, .timer, .calendar, .extra: Radius.islandExpanded
+        case .player, .shelf, .timer, .calendar, .extra, .home, .widget: Radius.islandExpanded
         case .chooser: 22
         }
     }
@@ -231,7 +261,7 @@ enum IslandContent: Equatable {
         switch content {
         case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: 7
-        case .player, .shelf, .timer, .calendar, .extra: 14
+        case .player, .shelf, .timer, .calendar, .extra, .home, .widget: 14
         case .chooser: 10
         }
     }

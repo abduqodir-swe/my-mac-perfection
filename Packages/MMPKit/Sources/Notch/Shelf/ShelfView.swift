@@ -202,6 +202,7 @@ struct IslandTabs: View {
         let count = model.shelf?.items.count ?? 0
         HStack(spacing: 0) {
             HStack(spacing: 2) {
+                homeTab
                 tab(.player, symbol: "music.note", title: "Плеер", badge: nil)
                 tab(.calendar, symbol: "calendar", title: "Календарь", badge: nil)
                 ForEach(IslandExtras.shared.tabs) { t in
@@ -220,6 +221,23 @@ struct IslandTabs: View {
         }
         .frame(height: model.notch.height)
         .animation(Springs.control, value: model.content)
+    }
+
+    /// «Главная» — только значок (подписи остальных вкладок и так едва помещаются у выреза).
+    private var homeTab: some View {
+        let selected: Bool = {
+            if case .widget = model.content { return true }
+            return model.content == .home
+        }()
+        return Button { model.switchTab(.home) } label: {
+            Image(systemName: "square.grid.2x2.fill").font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(selected ? Palette.textPrimary : Palette.textSecondary)
+                .frame(width: 26, height: 22)
+                .background(Capsule().fill(Color.white.opacity(selected ? 0.13 : 0)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(IslandPressStyle())
+        .help("Главная")
     }
 
     private func timerBadge(_ now: Date) -> String? {

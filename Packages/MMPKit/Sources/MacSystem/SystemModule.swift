@@ -44,6 +44,7 @@ public final class SystemModule: Module {
         IslandExtras.shared.addTab(IslandExtras.Tab(id: "system", symbol: "gauge.with.dots.needle.67percent", title: "Система", height: 112) {
             AnyView(SystemIslandTab(metrics: m, awake: a))
         })
+        SystemWidgets.register(metrics: metrics, awake: awake, toggles: toggles)
         return .running
     }
 
@@ -52,6 +53,7 @@ public final class SystemModule: Module {
         awake.stop()
         btSleep.stop()
         IslandExtras.shared.removeTab("system")
+        SystemWidgets.unregister()
     }
 
     public func settingsView() -> AnyView { AnyView(SystemSettings(awake: awake, toggles: toggles)) }

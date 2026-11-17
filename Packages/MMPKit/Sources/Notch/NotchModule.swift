@@ -23,6 +23,7 @@ public final class NotchModule: Module {
     private(set) var downloads: DownloadWatcher?
     private(set) var calendar: IslandCalendar?
     private(set) var agents: AgentTracker?
+    private(set) var hub: WidgetHub?
     private var notifications: NotificationMirror?
     static let agentsKey = "module.notch.agents"
     private var audioTap: SystemAudioTap?
@@ -97,6 +98,10 @@ public final class NotchModule: Module {
             guard let w = c?.window() else { return }
             w.open(.timer)
         }
+        let wh = WidgetHub()
+        c.hub = wh
+        hub = wh
+        wh.start()
         c.start()
         controller = c
         let h = HUDController(island: c, log: context.log)
@@ -146,6 +151,8 @@ public final class NotchModule: Module {
         notifications = nil
         controller?.stop()
         controller = nil
+        hub?.stop()
+        hub = nil
     }
 
     public func settingsView() -> AnyView { AnyView(NotchSettings(module: self)) }
@@ -250,6 +257,29 @@ public final class NotchModule: Module {
         case "eq":
             // Перехват звука вручную (без музыки) — проверка запуска и разрешения.
             audioTap?.running == true ? audioTap?.stop() : audioTap?.start()
+        case "home":
+            c.window(for: screen)?.open(.home)
+        case "home edit":
+            c.window(for: screen)?.model.homeEditing.toggle()
+        case let a where a.hasPrefix("home page "):
+            c.window(for: screen)?.model.homePage = Int(a.dropFirst(10)) ?? 0
+        case let a where a.hasPrefix("widgets "):
+            // widgets player,weather,calendar — набор «Главной»
+            IslandPrefs.widgets = a.dropFirst(8).split(separator: ",").map(String.init)
+            c.refresh(); hub?.refresh()
+        case let a where a.hasPrefix("layout "):
+            if let l = HomeLayout(rawValue: String(a.dropFirst(7))) { IslandPrefs.layout = l; c.refresh() }
+        case let a where a.hasPrefix("wide "):
+            IslandPrefs.wide = Set(a.dropFirst(5).split(separator: ",").map(String.init)); c.refresh()
+        case let a where a.hasPrefix("openw "):
+            // openw <виджет> — как щелчок по карточке
+            c.window(for: screen)?.model.openWidget(String(a.dropFirst(6)), anchor: UnitPoint(x: 0.3, y: 0.6))
+        case "note edit": c.window(for: screen)?.model.noteEditing.toggle()
+        case "weather":
+            let w = hub?.weather
+            log?.notice("weather: место \(w?.place?.name ?? "-", privacy: .public) данные \(w?.data.map { "\($0.temp)° код \($0.code) день \($0.isDay) часов \($0.hours.count) дней \($0.days.count)" } ?? "нет", privacy: .public) ошибка \(w?.failed ?? false)")
+            let r = hub?.rates
+            log?.notice("rates: база \(RatesService.base, privacy: .public) \(RatesService.list.map { "\($0)=\(r?.today[$0] ?? -1)/\(r?.yesterday[$0] ?? -1)" }.joined(separator: " "), privacy: .public)")
         case "tap":
             // tap — как щелчок по острову (на экране под курсором)
             c.window()?.tapped()
@@ -329,6 +359,11 @@ struct NotchSettings: View {
     @AppStorage(IslandTimer.autoNextKey) private var autoNext = false
     @AppStorage(IslandPrefs.multiKey) private var multi = IslandMulti.bubbles.rawValue
     @State private var order = IslandPrefs.order
+    @AppStorage(IslandPrefs.openTargetKey) private var openTarget = HomeOpen.home.rawValue
+    @AppStorage(IslandPrefs.layoutKey) private var layout = HomeLayout.mixed.rawValue
+    @AppStorage(RatesService.baseKey) private var ratesBase = ""
+    @AppStorage(RatesService.listKey) private var ratesList = ""
+    @State private var placeName = ""
 
     var body: some View {
         let tint = ModuleColor.notch.color
@@ -367,6 +402,7 @@ struct NotchSettings: View {
                 .scrollDisabled(true)
                 .frame(height: CGFloat(order.count) * 34 + 8)
             }
+            widgetsSection
             Card {
                 toggleRow("Открывать при наведении", "Без клика и свайпа: подержи курсор на челке",
                           symbol: "cursorarrow.rays", isOn: $hoverOpen)
@@ -518,6 +554,61 @@ struct NotchSettings: View {
                 Text(String(format: "%.1f с", value.wrappedValue).replacingOccurrences(of: ".", with: ","))
                     .font(Typo.numeric).foregroundStyle(Palette.textSecondary)
                     .frame(width: 44, alignment: .trailing)
+            }
+        }
+    }
+
+    /// Виджеты «Главной»: что открывается, раскладка, город погоды, часы, валюты.
+    private var widgetsSection: some View {
+        let tint = ModuleColor.notch.color
+        return VStack(alignment: .leading, spacing: Spacing.xs) {
+            SectionLabel("Виджеты")
+            Card {
+                Row("Остров открывается на", subtitle: "Наведением (если включено ниже) и щелчком") {
+                    IconTile("square.grid.2x2", color: tint, size: 28)
+                } trailing: {
+                    Picker("", selection: $openTarget) {
+                        ForEach(HomeOpen.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
+                Row("Раскладка", subtitle: "Набор, порядок и размер — прямо в острове: подержи виджет или нажми ползунки справа внизу") {
+                    IconTile("rectangle.split.3x1", color: tint, size: 28)
+                } trailing: {
+                    Picker("", selection: $layout) {
+                        ForEach(HomeLayout.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    .onChange(of: layout) { _, _ in module.islandPrefsChanged() }
+                }
+            }
+            Card {
+                Row("Город для погоды", subtitle: placeName.isEmpty ? "По часовому поясу этого Mac" : placeName) {
+                    IconTile("cloud.sun", color: tint, size: 28)
+                } trailing: { EmptyView() }
+                WeatherCityPicker(service: module.hub?.weather) { placeName = $0.name }
+                    .padding(.horizontal, Spacing.m).padding(.bottom, Spacing.m)
+            }
+            .onAppear { placeName = module.hub?.weather.place?.name ?? "" }
+            Card {
+                Row("Часы мира", subtitle: "Первый город — в узком виджете, до трёх — в широком") {
+                    IconTile("globe", color: tint, size: 28)
+                } trailing: { EmptyView() }
+                ClocksSettings().padding(.horizontal, Spacing.m).padding(.bottom, Spacing.m)
+            }
+            Card {
+                Row("Своя валюта", subtitle: "В ней показываются курсы. Пусто — валюта региона Mac (\(Locale.current.currency?.identifier ?? "USD"))") {
+                    IconTile("dollarsign.circle", color: tint, size: 28)
+                } trailing: {
+                    TextField("UZS", text: $ratesBase).textFieldStyle(.roundedBorder).frame(width: 70)
+                        .onSubmit { module.hub?.rates.refreshIfStale(force: true) }
+                }
+                Row("Курсы каких валют", subtitle: "Коды через запятую: USD, EUR, CNY. Первая — в узком виджете") {
+                    IconTile("list.bullet", color: tint, size: 28)
+                } trailing: {
+                    TextField("USD, EUR", text: $ratesList).textFieldStyle(.roundedBorder).frame(width: 150)
+                        .onSubmit { module.hub?.rates.refreshIfStale(force: true) }
+                }
             }
         }
     }

@@ -5,7 +5,9 @@ import os
 
 /// Панель острова: никогда не становится ключевой, чтобы не отнимать фокус.
 final class IslandPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
+    /// Ввод с клавиатуры нужен только заметке, пока её печатают.
+    var allowsKey = false
+    override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
 }
 
@@ -40,6 +42,19 @@ final class IslandWindow {
         host.sizingOptions = []
         panel.contentView = host
         place(geometry)
+        model.onNoteEditing = { [weak self] on in self?.keyboard(on) }
+    }
+
+    /// Заметку печатают — окно острова принимает клавиатуру (приложение при этом не активируется);
+    /// закончили — клавиатура возвращается туда, где была.
+    private func keyboard(_ on: Bool) {
+        panel.allowsKey = on
+        if on {
+            panel.makeKeyAndOrderFront(nil)
+        } else if panel.isKeyWindow {
+            panel.orderOut(nil)
+            panel.orderFrontRegardless()
+        }
     }
 
     func place(_ g: IslandGeometry) {
@@ -114,7 +129,14 @@ final class IslandWindow {
         guard model.geometry.hasNotch, !model.content.isExpanded else { return }
         var tab = model.lastTab
         if tab == .player, model.player?.info == nil, model.shelfCount > 0 { tab = .shelf }
+        switch IslandPrefs.openTarget {
+        case .home: tab = .home
+        case .homeOrPlayer: tab = model.live != nil ? .player : .home
+        case .lastTab: break
+        }
         if model.timer?.state == .finished { tab = .timer }
+        model.zoomAnchor = nil
+        model.homePage = 0
         open(tab)
         Haptics.tap()
     }
@@ -137,6 +159,9 @@ final class IslandWindow {
         closeWork = nil
         openedByDrag = false
         model.dropArmed = false
+        model.homeEditing = false
+        model.noteEditing = false
+        model.pointer = nil
         guard model.content.isExpanded else { return }
         model.content = .idle
     }
@@ -169,6 +194,8 @@ final class IslandWindow {
         if model.content == .shelf, abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) { return false }
         // В календаре: вертикально листается список встреч, горизонтально — недели.
         if model.content == .calendar { return calendarSwipe(e) }
+        // На «Главной» вбок листаются страницы виджетов.
+        if model.content == .home, homeSwipe(e) { return true }
         // Инерция после отрыва пальцев — не жест.
         if !e.momentumPhase.isEmpty { return true }
         // Направление пальцев, независимо от «естественной» прокрутки.
@@ -211,6 +238,29 @@ final class IslandWindow {
             Haptics.tap()
         }
         if e.phase.contains(.ended) || e.phase.contains(.cancelled) { weekSwipe = 0; weekFired = false }
+        return true
+    }
+
+    private var pageSwipe: CGFloat = 0
+    private var pageFired = false
+
+    private func homeSwipe(_ e: NSEvent) -> Bool {
+        guard abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) || pageSwipe != 0 else { return false }
+        if !e.momentumPhase.isEmpty { return true }
+        let sign: CGFloat = e.isDirectionInvertedFromDevice ? 1 : -1
+        if e.phase.contains(.began) { pageSwipe = 0; pageFired = false }
+        pageSwipe += e.scrollingDeltaX * sign
+        let pages = model.homePages.count
+        if !pageFired, abs(pageSwipe) > 50, pages > 1 {
+            pageFired = true
+            // Пальцы влево — следующая страница.
+            let next = min(max(model.homePage + (pageSwipe < 0 ? 1 : -1), 0), pages - 1)
+            if next != model.homePage {
+                withAnimation(Springs.island) { model.homePage = next }
+                Haptics.tap()
+            }
+        }
+        if e.phase.contains(.ended) || e.phase.contains(.cancelled) { pageSwipe = 0; pageFired = false }
         return true
     }
 
@@ -307,6 +357,13 @@ final class IslandWindow {
         let inside = (model.hovering ? stay.contains(p) : enter.contains(p)) && p.y <= top + 1
         // Мышь ловим только над самим островом, а не над запасом вокруг.
         panel.ignoresMouseEvents = !((bodyRect.insetBy(dx: -2, dy: -2).contains(p) || bubbles.contains(p)) && p.y <= top + 1)
+        // Курсор над «Главной» — карточки наклоняются за ним.
+        if model.content == .home, inside {
+            let local = CGPoint(x: p.x - bodyRect.minX, y: top - p.y)
+            if model.pointer.map({ abs($0.x - local.x) + abs($0.y - local.y) > 1 }) ?? true { model.pointer = local }
+        } else if model.pointer != nil {
+            model.pointer = nil
+        }
         if inside != model.hovering {
             model.hovering = inside
             if inside, model.content.isIdle { Haptics.tap() }
@@ -324,7 +381,8 @@ final class IslandWindow {
         }
         // Развёрнутый остров закрывается не сразу: короткая пауза прощает случайный выход курсора.
         // Пока тянут файл, полку не сворачиваем.
-        if model.content.isExpanded, !model.dropArmed {
+        // Пока правят виджеты или печатают заметку — не сворачиваем (меню «Добавить» уводит курсор за остров).
+        if model.content.isExpanded, !model.dropArmed, !model.homeEditing, !model.noteEditing {
             if inside {
                 closeWork?.cancel()
                 closeWork = nil
@@ -359,6 +417,7 @@ final class IslandController: ToastPresenter, OfferPresenter {
     weak var downloads: DownloadWatcher?
     weak var calendar: IslandCalendar?
     weak var agents: AgentTracker?
+    weak var hub: WidgetHub?
     /// changeCount буфера перетаскивания на момент нажатия кнопки мыши:
     /// изменился — значит, тянут не окно, а содержимое (файл, картинку, текст).
     private var dragBase = NSPasteboard(name: .drag).changeCount
@@ -472,6 +531,8 @@ final class IslandController: ToastPresenter, OfferPresenter {
                 w.model.downloads = downloads
                 w.model.calendar = calendar
                 w.model.agents = agents
+                w.model.hub = hub
+                w.model.onWidgetsChanged = { [weak self] in self?.refresh(); self?.hub?.refresh() }
                 w.model.liveEnabled = liveEnabled
                 w.model.onTap = { [weak w] in w?.tapped() }
                 windows[id] = w

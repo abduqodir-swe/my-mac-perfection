@@ -1,7 +1,8 @@
 import Observation
 import SwiftUI
 
-/// Что модули добавляют в остров, не зная о нём: свои вкладки развёрнутого острова и значок в крыльях в покое.
+/// Что модули добавляют в остров, не зная о нём: свои вкладки развёрнутого острова, виджеты «Главной»
+/// и значок в крыльях в покое.
 /// Остров (модуль «Остров») читает это и рисует; без острова — просто ничего не видно.
 @Observable public final class IslandExtras {
     public static let shared = IslandExtras()
@@ -26,8 +27,30 @@ import SwiftUI
         public init(symbol: String, tint: Color, text: String) { self.symbol = symbol; self.tint = tint; self.text = text }
     }
 
+    /// Виджет «Главной» острова. Вид получает размер карточки: узкая (квадрат) или широкая.
+    public struct Widget: Identifiable {
+        public let id: String
+        public let symbol: String
+        public let title: String
+        public let tint: Color
+        /// Какую вкладку открыть щелчком по карточке (nil — щелчок делает сам виджет).
+        public let tab: String?
+        public let view: (CGSize) -> AnyView
+        public init(id: String, symbol: String, title: String, tint: Color, tab: String? = nil, view: @escaping (CGSize) -> AnyView) {
+            self.id = id; self.symbol = symbol; self.title = title; self.tint = tint; self.tab = tab; self.view = view
+        }
+    }
+
     public private(set) var tabs: [Tab] = []
     public private(set) var live: [String: Live] = [:]
+    public private(set) var widgets: [Widget] = []
+
+    public func addWidget(_ w: Widget) {
+        widgets.removeAll { $0.id == w.id }
+        widgets.append(w)
+    }
+
+    public func removeWidget(_ id: String) { widgets.removeAll { $0.id == id } }
 
     private init() {}
 

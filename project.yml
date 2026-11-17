@@ -55,6 +55,8 @@ targets:
         product: Capture
       - package: MMPKit
         product: Cleaner
+      - package: MMPKit
+        product: Launcher
     info:
       path: App/Resources/Info.plist
       properties:

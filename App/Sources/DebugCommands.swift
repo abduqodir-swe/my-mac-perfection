@@ -3,6 +3,7 @@ import AppKit
 import ApplicationServices
 import Capture
 import Cleaner
+import Launcher
 import Clipboard
 import Core
 import Input
@@ -119,6 +120,9 @@ enum DebugCommands {
         case "cap":
             // cap full | area | text | window | areaat x y w h | pin <путь> | thumb <путь> | cancel
             (ModuleRegistry.shared.module("capture") as? CaptureModule)?.debug(arg, log: log)
+        case "appmenu":
+            // appmenu open | close | style <classic|glass|recent> | page <n> | search <текст> | pinch <ход> | settle [cancel] | folder | win | state
+            (ModuleRegistry.shared.module("launcher") as? LauncherModule)?.debug(arg, log: log)
         case "gest":
             // gest watch | swallow | stop — проба жестов трекпада (фаза 7)
             switch arg {

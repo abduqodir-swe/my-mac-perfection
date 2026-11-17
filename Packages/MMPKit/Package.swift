@@ -22,6 +22,7 @@ let package = Package(
         .library(name: "Windows", targets: ["Windows"]),
         .library(name: "Capture", targets: ["Capture"]),
         .library(name: "Cleaner", targets: ["Cleaner"]),
+        .library(name: "Launcher", targets: ["Launcher"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
@@ -70,6 +71,11 @@ let package = Package(
             dependencies: ["Core"],
             // Подсчёт размеров обходит сотни тысяч файлов.
             swiftSettings: isolation + [.unsafeFlags(["-O"])]
+        ),
+        .target(
+            name: "Launcher",
+            dependencies: ["Core", "KeyboardShortcuts"],
+            swiftSettings: isolation
         ),
         .target(
             name: "TestModules",

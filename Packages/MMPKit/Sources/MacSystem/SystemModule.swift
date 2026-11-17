@@ -138,6 +138,17 @@ struct SystemSettings: View {
                         .onChange(of: btSleep) { _, on in if on { Task { await BluetoothAccess.request() } } }
                 }
             }
+            SectionLabel("Менюбар").padding(.top, Spacing.m)
+            Card {
+                Row("Значки в менюбаре", subtitle: "Какие приложения показывают значки — выбирается в настройках macOS") {
+                    IconTile("menubar.rectangle", color: tint, size: 24)
+                } trailing: {
+                    Button("Открыть") {
+                        if let u = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension") { NSWorkspace.shared.open(u) }
+                    }
+                    .buttonStyle(.secondary)
+                }
+            }
             SectionLabel("Быстрые тумблеры в главном меню").padding(.top, Spacing.m)
             Card {
                 ForEach(QuickToggles.Kind.allCases) { k in

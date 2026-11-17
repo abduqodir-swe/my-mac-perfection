@@ -84,6 +84,10 @@ enum IslandContent: Equatable {
     @ObservationIgnored weak var agents: AgentTracker?
     /// Нажали кнопку предложения — убрать строку.
     @ObservationIgnored var dismissOffer: (() -> Void)?
+    /// Главный, выбранный щелчком по пузырю (пока он активен).
+    var pinned: IslandActivity?
+    /// Шаг режима «По очереди».
+    var rotation = 0
 
     /// Агент ждёт ответа — в покое это важнее всего.
     var agentWaiting: Bool { geometry.hasNotch && !(agents?.waiting.isEmpty ?? true) }
@@ -147,26 +151,16 @@ enum IslandContent: Equatable {
         switch content {
         case .idle:
             if !geometry.hasNotch { return CGSize(width: w, height: 0) }
-            if agentWaiting {
-                return CGSize(width: w + 2 * Self.agentSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
-            }
-            if timerLive {
-                return CGSize(width: w + 2 * Self.timerSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
-            }
-            if downloadLive {
-                return CGSize(width: w + 2 * Self.downloadSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
-            }
-            if agentLive {
-                return CGSize(width: w + 2 * Self.agentSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
-            }
-            if live != nil {
-                return CGSize(width: w + 2 * Self.liveSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
-            }
-            if extraLive != nil {
-                return CGSize(width: w + 2 * Self.liveSide + 8 + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
-            }
-            if shelfCount > 0 {
-                return CGSize(width: w + 2 * Self.badgeSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
+            // Размер — по главному процессу (порядок важности и режим — в настройках).
+            let hw: CGFloat = hovering ? 10 : 0, hh: CGFloat = hovering ? 3 : 0
+            switch primary {
+            case .agentWaiting?, .agentLive?: return CGSize(width: w + 2 * Self.agentSide + hw, height: h + hh)
+            case .timer?: return CGSize(width: w + 2 * Self.timerSide + hw, height: h + hh)
+            case .download?: return CGSize(width: w + 2 * Self.downloadSide + hw, height: h + hh)
+            case .music?: return CGSize(width: w + 2 * Self.liveSide + hw, height: h + hh)
+            case .extra?: return CGSize(width: w + 2 * Self.liveSide + 8 + hw, height: h + hh)
+            case .shelf?: return CGSize(width: w + 2 * Self.badgeSide + hw, height: h + hh)
+            case nil: break
             }
             return hovering ? CGSize(width: w + 18, height: h + 4) : CGSize(width: w - 2, height: h - 1)
         case .wings(let wings):

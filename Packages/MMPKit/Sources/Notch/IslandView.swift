@@ -28,10 +28,17 @@ struct IslandRootView: View {
             .contentShape(IslandShape(ear: ear, bottom: model.bottomRadius))
             .onTapGesture { model.onTap?() }
             .opacity(model.visible ? 1 : 0)
+            // Остальные активные — пузырями справа, вне контура острова.
+            .overlay(alignment: .topLeading) {
+                BubblesView(model: model)
+                    .offset(x: size.width + 2 * ear + 4, y: 1)
+                    .opacity(model.visible ? 1 : 0)
+            }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Springs.island, value: model.content)
+        .animation(Springs.island, value: model.primary)
         .animation(Springs.island, value: model.hovering)
         .animation(Springs.island, value: model.live?.trackKey)
         .animation(Springs.island, value: model.timerLive)
@@ -49,27 +56,25 @@ struct IslandContentView: View {
         ZStack(alignment: .top) {
             switch model.content {
             case .idle:
-                if model.agentWaiting, let agents = model.agents {
-                    AgentLiveView(tracker: agents, notch: model.notch)
-                        .transition(.reveal)
-                } else if model.timerLive, let timer = model.timer {
-                    TimerLiveView(timer: timer, notch: model.notch)
-                        .transition(.reveal)
-                } else if model.downloadLive, let downloads = model.downloads {
-                    DownloadLiveView(watcher: downloads, notch: model.notch)
-                        .transition(.reveal)
-                } else if model.agentLive, let agents = model.agents {
-                    AgentLiveView(tracker: agents, notch: model.notch)
-                        .transition(.reveal)
-                } else if let live = model.live {
-                    LiveMusicView(info: live, notch: model.notch, nudge: model.nudge)
-                        .transition(.reveal)
-                } else if let extra = model.extraLive {
-                    ExtraLiveView(live: extra, notch: model.notch, side: IslandModel.liveSide + 4)
-                        .transition(.reveal)
-                } else if model.shelfCount > 0 {
-                    ShelfBadgeView(count: model.shelfCount, notch: model.notch)
-                        .transition(.reveal)
+                switch model.primary {
+                case .agentWaiting?, .agentLive?:
+                    if let agents = model.agents {
+                        AgentLiveView(tracker: agents, notch: model.notch).transition(.reveal)
+                    }
+                case .timer?:
+                    if let timer = model.timer { TimerLiveView(timer: timer, notch: model.notch).transition(.reveal) }
+                case .download?:
+                    if let downloads = model.downloads { DownloadLiveView(watcher: downloads, notch: model.notch).transition(.reveal) }
+                case .music?:
+                    if let live = model.live { LiveMusicView(info: live, notch: model.notch, nudge: model.nudge).transition(.reveal) }
+                case .extra?:
+                    if let extra = model.extraLive {
+                        ExtraLiveView(live: extra, notch: model.notch, side: IslandModel.liveSide + 4).transition(.reveal)
+                    }
+                case .shelf?:
+                    ShelfBadgeView(count: model.shelfCount, notch: model.notch).transition(.reveal)
+                case nil:
+                    EmptyView()
                 }
             case .wings(let wings):
                 WingsView(wings: wings, notch: model.notch, side: IslandModel.side(for: wings))

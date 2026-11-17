@@ -291,9 +291,12 @@ final class IslandWindow {
         let enter = model.geometry.notch.insetBy(dx: -10, dy: 0).union(bodyRect)
         let margin: CGFloat = model.content.isExpanded ? 24 : 8
         let stay = bodyRect.insetBy(dx: -margin, dy: -margin)
+        // Пузыри справа тоже ловят щелчки.
+        let d = model.bubbleSize
+        let bubbles = NSRect(x: bodyRect.maxX + model.earRadius + 4, y: top - d - 1, width: model.bubblesWidth, height: d + 2)
         let inside = (model.hovering ? stay.contains(p) : enter.contains(p)) && p.y <= top + 1
         // Мышь ловим только над самим островом, а не над запасом вокруг.
-        panel.ignoresMouseEvents = !(bodyRect.insetBy(dx: -2, dy: -2).contains(p) && p.y <= top + 1)
+        panel.ignoresMouseEvents = !((bodyRect.insetBy(dx: -2, dy: -2).contains(p) || bubbles.contains(p)) && p.y <= top + 1)
         if inside != model.hovering {
             model.hovering = inside
             if inside, model.content.isIdle { Haptics.tap() }
@@ -350,12 +353,17 @@ final class IslandController: ToastPresenter, OfferPresenter {
     /// изменился — значит, тянут не окно, а содержимое (файл, картинку, текст).
     private var dragBase = NSPasteboard(name: .drag).changeCount
     private var dragging = false
+    private var rotateTimer: Timer?
 
     init(log: Logger) { self.log = log }
 
     /// Сдвинуть счётчик обновлений у всех островов (см. `IslandModel.tick`).
     func refresh() {
-        windows.values.forEach { $0.model.tick &+= 1 }
+        for w in windows.values {
+            w.model.tick &+= 1
+            // Выбранный щелчком процесс закончился — снова решает порядок важности.
+            if let p = w.model.pinned, !w.model.isActive(p) { w.model.pinned = nil }
+        }
     }
 
     func start() {
@@ -366,6 +374,18 @@ final class IslandController: ToastPresenter, OfferPresenter {
         shelf?.onChange = { [weak self] in self?.refresh() }
         calendar?.onChange = { [weak self] in self?.refresh() }
         agents?.onChange = { [weak self] in self?.refresh() }
+        // «По очереди»: каждые 4 с — следующий процесс (только в покое и если их несколько).
+        rotateTimer?.invalidate()
+        let rt = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, IslandPrefs.multi == .rotate else { return }
+                for w in self.windows.values where w.model.content.isIdle && w.model.activeOrdered.count > 1 && !w.model.hovering {
+                    w.model.rotation &+= 1
+                }
+            }
+        }
+        RunLoop.main.add(rt, forMode: .common)
+        rotateTimer = rt
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sync("экраны изменились") }

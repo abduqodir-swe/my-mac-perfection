@@ -152,6 +152,8 @@ public final class NotchModule: Module {
 
     func setRoutesToasts(_ on: Bool) { controller?.routesToasts = on }
     func setLive(_ on: Bool) { controller?.liveEnabled = on }
+    /// Поменяли порядок важности или режим — перерисовать острова.
+    func islandPrefsChanged() { controller?.refresh() }
     func setDownloads(_ on: Bool) { on ? downloads?.start() : downloads?.stop() }
     func setAgents(_ on: Bool) { on ? agents?.start() : agents?.stop() }
     func setNotifications(_ on: Bool) { on ? notifications?.start() : notifications?.stop() }
@@ -248,6 +250,16 @@ public final class NotchModule: Module {
         case "eq":
             // Перехват звука вручную (без музыки) — проверка запуска и разрешения.
             audioTap?.running == true ? audioTap?.stop() : audioTap?.start()
+        case let a where a.hasPrefix("pin "):
+            // pin <activity> — как щелчок по пузырю
+            if let act = IslandActivity(rawValue: String(a.dropFirst(4))) { c.window(for: screen)?.model.pin(act) }
+        case let a where a.hasPrefix("multi "):
+            UserDefaults.standard.set(String(a.dropFirst(6)), forKey: IslandPrefs.multiKey)
+            c.refresh()
+        case "activities":
+            if let m = c.window(for: screen)?.model {
+                log?.notice("island: активны \(m.activeOrdered.map(\.rawValue).joined(separator: ","), privacy: .public) главный \(m.primary?.rawValue ?? "-", privacy: .public) пузыри \(m.bubbles.map(\.rawValue).joined(separator: ","), privacy: .public)")
+            }
         case let a where a.hasPrefix("timer "):
             // timer <секунды> | timer stop | timer pause
             let v = String(a.dropFirst(6))
@@ -310,10 +322,46 @@ struct NotchSettings: View {
     @AppStorage(IslandTimer.longKey) private var longBreak = 15
     @AppStorage(IslandTimer.everyKey) private var every = 4
     @AppStorage(IslandTimer.autoNextKey) private var autoNext = false
+    @AppStorage(IslandPrefs.multiKey) private var multi = IslandMulti.bubbles.rawValue
+    @State private var order = IslandPrefs.order
 
     var body: some View {
         let tint = ModuleColor.notch.color
         VStack(alignment: .leading, spacing: Spacing.l) {
+            Card {
+                Row("Когда активно несколько процессов", subtitle: "Например, играет музыка, агент работает и идёт помодоро") {
+                    IconTile("circle.grid.2x1", color: tint, size: 24)
+                } trailing: {
+                    Picker("", selection: $multi) {
+                        ForEach(IslandMulti.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    .onChange(of: multi) { _, _ in module.islandPrefsChanged() }
+                }
+                // Порядок важности — перетаскиванием; первый активный — в острове.
+                List {
+                    ForEach(order) { a in
+                        HStack(spacing: 10) {
+                            Image(systemName: "line.3.horizontal").foregroundStyle(Palette.textSecondary)
+                            IconTile(a.symbol, color: tint, size: 22)
+                            Text(a.title).font(Typo.body)
+                            Spacer()
+                        }
+                        .padding(.vertical, 2)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    }
+                    .onMove { from, to in
+                        order.move(fromOffsets: from, toOffset: to)
+                        IslandPrefs.order = order
+                        module.islandPrefsChanged()
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .scrollDisabled(true)
+                .frame(height: CGFloat(order.count) * 34 + 8)
+            }
             Card {
                 toggleRow("Открывать при наведении", "Без клика и свайпа: подержи курсор на челке",
                           symbol: "cursorarrow.rays", isOn: $hoverOpen)

@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon
 import Core
 import SwiftUI
 import os
@@ -136,11 +137,12 @@ enum EmojiIndex {
     func start() {
         guard mouseMonitor == nil else { return }
         // Щелчок мышью или смена приложения — курсор ушёл, набор имени закончен.
+        // Щелчок ставит курсор в новое место (часто в пустое поле) — дальше снова начало слова.
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cancel() }
+            MainActor.assumeIsolated { self?.cancel(); self?.prevChar = " " }
         }
         appObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cancel() }
+            MainActor.assumeIsolated { self?.cancel(); self?.prevChar = " " }
         }
         // Словарь читается один раз заранее — первая подсказка не ждёт.
         DispatchQueue.main.async { _ = EmojiIndex.all }
@@ -222,7 +224,11 @@ enum EmojiIndex {
                 return .pass
             }
             // Только в начале слова: «10:30» и «https:» не трогаем.
-            if prevChar.isWhitespace || "([{\"'«—".contains(prevChar) { query = "" }
+            if prevChar.isWhitespace || "([{\"'«—".contains(prevChar) {
+                query = ""
+            } else {
+                log.info("Эмодзи: «:» не в начале слова (перед ним «\(String(self.prevChar), privacy: .public)»)")
+            }
             return .pass
         }
         guard var q = query else { return .pass }
@@ -258,7 +264,9 @@ enum EmojiIndex {
         selected = 0
         guard !results.isEmpty else { panel?.hide(); return }
         if panel == nil { panel = EmojiPanel(picker: self) }
-        panel?.show(at: Self.caretPoint())
+        let p = Self.caretPoint()
+        panel?.show(at: p)
+        log.info("Эмодзи: «\(q, privacy: .public)» → \(self.results.count), панель у \(Int(p.x)),\(Int(p.y)) в \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?", privacy: .public)")
     }
 
     /// Стереть «:имя» и вставить эмодзи: ⌫ столько раз, сколько набрано, потом сам символ.
@@ -445,5 +453,52 @@ struct EmojiSection: View {
     static func name(_ id: String) -> String {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return id }
         return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+}
+
+/// «Защищённый ввод»: пока он включён, macOS не показывает нажатия ни одному перехватчику —
+/// эмодзи, Finder-фиксы и защита от ⌘Q молчат. Обычно его держит поле пароля; бывает, что «залипает» у экрана входа.
+enum SecureInput {
+    static var isOn: Bool { IsSecureEventInputEnabled() }
+
+    /// Кто держит (имя процесса), если macOS это сообщает.
+    static var holder: String? {
+        guard let root = IORegistryGetRootEntry(kIOMainPortDefault) as io_registry_entry_t?,
+              let v = IORegistryEntrySearchCFProperty(root, kIOServicePlane, "IOConsoleUsers" as CFString, kCFAllocatorDefault,
+                                                      IOOptionBits(kIORegistryIterateRecursively)) as? [[String: Any]] else { return nil }
+        for user in v {
+            if let pid = user["kCGSSessionSecureInputPID"] as? Int, let app = NSRunningApplication(processIdentifier: pid_t(pid)) {
+                return app.localizedName ?? app.bundleIdentifier
+            }
+            if let pid = user["kCGSSessionSecureInputPID"] as? Int {
+                var buf = [CChar](repeating: 0, count: 1024)
+                if proc_pidpath(Int32(pid), &buf, 1024) > 0 { return URL(fileURLWithPath: String(cString: buf)).deletingPathExtension().lastPathComponent }
+            }
+        }
+        return nil
+    }
+}
+
+/// Предупреждение в настройках, пока защищённый ввод включён.
+struct SecureInputBanner: View {
+    @State private var on = SecureInput.isOn
+    @State private var holder = SecureInput.holder
+    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Group {
+            if on {
+                Card {
+                    Row("Клавиатура сейчас скрыта от приложения",
+                        subtitle: "macOS включила «защищённый ввод»\(holder.map { " (держит «\($0)»)" } ?? ""): эмодзи по имени, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля — заблокируй экран (⌃⌘Q) и войди снова") {
+                        IconTile("lock.shield", color: Palette.warning, size: 28)
+                    } trailing: { EmptyView() }
+                }
+            }
+        }
+        .onReceive(timer) { _ in
+            on = SecureInput.isOn
+            holder = on ? SecureInput.holder : nil
+        }
     }
 }

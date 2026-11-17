@@ -126,6 +126,7 @@ struct MacFixesSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
+            SecureInputBanner()
             FixSection(title: "Finder", summary: "Вырезание файлов по ⌘X и переименование по F2",
                        symbol: "folder", isOn: $finderOn) {
                 FinderSection(fix: module.finder)

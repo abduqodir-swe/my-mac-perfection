@@ -70,10 +70,57 @@ enum IslandContent: Equatable {
 /// размер считается здесь, чтобы окно знало, где у острова край (для наведения).
 @Observable final class IslandModel {
     var geometry: IslandGeometry
-    var content: IslandContent = .idle
+    var content: IslandContent = .idle {
+        didSet { if content != oldValue { syncDrop(from: oldValue) } }
+    }
+    /// Капля всплывающего острова: падает, поднимается или вливается.
+    var drop: DropPhase?
+    /// Счётчик «желе»: остров коротко пружинит (наведение, щелчок, влившаяся капля).
+    var jelly = 0
+    /// Курсор подошёл к тосту — тост становится прозрачным и пропускает щелчки.
+    var dodge = false
+    @ObservationIgnored private var dropWork: DispatchWorkItem?
+    @ObservationIgnored private var lastVisible = false
+    @ObservationIgnored private var lastSize = CGSize.zero
+
+    /// Всплывающий остров: стал виден — капля падает и растекается; спрятался — собирается и уходит вверх;
+    /// новое событие поверх показанного — капля вливается в него.
+    func syncDrop(from old: IslandContent? = nil) {
+        let v = visible
+        defer {
+            lastVisible = v
+            if v { lastSize = baseSize }
+        }
+        guard geometry.style == .popup, pull == 0 else { return }
+        let event = old.map { $0 != content && !content.isIdle && !content.isExpanded } ?? false
+        if IslandPrefs.arrival == .drop {
+            if v, !lastVisible { startDrop(.falling(Date())) }
+            else if !v, lastVisible { startDrop(.rising(Date(), lastSize)) }
+            else if v, lastVisible, event { startDrop(.merging(Date())) }
+        } else if v, lastVisible, event {
+            jelly &+= 1
+        }
+    }
+
+    func startDrop(_ phase: DropPhase) {
+        dropWork?.cancel()
+        drop = phase
+        if case .merging = phase {
+            // Капля коснулась острова — он «булькает».
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in self?.jelly &+= 1 }
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.drop == phase else { return }
+            withAnimation(.easeOut(duration: 0.22)) { self.drop = nil }
+        }
+        dropWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + phase.duration, execute: work)
+    }
     /// Номер показа: новое событие того же вида заново проигрывает появление содержимого.
     var revision = 0
-    var hovering = false
+    var hovering = false {
+        didSet { if hovering != oldValue, geometry.style == .popup { syncDrop() } }
+    }
     /// Счётчик внешних изменений (загрузки, таймер, плеер, полка). Остров перерисовывается надёжно,
     /// только когда меняется его собственное состояние; изменения в чужих объектах сдвигают этот счётчик.
     var tick = 0
@@ -185,9 +232,11 @@ enum IslandContent: Equatable {
 
     /// Отступ строки баннера сверху: на экране с челкой — под вырезом, без челки — сразу у края,
     /// иначе над текстом висит пустая чёрная полоса высотой с менюбар.
-    var bannerTop: CGFloat { geometry.hasNotch ? notch.height : 0 }
+    var bannerTop: CGFloat { geometry.hasNotch && !geometry.detached ? notch.height : 0 }
 
-    private var baseSize: CGSize {
+    private var baseSize: CGSize { baseSize(for: content) }
+
+    func baseSize(for content: IslandContent) -> CGSize {
         let w = notch.width, h = notch.height, top = bannerTop
         switch content {
         case .idle:
@@ -258,7 +307,8 @@ enum IslandContent: Equatable {
 
     /// Радиус вогнутых «ушей», которыми остров переходит в верхний край экрана.
     var earRadius: CGFloat {
-        switch content {
+        if geometry.detached { return 0 }
+        return switch content {
         case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: 7
         case .player, .shelf, .timer, .calendar, .extra, .home, .widget: 14
@@ -266,7 +316,25 @@ enum IslandContent: Equatable {
         }
     }
 
-    var visible: Bool { geometry.hasNotch || !content.isIdle }
+    /// Видно ли остров. Всплывающий в покое спрятан (виден, пока курсор у верха);
+    /// нарисованный вырез и парящий прячутся, когда приложение развёрнуто во весь экран.
+    var visible: Bool {
+        if !content.isIdle { return true }
+        guard geometry.hasNotch else { return false }
+        if geometry.style == .popup {
+            // Мини-капля: пока что-то идёт (музыка, таймер, агент), под менюбаром висит маленькая капсула.
+            // Без открытия наведением курсор у верха показывает её же — дальше щелчок или свайп вниз.
+            return pull > 0 || (IslandPrefs.miniDrop && primary != nil) || (hovering && !IslandPrefs.hoverOpen)
+        }
+        if fullscreen && geometry.isVirtual { return hovering || pull > 0 }
+        return true
+    }
+
+    /// Активное приложение во весь экран на этом экране.
+    var fullscreen = false
+
+    /// Радиус парящего острова: в покое — капсула, дальше — как у нижних углов выреза.
+    var floatRadius: CGFloat { content.isIdle ? baseSize.height / 2 : bottomRadius }
 
     static let wingSide: CGFloat = 97
     static let liveSide: CGFloat = 40

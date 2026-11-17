@@ -10,12 +10,26 @@ struct IslandRootView: View {
         let size = model.bodySize
         let ear = model.earRadius
         let expanded = model.content.isExpanded
+        let detached = model.geometry.detached
+        let shape = detached ? AnyShape(FloatShape(radius: model.floatRadius)) : AnyShape(IslandShape(ear: ear, bottom: model.bottomRadius))
+        // Всплывающий: как появляется (капля рисуется отдельно, остров ждёт, пока она растечётся).
+        let popup = model.geometry.style == .popup
+        let arrival = IslandPrefs.arrival
+        let falling: Bool = { if case .falling = model.drop { return true } else { return false } }()
+        let shown = model.visible && !falling
+        let gap = model.geometry.topGap
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                IslandShape(ear: ear, bottom: model.bottomRadius)
-                    .fill(Palette.island)
-                    .shadow(color: .black.opacity(expanded ? 0.55 : (model.content.isIdle ? 0 : 0.35)),
-                            radius: expanded ? 24 : 10, y: expanded ? 12 : 4)
+                Group {
+                    if detached {
+                        FloatShape(radius: model.floatRadius).fill(Palette.island)
+                    } else {
+                        IslandShape(ear: ear, bottom: model.bottomRadius).fill(Palette.island)
+                    }
+                }
+                // Парящий остров отбрасывает тень и в покое — он висит над рабочим столом.
+                .shadow(color: .black.opacity(expanded ? 0.55 : (model.content.isIdle ? (detached ? 0.3 : 0) : 0.35)),
+                        radius: expanded ? 24 : 10, y: expanded ? 12 : 4)
                 IslandContentView(model: model)
                     .padding(.horizontal, ear)
                 if expanded {
@@ -25,9 +39,27 @@ struct IslandRootView: View {
                 }
             }
             .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
-            .contentShape(IslandShape(ear: ear, bottom: model.bottomRadius))
+            .contentShape(shape)
             .onTapGesture { model.onTap?() }
-            .opacity(model.visible ? 1 : 0)
+            .keyframeAnimator(initialValue: Jelly(), trigger: model.jelly) { view, v in
+                view.scaleEffect(x: v.x, y: v.y, anchor: .top)
+            } keyframes: { _ in
+                KeyframeTrack(\.x) {
+                    SpringKeyframe(1.06, duration: 0.11)
+                    SpringKeyframe(0.97, duration: 0.14)
+                    SpringKeyframe(1, duration: 0.3)
+                }
+                KeyframeTrack(\.y) {
+                    SpringKeyframe(0.9, duration: 0.11)
+                    SpringKeyframe(1.05, duration: 0.14)
+                    SpringKeyframe(1, duration: 0.3)
+                }
+            }
+            .opacity(shown ? (model.dodge ? 0.12 : 1) : 0)
+            .animation(.easeOut(duration: 0.18), value: model.dodge)
+            .scaleEffect(popup && arrival == .toast && !shown ? 0.9 : 1, anchor: .top)
+            .offset(y: popup && arrival == .slide && !shown ? -(size.height + gap + 30) : 0)
+            .animation(popup && arrival == .slide ? .spring(response: 0.5, dampingFraction: 0.66) : Springs.island, value: shown)
             // Остальные активные — пузырями справа, вне контура острова.
             .overlay(alignment: .topLeading) {
                 BubblesView(model: model)
@@ -36,7 +68,20 @@ struct IslandRootView: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, model.geometry.topGap)
+        .padding(.trailing, model.geometry.trailing ? IslandGeometry.sideMargin : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.geometry.trailing ? .topTrailing : .top)
+        .overlay(alignment: model.geometry.trailing ? .topTrailing : .top) {
+            if popup, let d = model.drop {
+                let s: CGSize = { if case .rising(_, let from) = d { return from } else { return size } }()
+                // Холст на всё окно: размер острова анимируется, а капля рисуется по своим часам — не подрезать.
+                DropView(phase: d, size: s, gap: gap, trailing: model.geometry.trailing)
+                    .frame(width: IslandWindow.size.width, height: IslandWindow.size.height)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Springs.island, value: model.visible)
         .animation(Springs.island, value: model.content)
         .animation(Springs.island, value: model.primary)
         .animation(Springs.island, value: model.hovering)
@@ -307,4 +352,10 @@ struct ExtraLiveView: View {
         }
         .frame(height: notch.height)
     }
+}
+
+/// «Желе»: масштаб по ширине и высоте отдельно — остров сплющивается и пружинит.
+struct Jelly {
+    var x: CGFloat = 1
+    var y: CGFloat = 1
 }

@@ -211,6 +211,7 @@ struct CalendarWidget: View {
                 Spacer(minLength: 0)
             }
             .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .overlay(alignment: .bottomLeading) {
                 if !size.isWide, events.isEmpty, model.calendar?.access == .granted {
                     Text("Встреч нет").font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.textSecondary).padding(12)

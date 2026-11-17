@@ -59,7 +59,8 @@ final class IslandWindow {
 
     func place(_ g: IslandGeometry) {
         model.geometry = g
-        let frame = NSRect(x: (g.notch.midX - Self.size.width / 2).rounded(), y: g.screenFrame.maxY - Self.size.height,
+        let x = g.trailing ? g.screenFrame.maxX - Self.size.width : (g.notch.midX - Self.size.width / 2).rounded()
+        let frame = NSRect(x: x, y: g.screenFrame.maxY - Self.size.height,
                            width: Self.size.width, height: Self.size.height)
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
@@ -116,6 +117,7 @@ final class IslandWindow {
 
     /// Щелчок по острову: активно несколько процессов — сначала выбор главного; второй щелчок — сам остров.
     func tapped() {
+        if model.geometry.detached { model.jelly &+= 1 }
         if model.content.isIdle, model.activeOrdered.count > 1 {
             show(.chooser, for: 4)
             Haptics.tap()
@@ -266,6 +268,8 @@ final class IslandWindow {
 
     private func pullChanged() {
         if model.content.isIdle {
+            // Тянут вниз — открытие наведением не мешает.
+            if swipeY > 0 { openWork?.cancel(); openWork = nil }
             let raw = max(swipeY, 0) / Self.pullDistance
             // До порога — один к одному, дальше всё туже.
             let p = raw <= 1 ? raw : 1 + log(raw) * 0.35
@@ -336,7 +340,8 @@ final class IslandWindow {
     var bodyRect: NSRect {
         let g = model.geometry
         let s = model.bodySize
-        return NSRect(x: g.notch.midX - s.width / 2, y: g.screenFrame.maxY - s.height, width: s.width, height: s.height)
+        let x = g.trailing ? g.screenFrame.maxX - IslandGeometry.sideMargin - s.width : g.notch.midX - s.width / 2
+        return NSRect(x: x, y: g.screenFrame.maxY - g.topGap - s.height, width: s.width, height: s.height)
     }
 
     /// Курсор над островом: окно ловит мышь только там, в остальном клики проходят насквозь.
@@ -348,15 +353,22 @@ final class IslandWindow {
         // Гистерезис: войти — в вырез с запасом 10 pt (или в тело острова), остаться — с запасом 8 pt,
         // у открытого плеера — 24 pt. Узкая зона наведения в покое мешает попасть в остров.
         let top = model.geometry.screenFrame.maxY
-        let enter = model.geometry.notch.insetBy(dx: -10, dy: 0).union(bodyRect)
+        // У парящего и всплывающего зона входа тянется от пилюли до самого верхнего края.
+        let n = model.geometry.notch
+        let zone = model.geometry.detached ? NSRect(x: n.minX, y: n.minY, width: n.width, height: top - n.minY) : n
+        let enter = zone.insetBy(dx: -10, dy: 0).union(bodyRect)
         let margin: CGFloat = model.content.isExpanded ? 24 : 8
         let stay = bodyRect.insetBy(dx: -margin, dy: -margin)
         // Пузыри справа тоже ловят щелчки.
         let d = model.bubbleSize
         let bubbles = NSRect(x: bodyRect.maxX + model.earRadius + 4, y: top - d - 1, width: model.bubblesWidth, height: d + 2)
-        let inside = (model.hovering ? stay.contains(p) : enter.contains(p)) && p.y <= top + 1
+        // Тост парящего или всплывающего острова уступает курсору: прозрачный, щелчки проходят насквозь.
+        let toast: Bool = { switch model.content { case .wings, .banner: return true; default: return false } }()
+        let dodge = model.geometry.detached && toast && bodyRect.insetBy(dx: -14, dy: -14).contains(p)
+        if model.dodge != dodge { model.dodge = dodge }
+        let inside = !dodge && (model.hovering ? stay.contains(p) : enter.contains(p)) && p.y <= top + 1
         // Мышь ловим только над самим островом, а не над запасом вокруг.
-        panel.ignoresMouseEvents = !((bodyRect.insetBy(dx: -2, dy: -2).contains(p) || bubbles.contains(p)) && p.y <= top + 1)
+        panel.ignoresMouseEvents = dodge || !(model.visible && (bodyRect.insetBy(dx: -2, dy: -2).contains(p) || bubbles.contains(p)) && p.y <= top + 1)
         // Курсор над «Главной» — карточки наклоняются за ним.
         if model.content == .home, inside {
             let local = CGPoint(x: p.x - bodyRect.minX, y: top - p.y)
@@ -367,16 +379,19 @@ final class IslandWindow {
         if inside != model.hovering {
             model.hovering = inside
             if inside, model.content.isIdle { Haptics.tap() }
+            if inside, model.geometry.detached, model.visible { model.jelly &+= 1 }
             // Открытие наведением (если включено): курсор надо подержать на челке.
             openWork?.cancel()
             openWork = nil
-            if inside, model.content.isIdle, IslandPrefs.hoverOpen {
+            // Всплывающий остров открывается наведением всегда: в покое его не видно, щёлкнуть не по чему.
+            let popup = model.geometry.style == .popup
+            if inside, model.content.isIdle, IslandPrefs.hoverOpen || popup {
                 let work = DispatchWorkItem { [weak self] in
                     guard let self, self.model.hovering, self.model.content.isIdle else { return }
                     self.openExpanded()
                 }
                 openWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + IslandPrefs.openDelay, execute: work)
+                DispatchQueue.main.asyncAfter(deadline: .now() + (popup ? min(IslandPrefs.openDelay, 0.25) : IslandPrefs.openDelay), execute: work)
             }
         }
         // Развёрнутый остров закрывается не сразу: короткая пауза прощает случайный выход курсора.
@@ -430,6 +445,8 @@ final class IslandController: ToastPresenter, OfferPresenter {
     func refresh() {
         for w in windows.values {
             w.model.tick &+= 1
+            // Мини-капля появилась или ушла — капля падает или поднимается.
+            w.model.syncDrop()
             // Выбранный щелчком процесс закончился — снова решает порядок важности.
             if let p = w.model.pinned, !w.model.isActive(p) { w.model.pinned = nil }
         }
@@ -463,6 +480,15 @@ final class IslandController: ToastPresenter, OfferPresenter {
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
             observers.append(wnc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.sync("пробуждение") }
+            })
+        }
+        // Приложение во весь экран: нарисованный вырез и парящий остров в покое прячутся.
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            observers.append(wnc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    // Переход в полный экран анимируется — смотрим, когда он закончится.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.checkFullScreen() }
+                }
             })
         }
         // Слежение за мышью без опроса: глобальный монитор (курсор над чужими окнами)
@@ -510,6 +536,14 @@ final class IslandController: ToastPresenter, OfferPresenter {
         monitors = []
         windows.values.forEach { $0.remove() }
         windows = [:]
+    }
+
+    func checkFullScreen() {
+        for s in NSScreen.screens {
+            guard let w = windows[s.displayID], w.model.geometry.isVirtual else { continue }
+            let full = FullScreenProbe.isFullScreen(s)
+            if w.model.fullscreen != full { w.model.fullscreen = full }
+        }
     }
 
     /// Привести набор окон к текущему набору экранов.

@@ -92,7 +92,8 @@ extension IslandModel {
 
     /// Пузыри справа от острова — до двух следующих по важности.
     var bubbles: [IslandActivity] {
-        guard IslandPrefs.multi == .bubbles, content.isIdle, let p = primary else { return [] }
+        // Справа под значками пузырям некуда — там край экрана.
+        guard IslandPrefs.multi == .bubbles, content.isIdle, !geometry.trailing, visible, let p = primary else { return [] }
         return Array(activeOrdered.filter { $0 != p }.prefix(2))
     }
 

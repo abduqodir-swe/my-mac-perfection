@@ -161,6 +161,8 @@ public final class NotchModule: Module {
     func setLive(_ on: Bool) { controller?.liveEnabled = on }
     /// Поменяли порядок важности или режим — перерисовать острова.
     func islandPrefsChanged() { controller?.refresh() }
+    /// Поменяли вид острова на экранах без челки — переставить окна.
+    func islandStyleChanged() { controller?.sync("вид острова") }
     func setDownloads(_ on: Bool) { on ? downloads?.start() : downloads?.stop() }
     func setAgents(_ on: Bool) { on ? agents?.start() : agents?.stop() }
     func setNotifications(_ on: Bool) { on ? notifications?.start() : notifications?.stop() }
@@ -259,6 +261,17 @@ public final class NotchModule: Module {
             audioTap?.running == true ? audioTap?.stop() : audioTap?.start()
         case "home":
             c.window(for: screen)?.open(.home)
+        case let a where a.hasPrefix("style "):
+            // style <notch|floating|popup> [right|center] — вид на внешних мониторах
+            let p = a.split(separator: " ").map(String.init)
+            UserDefaults.standard.set(p[1], forKey: IslandPrefs.styleExternalKey)
+            if p.count > 2 { UserDefaults.standard.set(p[2], forKey: IslandPrefs.placementKey) }
+            c.sync("отладка")
+        case let a where a.hasPrefix("arrival "):
+            UserDefaults.standard.set(String(a.dropFirst(8)), forKey: IslandPrefs.arrivalKey)
+        case "full":
+            c.checkFullScreen()
+            log?.notice("island: во весь экран \(c.windows.values.map { "\($0.model.geometry.style.rawValue) \($0.model.fullscreen)" }.joined(separator: ", "), privacy: .public)")
         case "home edit":
             c.window(for: screen)?.model.homeEditing.toggle()
         case let a where a.hasPrefix("home page "):
@@ -364,6 +377,11 @@ struct NotchSettings: View {
     @AppStorage(RatesService.baseKey) private var ratesBase = ""
     @AppStorage(RatesService.listKey) private var ratesList = ""
     @State private var placeName = ""
+    @AppStorage(IslandPrefs.styleBuiltInKey) private var styleBuiltIn = IslandStyle.notch.rawValue
+    @AppStorage(IslandPrefs.styleExternalKey) private var styleExternal = IslandStyle.notch.rawValue
+    @AppStorage(IslandPrefs.arrivalKey) private var arrival = IslandArrival.drop.rawValue
+    @AppStorage(IslandPrefs.placementKey) private var placement = IslandPlacement.center.rawValue
+    @AppStorage(IslandPrefs.miniDropKey) private var miniDrop = true
 
     var body: some View {
         let tint = ModuleColor.notch.color
@@ -402,6 +420,7 @@ struct NotchSettings: View {
                 .scrollDisabled(true)
                 .frame(height: CGFloat(order.count) * 34 + 8)
             }
+            styleSection
             widgetsSection
             Card {
                 toggleRow("Открывать при наведении", "Без клика и свайпа: подержи курсор на челке",
@@ -555,6 +574,59 @@ struct NotchSettings: View {
                     .font(Typo.numeric).foregroundStyle(Palette.textSecondary)
                     .frame(width: 44, alignment: .trailing)
             }
+        }
+    }
+
+    /// Экраны без челки: вырез, парящий или всплывающий остров; как появляется; где стоит.
+    private var styleSection: some View {
+        let tint = ModuleColor.notch.color
+        let styles = [styleBuiltIn, styleExternal]
+        return VStack(alignment: .leading, spacing: Spacing.xs) {
+            SectionLabel("Экраны без челки")
+            Card {
+                stylePicker("MacBook без челки", "Встроенный экран без выреза камеры", symbol: "laptopcomputer", selection: $styleBuiltIn)
+                stylePicker("Внешние мониторы", "Вырез — всегда в менюбаре; парящий — чуть ниже края; всплывающий — только по событию и наведению на верх экрана",
+                            symbol: "display", selection: $styleExternal)
+                if styles.contains(IslandStyle.popup.rawValue) {
+                    Row("Как появляется", subtitle: "Для всплывающего острова") {
+                        IconTile("drop", color: tint, size: 28)
+                    } trailing: {
+                        Picker("", selection: $arrival) {
+                            ForEach(IslandArrival.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                    }
+                }
+                if styles.contains(IslandStyle.popup.rawValue) {
+                    toggleRow("Мини-капля в покое", "Пока играет музыка, идёт таймер или работает агент, под менюбаром висит маленькая капсула",
+                              symbol: "capsule", isOn: $miniDrop)
+                        .onChange(of: miniDrop) { _, _ in module.islandPrefsChanged() }
+                }
+                if styles.contains(where: { $0 != IslandStyle.notch.rawValue }) {
+                    Row("Где", subtitle: "Для парящего и всплывающего острова") {
+                        IconTile("arrow.left.and.right", color: tint, size: 28)
+                    } trailing: {
+                        Picker("", selection: $placement) {
+                            ForEach(IslandPlacement.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                        .onChange(of: placement) { _, _ in module.islandStyleChanged() }
+                    }
+                }
+            }
+            .animation(Springs.control, value: styles)
+        }
+    }
+
+    private func stylePicker(_ title: String, _ subtitle: String, symbol: String, selection: Binding<String>) -> some View {
+        Row(title, subtitle: subtitle) {
+            IconTile(symbol, color: ModuleColor.notch.color, size: 28)
+        } trailing: {
+            Picker("", selection: selection) {
+                ForEach(IslandStyle.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            .pickerStyle(.menu).labelsHidden().fixedSize()
+            .onChange(of: selection.wrappedValue) { _, _ in module.islandStyleChanged() }
         }
     }
 

@@ -113,6 +113,43 @@ public final class LauncherModule: Module {
             window.setReveal(v / 0.55)
         case "settle": window.settle(open: p.count < 2 || p[1] != "cancel")
         case "folder": window.model.openFolder = window.model.pages.flatMap { $0 }.compactMap { if case let .folder(f) = $0 { f } else { nil } }.first
+        case "backup":
+            // backup | restore — сохранить и вернуть раскладку автора вокруг самопроверки
+            try? FileManager.default.removeItem(at: MenuLayout.file.appendingPathExtension("bak"))
+            try? FileManager.default.copyItem(at: MenuLayout.file, to: MenuLayout.file.appendingPathExtension("bak"))
+            log.notice("menu: раскладка сохранена")
+        case "restore":
+            try? FileManager.default.removeItem(at: MenuLayout.file)
+            try? FileManager.default.moveItem(at: MenuLayout.file.appendingPathExtension("bak"), to: MenuLayout.file)
+            window.model.reloadLayout()
+            log.notice("menu: раскладка возвращена")
+        case "dragsim":
+            // dragsim <откуда (номер в общем порядке)> <клетка на текущей странице> [center] — протащить, как мышью
+            guard p.count >= 3, let from = Int(p[1]), let cell = Int(p[2]) else { return }
+            let m = window.model
+            let entry = m.layout.flat[from]
+            let g = m.gridFrame, cols = m.grid.cols, rows = m.grid.rows
+            let cw = g.width / CGFloat(cols), rh = g.height / CGFloat(rows)
+            let col = cell % cols, row = cell / cols
+            let pt = p.count > 3 ? CGPoint(x: g.minX + (CGFloat(col) + 0.5) * cw, y: g.minY + CGFloat(row) * rh + rh * 0.42)
+                                 : CGPoint(x: g.minX + CGFloat(col) * cw + cw * 0.08, y: g.minY + (CGFloat(row) + 0.5) * rh)
+            m.dragChanged(entry, CGPoint(x: pt.x + 20, y: pt.y + 20))
+            m.dragChanged(entry, pt)
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                m.dragChanged(entry, pt)
+                log.notice("menu: тащу \(entry.id, privacy: .public) → цель \(m.drag?.target ?? -1) папка \(m.drag?.combine ?? "-", privacy: .public)")
+                if p.last != "hold" { m.dragEnded() }
+                log.notice("menu: первые: \(m.layout.flat.prefix(10).map { e -> String in if case let .folder(f) = e { return "[\(f.name): \(f.apps.count)]" }; return m.app(e.id)?.name ?? e.id }.joined(separator: ", "), privacy: .public)")
+            }
+        case "drop": window.model.dragEnded()
+        case "rename":
+            // rename <новое имя> — переименовать открытую папку
+            if let f = window.model.openFolder { window.model.renameFolder(f.id, p.dropFirst().joined(separator: " ")) }
+        case "takeout":
+            // takeout — достать первое приложение из открытой папки
+            if let f = window.model.openFolder, let a = f.apps.first { window.model.takeOut(a, from: f.id) }
+            log.notice("menu: в папке \(self.window.model.openFolder?.apps.count ?? 0)")
         case "win": log.notice("menu: окно \(self.window.windowNumber) видно \(self.window.visible)")
         case "state":
             let m = window.model

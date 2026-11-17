@@ -11,6 +11,8 @@ nonisolated struct MenuApp: Identifiable, Sendable, Hashable {
     /// Из «Утилит» — по умолчанию в папке «Другие», как в старом меню.
     let utility: Bool
     let lastUsed: Date?
+    /// Категория из Info.plist (LSApplicationCategoryType) — для имени новой папки.
+    let category: String?
 }
 
 /// Какие приложения показывать: пользовательские и системные, с утилитами; на уровень глубже — папки-наборы.
@@ -34,7 +36,8 @@ nonisolated enum AppIndex {
             guard seen.insert(id).inserted else { return }
             let name = fm.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
             let used = MDItemCreateWithURL(nil, url as CFURL).flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }
-            out.append(MenuApp(id: id, name: name, url: url, utility: utility, lastUsed: used))
+            out.append(MenuApp(id: id, name: name, url: url, utility: utility, lastUsed: used,
+                               category: b?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String))
         }
         for (root, utility) in roots {
             for url in (try? fm.contentsOfDirectory(at: URL(fileURLWithPath: root), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] {
@@ -78,7 +81,8 @@ nonisolated struct MenuLayout: Codable, Sendable {
 
     /// Сверить с установленными: убрать пропавшие, добавить новые, разложить по `perPage`.
     mutating func reconcile(with apps: [MenuApp], perPage: Int) {
-        let known = Set(apps.map(\.id))
+        // Скрытые в раскладке не лежат — их место освобождается; вернули — встают в конец.
+        let known = Set(apps.map(\.id)).subtracting(hidden)
         var placed = Set<String>()
         for p in pages.indices {
             pages[p] = pages[p].compactMap { e in
@@ -95,7 +99,7 @@ nonisolated struct MenuLayout: Codable, Sendable {
             }
         }
         pages.removeAll { $0.isEmpty }
-        let fresh = apps.filter { !placed.contains($0.id) }
+        let fresh = apps.filter { !placed.contains($0.id) && !hidden.contains($0.id) }
         if pages.isEmpty {
             // Первый запуск: как в старом меню — приложения по имени, утилиты в папке «Другие».
             let main = fresh.filter { !$0.utility }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -116,6 +120,78 @@ nonisolated struct MenuLayout: Codable, Sendable {
     mutating func reflow(perPage: Int) {
         let flat = pages.flatMap { $0 }
         pages = stride(from: 0, to: flat.count, by: max(perPage, 1)).map { Array(flat[$0..<min($0 + perPage, flat.count)]) }
+    }
+
+    // MARK: Правка (перетаскивание, папки, скрытие)
+
+    var flat: [MenuEntry] { pages.flatMap { $0 } }
+
+    /// Убрать элемент: приложение — откуда угодно (и из папки), папку — целиком. Возвращает убранное.
+    @discardableResult
+    mutating func remove(_ entryID: String) -> MenuEntry? {
+        for p in pages.indices {
+            if let i = pages[p].firstIndex(where: { $0.id == entryID }) { return pages[p].remove(at: i) }
+            for i in pages[p].indices {
+                guard case var .folder(f) = pages[p][i], let k = f.apps.firstIndex(of: entryID) else { continue }
+                f.apps.remove(at: k)
+                // В папке осталось одно приложение — папка распадается.
+                pages[p][i] = f.apps.count == 1 ? .app(f.apps[0]) : .folder(f)
+                return .app(entryID)
+            }
+        }
+        return nil
+    }
+
+    /// Поставить на место `index` в общем порядке (страница × размер страницы + место на ней).
+    mutating func insert(_ e: MenuEntry, at index: Int, perPage: Int) {
+        var f = flat
+        f.insert(e, at: min(max(index, 0), f.count))
+        pages = stride(from: 0, to: f.count, by: max(perPage, 1)).map { Array(f[$0..<min($0 + perPage, f.count)]) }
+    }
+
+    func position(of entryID: String) -> Int? { flat.firstIndex { $0.id == entryID } }
+
+    /// Бросили приложение на значок: на приложение — новая папка на его месте, на папку — в неё.
+    mutating func combine(_ appID: String, onto targetID: String, name: String, perPage: Int) {
+        guard appID != targetID, remove(appID) != nil else { return }
+        for p in pages.indices {
+            guard let i = pages[p].firstIndex(where: { $0.id == targetID }) else { continue }
+            switch pages[p][i] {
+            case let .app(t):
+                pages[p][i] = .folder(MenuFolder(id: UUID().uuidString, name: name, apps: [t, appID]))
+            case var .folder(f):
+                f.apps.append(appID)
+                pages[p][i] = .folder(f)
+            }
+            reflow(perPage: perPage)
+            return
+        }
+        // Цели уже нет — вернуть в конец.
+        insert(.app(appID), at: flat.count, perPage: perPage)
+    }
+
+    mutating func renameFolder(_ id: String, _ name: String) {
+        for p in pages.indices {
+            for i in pages[p].indices {
+                guard case var .folder(f) = pages[p][i], f.id == id else { continue }
+                f.name = name
+                pages[p][i] = .folder(f)
+            }
+        }
+    }
+
+    /// Достать из папки — встаёт сразу после неё.
+    mutating func takeOut(_ appID: String, from folderID: String, perPage: Int) {
+        guard let at = position(of: "folder:" + folderID) else { return }
+        remove(appID)
+        let after = position(of: "folder:" + folderID).map { $0 + 1 } ?? at
+        insert(.app(appID), at: after, perPage: perPage)
+    }
+
+    mutating func hide(_ appID: String, perPage: Int) {
+        remove(appID)
+        hidden.insert(appID)
+        reflow(perPage: perPage)
     }
 
     static var file: URL {

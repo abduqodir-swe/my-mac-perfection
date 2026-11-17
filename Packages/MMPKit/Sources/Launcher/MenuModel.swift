@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Observation
+import SwiftUI
 
 /// Вид меню (выбор в настройках).
 enum MenuStyle: String, CaseIterable, Identifiable {
@@ -22,9 +23,36 @@ enum MenuStyle: String, CaseIterable, Identifiable {
 
     private(set) var apps: [String: MenuApp] = [:]
     private(set) var layout = MenuLayout.load()
+
+    func reloadLayout() {
+        layout = MenuLayout.load()
+        reload()
+    }
     var page = 0
     var query = ""
-    var openFolder: MenuFolder?
+    var openFolderID: String?
+    /// Открытая папка — всегда свежая из раскладки (её переименовали или из неё достали).
+    var openFolder: MenuFolder? {
+        get {
+            guard let id = openFolderID else { return nil }
+            for e in layout.flat { if case let .folder(f) = e, f.id == id { return f } }
+            return nil
+        }
+        set { openFolderID = newValue?.id }
+    }
+    /// Перетаскивание значка: что тащат, где курсор, куда встанет, на какой значок «собирают папку».
+    struct Drag {
+        var entry: MenuEntry
+        var point: CGPoint
+        var target: Int?
+        var combine: String?
+    }
+    var drag: Drag?
+    /// Где сетка текущей страницы (в координатах окна меню).
+    var gridFrame: CGRect = .zero
+    @ObservationIgnored private var dwell: Task<Void, Never>?
+    @ObservationIgnored private var pendingCombine: String?
+    @ObservationIgnored private var edgeTask: Task<Void, Never>?
     /// 0 — закрыто, 1 — открыто; между — во время жеста или анимации.
     var reveal: Double = 0
     /// Приложение, которое запускают (оно «выпрыгивает»).
@@ -59,22 +87,24 @@ enum MenuStyle: String, CaseIterable, Identifiable {
         log("menu: приложений \(list.count), страниц \(layout.pages.count)")
     }
 
-    var pages: [[MenuEntry]] {
-        layout.pages.map { p in p.compactMap { e in
-            switch e {
-            case let .app(id): return layout.hidden.contains(id) ? nil : e
-            case var .folder(f):
-                f.apps.removeAll { layout.hidden.contains($0) }
-                return f.apps.isEmpty ? nil : .folder(f)
-            }
-        } }.filter { !$0.isEmpty }
+    var pages: [[MenuEntry]] { layout.pages }
+
+    /// Что показывать: во время перетаскивания — раскладка с «дыркой» там, куда значок встанет.
+    var shownPages: [[MenuEntry]] {
+        guard let d = drag, let t = d.target, d.combine == nil else { return layout.pages }
+        var f = layout.flat
+        f.removeAll { $0.id == d.entry.id }
+        f.insert(d.entry, at: min(t, f.count))
+        return stride(from: 0, to: f.count, by: perPage).map { Array(f[$0..<min($0 + perPage, f.count)]) }
     }
 
     func app(_ id: String) -> MenuApp? { apps[id] }
 
     func icon(_ id: String) -> NSImage {
         if let i = icons[id] { return i }
-        let i = apps[id].map { NSWorkspace.shared.icon(forFile: $0.url.path) } ?? NSImage()
+        // Список приложений ещё не загружен — пустой значок не запоминаем (иначе он останется пустым навсегда).
+        guard let app = apps[id] else { return NSImage() }
+        let i = NSWorkspace.shared.icon(forFile: app.url.path)
         icons[id] = i
         return i
     }
@@ -107,13 +137,123 @@ enum MenuStyle: String, CaseIterable, Identifiable {
     }
 
     func hide(_ id: String) {
-        layout.hidden.insert(id)
+        layout.hide(id, perPage: perPage)
         layout.save()
     }
 
     func unhideAll() {
         layout.hidden = []
+        reload()
+    }
+
+    func renameFolder(_ id: String, _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty else { return }
+        layout.renameFolder(id, n)
         layout.save()
+    }
+
+    func takeOut(_ appID: String, from folderID: String) {
+        layout.takeOut(appID, from: folderID, perPage: perPage)
+        layout.save()
+        if openFolder == nil { openFolderID = nil }
+    }
+
+    // MARK: Перетаскивание
+
+    /// Размер значка на странице (как в сетке).
+    var iconSize: CGFloat {
+        min(gridFrame.width / CGFloat(max(grid.cols, 1)) * 0.58, style == .glass ? 84 : 108)
+    }
+
+    /// Тащат значок: над серединой другого значка подольше — соберётся папка; между значками — они расступаются;
+    /// у края — листается страница.
+    func dragChanged(_ entry: MenuEntry, _ point: CGPoint) {
+        if drag == nil { drag = Drag(entry: entry, point: point) }
+        drag?.point = point
+        let g = gridFrame
+        guard g.width > 0 else { return }
+        // Край — листать (с задержкой, чтобы не перелистнуть случайно).
+        if point.x < g.minX + 36 || point.x > g.maxX - 36 {
+            if edgeTask == nil {
+                let dir = point.x < g.minX + 36 ? -1 : 1
+                edgeTask = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(550))
+                    guard let self, !Task.isCancelled, self.drag != nil else { return }
+                    withAnimation(.spring(duration: 0.4)) { self.turn(dir) }
+                    self.edgeTask = nil
+                }
+            }
+        } else {
+            edgeTask?.cancel()
+            edgeTask = nil
+        }
+        guard g.contains(point) else { return }
+        let (cols, rows) = grid
+        let cw = g.width / CGFloat(cols), rh = g.height / CGFloat(rows)
+        let col = min(Int((point.x - g.minX) / cw), cols - 1), row = min(Int((point.y - g.minY) / rh), rows - 1)
+        let local = row * cols + col
+        let shown = page < shownPages.count ? shownPages[page] : []
+        let cx = g.minX + (CGFloat(col) + 0.5) * cw, cy = g.minY + CGFloat(row) * rh + rh * 0.42
+        let overIcon = abs(point.x - cx) < cw * 0.26 && abs(point.y - cy) < rh * 0.28
+        if local < shown.count, overIcon, case .app = entry, shown[local].id != entry.id {
+            let target = shown[local].id
+            if pendingCombine != target {
+                pendingCombine = target
+                dwell?.cancel()
+                dwell = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard let self, !Task.isCancelled, self.pendingCombine == target else { return }
+                    withAnimation(.spring(duration: 0.25)) { self.drag?.combine = target }
+                }
+            }
+            return
+        }
+        dwell?.cancel()
+        pendingCombine = nil
+        let global = min(page * perPage + local, layout.flat.count - 1)
+        if drag?.combine != nil || drag?.target != global {
+            withAnimation(.spring(duration: 0.32, bounce: 0.15)) {
+                drag?.combine = nil
+                drag?.target = global
+            }
+        }
+    }
+
+    func dragEnded() {
+        dwell?.cancel()
+        edgeTask?.cancel()
+        edgeTask = nil
+        pendingCombine = nil
+        guard let d = drag else { return }
+        withAnimation(.spring(duration: 0.3, bounce: 0.12)) {
+            if let target = d.combine, case let .app(appID) = d.entry {
+                layout.combine(appID, onto: target, name: folderName(appID, target), perPage: perPage)
+                log("menu: папка из \(appID) и \(target)")
+            } else if let t = d.target, let moved = layout.remove(d.entry.id) {
+                layout.insert(moved, at: t, perPage: perPage)
+            }
+            drag = nil
+        }
+        layout.save()
+    }
+
+    /// Имя новой папки — по категории приложений (как было в старом меню), иначе «Папка».
+    func folderName(_ a: String, _ b: String) -> String {
+        if b.hasPrefix("folder:") { return "" }
+        let ca = apps[a]?.category, cb = apps[b]?.category
+        return Self.categoryName(cb == ca ? cb : cb ?? ca) ?? "Папка"
+    }
+
+    static func categoryName(_ c: String?) -> String? {
+        guard let c = c?.replacingOccurrences(of: "public.app-category.", with: "") else { return nil }
+        if c.contains("games") { return "Игры" }
+        return ["developer-tools": "Разработка", "productivity": "Продуктивность", "utilities": "Утилиты",
+                "social-networking": "Общение", "entertainment": "Развлечения", "graphics-design": "Графика",
+                "photography": "Фото", "video": "Видео", "music": "Музыка", "education": "Образование",
+                "business": "Бизнес", "finance": "Финансы", "news": "Новости", "reference": "Справочники",
+                "lifestyle": "Стиль жизни", "travel": "Путешествия", "weather": "Погода",
+                "healthcare-fitness": "Здоровье", "medical": "Медицина", "sports": "Спорт"][c]
     }
 
     var hiddenCount: Int { layout.hidden.count }

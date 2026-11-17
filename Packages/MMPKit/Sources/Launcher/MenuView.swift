@@ -31,7 +31,14 @@ struct MenuView: View {
                 FolderOverlay(model: model, folder: f)
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
+            // Перетаскиваемый значок — над всем, чуть крупнее, с тенью.
+            if let d = model.drag {
+                DragGhost(model: model, entry: d.entry, size: model.iconSize)
+                    .position(d.point)
+                    .allowsHitTesting(false)
+            }
         }
+        .coordinateSpace(.named("menu"))
         .frame(width: model.size.width, height: model.size.height)
         .opacity(r == 0 ? 0 : 1)
         .environment(\.colorScheme, .dark)
@@ -90,7 +97,7 @@ private struct Pager: View {
 
     var body: some View {
         GeometryReader { g in
-            let pages = model.pages
+            let pages = model.shownPages
             let w = g.size.width
             VStack(spacing: 14) {
                 HStack(spacing: 0) {
@@ -104,13 +111,17 @@ private struct Pager: View {
                 .clipped()
                 .animation(.spring(duration: 0.45, bounce: 0.12), value: model.page)
                 HStack(spacing: 9) {
-                    ForEach(0..<pages.count, id: \.self) { i in
+                    ForEach(0..<model.pages.count, id: \.self) { i in
                         Circle().fill(Color.white.opacity(i == model.page ? 0.9 : 0.32)).frame(width: 7, height: 7)
                             .onTapGesture { model.page = i }
                     }
                 }
                 .frame(height: 16)
             }
+            .onGeometryChange(for: CGRect.self) { _ in
+                let f = g.frame(in: .named("menu"))
+                return CGRect(x: f.minX, y: f.minY, width: f.width, height: f.height - 30)
+            } action: { model.gridFrame = $0 }
         }
     }
 }
@@ -162,6 +173,15 @@ private struct Cell: View {
                 label(f.name)
             }
         }
+        // Сюда бросают — значок под курсором подсвечен: будет папка.
+        .background {
+            if model.drag?.combine == entry.id {
+                RoundedRectangle(cornerRadius: icon * 0.26, style: .continuous).fill(Color.white.opacity(0.22))
+                    .frame(width: icon * 1.18, height: icon * 1.18).offset(y: -10)
+            }
+        }
+        .scaleEffect(model.drag?.combine == entry.id ? 1.08 : 1)
+        .opacity(model.drag?.entry.id == entry.id ? 0 : 1)
         .contentShape(Rectangle())
         .onTapGesture {
             switch entry {
@@ -169,7 +189,11 @@ private struct Cell: View {
             case let .folder(f): withAnimation(.spring(duration: 0.35, bounce: 0.15)) { model.openFolder = f }
             }
         }
-        .onLongPressGesture(minimumDuration: 0.5, pressing: { pressed = $0 }, perform: {})
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 6, coordinateSpace: .named("menu"))
+                .onChanged { model.dragChanged(entry, $0.location) }
+                .onEnded { _ in model.dragEnded() }
+        )
         .contextMenu {
             if case let .app(id) = entry {
                 Button("Показать в Finder") { if let a = model.app(id) { NSWorkspace.shared.activateFileViewerSelecting([a.url]) } }
@@ -218,16 +242,43 @@ private struct FolderIcon: View {
     }
 }
 
-/// Открытая папка: панель с именем и значками; щелчок мимо — закрыть.
+/// Перетаскиваемый значок.
+private struct DragGhost: View {
+    let model: MenuModel
+    let entry: MenuEntry
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            switch entry {
+            case let .app(id): Image(nsImage: model.icon(id)).resizable().frame(width: size, height: size)
+            case let .folder(f): FolderIcon(model: model, folder: f, size: size)
+            }
+        }
+        .scaleEffect(1.1)
+        .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
+    }
+}
+
+/// Открытая папка: имя (щелчок — переименовать) и значки; щелчок мимо — закрыть.
 private struct FolderOverlay: View {
     @Bindable var model: MenuModel
     let folder: MenuFolder
+    @State private var name = ""
+    @FocusState private var editing: Bool
 
     var body: some View {
         let cols = min(max(folder.apps.count, 3), 6)
         let icon: CGFloat = min(model.size.width / CGFloat(model.grid.cols) * 0.5, 92)
         VStack(spacing: 18) {
-            Text(folder.name).font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+            TextField("Папка", text: $name)
+                .textFieldStyle(.plain).multilineTextAlignment(.center)
+                .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                .frame(maxWidth: 360)
+                .focused($editing)
+                .onSubmit { model.renameFolder(folder.id, name); editing = false }
+                .onChange(of: editing) { _, on in if !on { model.renameFolder(folder.id, name) } }
+                .onAppear { name = folder.name }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(icon * 1.6), spacing: 8), count: cols), spacing: 18) {
                 ForEach(folder.apps, id: \.self) { id in
                     VStack(spacing: 6) {
@@ -237,6 +288,7 @@ private struct FolderOverlay: View {
                     .contentShape(Rectangle())
                     .onTapGesture { model.launch(id) }
                     .contextMenu {
+                        Button("Убрать из папки") { withAnimation(.spring(duration: 0.3)) { model.takeOut(id, from: folder.id) } }
                         Button("Скрыть из меню") { withAnimation(.spring(duration: 0.3)) { model.hide(id) } }
                     }
                 }

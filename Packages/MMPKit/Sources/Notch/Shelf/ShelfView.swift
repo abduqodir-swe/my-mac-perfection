@@ -204,6 +204,9 @@ struct IslandTabs: View {
             HStack(spacing: 2) {
                 tab(.player, symbol: "music.note", title: "Плеер", badge: nil)
                 tab(.calendar, symbol: "calendar", title: "Календарь", badge: nil)
+                ForEach(IslandExtras.shared.tabs) { t in
+                    tab(.extra(t.id), symbol: t.symbol, title: t.title, badge: nil)
+                }
             }
             .frame(maxWidth: .infinity)
             Color.clear.frame(width: model.notch.width)

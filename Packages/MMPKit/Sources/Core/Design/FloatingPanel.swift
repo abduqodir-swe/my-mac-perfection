@@ -162,6 +162,7 @@ struct PanelChrome<Content: View>: View {
             .opacity(state.visible ? 1 : 0)
             .animation(Springs.panel, value: state.visible)
             .environment(\.colorScheme, .dark)
+            .environment(\.panelVisible, state.visible)
     }
 }
 
@@ -174,4 +175,9 @@ struct VisualEffect: NSViewRepresentable {
         return v
     }
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+extension EnvironmentValues {
+    /// Плавающая панель сейчас на экране — содержимое может включать живые замеры только пока это так.
+    @Entry public var panelVisible: Bool = true
 }

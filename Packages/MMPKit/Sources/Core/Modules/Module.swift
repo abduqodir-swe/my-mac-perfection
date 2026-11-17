@@ -105,11 +105,14 @@ public protocol Module: AnyObject {
     var quickActions: [QuickAction] { get }
     /// Глобальные хоткеи модуля — для экрана «Хоткеи».
     var hotkeys: [HotkeyItem] { get }
+    /// Карточка модуля в главном меню (пока модуль работает): мониторинг, «Не спать».
+    var menuCard: AnyView? { get }
 }
 
 extension Module {
     public var quickActions: [QuickAction] { [] }
     public var hotkeys: [HotkeyItem] { [] }
+    public var menuCard: AnyView? { nil }
 }
 
 /// Плитка быстрого действия в главном меню.

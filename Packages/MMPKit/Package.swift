@@ -23,6 +23,7 @@ let package = Package(
         .library(name: "Capture", targets: ["Capture"]),
         .library(name: "Cleaner", targets: ["Cleaner"]),
         .library(name: "Launcher", targets: ["Launcher"]),
+        .library(name: "MacSystem", targets: ["MacSystem"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
@@ -75,6 +76,11 @@ let package = Package(
         .target(
             name: "Launcher",
             dependencies: ["Core", "KeyboardShortcuts"],
+            swiftSettings: isolation
+        ),
+        .target(
+            name: "MacSystem",
+            dependencies: ["Core"],
             swiftSettings: isolation
         ),
         .target(

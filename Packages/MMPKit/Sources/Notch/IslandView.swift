@@ -64,6 +64,9 @@ struct IslandContentView: View {
                 } else if let live = model.live {
                     LiveMusicView(info: live, notch: model.notch, nudge: model.nudge)
                         .transition(.reveal)
+                } else if let extra = model.extraLive {
+                    ExtraLiveView(live: extra, notch: model.notch, side: IslandModel.liveSide + 4)
+                        .transition(.reveal)
                 } else if model.shelfCount > 0 {
                     ShelfBadgeView(count: model.shelfCount, notch: model.notch)
                         .transition(.reveal)
@@ -88,6 +91,14 @@ struct IslandContentView: View {
             case .calendar:
                 CalendarView(model: model)
                     .transition(.tab(from: .leading))
+            case .extra(let id):
+                if let tab = IslandExtras.shared.tabs.first(where: { $0.id == id }) {
+                    tab.view()
+                        .padding(.horizontal, Spacing.l)
+                        .padding(.top, model.notch.height + 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .transition(.tab(from: .leading))
+                }
             case .notification(let n):
                 NotificationBanner(note: n, notchHeight: model.bannerTop)
                     .id(model.revision)
@@ -254,5 +265,25 @@ struct RevealModifier: ViewModifier {
             .opacity(progress)
             .scaleEffect(0.85 + 0.15 * progress, anchor: .top)
             .blur(radius: (1 - progress) * 8)
+    }
+}
+
+/// Значок другого модуля в покое: символ слева от выреза, текст справа.
+struct ExtraLiveView: View {
+    let live: IslandExtras.Live
+    let notch: CGSize
+    let side: CGFloat
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Image(systemName: live.symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(live.tint)
+                .frame(width: side)
+            Color.clear.frame(width: notch.width)
+            Text(live.text).font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(Palette.textPrimary)
+                .contentTransition(.numericText())
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: side)
+        }
+        .frame(height: notch.height)
     }
 }

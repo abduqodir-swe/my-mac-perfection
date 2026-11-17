@@ -57,6 +57,8 @@ targets:
         product: Cleaner
       - package: MMPKit
         product: Launcher
+      - package: MMPKit
+        product: MacSystem
     info:
       path: App/Resources/Info.plist
       properties:

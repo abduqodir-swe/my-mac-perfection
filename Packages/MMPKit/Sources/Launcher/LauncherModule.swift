@@ -33,7 +33,7 @@ public final class LauncherModule: Module {
     public var hotkeys: [HotkeyItem] { [HotkeyItem(.appMenu, "Меню приложений")] }
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "launcher.open", title: "Приложения", symbol: "square.grid.3x3.fill", color: .launcher) { [weak self] in
+        [QuickAction(id: "launcher.open", title: "Меню", symbol: "square.grid.3x3.fill", color: .launcher) { [weak self] in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.window.show() }
         }]
     }

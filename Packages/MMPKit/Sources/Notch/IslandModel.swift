@@ -46,12 +46,17 @@ enum IslandContent: Equatable {
     case agent(AgentNotice)
     /// Уведомление macOS: строка под вырезом.
     case notification(MirroredNote)
+    /// Вкладка другого модуля (например, «Система») — развёрнутый остров.
+    case extra(String)
     /// Предложение модуля с кнопкой («Дочистить»): строка под вырезом.
     case offer(OfferMessage)
 
     var isIdle: Bool { self == .idle }
     /// Развёрнутый остров со вкладками.
-    var isExpanded: Bool { self == .player || self == .shelf || self == .timer || self == .calendar }
+    var isExpanded: Bool {
+        if case .extra = self { return true }
+        return self == .player || self == .shelf || self == .timer || self == .calendar
+    }
 }
 
 /// Состояние острова на одном экране. Вид рисует размер и содержимое по нему;
@@ -101,6 +106,9 @@ enum IslandContent: Equatable {
         lastTab = tab
         content = tab
     }
+
+    /// Значок другого модуля в покое («Не спать»): после музыки, раньше полки.
+    var extraLive: IslandExtras.Live? { geometry.hasNotch ? IslandExtras.shared.currentLive : nil }
 
     /// Сколько файлов на полке — счётчик в покое.
     var shelfCount: Int { shelf?.items.count ?? 0 }
@@ -154,6 +162,9 @@ enum IslandContent: Equatable {
             if live != nil {
                 return CGSize(width: w + 2 * Self.liveSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
+            if extraLive != nil {
+                return CGSize(width: w + 2 * Self.liveSide + 8 + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
+            }
             if shelfCount > 0 {
                 return CGSize(width: w + 2 * Self.badgeSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
@@ -170,6 +181,9 @@ enum IslandContent: Equatable {
         case .calendar:
             // Неделя и список встреч дня — календарю нужно чуть больше высоты.
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.calendarBand)
+        case .extra(let id):
+            let band = IslandExtras.shared.tabs.first { $0.id == id }?.height ?? Self.calendarBand
+            return CGSize(width: max(Self.playerWidth, w + 120), height: h + band)
         case .agent(let n):
             let textW = max(Self.width(n.message ?? "Можно смотреть результат", weight: .medium),
                             Self.width("\(n.session.name) ждёт ответа · \(n.session.project)", weight: .semibold) * 0.92)
@@ -196,7 +210,7 @@ enum IslandContent: Equatable {
         switch content {
         case .idle: ((agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: Radius.islandWings
-        case .player, .shelf, .timer, .calendar: Radius.islandExpanded
+        case .player, .shelf, .timer, .calendar, .extra: Radius.islandExpanded
         }
     }
 
@@ -205,7 +219,7 @@ enum IslandContent: Equatable {
         switch content {
         case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: 7
-        case .player, .shelf, .timer, .calendar: 14
+        case .player, .shelf, .timer, .calendar, .extra: 14
         }
     }
 

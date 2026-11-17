@@ -225,6 +225,7 @@ public final class NotchModule: Module {
             c.window(for: screen)?.show(.downloaded(URL(fileURLWithPath: String(a.dropFirst(11)))), for: 5)
         case "timer": c.window(for: screen)?.open(.timer)
         case "calendar": calendar?.reload(); c.window(for: screen)?.open(.calendar)
+        case let a where a.hasPrefix("tab "): c.window(for: screen)?.open(.extra(String(a.dropFirst(4))))
         case "remind": calendar?.debugRemind()
         case let a where a.hasPrefix("testevent "):
             calendar?.debugAddTestEvent(minutes: Double(a.dropFirst(10)) ?? 7)

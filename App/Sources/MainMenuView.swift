@@ -13,6 +13,7 @@ struct MainMenuView: View {
             header
             notices
             quickActions
+            cards
             modules
             footer
         }
@@ -75,6 +76,13 @@ struct MainMenuView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s), count: 4), spacing: Spacing.s) {
                 ForEach(actions) { a in QuickTile(action: a) }
             }
+        }
+    }
+
+    /// Карточки работающих модулей (мониторинг и т. п.).
+    @ViewBuilder private var cards: some View {
+        ForEach(registry.modules.filter { registry.status($0.descriptor.id) == .running }, id: \.descriptor.id) { m in
+            if let card = m.menuCard { card }
         }
     }
 

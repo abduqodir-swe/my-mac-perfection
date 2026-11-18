@@ -35,6 +35,11 @@ public final class CaptureModule: Module {
     private let editor = EditorCenter()
     private var running = false
     private static var hotkeysRegistered = false
+    private var keyToken: InputHandlerToken?
+    /// Клавиша сочетания, чьё отпускание тоже наше (нажатие забрал перехватчик).
+    private var swallowUp: Int64?
+    /// Когда перехватчик последний раз запустил действие — чтобы хоткей не запустил его второй раз.
+    private var tapFired: [String: Date] = [:]
 
     public init() {}
 
@@ -73,19 +78,27 @@ public final class CaptureModule: Module {
         }
         if !Self.hotkeysRegistered {
             Self.hotkeysRegistered = true
-            KeyboardShortcuts.onKeyDown(for: .captureFull) { [weak self] in if self?.running == true { self?.captureFull() } }
-            KeyboardShortcuts.onKeyDown(for: .captureArea) { [weak self] in if self?.running == true { self?.captureArea() } }
-            KeyboardShortcuts.onKeyDown(for: .captureText) { [weak self] in if self?.running == true { self?.captureArea(text: true) } }
-            KeyboardShortcuts.onKeyDown(for: .captureScroll) { [weak self] in if self?.running == true { self?.captureScroll() } }
-            KeyboardShortcuts.onKeyDown(for: .captureRuler) { [weak self] in if self?.running == true { self?.openRuler() } }
+            KeyboardShortcuts.onKeyDown(for: .captureFull) { [weak self] in self?.hotkey("full") { $0.captureFull() } }
+            KeyboardShortcuts.onKeyDown(for: .captureArea) { [weak self] in self?.hotkey("area") { $0.captureArea() } }
+            KeyboardShortcuts.onKeyDown(for: .captureText) { [weak self] in self?.hotkey("text") { $0.captureArea(text: true) } }
+            KeyboardShortcuts.onKeyDown(for: .captureScroll) { [weak self] in self?.hotkey("scroll") { $0.captureScroll() } }
+            KeyboardShortcuts.onKeyDown(for: .captureRuler) { [weak self] in self?.hotkey("ruler") { $0.openRuler() } }
         }
         Hotkeys.enable(hotkeys.map(\.name))
+        // Сочетания ловит и перехватчик: системный хоткей иногда не срабатывает, хотя нажатие до нас дошло
+        // (видно по журналу) — тогда приходилось жать два-три раза. Хоткей остаётся запасным путём без перехватчика.
+        keyToken = context.input.register(owner: "capture.keys", priority: 1000, events: [.keyDown, .keyUp]) { [weak self] type, event in
+            self?.tapKey(type, event) ?? .pass
+        }
         return Grabber.permitted ? .running : .limited("Нужна «Запись экрана»")
     }
 
     public func deactivate() {
         running = false
         Hotkeys.disable(hotkeys.map(\.name))
+        if let keyToken { hub?.unregister(keyToken) }
+        keyToken = nil
+        swallowUp = nil
         session?.finish(.cancel)
         session = nil
         if let s = scroll {
@@ -109,6 +122,60 @@ public final class CaptureModule: Module {
             return false
         }
         return true
+    }
+
+    /// Действия сочетаний: имя — и что запустить.
+    private static let actions: [(name: KeyboardShortcuts.Name, id: String, run: (CaptureModule) -> Void)] = [
+        (.captureFull, "full", { $0.captureFull() }),
+        (.captureArea, "area", { $0.captureArea() }),
+        (.captureText, "text", { $0.captureArea(text: true) }),
+        (.captureScroll, "scroll", { $0.captureScroll() }),
+        (.captureRuler, "ruler", { $0.openRuler() }),
+    ]
+
+    /// Сочетание снимка в перехватчике: забрать нажатие и его отпускание, действие — после возврата.
+    private func tapKey(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
+        let code = event.getIntegerValueField(.keyboardEventKeycode)
+        if type == .keyUp {
+            if swallowUp == code { swallowUp = nil; return .swallow }
+            return .pass
+        }
+        guard running, type == .keyDown, !Self.recording else { return .pass }
+        let f = event.flags
+        var mods: NSEvent.ModifierFlags = []
+        if f.contains(.maskCommand) { mods.insert(.command) }
+        if f.contains(.maskShift) { mods.insert(.shift) }
+        if f.contains(.maskAlternate) { mods.insert(.option) }
+        if f.contains(.maskControl) { mods.insert(.control) }
+        guard !mods.isEmpty else { return .pass }
+        let wanted: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
+        guard let a = Self.actions.first(where: { a in
+            guard let s = KeyboardShortcuts.getShortcut(for: a.name) else { return false }
+            return Int64(s.carbonKeyCode) == code && s.modifiers.intersection(wanted) == mods
+        }), Hotkeys.isLive(a.name) else { return .pass }
+        swallowUp = code
+        // Зажатое сочетание не открывает действие на каждом повторе.
+        guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return .swallow }
+        tapFired[a.id] = Date()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.running else { return }
+            self.log.notice("keys: \(a.id, privacy: .public)")
+            a.run(self)
+        }
+        return .swallow
+    }
+
+    /// В наших настройках записывают сочетание — оно должно дойти до поля записи.
+    private static var recording: Bool {
+        guard NSApp.isActive, let r = NSApp.keyWindow?.firstResponder else { return false }
+        return r is KeyboardShortcuts.RecorderCocoa || (r as? NSTextView)?.delegate is KeyboardShortcuts.RecorderCocoa
+    }
+
+    /// Системный хоткей: только если перехватчик это нажатие не поймал (его нет или нет доступа).
+    private func hotkey(_ what: String, _ run: (CaptureModule) -> Void) {
+        if let t = tapFired[what], Date().timeIntervalSince(t) < 0.5 { return }
+        log.notice("hotkey: \(what, privacy: .public)")
+        if running { run(self) }
     }
 
     func captureFull() {

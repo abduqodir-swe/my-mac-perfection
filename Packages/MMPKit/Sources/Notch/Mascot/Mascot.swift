@@ -56,8 +56,16 @@ extension IslandModel {
     /// Мозг выбранного персонажа.
     var mascot: any MascotBrain { MascotPrefs.kind == .blik ? blik : bulk }
 
-    /// Ширина правого крыла, где сидит Бульк, пока остров закрыт.
+    /// Крылья, где событие показывает сам маскот, оставаясь в своём крыле: подключили наушники.
+    /// Полоски громкости тогда нет — иначе она перекрывает его реакцию.
+    var mascotOwnsWings: Bool {
+        guard mascotOn, case .wings(let w) = content, w.kind != "volume" else { return false }
+        return w.symbol.contains("airpods") || w.symbol.contains("headphones")
+    }
+
+    /// Ширина крыла, где сидит маскот, пока остров закрыт.
     var mascotWing: CGFloat {
+        if mascotOwnsWings, case .wings(let w) = content { return Self.side(for: w) }
         guard let p = primary else { return Self.mascotSide }
         return max((stripWidth(p) - notch.width) / 2, IslandModel.liveSide)
     }
@@ -81,6 +89,7 @@ extension IslandModel {
         guard mascotOn, visible else { return .hidden }
         switch content {
         case .idle: return .wing
+        case .wings where mascotOwnsWings: return .wing
         case .wings, .banner, .notification, .agent, .event, .downloaded, .offer: return .under
         default: return .hidden
         }

@@ -130,7 +130,8 @@ struct IslandContentView: View {
                     EmptyView()
                 }
             case .wings(let wings):
-                WingsView(wings: wings, notch: model.notch, side: IslandModel.side(for: wings))
+                WingsView(wings: wings, notch: model.notch, side: IslandModel.side(for: wings),
+                          mascot: model.mascotOwnsWings ? (MascotPrefs.onLeft ? .leading : .trailing) : nil)
                     .id(model.revision)
                     .transition(.reveal)
             case .banner(let banner):
@@ -208,8 +209,41 @@ struct WingsView: View {
     let wings: Wings
     let notch: CGSize
     let side: CGFloat
+    /// Крыло, занятое маскотом: значок и подпись уходят в крыло напротив, правой части нет.
+    var mascot: HorizontalEdge?
 
     var body: some View {
+        if let m = mascot {
+            HStack(spacing: 0) {
+                Group { if m == .leading { Color.clear } else { label.padding(.leading, IslandModel.wingPadding) } }
+                    .frame(width: side, alignment: .leading)
+                Spacer(minLength: notch.width)
+                Group { if m == .trailing { Color.clear } else { label.padding(.trailing, IslandModel.wingPadding) } }
+                    .frame(width: side, alignment: .trailing)
+            }
+            .frame(height: notch.height + 4)
+        } else {
+            plain
+        }
+    }
+
+    private var label: some View {
+        HStack(spacing: 6) {
+            Image(systemName: wings.symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(wings.tint)
+                .fixedSize()
+                .frame(minWidth: 18)
+            if let leading = wings.leading {
+                Text(leading).font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+    }
+
+    private var plain: some View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: wings.symbol)

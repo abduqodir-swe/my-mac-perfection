@@ -360,6 +360,9 @@ public final class NotchModule: Module {
         case "vol": hud?.showVolume()
         case "bright": hud?.showBrightness()
         case "device": hud?.showDevice(force: true)
+        case "buds":
+            // Как подключение Bluetooth-наушников: имя, значок и громкость устройства.
+            c.show(.wings(Wings(symbol: "headphones", tint: ModuleColor.notch.color, leading: "REDMI Buds 8 Pro", trailing: .meter(0.5))), on: screen, for: 2)
         case "power": hud?.debugPower("charge")
         case "low": hud?.debugPower("low")
         case "devices":

@@ -206,7 +206,7 @@ struct IslandTabs: View {
         let count = model.shelf?.items.count ?? 0
         HStack(spacing: 0) {
             HStack(spacing: 2) {
-                homeTab
+                homeTab.modifier(TourMark(model: model, key: "home"))
                 tab(.player, symbol: "music.note", title: "Плеер", badge: nil)
                 tab(.calendar, symbol: "calendar", title: "Календарь", badge: nil)
                 ForEach(IslandExtras.shared.tabs) { t in
@@ -251,7 +251,12 @@ struct IslandTabs: View {
 
     private func tab(_ which: IslandContent, symbol: String, title: String, badge: String?) -> some View {
         let selected = model.content == which
-        return Button { model.switchTab(which) } label: {
+        return tabButton(which, symbol: symbol, title: title, badge: badge, selected: selected)
+            .modifier(TourMark(model: model, key: String(describing: which)))
+    }
+
+    private func tabButton(_ which: IslandContent, symbol: String, title: String, badge: String?, selected: Bool) -> some View {
+        Button { model.switchTab(which) } label: {
             HStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
                 if selected {
@@ -271,6 +276,23 @@ struct IslandTabs: View {
             .fixedSize()
         }
         .buttonStyle(IslandPressStyle())
+    }
+}
+
+/// Вкладка запоминает своё место (Клякса показывает на неё щупальцем) и подсвечивается во время обхода.
+struct TourMark: ViewModifier {
+    let model: IslandModel
+    let key: String
+
+    func body(content: Content) -> some View {
+        let on = model.tourTab == key
+        content
+            .background(Capsule().fill(KColor.mint.color.opacity(on ? 0.16 : 0)))
+            .overlay(Capsule().strokeBorder(KColor.mint.color.opacity(on ? 0.9 : 0), lineWidth: 1.2))
+            .scaleEffect(on ? 1.08 : 1)
+            .animation(Springs.control, value: on)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("island")) } action: { model.tabFrames[key] = $0 }
+            .onDisappear { model.tabFrames[key] = nil }
     }
 }
 

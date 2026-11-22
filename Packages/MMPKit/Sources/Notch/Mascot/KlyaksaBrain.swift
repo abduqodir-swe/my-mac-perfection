@@ -34,6 +34,22 @@ import SwiftUI
 
     static let peekSide: CGFloat = 16
 
+    /// Высота выреза, pt (в открытом острове Клякса не рисуется в вырезе).
+    @ObservationIgnored var notchHeight: CGFloat = 32
+    /// От дома до внутреннего края открытого острова снаружи, pt.
+    @ObservationIgnored var openRight: CGFloat = 80
+    /// Вкладки открытого острова слева направо: ключ и середина (pt от дома).
+    @ObservationIgnored var tabsNow: (() -> [(String, CGPoint)])?
+    /// Подсветить вкладку, на которую показывает щупальце (nil — снять).
+    @ObservationIgnored var onTour: ((String?) -> Void)?
+    /// Обход вкладок уже был после запуска.
+    @ObservationIgnored var toured = false
+    @ObservationIgnored private var openT0: Double = 0
+    @ObservationIgnored private var tourOn = false
+    @ObservationIgnored private var tourKey: String?
+    /// Шаг обхода, с: щупальце показывает на одну вкладку.
+    static let tourStep: Double = 1.2
+
     // MARK: Часы и состояние
 
     @ObservationIgnored private(set) var T: Double = 0
@@ -71,7 +87,7 @@ import SwiftUI
     @ObservationIgnored private var AV = Anchor(x: 0, y: 0, s: 0)
     @ObservationIgnored private var atPeek = true
     /// Переходы между местами: «Кап» вниз по нити, прыжок обратно, прятки при раскрытии острова, появление.
-    enum Move { case kap, hop, hide, pop }
+    enum Move { case kap, drip, hop, hide, pop }
     @ObservationIgnored private var move: (kind: Move, t0: Double, from: Anchor)?
     /// Видимая ширина крыла (для обрезки по краю острова) — пружина за шириной острова.
     @ObservationIgnored private var side: CGFloat = 16
@@ -148,9 +164,16 @@ import SwiftUI
         let was = place
         place = p
         guard was != p else { return }
+        if was == .open { tour(nil) }
         switch (was, p) {
         case (.wing, .under): move = (.kap, T, A)
-        case (.under, .wing): move = (.hop, T, A)
+        case (.under, .wing), (.open, .wing), (.open, .under): move = (.hop, T, A)
+        case (.wing, .open), (.under, .open), (.hidden, .open):
+            // «Кап» в открытый остров; обход вкладок — один раз после запуска.
+            move = (.drip, T, A)
+            openT0 = T
+            tourOn = !toured && !calm
+            toured = true
         case (_, .hidden): move = (.hide, T, A)
         default:
             A = target(p == .wing ? (atPeek ? .peek : .wing) : .wing)
@@ -259,7 +282,7 @@ import SwiftUI
         if let r = Self.reps(cur.m), T - cur.t0 >= r.0 * r.1 { settledOnce.insert(cur.m) }
         settledOnce = settledOnce.filter { $0 == base || $0 == manual }
 
-        var (r, key) = run(cur, settled: settledFlag(cur))
+        var (r, key) = place == .open ? openPose(T - openT0) : run(cur, settled: settledFlag(cur))
         if !lastSnap.sideFree && manual == nil { key = .wing }
         if alwaysInWing { key = .wing }
         // Смешивание поз 250 мс; импульсы нового состояния — сразу в полную силу, старого — гаснут.
@@ -290,6 +313,7 @@ import SwiftUI
             let q = T - mv.t0
             switch mv.kind {
             case .kap: kap(q, mv.from, goal, &r, &thread)
+            case .drip: kap(q, mv.from, goal, &r, &thread, open: true)
             case .hop: hop(q, mv.from, goal, &r)
             case .hide:
                 let a = KMath.bump(q, 0, 0.14)
@@ -303,12 +327,12 @@ import SwiftUI
                 A.s = goal.s * (0.55 + 0.45 * s)
                 if q > 0.8 { move = nil }
             }
-            if let m = move, m.kind == .kap || m.kind == .hop {
-                let len = m.kind == .kap ? 0.62 : 0.5
+            if let m = move, m.kind == .kap || m.kind == .drip || m.kind == .hop {
+                let len = m.kind == .hop ? 0.5 : 0.62
                 if q >= len {
                     // Приземлились: шлепок со сплющиванием.
-                    let k = CGFloat(KMath.kick(q - len, m.kind == .kap ? 2.2 : 3, 0.3))
-                    r.sy -= (m.kind == .kap ? 0.26 : 0.22) * k; r.sx += 0.2 * k
+                    let k = CGFloat(KMath.kick(q - len, m.kind == .hop ? 3 : 2.2, 0.3))
+                    r.sy -= (m.kind == .hop ? 0.22 : 0.26) * k; r.sx += 0.2 * k
                     A = goal; AV = Anchor(x: 0, y: 0, s: 0)
                     if q > len + 0.9 { move = nil }
                 }
@@ -350,11 +374,15 @@ import SwiftUI
         f.anchor = A
         f.alpha = alpha
         f.thread = thread
-        f.clip = place == .shelf ? nil : (wingHalf, side, edge)
+        f.clip = switch place {
+        case .shelf: nil
+        case .open: .notch(CGRect(x: -wingHalf - 2 * notchHalf, y: top, width: 2 * notchHalf, height: notchHeight))
+        default: .wing(wingHalf, side, edge)
+        }
         frameNow = f
 
         // Частота кадров: движение — 60, петли — 30, только дыхание — 12 (у моргания — 60).
-        let moving = move != nil || blend != nil || reactionEnd != nil || game != nil || !r.props.isEmpty
+        let moving = move != nil || blend != nil || (place == .open && T - openT0 < (tourOn ? 3.4 + Double(tabsNow?().count ?? 0) * Self.tourStep : 2.4)) || reactionEnd != nil || game != nil || !r.props.isEmpty
             || abs(AV.x) + abs(AV.y) > 0.5 || abs(side - want) > 0.3 || T - ackT < 0.8
         let loop: Bool = [.music, .think, .timer, .wait, .timeUp, .download].contains(cur.m) || cur.m == .night
         let blinkSoon = blinks.contains { abs($0 - T) < 0.3 }
@@ -371,6 +399,7 @@ import SwiftUI
         let floor = edge - 3
         switch place {
         case .under: return Anchor(x: 0, y: edge + 26, s: 0.36)
+        case .open: return Anchor(x: openRight - 24, y: edge - 4, s: 0.5)
         case .shelf: return Anchor(x: 0, y: 12, s: 0.5)
         default: return key == .peek ? Anchor(x: -wingHalf - 1.5, y: floor, s: 0.4) : Anchor(x: 0, y: floor, s: 0.4)
         }
@@ -384,7 +413,7 @@ import SwiftUI
     }
 
     /// «Кап»: сжатие, потом тот же экземпляр становится каплей на чернильной нити и стекает под остров.
-    private func kap(_ q: Double, _ W: Anchor, _ O: Anchor, _ r: inout KRig, _ thread: inout (CGPoint, CGPoint, CGFloat)?) {
+    private func kap(_ q: Double, _ W: Anchor, _ O: Anchor, _ r: inout KRig, _ thread: inout (CGPoint, CGPoint, CGFloat)?, open: Bool = false) {
         if calm {
             A = O
             return
@@ -403,7 +432,70 @@ import SwiftUI
         r.sy = 1.1; r.sx = 0.95; r.eye = .closed; r.mouth = .none
         r.hl = KHand(x: -16, y: -9, b: 3); r.hr = KHand(x: 16, y: -9, b: -3); r.drop = false
         let topY = A.y + A.s * (r.y - 48.5 * r.sy)
-        thread = (CGPoint(x: max(W.x, -wingHalf + 4), y: edge - 0.5), CGPoint(x: A.x + A.s * r.x, y: topY), KGeo.lerp(2.8, 1.8, u))
+        let body = CGPoint(x: A.x + A.s * r.x, y: topY)
+        guard open else {
+            thread = (CGPoint(x: max(W.x, -wingHalf + 4), y: edge - 0.5), body, KGeo.lerp(2.8, 1.8, u))
+            return
+        }
+        // В открытый остров нить тянется из крыла, тончает и рвётся на 0,46 с; верх втягивается обратно.
+        let a0 = CGPoint(x: max(W.x, -wingHalf + 4), y: W.y - 7)
+        if q < 0.46 {
+            thread = (a0, body, KGeo.lerp(2.8, 1.2, CGFloat(KMath.sg(q, 0.14, 0.46))))
+        } else {
+            let k = CGFloat(KMath.eo(KMath.sg(q, 0.46, 0.6)))
+            let mid = CGPoint(x: KGeo.lerp(a0.x, body.x, 0.45), y: KGeo.lerp(a0.y, body.y, 0.45))
+            if k < 1 { thread = (a0, CGPoint(x: KGeo.lerp(mid.x, a0.x, k), y: KGeo.lerp(mid.y, a0.y, k)), 2.8 * (1 - k * 0.6)) }
+        }
+    }
+
+    // MARK: Открытый остров
+
+    /// На полоске-лужице: шлепок, взмах левым щупальцем, один обход вкладок после запуска, дальше — тишина.
+    private func openPose(_ q0: Double) -> (KRig, Key) {
+        var r = KRig()
+        breathe(&r, 1.8, 0.02)
+        let q = CGFloat(q0) - 0.62
+        typealias M = KMath
+        func sg(_ x: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat { CGFloat(M.sg(Double(x), Double(a), Double(b))) }
+        func eo(_ x: CGFloat) -> CGFloat { CGFloat(M.eo(Double(x))) }
+        func eio(_ x: CGFloat) -> CGFloat { CGFloat(M.eio(Double(x))) }
+        func bump(_ x: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat { CGFloat(M.bump(Double(x), Double(a), Double(b))) }
+        r.lx = -1.2; r.ly = 0.4
+        if q < 0.35 {
+            r.eye = .wide; r.mouth = .o; r.mo = 0.8
+            r.hl = mixH(r, H(-16, -9, 3), RL, eo(sg(q, 0, 0.3))); r.hr = mixH(r, H(16, -9, -3), RR, eo(sg(q, 0, 0.3)))
+            r.da = sg(q, 0.1, 0.35) * 0.85
+        } else if q < 2.1 {
+            let s = (q - 0.35) * 12
+            r.hl = H(-33 - 4 * sin(s), -46 - 2 * cos(s), 6); r.eye = .happy; r.mouth = .grin; r.blush = 0.45
+        }
+        var key: String?
+        if tourOn, q0 > 2.9, let tabs = tabsNow?(), !tabs.isEmpty {
+            let tq = q0 - 2.9, i = Int(tq / Self.tourStep)
+            if i < tabs.count {
+                let pq = CGFloat(tq.truncatingRemainder(dividingBy: Self.tourStep))
+                let pt = eio(sg(pq, 0.1, 0.35)) * (1 - eio(sg(pq, 0.85, 1.1)))
+                // Щупальце показывает в сторону вкладки (длина ограничена), глаза — туда же.
+                let tab = wc(tabs[i].1.x, tabs[i].1.y)
+                let sh = CGPoint(x: -22, y: -20)
+                let d = CGPoint(x: tab.x - sh.x, y: tab.y - sh.y), L = max(1, hypot(d.x, d.y))
+                let tip = H(sh.x + d.x / L * 30, sh.y + d.y / L * 30 - 4 * bump(pq, 0.35, 0.6), -5)
+                r.hl = mixH(r, RL, tip, pt)
+                r.lx = -1.2 + (d.x / L * 3.2 + 1.2) * pt; r.ly = 0.4 + (d.y / L * 2.4 - 0.4) * pt; r.rot = -4 * pt
+                r.eye = pt > 0.5 ? .wide : .pill
+                if pt > 0.3 { key = tabs[i].0 }
+            } else if tourOn {
+                tourOn = false
+            }
+        }
+        tour(key)
+        return (r, .wing)
+    }
+
+    private func tour(_ key: String?) {
+        guard key != tourKey else { return }
+        tourKey = key
+        DispatchQueue.main.async { [weak self] in self?.onTour?(key) }
     }
 
     /// Обратно: капля остриём вверх прыгает в крыло и встаёт с пружинным «поп».
@@ -1047,8 +1139,10 @@ struct KFrame {
     var alpha: CGFloat = 1
     /// Нить: от края острова к макушке, толщина у острова.
     var thread: (CGPoint, CGPoint, CGFloat)?
-    /// Обрезка: от дома до выреза, видимая ширина крыла, нижний край острова.
-    var clip: (CGFloat, CGFloat, CGFloat)?
+    /// Обрезка: в закрытом острове — крыло (от дома до выреза, видимая ширина, нижний край) и всё под островом;
+    /// в открытом — всё, кроме выреза камеры.
+    enum Clip { case wing(CGFloat, CGFloat, CGFloat), notch(CGRect) }
+    var clip: Clip?
 }
 
 enum KlyaksaPainter {
@@ -1057,12 +1151,19 @@ enum KlyaksaPainter {
         guard f.alpha > 0.01 else { return }
         var c = ctx
         c.opacity = Double(f.alpha)
-        if let (wh, side, edge) = f.clip {
+        switch f.clip {
+        case .wing(let wh, let side, let edge):
             // Ничего не рисуется в вырезе камеры и за краем острова; под островом — можно (капля на нити).
             var p = Path()
             p.addPath(UnevenRoundedRectangle(cornerRadii: .init(bottomTrailing: 10)).path(in: CGRect(x: -wh, y: -400, width: max(0, side), height: 400 + edge)))
             p.addRect(CGRect(x: -1000, y: edge, width: 2000, height: 1000))
             c.clip(to: p)
+        case .notch(let n):
+            var p = Path(CGRect(x: -1000, y: -1000, width: 2000, height: 2000))
+            p.addRect(n)
+            c.clip(to: p, style: FillStyle(eoFill: true))
+        case nil:
+            break
         }
         if let (a, b, w) = f.thread {
             c.fill(KGeo.thread(a, b, w, max(0.8, w * 0.55), sag: -1.5), with: .color(Color(hex: 0x23272F)))
@@ -1154,8 +1255,9 @@ enum KlyaksaRender {
                 let home = CGPoint(x: size.width * (left ? 0.34 : 0.66), y: 16 * k)
                 // Остров: вырез (тёмно-серым, чтобы было видно, что в нём ничего не рисуется) и крыло.
                 let notchX = left ? home.x + 23 * k : home.x - 23 * k - 185 * k
-                ctx.fill(Path(roundedRect: CGRect(x: left ? home.x - (f.clip?.1 ?? 46) * k + 23 * k : notchX, y: -20,
-                                                  width: 185 * k + (f.clip?.1 ?? 46) * k, height: 32 * k + 20), cornerRadius: 10 * k), with: .color(.black))
+                let side: CGFloat = { if case .wing(_, let s, _)? = f.clip { return s }; return 46 }()
+                ctx.fill(Path(roundedRect: CGRect(x: left ? home.x - side * k + 23 * k : notchX, y: -20,
+                                                  width: 185 * k + side * k, height: 32 * k + 20), cornerRadius: 10 * k), with: .color(.black))
                 ctx.fill(Path(CGRect(x: notchX, y: 0, width: 185 * k, height: 32 * k)), with: .color(Color(hex: 0x111111)))
                 var c = ctx
                 c.translateBy(x: home.x, y: home.y)

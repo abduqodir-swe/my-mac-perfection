@@ -209,7 +209,7 @@ import SwiftUI
         let was = place
         place = p
         switch p {
-        case .hidden:
+        case .hidden, .open:
             S.mo.t = 0
         case .under:
             if was == .hidden { S.mo.snap(0); S.y.snap(edge + 3); S.x.snap(0) }

@@ -85,7 +85,8 @@ enum BulkMood: String, CaseIterable, Identifiable {
 
 /// Где Бульк сейчас: в правом крыле, каплей под островом (крылья заняты событием) или спрятан.
 /// `shelf` — в полке, раскрытой перетаскиванием файла: маскот ловит файл.
-enum BulkPlace: Equatable { case wing, under, hidden, shelf }
+/// `open` — на полоске-лужице внизу открытого острова (только Клякса; остальные в нём прячутся).
+enum BulkPlace: Equatable { case wing, under, hidden, shelf, open }
 
 /// Что видно в острове — из этого мозг узнаёт события.
 struct BulkSnapshot: Equatable {
@@ -299,7 +300,7 @@ protocol MascotBrain: AnyObject {
         let was = place
         place = p
         switch p {
-        case .hidden:
+        case .hidden, .open:
             S.op.t = 0
         case .under:
             S.op.t = 1

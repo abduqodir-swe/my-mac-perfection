@@ -143,6 +143,10 @@ enum IslandContent: Equatable {
     @ObservationIgnored let blik = BlikBrain()
     @ObservationIgnored let mig = MigBrain()
     @ObservationIgnored let klyaksa = KlyaksaBrain()
+    /// Где вкладки открытого острова (в координатах острова) — Клякса показывает на них щупальцем.
+    @ObservationIgnored var tabFrames: [String: CGRect] = [:]
+    /// Вкладка, на которую Клякса сейчас показывает (подсвечивается).
+    var tourTab: String?
     /// Нажали кнопку предложения — убрать строку.
     @ObservationIgnored var dismissOffer: (() -> Void)?
     /// Главный, выбранный щелчком по пузырю (пока он активен).
@@ -251,7 +255,12 @@ enum IslandContent: Equatable {
     /// иначе над текстом висит пустая чёрная полоса высотой с менюбар.
     var bannerTop: CGFloat { geometry.hasNotch && !geometry.detached ? notch.height : 0 }
 
-    private var baseSize: CGSize { baseSize(for: content) }
+    private var baseSize: CGSize {
+        var s = baseSize(for: content)
+        // Клякса: внизу открытого острова — полоска-лужица, где она сидит.
+        if klyaksaFloorOn { s.height += Self.klyaksaFloor }
+        return s
+    }
 
     func baseSize(for content: IslandContent) -> CGSize {
         let w = notch.width, h = notch.height, top = bannerTop

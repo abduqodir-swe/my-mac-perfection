@@ -217,6 +217,12 @@ public final class NotchModule: Module {
         if arg.hasPrefix("mascot ") {
             // `mascot <состояние>` — реакция выбранного маскота на всех экранах; `mascot off` — вернуть к острову.
             let name = String(arg.dropFirst(7))
+            if name == "tour" {
+                // `mascot tour` — Клякса снова обойдёт вкладки при следующем раскрытии; раскрыть плеер.
+                for w in c.windows.values { w.model.klyaksa.toured = false }
+                c.window(for: screen)?.openPlayer()
+                return
+            }
             if name.hasPrefix("render") {
                 // `render [blik] [left|calm]` — раскадровка в $TMPDIR/bulk… или $TMPDIR/blik….
                 let calm = name.hasSuffix("calm"), left = name.hasSuffix("left")

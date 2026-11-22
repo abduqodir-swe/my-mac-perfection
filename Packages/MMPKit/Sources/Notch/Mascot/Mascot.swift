@@ -72,6 +72,13 @@ extension IslandModel {
         }
     }
 
+    static let klyaksaFloor: CGFloat = 26
+
+    /// Полоска-лужица внизу открытого острова (кроме полки, раскрытой перетаскиванием).
+    var klyaksaFloorOn: Bool {
+        mascotOn && MascotPrefs.kind == .klyaksa && content.isExpanded && !(content == .shelf && shelfByDrag)
+    }
+
     /// Крыло маскота в покое: Клякса, спрятавшись за камерой, оставляет остров почти по вырезу.
     var mascotIdleSide: CGFloat {
         MascotPrefs.kind == .klyaksa && klyaksa.peeking && !MascotPrefs.klyaksaAlways ? KlyaksaBrain.peekSide : Self.mascotSide
@@ -109,6 +116,7 @@ extension IslandModel {
     var mascotPlace: BulkPlace {
         guard mascotOn, visible else { return .hidden }
         if content == .shelf, shelfByDrag { return .shelf }
+        if content.isExpanded, MascotPrefs.kind == .klyaksa { return .open }
         switch content {
         case .idle: return .wing
         case .wings where mascotOwnsWings: return .wing
@@ -260,8 +268,9 @@ struct BulkLayer: View {
 struct KlyaksaLayer: View {
     let model: IslandModel
     let size: CGSize
+    let ear: CGFloat
 
-    static let canvas = CGSize(width: 260, height: 190)
+    static let canvas = CGSize(width: 260, height: 290)
     static let home = CGPoint(x: 130, y: 46)
 
     var body: some View {
@@ -292,6 +301,18 @@ struct KlyaksaLayer: View {
         b.top = -homeY
         b.wingHalf = half
         b.notchHalf = model.notch.width / 2
+        b.notchHeight = model.notch.height
+        b.openRight = size.width / 2 - dx
+        // Вкладки: из координат острова — в координаты дома (слева холст отзеркален).
+        let home = CGPoint(x: size.width / 2 + ear + (left ? -dx : dx), y: homeY)
+        b.tabsNow = { [weak model] in
+            guard let model, model.content.isExpanded else { return [] }
+            return model.tabFrames.sorted { $0.value.minX < $1.value.minX }.map { k, f in
+                let x = f.midX - home.x
+                return (k, CGPoint(x: left ? -x : x, y: f.midY - home.y))
+            }
+        }
+        b.onTour = { [weak model] key in model?.tourTab = key }
         let g = model.geometry
         b.homeOnScreen = CGPoint(x: g.notch.midX + (left ? -dx : dx), y: g.screenFrame.maxY - homeY)
     }

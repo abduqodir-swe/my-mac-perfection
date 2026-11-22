@@ -40,12 +40,13 @@ struct IslandRootView: View {
                 }
             }
             .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
+            .coordinateSpace(.named("island"))
             // Бульк: в правом крыле или каплей под островом; щелчки проходят насквозь.
             .overlay(alignment: .topTrailing) {
                 if model.mascotOn, MascotPrefs.kind != .klyaksa { BulkLayer(model: model, ear: ear, size: size) }
             }
             .overlay(alignment: .top) {
-                if model.mascotOn, MascotPrefs.kind == .klyaksa { KlyaksaLayer(model: model, size: size) }
+                if model.mascotOn, MascotPrefs.kind == .klyaksa { KlyaksaLayer(model: model, size: size, ear: ear) }
             }
             .contentShape(shape)
             .onTapGesture { model.onTap?() }

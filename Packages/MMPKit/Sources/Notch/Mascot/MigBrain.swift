@@ -283,7 +283,7 @@ import SwiftUI
         let was = place
         place = p
         switch p {
-        case .hidden:
+        case .hidden, .open:
             S.face.to(0)
         case .under:
             // Оба крыла заняты: глаза ныряют за камеру и выглядывают из капли-подбородка.

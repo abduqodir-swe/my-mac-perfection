@@ -103,6 +103,8 @@ struct BulkSnapshot: Equatable {
     var awake = false
     var dropArmed = false
     var hovering = false
+    /// Крыло напротив маскота свободно (там нет обложки, цифр, значка).
+    var sideFree = true
 
     /// Какое событие случилось между двумя снимками — одно на любого маскота.
     static func event(from old: BulkSnapshot, to snap: BulkSnapshot, idle: Bool) -> BulkMood? {

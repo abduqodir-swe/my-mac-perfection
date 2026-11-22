@@ -21,12 +21,13 @@ enum MascotPrefs {
 
 /// Кто живёт в острове.
 enum MascotKind: String, CaseIterable {
-    case bulk, blik
+    case bulk, blik, mig
 
     var title: String {
         switch self {
         case .bulk: "Бульк"
         case .blik: "Блик"
+        case .mig: "Миг"
         }
     }
 
@@ -34,6 +35,7 @@ enum MascotKind: String, CaseIterable {
         switch self {
         case .bulk: "Бульк — живая капля туши острова. Сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки"
         case .blik: "Блик — живой отблеск острова: пилюля тёплого света с козырьком-бликом. Козырёк становится эквалайзером, полосой таймера и загрузки"
+        case .mig: "Миг — живой вырез камеры: два глаза-капли в крыле. Говорит только глазами и знаками, глаза сами становятся эквалайзером и кольцом таймера"
         }
     }
 
@@ -41,6 +43,7 @@ enum MascotKind: String, CaseIterable {
         switch self {
         case .bulk: "drop.fill"
         case .blik: "sparkle"
+        case .mig: "eyes"
         }
     }
 }
@@ -54,7 +57,13 @@ extension IslandModel {
     static let mascotSide: CGFloat = 46
 
     /// Мозг выбранного персонажа.
-    var mascot: any MascotBrain { MascotPrefs.kind == .blik ? blik : bulk }
+    var mascot: any MascotBrain {
+        switch MascotPrefs.kind {
+        case .bulk: bulk
+        case .blik: blik
+        case .mig: mig
+        }
+    }
 
     /// Крылья, где событие показывает сам маскот, оставаясь в своём крыле: подключили наушники.
     /// Полоски громкости тогда нет — иначе она перекрывает его реакцию.
@@ -138,6 +147,7 @@ extension IslandModel {
         s.awake = IslandExtras.shared.currentLive != nil
         s.dropArmed = dropArmed
         s.hovering = hovering
+        s.sideFree = primary == nil
         return s
     }
 
@@ -153,7 +163,7 @@ extension IslandModel {
             guard known > 0, items.allSatisfy({ $0.total != nil }) else { return nil }
             return min(Double(items.reduce(Int64(0)) { $0 + $1.bytes }) / Double(known), 1)
         }
-        for b in [bulk, blik] as [any MascotBrain] {
+        for b in [bulk, blik, mig] as [any MascotBrain] {
             b.timerProgress = timerP
             b.downloadProgress = downloadP
         }
@@ -171,6 +181,7 @@ extension IslandModel {
             let l = CGFloat(max(b[0], b[1])), r = CGFloat(max(b[2], b[3]))
             return (min(1, 0.16 + l * 0.9), min(1, 0.16 + r * 0.9))
         }
+        mig.audio = bulk.audio
     }
 }
 
@@ -200,10 +211,13 @@ struct BulkLayer: View {
             : ear + model.mascotWing / 2
         // Слева — та же точка, отсчитанная от левого края острова.
         let fromRight = MascotPrefs.onLeft ? size.width + 2 * ear - fromEdge : fromEdge
+        // Мигу нужен центр острова (капля-подбородок под камерой) — отсчёт от его дома.
+        let _ = (model.mig.center = -(size.width / 2 - (fromEdge - ear)))
         Group {
             switch kind {
             case .bulk: BulkCanvas(brain: model.bulk, pixelScale: 1, size: Self.canvas, home: Self.home, paused: place == .hidden)
             case .blik: BlikCanvas(brain: model.blik, size: Self.canvas, home: Self.home, paused: place == .hidden)
+            case .mig: MigCanvas(brain: model.mig, size: Self.canvas, home: Self.home, paused: place == .hidden)
             }
         }
         .offset(x: Self.canvas.width - Self.home.x - fromRight, y: homeY - Self.home.y)
@@ -495,9 +509,11 @@ struct MascotSection: View {
                         IconTile("person.crop.circle", color: tint, size: 28)
                     } trailing: {
                         Picker("", selection: $kind) {
-                            ForEach(MascotKind.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                            ForEach(MascotKind.allCases, id: \.self) { k in
+                                Label(k.title, systemImage: k.symbol).tag(k.rawValue)
+                            }
                         }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
                     }
                     Row("Сторона", subtitle: "С какой стороны выреза живёт маскот. Обложка, время и проценты переезжают в крыло напротив") {
                         IconTile("arrow.left.and.right", color: tint, size: 28)

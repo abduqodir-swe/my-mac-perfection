@@ -102,6 +102,10 @@ enum DebugCommands {
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugEmoji(arg)
         case "menufile":
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugMenuFile(arg)
+        case "quitsim":
+            (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugQuitPress()
+        case "quithud":
+            (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugQuitHUD()
         case "newfile":
             // newfile <тип> <папка> — создать файл как из меню ⌥⌘N (без Finder)
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugNewFile(arg)

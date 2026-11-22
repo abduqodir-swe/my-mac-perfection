@@ -40,6 +40,10 @@ struct IslandRootView: View {
                 }
             }
             .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
+            // Бульк: в правом крыле или каплей под островом; щелчки проходят насквозь.
+            .overlay(alignment: .topTrailing) {
+                if model.mascotOn { BulkLayer(model: model, ear: ear, size: size) }
+            }
             .contentShape(shape)
             .onTapGesture { model.onTap?() }
             .keyframeAnimator(initialValue: Jelly(), trigger: model.jelly) { view, v in
@@ -101,6 +105,9 @@ struct IslandContentView: View {
         let _ = model.tick
         ZStack(alignment: .top) {
             switch model.content {
+            case .idle where model.mascotOn:
+                // С Бульком правое крыло — он сам; «что» и цифры — слева.
+                if model.primary != nil { MascotLeftWing(model: model).transition(.reveal) }
             case .idle:
                 switch model.primary {
                 case .agentWaiting?, .agentLive?:

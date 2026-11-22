@@ -136,6 +136,8 @@ enum IslandContent: Equatable {
     @ObservationIgnored weak var downloads: DownloadWatcher?
     @ObservationIgnored weak var calendar: IslandCalendar?
     @ObservationIgnored weak var agents: AgentTracker?
+    /// Маскот острова: свой мозг на каждом экране.
+    @ObservationIgnored let bulk = BulkBrain()
     /// Нажали кнопку предложения — убрать строку.
     @ObservationIgnored var dismissOffer: (() -> Void)?
     /// Главный, выбранный щелчком по пузырю (пока он активен).
@@ -203,7 +205,7 @@ enum IslandContent: Equatable {
         case .download: return w + 2 * Self.downloadSide
         case .music: return w + 2 * Self.liveSide
         case .extra: return w + 2 * Self.liveSide + 8
-        case .shelf: return w + 2 * Self.badgeSide
+        case .shelf: return w + 2 * (mascotOn ? Self.liveSide : Self.badgeSide)
         }
     }
 
@@ -254,6 +256,8 @@ enum IslandContent: Equatable {
                 let strip = stripWidth(p)
                 return CGSize(width: strip + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
+            // Бульк живёт в правом крыле: остров в покое чуть шире выреза.
+            if mascotOn { return CGSize(width: w + 2 * Self.mascotSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0)) }
             return hovering ? CGSize(width: w + 18, height: h + 4) : CGSize(width: w - 2, height: h - 1)
         case .wings(let wings):
             return CGSize(width: w + 2 * Self.side(for: wings), height: h + 4)
@@ -306,7 +310,7 @@ enum IslandContent: Equatable {
     /// Радиус нижних углов.
     var bottomRadius: CGFloat {
         switch content {
-        case .idle: ((agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
+        case .idle: ((agentLive || timerLive || downloadLive || live != nil || shelfCount > 0 || mascotOn) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: Radius.islandWings
         case .player, .shelf, .timer, .calendar, .extra, .home, .widget: Radius.islandExpanded
         case .chooser: 22
@@ -317,7 +321,7 @@ enum IslandContent: Equatable {
     var earRadius: CGFloat {
         if geometry.detached { return 0 }
         return switch content {
-        case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0) ? 6 : 0, 8 * min(pull, 1))
+        case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0 || mascotOn) ? 6 : 0, 8 * min(pull, 1))
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: 7
         case .player, .shelf, .timer, .calendar, .extra, .home, .widget: 14
         case .chooser: 10

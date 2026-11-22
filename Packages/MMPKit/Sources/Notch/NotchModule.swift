@@ -214,6 +214,20 @@ public final class NotchModule: Module {
             screen = NSScreen.screens.first { IslandGeometry(screen: $0).isVirtual }
         }
         let tint = ModuleColor.notch.color
+        if arg.hasPrefix("mascot ") {
+            // `mascot <состояние>` — реакция Булька на всех экранах; `mascot off` — вернуть к острову.
+            let name = String(arg.dropFirst(7))
+            if name.hasPrefix("render") {
+                let calm = name.hasSuffix("calm")
+                BulkRender.sheet(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(calm ? "bulk-calm" : "bulk"), calm: calm)
+                return
+            }
+            for w in c.windows.values {
+                if name == "off" { w.model.bulk.manual = nil; w.model.bulk.observe(w.model.mascotSnapshot) }
+                else if let m = BulkMood(rawValue: name) { w.model.bulk.preview(m) }
+            }
+            return
+        }
         switch arg {
         case "volume": c.show(.wings(Wings(symbol: "speaker.wave.2.fill", tint: tint, leading: nil, trailing: .meter(0.6))), on: screen, for: 4)
         case "charge": c.show(.wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: "Заряд", trailing: .text("82%"))), on: screen, for: 4)
@@ -433,6 +447,7 @@ struct NotchSettings: View {
                 .scrollDisabled(true)
                 .frame(height: CGFloat(order.count) * 34 + 8)
             }
+            MascotSection(onChange: { module.islandPrefsChanged() })
             styleSection
             widgetsSection
             Card {

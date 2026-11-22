@@ -79,6 +79,9 @@ public final class MacFixesModule: Module {
         catch { Log.logger("macfixes").notice("menufile: ошибка \(error.localizedDescription, privacy: .public)") }
     }
 
+    public func debugQuitHUD() { quitGuard.debugHUD() }
+    public func debugQuitPress() { quitGuard.debugPress() }
+
     /// Самопроверка: emoji <запрос> — что найдётся.
     public func debugEmoji(_ q: String) {
         let r = EmojiIndex.search(q, recent: [])

@@ -109,6 +109,24 @@ final class QuitGuard {
         return .swallow
     }
 
+    /// Самопроверка: показать подсказку «нажми ещё раз», не нажимая ⌘Q.
+    func debugHUD() {
+        hud.showHint(key: "⌘Q", text: "Нажми ещё раз, чтобы закрыть «Проверка»", icon: NSApp.applicationIconImage)
+    }
+
+    /// Самопроверка пути ⌘Q без отправки в систему: нажатие и отпускание через 0,5 с (раньше, чем удержание закроет).
+    func debugPress() {
+        let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(Key.q), keyDown: true)!
+        down.flags = .maskCommand
+        let d = handle(.keyDown, down)
+        log.notice("quitsim: нажатие → \(d == .swallow ? "проглочено" : "пропущено", privacy: .public)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(Key.q), keyDown: false)!
+            up.flags = .maskCommand
+            _ = self?.handle(.keyUp, up)
+        }
+    }
+
     private func complete(isQuit: Bool, app: NSRunningApplication) {
         Haptics.tap()
         hud.done()

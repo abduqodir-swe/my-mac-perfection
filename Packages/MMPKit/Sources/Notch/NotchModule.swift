@@ -226,9 +226,10 @@ public final class NotchModule: Module {
                 return
             }
             for w in c.windows.values {
-                let brain = w.model.mascot
-                if name == "off" { brain.manual = nil; brain.observe(w.model.mascotSnapshot) }
-                else if let m = BulkMood(rawValue: name) { brain.preview(m) }
+                if name == "off" {
+                    // Сбрасываем показ у всех персонажей — иначе невыбранный останется в превью.
+                    for brain in [w.model.bulk, w.model.blik] as [any MascotBrain] { brain.manual = nil; brain.observe(w.model.mascotSnapshot) }
+                } else if let m = BulkMood(rawValue: name) { w.model.mascot.preview(m) }
             }
             return
         }

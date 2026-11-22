@@ -215,17 +215,20 @@ public final class NotchModule: Module {
         }
         let tint = ModuleColor.notch.color
         if arg.hasPrefix("mascot ") {
-            // `mascot <состояние>` — реакция Булька на всех экранах; `mascot off` — вернуть к острову.
+            // `mascot <состояние>` — реакция выбранного маскота на всех экранах; `mascot off` — вернуть к острову.
             let name = String(arg.dropFirst(7))
             if name.hasPrefix("render") {
-                let calm = name.hasSuffix("calm"), left = name.hasSuffix("left")
-                BulkRender.sheet(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(calm ? "bulk-calm" : left ? "bulk-left" : "bulk"),
-                                 calm: calm, left: left)
+                // `render [blik] [left|calm]` — раскадровка в $TMPDIR/bulk… или $TMPDIR/blik….
+                let calm = name.hasSuffix("calm"), left = name.hasSuffix("left"), blik = name.contains("blik")
+                let dir = URL(fileURLWithPath: NSTemporaryDirectory())
+                    .appendingPathComponent((blik ? "blik" : "bulk") + (calm ? "-calm" : left ? "-left" : ""))
+                if blik { BlikRender.sheet(to: dir, calm: calm, left: left) } else { BulkRender.sheet(to: dir, calm: calm, left: left) }
                 return
             }
             for w in c.windows.values {
-                if name == "off" { w.model.bulk.manual = nil; w.model.bulk.observe(w.model.mascotSnapshot) }
-                else if let m = BulkMood(rawValue: name) { w.model.bulk.preview(m) }
+                let brain = w.model.mascot
+                if name == "off" { brain.manual = nil; brain.observe(w.model.mascotSnapshot) }
+                else if let m = BulkMood(rawValue: name) { brain.preview(m) }
             }
             return
         }

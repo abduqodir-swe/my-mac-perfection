@@ -7,6 +7,7 @@ enum MascotPrefs {
     static let enabledKey = "module.notch.mascot"
     static let levelKey = "module.notch.mascotLevel"
     static let sideKey = "module.notch.mascotSide"
+    static let kindKey = "module.notch.mascotKind"
 
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     /// 0 — тихо, 1 — обычно, 2 — живо.
@@ -15,6 +16,33 @@ enum MascotPrefs {
     /// Маскот живёт слева от выреза (иначе — справа). Общая настройка для любого персонажа.
     static var onLeft: Bool { UserDefaults.standard.string(forKey: sideKey) == "left" }
     static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var kind: MascotKind { MascotKind(rawValue: UserDefaults.standard.string(forKey: kindKey) ?? "") ?? .bulk }
+}
+
+/// Кто живёт в острове.
+enum MascotKind: String, CaseIterable {
+    case bulk, blik
+
+    var title: String {
+        switch self {
+        case .bulk: "Бульк"
+        case .blik: "Блик"
+        }
+    }
+
+    var about: String {
+        switch self {
+        case .bulk: "Бульк — живая капля туши острова. Сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки"
+        case .blik: "Блик — живой отблеск острова: пилюля тёплого света с козырьком-бликом. Козырёк становится эквалайзером, полосой таймера и загрузки"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .bulk: "drop.fill"
+        case .blik: "sparkle"
+        }
+    }
 }
 
 // MARK: - Остров
@@ -24,6 +52,9 @@ extension IslandModel {
     var mascotOn: Bool { MascotPrefs.enabled && geometry.hasNotch && !geometry.detached }
 
     static let mascotSide: CGFloat = 46
+
+    /// Мозг выбранного персонажа.
+    var mascot: any MascotBrain { MascotPrefs.kind == .blik ? blik : bulk }
 
     /// Ширина правого крыла, где сидит Бульк, пока остров закрыт.
     var mascotWing: CGFloat {
@@ -103,15 +134,28 @@ extension IslandModel {
 
     /// Подключает к мозгу живые источники (кольцо таймера, уровень загрузки, звук).
     func wireMascot() {
-        bulk.timerProgress = { [weak self] in
+        let timerP: () -> Double? = { [weak self] in
             guard let t = self?.timer, t.isActive, t.state != .finished else { return nil }
             return t.progress(at: Date())
         }
-        bulk.downloadProgress = { [weak self] in
+        let downloadP: () -> Double? = { [weak self] in
             let items = self?.downloads?.active ?? []
             let known = items.compactMap(\.total).reduce(Int64(0), +)
             guard known > 0, items.allSatisfy({ $0.total != nil }) else { return nil }
             return min(Double(items.reduce(Int64(0)) { $0 + $1.bytes }) / Double(known), 1)
+        }
+        for b in [bulk, blik] as [any MascotBrain] {
+            b.timerProgress = timerP
+            b.downloadProgress = downloadP
+        }
+        blik.bars = {
+            // Полосы звука сводятся к четырём полоскам козырька.
+            guard let b = AudioLevels.shared.current(), b.count >= 4 else { return nil }
+            let n = b.count / 4
+            return (0..<4).map { i in
+                let v = CGFloat(b[(i * n)..<((i + 1) * n)].max() ?? 0)
+                return min(1, 0.12 + v * 0.95)
+            }
         }
         bulk.audio = {
             guard let b = AudioLevels.shared.current(), b.count >= 4 else { return nil }
@@ -134,31 +178,37 @@ struct BulkLayer: View {
     var body: some View {
         let _ = model.tick
         // Сторону и силу реакций меняют в настройках — подхватываем при каждом обновлении острова.
-        let _ = (model.bulk.mirrored = MascotPrefs.onLeft, model.bulk.amp = MascotPrefs.amp)
+        let kind = MascotPrefs.kind
+        let brain = model.mascot
+        let homeY = model.notch.height / 2
+        // Персонажа, сторону и силу реакций меняют в настройках — подхватываем при каждом обновлении острова.
+        let _ = configure(brain, homeY: homeY)
         let snap = model.mascotSnapshot
         let place = snap.place
-        let homeY = model.notch.height / 2
-        let fromEdge: CGFloat = place == .under ? ear + 44 : ear + model.mascotWing / 2
+        // Бульк каплей свисает ближе к краю; Блик выглядывает из-под острова там же, где живёт в крыле.
+        let fromEdge: CGFloat = place == .under
+            ? (kind == .bulk ? ear + 44 : ear + IslandModel.mascotSide / 2)
+            : ear + model.mascotWing / 2
         // Слева — та же точка, отсчитанная от левого края острова.
         let fromRight = MascotPrefs.onLeft ? size.width + 2 * ear - fromEdge : fromEdge
-        BulkCanvas(brain: model.bulk, pixelScale: 1, size: Self.canvas, home: Self.home, paused: place == .hidden)
-            .offset(x: Self.canvas.width - Self.home.x - fromRight, y: homeY - Self.home.y)
-            .allowsHitTesting(false)
-            .onAppear {
-                model.wireMascot()
-                model.bulk.edge = size.height - homeY
-                model.bulk.calm = MascotPrefs.calm
-                model.bulk.amp = MascotPrefs.amp
-                model.bulk.mirrored = MascotPrefs.onLeft
+        Group {
+            switch kind {
+            case .bulk: BulkCanvas(brain: model.bulk, pixelScale: 1, size: Self.canvas, home: Self.home, paused: place == .hidden)
+            case .blik: BlikCanvas(brain: model.blik, size: Self.canvas, home: Self.home, paused: place == .hidden)
             }
-            .onChange(of: snap, initial: true) { _, s in
-                model.bulk.calm = MascotPrefs.calm
-                model.bulk.amp = MascotPrefs.amp
-                model.bulk.mirrored = MascotPrefs.onLeft
-                model.bulk.edge = size.height - homeY
-                model.bulk.observe(s)
-            }
-            .onChange(of: size.height) { _, h in model.bulk.edge = h - homeY }
+        }
+        .offset(x: Self.canvas.width - Self.home.x - fromRight, y: homeY - Self.home.y)
+        .allowsHitTesting(false)
+        .onAppear { model.wireMascot() }
+        .onChange(of: snap, initial: true) { _, s in brain.observe(s) }
+        .onChange(of: kind) { _, _ in model.mascot.observe(snap) }
+    }
+
+    private func configure(_ brain: any MascotBrain, homeY: CGFloat) {
+        brain.calm = MascotPrefs.calm
+        brain.amp = MascotPrefs.amp
+        brain.mirrored = MascotPrefs.onLeft
+        brain.edge = size.height - homeY
     }
 }
 
@@ -418,18 +468,28 @@ struct MascotSection: View {
     @AppStorage(MascotPrefs.enabledKey) private var enabled = true
     @AppStorage(MascotPrefs.levelKey) private var level = 1
     @AppStorage(MascotPrefs.sideKey) private var side = "right"
+    @AppStorage(MascotPrefs.kindKey) private var kind = MascotKind.bulk.rawValue
 
     var body: some View {
         let tint = ModuleColor.notch.color
         VStack(alignment: .leading, spacing: Spacing.xs) {
             SectionLabel("Маскот")
             Card {
-                Row("Маскот в острове", subtitle: "Бульк — живая капля туши острова. Сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки") {
-                    IconTile("drop.fill", color: tint, size: 28)
+                let who = MascotKind(rawValue: kind) ?? .bulk
+                Row("Маскот в острове", subtitle: who.about) {
+                    IconTile(who.symbol, color: tint, size: 28)
                 } trailing: {
                     Toggle("", isOn: $enabled).toggleStyle(.switch).labelsHidden()
                 }
                 if enabled {
+                    Row("Персонаж", subtitle: "Кто живёт в острове. Реакции на события у всех одни и те же, но каждый показывает их по-своему") {
+                        IconTile("person.crop.circle", color: tint, size: 28)
+                    } trailing: {
+                        Picker("", selection: $kind) {
+                            ForEach(MascotKind.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }
                     Row("Сторона", subtitle: "С какой стороны выреза живёт маскот. Обложка, время и проценты переезжают в крыло напротив") {
                         IconTile("arrow.left.and.right", color: tint, size: 28)
                     } trailing: {
@@ -452,6 +512,7 @@ struct MascotSection: View {
             .onChange(of: enabled) { _, _ in onChange() }
             .onChange(of: level) { _, _ in onChange() }
             .onChange(of: side) { _, _ in onChange() }
+            .onChange(of: kind) { _, _ in onChange() }
         }
     }
 }

@@ -138,6 +138,7 @@ enum IslandContent: Equatable {
     @ObservationIgnored weak var agents: AgentTracker?
     /// Маскот острова: свой мозг на каждом экране.
     @ObservationIgnored let bulk = BulkBrain()
+    @ObservationIgnored let blik = BlikBrain()
     /// Нажали кнопку предложения — убрать строку.
     @ObservationIgnored var dismissOffer: (() -> Void)?
     /// Главный, выбранный щелчком по пузырю (пока он активен).

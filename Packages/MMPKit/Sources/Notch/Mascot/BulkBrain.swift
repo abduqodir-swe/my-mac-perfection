@@ -103,11 +103,38 @@ struct BulkSnapshot: Equatable {
     var awake = false
     var dropArmed = false
     var hovering = false
+
+    /// Какое событие случилось между двумя снимками — одно на любого маскота.
+    static func event(from old: BulkSnapshot, to snap: BulkSnapshot, idle: Bool) -> BulkMood? {
+        if let r = snap.reaction, snap.contentKey != old.contentKey { return r }
+        if snap.musicPlaying != old.musicPlaying, snap.hasPlayer, old.hasPlayer, !snap.musicPlaying { return .pause }
+        if snap.musicPlaying, old.musicPlaying, snap.trackKey != old.trackKey, !old.trackKey.isEmpty { return .next }
+        if snap.timerFinished, !old.timerFinished { return .timeUp }
+        if snap.timerBreak, !old.timerBreak { return .breakTime }
+        if snap.shelfCount > old.shelfCount { return .shelf }
+        if snap.dropArmed, !old.dropArmed { return .drag }
+        if snap.awake, !old.awake { return .awake }
+        if snap.hovering, !old.hovering, snap.place == .wing, idle { return .hover }
+        return nil
+    }
+}
+
+/// Общий вход для любого маскота: остров кормит его снимками, вид шагает его часы.
+protocol MascotBrain: AnyObject {
+    var manual: BulkMood? { get set }
+    var mirrored: Bool { get set }
+    var calm: Bool { get set }
+    var amp: CGFloat { get set }
+    var edge: CGFloat { get set }
+    var timerProgress: (() -> Double?)? { get set }
+    var downloadProgress: (() -> Double?)? { get set }
+    func observe(_ snap: BulkSnapshot)
+    func preview(_ m: BulkMood)
 }
 
 /// Мозг Булька: одна пружина на канал, сценарные «удары» в очереди по тем же часам, что двигают пружины.
 /// Шагается из `TimelineView` вида; неявных анимаций SwiftUI на персонаже нет.
-@Observable final class BulkBrain {
+@Observable final class BulkBrain: MascotBrain {
     /// Нужны ли частые кадры (идёт реакция или пружины ещё не успокоились). Вид меняет частоту по нему.
     private(set) var active = true
 
@@ -244,26 +271,7 @@ struct BulkSnapshot: Equatable {
         lastSnap = snap
         if snap.place != place { setPlace(snap.place) }
         base = snap.base == .idle && away ? .away : snap.base
-        // События — по разнице с прошлым снимком.
-        if let r = snap.reaction, snap.contentKey != old.contentKey {
-            react(r)
-        } else if snap.musicPlaying != old.musicPlaying, snap.hasPlayer, old.hasPlayer, !snap.musicPlaying {
-            react(.pause)
-        } else if snap.musicPlaying, old.musicPlaying, snap.trackKey != old.trackKey, !old.trackKey.isEmpty {
-            react(.next)
-        } else if snap.timerFinished, !old.timerFinished {
-            react(.timeUp)
-        } else if snap.timerBreak, !old.timerBreak {
-            react(.breakTime)
-        } else if snap.shelfCount > old.shelfCount {
-            react(.shelf)
-        } else if snap.dropArmed, !old.dropArmed {
-            react(.drag)
-        } else if snap.awake, !old.awake {
-            react(.awake)
-        } else if snap.hovering, !old.hovering, snap.place == .wing, mood == .idle {
-            react(.hover)
-        }
+        if let e = BulkSnapshot.event(from: old, to: snap, idle: mood == .idle) { react(e) }
         if reactionEnd == nil, mood != base { enter(base) }
         active = true
     }

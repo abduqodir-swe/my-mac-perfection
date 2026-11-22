@@ -42,8 +42,8 @@ import SwiftUI
         var L = Eye(x: -7, k: 150, d: 15), R = Eye(x: 7, k: 170, d: 16)
         var gx = Spring(0, 150, 17), gy = Spring(0, 150, 17), chin = Spring(0, 210, 15), ringA = Spring(0, 120, 20)
         var mo = Spring(0, 240, 18), mA = Spring(0, 200, 22), mw = Spring(4, 220, 18), mc = Spring(0, 220, 18)
-        var face = Spring(1, 320, 36), ph = Spring(0, 190, 15)
-        static let solo: [WritableKeyPath<Rig, Spring>] = [\.gx, \.gy, \.chin, \.ringA, \.mo, \.mA, \.mw, \.mc, \.face, \.ph]
+        var face = Spring(1, 320, 36), ph = Spring(0, 190, 15), arm = Spring(0, 120, 14)
+        static let solo: [WritableKeyPath<Rig, Spring>] = [\.gx, \.gy, \.chin, \.ringA, \.mo, \.mA, \.mw, \.mc, \.face, \.ph, \.arm]
         static let all: [WritableKeyPath<Rig, Spring>] = solo + Eye.all.map { (\Rig.L).appending(path: $0) } + Eye.all.map { (\Rig.R).appending(path: $0) }
     }
 
@@ -177,7 +177,7 @@ import SwiftUI
 
     private func smile(_ s: CGFloat, sides: [Int] = [0, 1]) { eyes(sides) { $0.sm.to(s) } }
 
-    private var stdSize: (CGFloat, CGFloat) { place == .under ? (5.6, 10.4) : (7, 13) }
+    private var stdSize: (CGFloat, CGFloat) { place == .under ? (5.6, 10.4) : place == .shelf ? (9, 16) : (7, 13) }
 
     private func lay(_ s: Slot, k: CGFloat = 150, d: CGFloat = 15) {
         slot = s
@@ -190,7 +190,7 @@ import SwiftUI
     private func applySlot() {
         let c = center
         let (l, r, y): (CGFloat, CGFloat, CGFloat) = switch slot {
-        case .rest: (-7, 7, 0)
+        case .rest: place == .shelf ? (-9, 9, 0) : (-7, 7, 0)
         case .ring: (-9, 9, 0)
         case .tuck: (-27, -17, 0)
         case .leftWing: (2 * c - 7, 2 * c + 7, 0)
@@ -293,7 +293,7 @@ import SwiftUI
             S.chin.to(baseChin)
             let (w, h) = stdSize
             size(w, h)
-        case .wing:
+        case .wing, .shelf:
             if was == .hidden { S.face.snap(0) }
             S.face.to(1)
             lay(.rest, k: 120, d: 14)
@@ -342,7 +342,7 @@ import SwiftUI
         glyphs = [nil, nil]; S.L.pop.snap(1); S.R.pop.snap(1)
         gazeT = nil; fileAt = nil; nextKnock = .infinity; nextZ = .infinity; sh0 = -100; kn = -100; nod0 = -100
         blinkOK = true; blinkMul = 1
-        S.ringA.to(0); S.mo.to(0); S.mA.to(0); S.mc.to(0); S.mw.to(4); S.ph.to(0); S.chin.to(baseChin)
+        S.ringA.to(0); S.mo.to(0); S.mA.to(0); S.mc.to(0); S.mw.to(4); S.ph.to(0); S.arm.to(0); S.chin.to(baseChin)
         if place != .hidden { S.face.to(1) }
         lay(baseSlot)
         let (w, h) = stdSize
@@ -430,6 +430,23 @@ import SwiftUI
             glyph([0, 1], .check, at: 0.5); glyph([0, 1], nil, at: 1.7)
             at(1.8) { $0.smile(0.9) }
             at(3.0) { $0.smile(0) }
+        case .drag where place == .shelf:
+            // В полке: смотрит на файл и открывает рот «о» — сейчас поймает.
+            size(w * 1.1, h * 1.08); gazeT = CGPoint(x: -2.6, y: 1.2)
+            S.mA.to(1); S.mo.to(0.9); S.mw.to(6)
+        case .shelf where place == .shelf:
+            // В полке: две капли-ручки тянутся к брошенному файлу, хватают, тянут к себе — и Миг его глотает.
+            size(w * 1.1, h * 1.08); gazeT = CGPoint(x: -2.6, y: 1.2)
+            S.mA.to(1); S.mo.to(0.9); S.mw.to(6)
+            fileAt = T
+            at(0.15) { $0.S.arm.to(1, 140, 15) }
+            at(0.6) { b in b.S.arm.to(0, 60, 12); b.gazeT = CGPoint(x: -1.2, y: 1.6) }
+            at(1.3) { b in
+                b.S.mo.to(0); b.S.mc.to(3); b.kick(\.L.y, 35); b.kick(\.R.y, 35)
+                b.size(w, h); b.smile(0.9); b.gazeT = nil; b.sparks(3)
+            }
+            at(1.8) { $0.S.mA.to(0) }
+            at(2.4) { $0.smile(0) }
         case .drag:
             // Файл тащат к острову: следит за ним, выпускает каплю-подбородок с «о».
             size(w * 1.14, h * 1.15); gazeT = CGPoint(x: -1.5, y: 2.2)
@@ -625,7 +642,7 @@ import SwiftUI
         default:
             break
         }
-        if fileAt.map({ T - $0 > 1.2 }) == true { fileAt = nil }
+        if fileAt.map({ T - $0 > (place == .shelf ? 1.6 : 1.2) }) == true { fileAt = nil }
     }
 
     /// Взгляд на кадр: круг агента, цель сценки или прямо.
@@ -726,7 +743,21 @@ import SwiftUI
     // MARK: Поза
 
     /// Файл, который капля-подбородок «глотает»: где, масштаб, прозрачность.
+    /// Где лежит брошенный в полку файл (от дома Мига) и куда тянутся ручки.
+    static let shelfDrop = CGPoint(x: -56, y: 14)
+    static let armBase = [CGPoint(x: -4, y: 11), CGPoint(x: 4, y: 11)]
+
     func file() -> (CGPoint, CGFloat, CGFloat)? {
+        if place == .shelf {
+            // Лежит, пока ручки не схватят; потом едет на их кончиках и исчезает во рту.
+            guard let a = fileAt.map({ T - $0 }), a < 1.5 else { return nil }
+            let start = Self.shelfDrop
+            if a < 0.6 { return (start, 1, min(1, CGFloat(a) / 0.12)) }
+            let k = BlikGeometry.clamp(S.arm.v, 0, 1)
+            let base = CGPoint(x: 0, y: 12)
+            let p = CGPoint(x: base.x + (start.x - base.x) * k, y: base.y + (start.y - base.y) * k)
+            return (p, 0.35 + 0.65 * k, k > 0.06 ? 1 : k / 0.06)
+        }
         guard let a = fileAt.map({ T - $0 }), a < 1.1 else { return nil }
         let e = CGFloat(1 - pow(1 - min(1, a / 0.9), 3))
         let top = edge + max(0, S.chin.v) * 0.5
@@ -747,6 +778,9 @@ import SwiftUI
         f.ringAlpha = S.ringA.v
         f.mouthW = S.mw.v; f.mouthC = S.mc.v; f.mouthO = S.mo.v; f.mouthA = S.mA.v
         f.phones = S.ph.v
+        f.arm = BlikGeometry.clamp(S.arm.v, 0, 1.1)
+        f.armTarget = Self.shelfDrop
+        if place == .shelf { f.mouthAt = CGPoint(x: 0, y: 15) }
         f.particles = particles
         f.file = file()
         for (i, e) in [S.L, S.R].enumerated() {

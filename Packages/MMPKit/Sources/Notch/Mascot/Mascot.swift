@@ -96,6 +96,7 @@ extension IslandModel {
     /// Где Бульк: в крыле, каплей под островом (крылья заняты событием) или спрятан.
     var mascotPlace: BulkPlace {
         guard mascotOn, visible else { return .hidden }
+        if content == .shelf, shelfByDrag { return .shelf }
         switch content {
         case .idle: return .wing
         case .wings where mascotOwnsWings: return .wing
@@ -200,15 +201,19 @@ struct BulkLayer: View {
         // Сторону и силу реакций меняют в настройках — подхватываем при каждом обновлении острова.
         let kind = MascotPrefs.kind
         let brain = model.mascot
-        let homeY = model.notch.height / 2
+        let shelfPlace = model.mascotPlace == .shelf
+        // В полке маскот сидит у правого края ряда файлов, иначе — посередине высоты выреза.
+        let homeY = shelfPlace ? model.notch.height + 54 : model.notch.height / 2
         // Персонажа, сторону и силу реакций меняют в настройках — подхватываем при каждом обновлении острова.
         let _ = configure(brain, homeY: homeY)
         let snap = model.mascotSnapshot
         let place = snap.place
         // Бульк каплей свисает ближе к краю; Блик выглядывает из-под острова там же, где живёт в крыле.
-        let fromEdge: CGFloat = place == .under
-            ? (kind == .bulk ? ear + 44 : ear + IslandModel.mascotSide / 2)
-            : ear + model.mascotWing / 2
+        let fromEdge: CGFloat = switch place {
+        case .under: kind == .bulk ? ear + 44 : ear + IslandModel.mascotSide / 2
+        case .shelf: ear + 46
+        default: ear + model.mascotWing / 2
+        }
         // Слева — та же точка, отсчитанная от левого края острова.
         let fromRight = MascotPrefs.onLeft ? size.width + 2 * ear - fromEdge : fromEdge
         // Мигу нужен центр острова (капля-подбородок под камерой) — отсчёт от его дома.
@@ -396,6 +401,18 @@ enum BulkFXPainter {
                 ctx.fill(f.sheet, with: .color(Color(hex: 0xEEF1F7)))
                 ctx.fill(f.fold, with: .color(Color(hex: 0xC3CAD8)))
                 ctx.stroke(f.lines, with: .color(Color(hex: 0x9AA3B5)), lineWidth: 0.6 * s)
+            case .fileGrab:
+                // Файл слева: лежит, его подхватывают и тянут в рот.
+                guard a < 1 else { continue }
+                let u = max(0, (a - 0.5) / 0.4), e = 1 - pow(1 - min(1, u), 3)
+                let x = BulkGeometry.lerp(-34, -2, e), y = BulkGeometry.lerp(4, 1, e)
+                let s = BulkGeometry.lerp(1.6, 0.4, e)
+                var c = ctx
+                c.opacity = a < 0.1 ? a / 0.1 : (u > 0.8 ? max(0, 1 - (u - 0.8) / 0.2) : 1)
+                let f = BulkGeometry.file(x: x, y: y, s: s)
+                c.fill(f.sheet, with: .color(Color(hex: 0xEEF1F7)))
+                c.fill(f.fold, with: .color(Color(hex: 0xC3CAD8)))
+                c.stroke(f.lines, with: .color(Color(hex: 0x9AA3B5)), lineWidth: 0.6 * s)
             case .ripple:
                 break
             }

@@ -187,6 +187,8 @@ enum IslandContent: Equatable {
     var timerLive: Bool { geometry.hasNotch && (timer?.isActive ?? false) }
     /// Над островом тянут файл: полка показывает рамку и слот «ещё».
     var dropArmed = false
+    /// Полку раскрыло перетаскивание файла — маскот сидит в ней и ловит файл.
+    var shelfByDrag = false
     /// Последняя открытая вкладка — с неё открывается остров по клику.
     var lastTab: IslandContent = .player
 

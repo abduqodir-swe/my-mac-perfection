@@ -84,7 +84,8 @@ enum BulkMood: String, CaseIterable, Identifiable {
 }
 
 /// Где Бульк сейчас: в правом крыле, каплей под островом (крылья заняты событием) или спрятан.
-enum BulkPlace: Equatable { case wing, under, hidden }
+/// `shelf` — в полке, раскрытой перетаскиванием файла: маскот ловит файл.
+enum BulkPlace: Equatable { case wing, under, hidden, shelf }
 
 /// Что видно в острове — из этого мозг узнаёт события.
 struct BulkSnapshot: Equatable {
@@ -304,7 +305,7 @@ protocol MascotBrain: AnyObject {
             S.op.t = 1
             if was == .hidden { S.op.snap(1) }
             _ = toDrop(12)
-        case .wing:
+        case .wing, .shelf:
             if was == .hidden {
                 snapBead()
                 S.op.snap(0); S.op.t = 1
@@ -320,6 +321,8 @@ protocol MascotBrain: AnyObject {
 
     @discardableResult
     private func toDrop(_ depth: CGFloat) -> Bool {
+        // В полке края острова рядом нет — каплей не свисаем.
+        if place == .shelf { return false }
         if calm, place != .under { pulse(2); return false }
         if mode == .drop { S.y.t = edge + depth; return true }
         S.sy.t = 0.55; S.sx.t = 1.22; S.open.t = 0.15; S.y.t = 3
@@ -467,7 +470,25 @@ protocol MascotBrain: AnyObject {
             // Файл тянут к острову: глаза следят, тело тянется к нему.
             toBead()
             eye = .wide; S.lx.t = 0.5; S.ly.t = 1; S.sy.t = 1.12; S.sx.t = 0.92; S.y.t = mode == .bead ? 1.5 : S.y.t
-            S.pR.t = 0.5; S.aR.t = 50
+            if place == .shelf {
+                // В полке файл слева — туда и тянется.
+                S.lx.t = -0.8; S.ly.t = 0.5; S.pL.t = 0.55; S.aL.t = 30
+            } else {
+                S.pR.t = 0.5; S.aR.t = 50
+            }
+        case .shelf where place == .shelf:
+            // В полке: ложноножка подхватывает файл слева, Бульк его проглатывает.
+            eye = .wide; S.lx.t = -0.9; S.ly.t = 0.4
+            if calm { pulse(1); eye = .happy; accent = .mint; break }
+            fx.shot(.fileGrab, at: T)
+            S.pL.t = 0.95; S.aL.t = 22; S.tilt.t = -6
+            at(0.55) { b in b.S.pL.t = 0.4; b.S.aL.t = -5; b.S.sx.t = 1.14; b.S.sy.t = 0.9; b.S.lx.t = -0.3 }
+            at(0.85) { b in
+                b.S.pL.t = 0; b.S.sx.t = 0.88; b.S.sy.t = 1.16; b.S.tilt.t = 0; b.kick(\.sy, 3)
+                b.eye = .happy; b.S.lx.t = 0; b.S.ly.t = 0
+            }
+            at(1.2) { b in b.S.sx.t = 1; b.S.sy.t = 1; b.accent = .mint; b.S.glow.t = 0.9; b.S.blush.t = 0.45 }
+            at(2.3) { b in b.eye = .open; b.S.blush.t = 0; b.S.glow.t = 0.55; b.accent = .eye }
         case .shelf:
             eye = .wide; S.lx.t = 0.3; S.ly.t = 0.9
             if calm { pulse(1); eye = .happy; accent = .mint; break }
@@ -864,7 +885,7 @@ protocol MascotBrain: AnyObject {
 /// Мелкие эффекты: петли (ноты, «z», пузырьки, лучи, «!», пот, кружка) и разовые (слеза, искры, брызги, капля, волна, файл).
 struct BulkFX {
     enum Loop: Hashable { case notes, zzz, bubbles, rays, excl, sweat, mug }
-    enum Shot: Hashable { case tear, sparks, splash, fallDrop, ripple, fileIn }
+    enum Shot: Hashable { case tear, sparks, splash, fallDrop, ripple, fileIn, fileGrab }
 
     private(set) var loops: Set<Loop> = []
     private(set) var shots: [(Shot, Double)] = []

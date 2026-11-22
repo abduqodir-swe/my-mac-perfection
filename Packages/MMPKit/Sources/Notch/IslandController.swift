@@ -326,6 +326,7 @@ final class IslandWindow {
             ShelfDrop.log.info("Файл тянут к острову: открываю полку")
             open(.shelf)
             openedByDrag = true
+            model.shelfByDrag = true
             Haptics.tap()
         }
         if !model.dropArmed { model.dropArmed = true }
@@ -337,8 +338,11 @@ final class IslandWindow {
         model.dropArmed = false
         guard openedByDrag else { return }
         openedByDrag = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-            guard let self, self.model.content == .shelf, !self.model.hovering else { return }
+        // С маскотом полка держится дольше — он успевает поймать файл.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (model.mascotOn ? 2.8 : 0.9)) { [weak self] in
+            guard let self else { return }
+            self.model.shelfByDrag = false
+            guard self.model.content == .shelf, !self.model.hovering else { return }
             self.closeExpanded()
         }
     }

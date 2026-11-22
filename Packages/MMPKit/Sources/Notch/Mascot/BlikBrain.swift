@@ -216,7 +216,7 @@ import SwiftUI
             S.mo.t = 1
             S.y.t = homeY
             kick(\.sy, 4); kick(\.sx, -3)
-        case .wing:
+        case .wing, .shelf:
             if was == .hidden {
                 // Выскакивает из-под камеры.
                 S.mo.snap(0); S.x.snap(calm ? 0 : -14); S.y.snap(homeY); S.sx.snap(0.8); S.sy.snap(1.2)
@@ -374,7 +374,20 @@ import SwiftUI
             // Файл тянут к острову: тянется навстречу, козырёк приподнят.
             face(.wide, .o); kick(\.sy, 4); S.vy.t = -2.4; S.vb.t = 1.6
             S.ly.t = 1.4; S.lx.t = 0.8; S.rot.t = 5; S.sy.t = 1.08; S.sx.t = 0.94
+            if place == .shelf { S.lx.t = -1.8; S.ly.t = 1; S.rot.t = -5 }
             at(0.5) { b in b.face(.happy, .grin) }
+        case .shelf where place == .shelf:
+            // В полке: искорка подлетает к брошенному файлу, приносит его, и он растворяется в свете Блика.
+            face(.wide, .o); S.lx.t = -2.2; S.ly.t = 1
+            fileAt = T
+            at(0.1) { $0.spark(.hold) }
+            at(0.5) { b in b.kick(\.sy, 3); b.S.vy.t = -2; b.S.rot.t = -6 }
+            at(1.15) { b in
+                b.burst(8, BlikRGB(0xFFE6A3), speed: 45, r: 1.2, at: CGPoint(x: 0, y: b.homeY))
+                b.spark(.dock); b.face(.happy, .grin); b.kick(\.sy, -5); b.kick(\.sx, 5)
+                b.S.br.t = 1.25; b.S.rays.t = 1; b.S.lx.t = 0; b.S.ly.t = 0; b.S.vy.t = 0; b.S.rot.t = 0
+            }
+            at(1.9) { b in b.S.br.t = 1; b.face(.open, .smile); b.S.rays.t = 0 }
         case .shelf:
             // Искорка подхватывает файл и укладывает на полку у камеры.
             face(.wide, .o); S.ly.t = 1.4; S.lx.t = 1.2
@@ -626,6 +639,21 @@ import SwiftUI
         guard let a = fileAt.map({ T - $0 }) else { return nil }
         let base = homeY
         func ease(_ u: Double) -> CGFloat { CGFloat(1 - pow(1 - min(1, max(0, u)), 3)) }
+        if place == .shelf {
+            // Лежит там, куда бросили; искорка несёт его к Блику, он тает в свете.
+            let start = CGPoint(x: -60, y: base + 14)
+            if a < 0.5 { return (start, 1, min(1, CGFloat(a) / 0.12)) }
+            if a < 1.1 {
+                let e = ease((a - 0.5) / 0.6)
+                return (CGPoint(x: start.x + (-12 - start.x) * e, y: start.y + (base - 10 - start.y) * e - sin(e * .pi) * 8), 1, 1)
+            }
+            if a < 1.4 {
+                let e = ease((a - 1.1) / 0.3)
+                return (CGPoint(x: -12 + 12 * e, y: base - 10 + 10 * e), 1 - 0.8 * e, 1 - e)
+            }
+            if a > 1.6 { DispatchQueue.main.async { [weak self] in self?.fileAt = nil } }
+            return nil
+        }
         if a < 1.0 {
             let e = ease(a / 1.0)
             let p = CGPoint(x: 40 + (14 - 40) * e, y: base + 40 + (-2 - 40) * e - sin(e * .pi) * 10)

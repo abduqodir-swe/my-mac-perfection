@@ -51,6 +51,11 @@ struct MigFrame {
     /// Глаза сидят в капле-подбородке (оба крыла заняты событием).
     var inChin = false
     var phones: CGFloat = 0
+    /// Капли-ручки (0 — спрятаны, 1 — дотянулись до цели) и цель.
+    var arm: CGFloat = 0
+    var armTarget = CGPoint.zero
+    /// Рот без подбородка (в полке) — под глазами.
+    var mouthAt: CGPoint?
     var particles: [MigParticle] = []
     var file: (CGPoint, CGFloat, CGFloat)?
 }
@@ -182,6 +187,43 @@ enum MigPainter {
                 o.opacity = Double(ma * mo)
                 let rx = max(0.5, mw * 0.62), ry = max(0.5, mw * 0.8 * mo)
                 o.fill(Path(ellipseIn: CGRect(x: mx - rx, y: my - ry, width: 2 * rx, height: 2 * ry)), with: .color(col))
+            }
+        }
+
+        // Рот под глазами (в полке).
+        if let at = f.mouthAt, f.mouthA > 0.01 {
+            let mw = f.mouthW, mc = f.mouthC, mo = BlikGeometry.clamp(f.mouthO, 0, 1), ma = BlikGeometry.clamp(f.mouthA, 0, 1)
+            var m = Path()
+            m.move(to: CGPoint(x: at.x - mw, y: at.y - mc * 0.3))
+            m.addQuadCurve(to: CGPoint(x: at.x + mw, y: at.y - mc * 0.3), control: CGPoint(x: at.x, y: at.y + mc * 1.2))
+            var c = w
+            c.opacity = Double(ma * (1 - mo))
+            c.stroke(m, with: .color(col), style: StrokeStyle(lineWidth: max(1.6, mw * 0.28), lineCap: .round))
+            var o = w
+            o.opacity = Double(ma * mo)
+            let rx = max(0.5, mw * 0.62), ry = max(0.5, mw * 0.8 * mo)
+            o.fill(Path(ellipseIn: CGRect(x: at.x - rx, y: at.y - ry, width: 2 * rx, height: 2 * ry)), with: .color(col))
+        }
+
+        // Капли-ручки: широкое основание, тонкая шейка, круглый кончик; чёрные, как остров, с тонкой обводкой.
+        if f.arm > 0.01 {
+            let bases = [CGPoint(x: -4, y: 11), CGPoint(x: 4, y: 11)]
+            for (i, b) in bases.enumerated() {
+                let t = CGPoint(x: f.armTarget.x, y: f.armTarget.y + (i == 0 ? -2.5 : 2.5))
+                let tip = CGPoint(x: b.x + (t.x - b.x) * f.arm, y: b.y + (t.y - b.y) * f.arm)
+                let dx = tip.x - b.x, dy = tip.y - b.y, len = max(0.001, hypot(dx, dy))
+                let nx = -dy / len, ny = dx / len
+                var p = Path()
+                p.move(to: CGPoint(x: b.x + nx * 4.2, y: b.y + ny * 4.2))
+                p.addQuadCurve(to: CGPoint(x: tip.x + nx * 2, y: tip.y + ny * 2),
+                               control: CGPoint(x: (b.x + tip.x) / 2 + nx * 1.1, y: (b.y + tip.y) / 2 + ny * 1.6))
+                p.addLine(to: CGPoint(x: tip.x - nx * 2, y: tip.y - ny * 2))
+                p.addQuadCurve(to: CGPoint(x: b.x - nx * 4.2, y: b.y - ny * 4.2),
+                               control: CGPoint(x: (b.x + tip.x) / 2 - nx * 1.1, y: (b.y + tip.y) / 2 - ny * 1.6))
+                p.closeSubpath()
+                let arm = p.union(MigGeometry.circle(tip, 3.6))
+                w.fill(arm, with: .color(.black))
+                w.stroke(arm, with: .color(col.opacity(0.55)), lineWidth: 1)
             }
         }
 

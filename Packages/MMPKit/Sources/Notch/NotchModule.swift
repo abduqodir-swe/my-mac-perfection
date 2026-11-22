@@ -252,6 +252,21 @@ public final class NotchModule: Module {
             // Как будто файл тянут к острову: полка раскрывается с рамкой.
             if let w = c.window(for: screen) { w.dragMoved(NSPoint(x: w.model.geometry.notch.midX, y: w.model.geometry.screenFrame.maxY - 20)) }
         case "dragend": c.window(for: screen)?.dragEnded()
+        case "catch":
+            // Как бросок файла на полку: полка раскрывается перетаскиванием, тестовый файл ложится,
+            // перетаскивание заканчивается; через 8 с тестовый файл убирается с полки.
+            guard let w = c.window(for: screen), let store = shelf else { break }
+            let g = w.model.geometry
+            w.dragMoved(NSPoint(x: g.notch.midX, y: g.screenFrame.maxY - 20))
+            let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Проверка полки.txt")
+            try? "проверка".write(to: url, atomically: true, encoding: .utf8)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                store.add([url])
+                w.dragEnded()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                    if let it = store.items.first(where: { $0.path == url.standardizedFileURL.path }) { store.remove(it.id) }
+                }
+            }
         case "shelfclear": shelf?.clear()
         case "dl":
             let m = c.window(for: screen)?.model

@@ -1,10 +1,12 @@
 import AppKit
+import Core
 import UniformTypeIdentifiers
 
 /// Разбор брошенного на полку. Файл с диска — ссылкой на оригинал. Всё, у чего нет постоянного
 /// места (вложение письма, картинка из браузера, ссылка, текст), копируется в папку полки сразу:
 /// временный файл отправителя живёт только во время броска.
 enum ShelfDrop {
+    static let log = Log.logger("Shelf")
     static let types: [UTType] = [.fileURL, .url, .image, .plainText, .data, .item]
 
     @discardableResult
@@ -51,7 +53,21 @@ enum ShelfDrop {
                 }
             }
         }
+        if !accepted {
+            log.info("Типы броска: \(providers.flatMap(\.registeredTypeIdentifiers).joined(separator: ", "), privacy: .public)")
+            accepted = acceptFromDragPasteboard(into: store)
+        }
         return accepted
+    }
+
+    /// Запасной путь: файлы прямо из буфера перетаскивания (бывает, что поставщики броска приходят без типов).
+    private static func acceptFromDragPasteboard(into store: ShelfStore) -> Bool {
+        let pb = NSPasteboard(name: .drag)
+        let urls = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        log.info("Буфер перетаскивания: \(urls.count) файл(ов), типы: \((pb.types ?? []).map(\.rawValue).joined(separator: ", "), privacy: .public)")
+        guard !urls.isEmpty else { return false }
+        store.add(urls)
+        return true
     }
 
     /// Тип с файловым представлением: картинка, PDF, любой «контент» (в том числе обещанный файл из почты).

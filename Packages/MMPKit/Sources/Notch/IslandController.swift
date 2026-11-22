@@ -323,6 +323,7 @@ final class IslandWindow {
         let approach = NSRect(x: g.notch.midX - 340, y: g.screenFrame.maxY - 150, width: 680, height: 151)
         guard approach.contains(p) else { return }
         if model.content != .shelf {
+            ShelfDrop.log.info("Файл тянут к острову: открываю полку")
             open(.shelf)
             openedByDrag = true
             Haptics.tap()
@@ -591,6 +592,7 @@ final class IslandController: ToastPresenter, OfferPresenter {
         if !dragging {
             guard NSPasteboard(name: .drag).changeCount != dragBase else { return }
             dragging = true
+            ShelfDrop.log.info("Началось перетаскивание")
         }
         let p = NSEvent.mouseLocation
         windows.values.forEach { $0.dragMoved(p) }
@@ -599,6 +601,7 @@ final class IslandController: ToastPresenter, OfferPresenter {
     private func dragFinished() {
         guard dragging else { return }
         dragging = false
+        ShelfDrop.log.info("Перетаскивание закончилось")
         dragBase = NSPasteboard(name: .drag).changeCount
         windows.values.forEach { $0.dragEnded() }
     }

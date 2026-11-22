@@ -64,10 +64,14 @@ struct ShelfView: View {
         .onDrop(of: ShelfDrop.types, isTargeted: $targeted) { providers in
             guard let store else { return false }
             let ok = ShelfDrop.accept(providers, into: store)
+            ShelfDrop.log.info("Бросили на полку: \(providers.count) шт., принято: \(ok)")
             if ok { Haptics.tap() }
             return ok
         }
-        .onChange(of: targeted) { _, on in if on { Haptics.tap() } }
+        .onChange(of: targeted) { _, on in
+            ShelfDrop.log.info("Файл над полкой: \(on)")
+            if on { Haptics.tap() }
+        }
         .animation(Springs.island, value: store?.items.count)
         .animation(Springs.control, value: targeted)
         .onAppear { store?.refresh() }

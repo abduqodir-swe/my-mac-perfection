@@ -17,6 +17,8 @@ struct Wings: Equatable {
     var trailing: WingValue?
     /// Вид события: повтор того же вида (громкость ещё раз) обновляет значение на месте.
     var kind: String = ""
+    /// Заряд устройства рядом со значком (наушники), %.
+    var battery: Int?
 }
 
 /// Сообщение, которое не помещается в крылья: остров опускается ниже выреза строкой.
@@ -370,7 +372,8 @@ enum IslandContent: Equatable {
     static func side(for wings: Wings) -> CGFloat {
         // Значки батареи шире обычных: закладываем под значок 26 pt.
         let icon: CGFloat = wings.symbol.hasPrefix("battery") ? 26 : 18
-        let leading = wings.leading.map { icon + 6 + width($0, weight: .semibold) } ?? icon
+        let badge: CGFloat = wings.battery == nil ? 0 : 50
+        let leading = (wings.leading.map { icon + 6 + width($0, weight: .semibold) } ?? icon) + badge
         let trailing: CGFloat = switch wings.trailing {
         case .text(let t): width(t, weight: .semibold)
         case .meter: meterWidth

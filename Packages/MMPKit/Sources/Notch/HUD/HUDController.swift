@@ -182,8 +182,56 @@ final class HUDController {
             : AudioOutput.isBluetooth ? "headphones" : "hifispeaker.fill"
         log.info("Устройство звука: \(name, privacy: .public)")
         let v = AudioOutput.muted ? 0 : Double(AudioOutput.volume ?? 0)
-        island.show(.wings(Wings(symbol: symbol, tint: ModuleColor.notch.color, leading: name,
-                                 trailing: AudioOutput.hasVolume ? .meter(v) : nil)), for: 2.0)
+        let wings = Wings(symbol: symbol, tint: ModuleColor.notch.color, leading: name,
+                          trailing: AudioOutput.hasVolume ? .meter(v) : nil)
+        let bt = AudioOutput.isBluetooth
+        island.show(.wings(wings), for: bt ? 3.0 : 2.0)
+        // Заряд наушников система узнаёт не сразу после подключения — спрашиваем несколько раз.
+        if bt { fetchBattery(device: id, name: AudioOutput.name, wings: wings, delays: [0.3, 1.0, 1.2]) }
+    }
+
+    private func fetchBattery(device: UInt32, name: String, wings: Wings, delays: [Double]) {
+        guard let d = delays.first else { return }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + d) { [weak self] in
+            let level = Self.headphoneBattery(named: name)
+            DispatchQueue.main.async {
+                guard let self, AudioOutput.device == device else { return }
+                if let level {
+                    var w = wings
+                    w.battery = level
+                    self.log.info("Заряд наушников: \(level)%")
+                    // Те же значок и имя — крыло обновится на месте.
+                    self.island.show(.wings(w), for: 2.2)
+                } else {
+                    self.fetchBattery(device: device, name: name, wings: wings, delays: Array(delays.dropFirst()))
+                }
+            }
+        }
+    }
+
+    /// Заряд Bluetooth-наушников из системного отчёта: меньший из левого и правого (или общий), кейс не считается.
+    nonisolated static func headphoneBattery(named name: String) -> Int? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+        p.arguments = ["SPBluetoothDataType", "-json"]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let bt = (j["SPBluetoothDataType"] as? [[String: Any]])?.first,
+              let connected = bt["device_connected"] as? [[String: Any]] else { return nil }
+        for entry in connected {
+            for (n, v) in entry where n == name || n.localizedCaseInsensitiveContains(name) || name.localizedCaseInsensitiveContains(n) {
+                guard let props = v as? [String: Any] else { continue }
+                let levels = props.filter { $0.key.contains("batteryLevel") && !$0.key.contains("Case") }
+                    .compactMap { Int(($0.value as? String ?? "").filter(\.isNumber)) }
+                if let m = levels.min() { return m }
+            }
+        }
+        return nil
     }
 
     private static func short(_ s: String) -> String {

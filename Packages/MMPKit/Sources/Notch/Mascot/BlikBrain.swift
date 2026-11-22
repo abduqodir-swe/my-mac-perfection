@@ -22,11 +22,11 @@ import SwiftUI
         var vy = Spring(0, 240, 13), vb = Spring(0.8, 220, 12), vw = Spring(18, 220, 14), vr = Spring(0, 200, 11)
         var vox = Spring(0, 170, 9), voy = Spring(0, 170, 9)
         var eq = Spring(0, 160, 18), spl = Spring(0, 200, 16), ck = Spring(0, 200, 16)
-        var pm = Spring(0, 160, 20), pr = Spring(1, 120, 18), rays = Spring(0, 160, 16), q = Spring(0, 200, 16)
+        var pm = Spring(0, 160, 20), pr = Spring(1, 120, 18), rays = Spring(0, 160, 16), q = Spring(0, 200, 16), ph = Spring(0, 190, 15)
 
         static let all: [WritableKeyPath<Rig, Spring>] = [\.x, \.y, \.sc, \.mo, \.sx, \.sy, \.rot, \.lx, \.ly, \.lid, \.glow, \.br,
                                                          \.gx, \.gy, \.gs, \.vy, \.vb, \.vw, \.vr, \.vox, \.voy,
-                                                         \.eq, \.spl, \.ck, \.pm, \.pr, \.rays, \.q]
+                                                         \.eq, \.spl, \.ck, \.pm, \.pr, \.rays, \.q, \.ph]
     }
 
     @ObservationIgnored var S = Rig()
@@ -251,7 +251,7 @@ import SwiftUI
         case .notif: 2.6
         case .nod: 1.2
         case .volume: 1.2
-        case .pods: 2.0
+        case .pods: 2.8
         case .wake: 4.3
         case .error: 3.8
         }
@@ -273,7 +273,7 @@ import SwiftUI
         home()
         S.sc.t = 1; S.sx.t = 1; S.sy.t = 1; S.rot.t = 0; S.lx.t = 0; S.ly.t = 0; S.glow.t = 1; S.br.t = 1
         S.vy.t = 0; S.vb.t = 0.8; S.vw.t = 18; S.vr.t = 0; S.eq.t = 0; S.spl.t = 0; S.ck.t = 0; S.pm.t = 0; S.pr.t = 1
-        S.rays.t = 0; S.q.t = 0
+        S.rays.t = 0; S.q.t = 0; S.ph.t = 0
         if place != .hidden { S.mo.t = 1 }
         lidMax = 1; blinkOK = true; bobA = 1; bobF = 0.4; band = -1
         tone(.amber)
@@ -437,10 +437,12 @@ import SwiftUI
             // Громкость и яркость: козырёк на мгновение — полоса уровня.
             S.pm.t = 1; S.vb.t = 0; S.vw.t = 20
         case .pods:
-            // AirPods: козырёк на секунду изгибается дугой-наушником.
-            S.rot.t = 6; face(.happy, .smile); S.vb.t = 3.2; S.vw.t = 30; S.vy.t = 2
-            emit(S.x.v + 10, S.y.v - 10, 8, -12, r: 1.2, BlikTone.music.rgb.mix(.white, 0.4), life: 0.9, g: 0)
-            at(1.4) { b in b.S.rot.t = 0; b.S.vb.t = 0.8; b.S.vw.t = 18; b.S.vy.t = 0; b.face(.open, .smile) }
+            // Наушники: козырёк выгибается дужкой, по бокам появляются чашечки — Блик их надел и покачивается.
+            face(.wide, .o); S.vy.t = -3; S.vb.t = 2
+            at(0.15) { b in b.S.vb.t = 3.2; b.S.vw.t = 30; b.S.vy.t = 2; b.S.ph.t = 1 }
+            at(0.45) { b in b.S.sy.t = 0.9; b.S.sx.t = 1.08; b.kick(\.sy, -3); b.face(.happy, .smile) }
+            at(0.7) { b in b.S.sy.t = 1; b.S.sx.t = 1 }
+            at(2.35) { b in b.S.ph.t = 0; b.S.rot.t = 0; b.S.vb.t = 0.8; b.S.vw.t = 18; b.S.vy.t = 0; b.face(.open, .smile) }
         case .night:
             // Гаснет до ночника, ложится плашмя, козырёк укрывает его одеялом.
             tone(.night); S.br.t = 0.45; S.glow.t = 0.5; face(.closed, .blank)
@@ -693,6 +695,8 @@ import SwiftUI
                 S.rot.t = S.vr.t > 0 ? 2.5 : -2.5
                 blink()
             }
+        case .pods:
+            if tt > 0.8, tt < 2.3, !calm { S.rot.t = CGFloat(sin((tt - 0.8) * 3.4)) * 5 }
         case .wait:
             if calmWait { S.glow.t = 1 + 0.25 * CGFloat(sin(tt * 2.4)) }
         case .download:
@@ -852,6 +856,7 @@ import SwiftUI
         p.sparkScale = S.gs.v * (calm ? 1 : 0.88 + 0.12 * CGFloat(sin(T * 9)))
         p.sparkFront = sparkFront
         p.question = BlikGeometry.clamp(S.q.v, 0, 1)
+        p.phones = BlikGeometry.clamp(S.ph.v, 0, 1.2)
         p.rays = S.rays.v
         p.band = band
         p.px = 40 * ks

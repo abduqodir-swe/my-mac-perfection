@@ -91,6 +91,8 @@ struct BulkPose {
     var levelAccent: BulkAccent = .mint
     var gloss: CGFloat = 1
     var glossStar: CGFloat = 0
+    /// Надетые наушники (0 — висят над головой и не видны, 1 — надеты).
+    var phones: CGFloat = 0
 
     static func lod(forPoints px: CGFloat) -> Int { px >= 64 ? 2 : px >= 32 ? 1 : 0 }
 }
@@ -510,6 +512,26 @@ enum BulkPainter {
                     sil.fill(Path(ellipseIn: CGRect(x: cx - rx * 0.15, y: ry * 0.3 - ry * 0.075, width: rx * 0.3, height: ry * 0.15)),
                              with: .color(BulkInk.blush.opacity(bo)))
                 }
+            }
+        }
+
+        // Наушники: дужка над макушкой и чашечки по бокам, опускаются сверху.
+        if p.phones > 0.01, p.h < 0.5 {
+            let k = min(1, p.phones)
+            var c = ctx
+            c.opacity = Double(min(1, k * 1.6))
+            c.translateBy(x: 0, y: -(1 - k) * 9)
+            let mint = BulkAccent.mint.halo
+            var band = Path()
+            band.move(to: CGPoint(x: -rx * 0.94, y: -ry * 0.1))
+            band.addQuadCurve(to: CGPoint(x: rx * 0.94, y: -ry * 0.1), control: CGPoint(x: 0, y: -ry * 2.15))
+            c.stroke(band, with: .color(mint), style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
+            for s in [CGFloat(-1), 1] {
+                let cup = Path(roundedRect: CGRect(x: s * (rx + 0.3) - 2.3, y: -ry * 0.1 - 1.6, width: 4.6, height: 8.6), cornerRadius: 2.3)
+                c.fill(cup, with: .color(Color(hex: 0x1C2230)))
+                c.stroke(cup, with: .color(mint), lineWidth: 1)
+                c.fill(Path(roundedRect: CGRect(x: s * (rx + 0.3) - 0.6, y: -ry * 0.1 + 0.6, width: 1.2, height: 4.2), cornerRadius: 0.6),
+                       with: .color(mint.opacity(0.8)))
             }
         }
 

@@ -116,6 +116,8 @@ struct BlikPose {
     var band: CGFloat = -1
     /// Экранный размер, pt: от него зависят градиент и детали (рот линией и лучики — от 40 pt).
     var px: CGFloat = 36
+    /// Чашечки наушников на концах козырька (0…1).
+    var phones: CGFloat = 0
     /// Искорка превращена в «?» (агент ждёт ответа), 0…1.
     var question: CGFloat = 0
     /// Слева от выреза: знак «?» не зеркалится.
@@ -434,6 +436,20 @@ enum BlikPainter {
             sh.stroke(vg.path, with: .color(BlikPose.ink), style: style)
         }
         rig.stroke(vg.path, with: .color(vc.color), style: style)
+        if p.phones > 0.01 {
+            // Чашечки на концах дужки-козырька.
+            let a = V.r * .pi / 180, k = min(1, p.phones)
+            for s in [CGFloat(-1), 1] {
+                let e = BlikGeometry.rot(CGPoint(x: s * V.w / 2, y: V.y + V.b), around: CGPoint(x: 0, y: V.y), a)
+                var cup = rig
+                cup.translateBy(x: e.x + V.x, y: e.y + 2.6)
+                cup.scaleBy(x: k, y: k)
+                let r = Path(roundedRect: CGRect(x: -2.3, y: -3.6, width: 4.6, height: 7.2), cornerRadius: 2.3)
+                cup.fill(r, with: .color(vc.color))
+                cup.stroke(r, with: .color(BlikPose.ink.opacity(0.55)), lineWidth: 0.8)
+                cup.fill(Path(roundedRect: CGRect(x: -0.6, y: -2, width: 1.2, height: 4), cornerRadius: 0.6), with: .color(c.color))
+            }
+        }
 
         if p.sparkFront { drawSpark(p, in: ctx) }
     }

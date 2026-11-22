@@ -76,7 +76,7 @@ enum BulkMood: String, CaseIterable, Identifiable {
         case .notif: 2.4
         case .nod: 1.2
         case .volume: 1.2
-        case .pods: 1.8
+        case .pods: 2.8
         case .wake: 3.0
         case .error: 3.0
         }
@@ -164,10 +164,10 @@ protocol MascotBrain: AnyObject {
         var lx = Spring(0, 130, 16), ly = Spring(0, 130, 16)
         var pL = Spring(0, 210, 14), pR = Spring(0, 210, 14), aL = Spring(-20, 170, 13), aR = Spring(-20, 170, 13)
         var blush = Spring(0, 90, 18), glow = Spring(0.55, 90, 18), lid = Spring(0, 220, 22), lt = Spring(0, 170, 18)
-        var op = Spring(1, 320, 36), star = Spring(0, 160, 14), level = Spring(0, 60, 16)
+        var op = Spring(1, 320, 36), star = Spring(0, 160, 14), level = Spring(0, 60, 16), ph = Spring(0, 190, 15)
 
         static let all: [WritableKeyPath<Rig, Spring>] = [\.x, \.y, \.s, \.sx, \.sy, \.tilt, \.open, \.oL, \.oR, \.lx, \.ly,
-                                                         \.pL, \.pR, \.aL, \.aR, \.blush, \.glow, \.lid, \.lt, \.op, \.star, \.level]
+                                                         \.pL, \.pR, \.aL, \.aR, \.blush, \.glow, \.lid, \.lt, \.op, \.star, \.level, \.ph]
     }
 
     @ObservationIgnored var S = Rig()
@@ -376,7 +376,7 @@ protocol MascotBrain: AnyObject {
         eye = .open; accent = .eye; mouth = .none; openBase = 1; blinkOK = true; eq = false; orbit = nil
         ringAccent = .amber; gulp = -1; shake = false
         S.open.t = 1; S.glow.t = 0.55; S.lid.t = 0; S.lt.t = 0; S.pL.t = 0; S.pR.t = 0; S.aL.t = -20; S.aR.t = -20
-        S.oL.t = 1; S.oR.t = 1; S.blush.t = 0; S.tilt.t = 0; S.lx.t = 0; S.ly.t = 0; S.sx.t = 1; S.sy.t = 1
+        S.oL.t = 1; S.oR.t = 1; S.blush.t = 0; S.tilt.t = 0; S.lx.t = 0; S.ly.t = 0; S.sx.t = 1; S.sy.t = 1; S.ph.t = 0
         if place != .hidden { S.op.t = 1 }
         if mode == .bead { S.x.t = 0; S.y.t = 0 }
         fx.clearLoops()
@@ -541,10 +541,13 @@ protocol MascotBrain: AnyObject {
             S.ly.t = 0.9 - 1.8 * v
             if v <= 0.001 { eye = .closed } else { S.open.t = 0.7 + 0.5 * v; S.glow.t = 0.45 + 0.45 * v }
         case .pods:
-            // AirPods: на секунду пританцовывает, глаза-дуги.
+            // Наушники: опускаются сверху и надеваются, Бульк довольно жмурится и покачивается; в конце снимает.
             toBead()
-            eye = .happy; accent = .mint; S.glow.t = 0.85
-            fx.loop(.notes)
+            accent = .mint; S.glow.t = 0.75; eye = .wide; S.ly.t = -0.7
+            at(0.12) { $0.S.ph.t = 1 }
+            at(0.42) { b in b.S.sy.t = 0.86; b.S.sx.t = 1.12; b.kick(\.sy, -2); b.eye = .happy; b.S.ly.t = 0; b.S.glow.t = 0.9 }
+            at(0.7) { b in b.S.sy.t = 1; b.S.sx.t = 1 }
+            at(2.35) { b in b.S.ph.t = 0; b.eye = .open; b.S.tilt.t = 0 }
         case .night:
             toBead()
             S.x.t = peekX + 2; eye = .closed; accent = .night; S.glow.t = 0.25; S.tilt.t = -5; S.y.t = 1; blinkOK = false
@@ -656,8 +659,11 @@ protocol MascotBrain: AnyObject {
         case .hover:
             if !lookMouse() { S.lx.t = 0.15; S.ly.t = -0.6 }
             if tt > 0.15, tt < 1.3 { S.aR.t = -62 + CGFloat(sin((tt - 0.15) * 11)) * 26 }
-        case .music, .pods:
-            let ampl: CGFloat = mood == .pods ? 0.8 : 1
+        case .pods:
+            // Слушает: медленно покачивается в наушниках.
+            if tt > 0.8, tt < 2.3, !calm { S.tilt.t = CGFloat(sin((tt - 0.8) * 3.4)) * 5 }
+        case .music:
+            let ampl: CGFloat = 1
             let (L, R) = levels()
             every("b", 0.5) { n in
                 kick(\.sy, -4.2 * ampl); kick(\.sx, 2.4 * ampl)
@@ -834,6 +840,7 @@ protocol MascotBrain: AnyObject {
         p.ringAccent = ringAccent
         p.level = mode == .bead ? max(0, S.level.v) : 0
         p.glossStar = max(0, S.star.v)
+        p.phones = max(0, S.ph.v)
         x = x.isFinite ? x : 0
         if mirrored {
             // Зеркало по горизонтали, но свет (блик-серп) остаётся сверху слева.

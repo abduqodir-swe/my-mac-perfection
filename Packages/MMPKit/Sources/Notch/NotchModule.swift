@@ -362,7 +362,11 @@ public final class NotchModule: Module {
         case "device": hud?.showDevice(force: true)
         case "buds":
             // Как подключение Bluetooth-наушников: имя, значок и громкость устройства.
-            c.show(.wings(Wings(symbol: "headphones", tint: ModuleColor.notch.color, leading: "REDMI Buds 8 Pro", trailing: .meter(0.5))), on: screen, for: 2)
+            // Заряд приходит чуть позже и дописывается в то же крыло.
+            var w = Wings(symbol: "headphones", tint: ModuleColor.notch.color, leading: "REDMI Buds 8 Pro", trailing: .meter(0.5))
+            c.show(.wings(w), on: screen, for: 3)
+            w.battery = 72
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [w] in c.show(.wings(w), on: screen, for: 2.4) }
         case "power": hud?.debugPower("charge")
         case "low": hud?.debugPower("low")
         case "devices":

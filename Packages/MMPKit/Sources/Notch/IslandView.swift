@@ -234,6 +234,7 @@ struct WingsView: View {
                 .foregroundStyle(wings.tint)
                 .fixedSize()
                 .frame(minWidth: 18)
+            if let b = wings.battery { BatteryBadge(percent: b) }
             if let leading = wings.leading {
                 Text(leading).font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.textPrimary)
@@ -252,6 +253,7 @@ struct WingsView: View {
                     .fixedSize()
                     .frame(minWidth: 18)
                     .contentTransition(.symbolEffect(.replace))
+                if let b = wings.battery { BatteryBadge(percent: b) }
                 if let leading = wings.leading {
                     Text(leading).font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.textPrimary)
@@ -283,6 +285,23 @@ struct WingsView: View {
             .frame(width: side, alignment: .trailing)
         }
         .frame(height: notch.height + 4)
+    }
+}
+
+/// Заряд устройства рядом со значком: батарейка и проценты, цвет — по уровню.
+struct BatteryBadge: View {
+    let percent: Int
+
+    var body: some View {
+        let p = percent
+        let symbol = p >= 88 ? "battery.100" : p >= 63 ? "battery.75" : p >= 38 ? "battery.50" : p >= 13 ? "battery.25" : "battery.0"
+        HStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+            Text("\(p)%").font(.system(size: 12, weight: .semibold).monospacedDigit())
+        }
+        .foregroundStyle(p <= 15 ? Palette.danger : p <= 30 ? Palette.warning : Palette.success)
+        .fixedSize()
+        .transition(.opacity.combined(with: .scale(scale: 0.8)))
     }
 }
 

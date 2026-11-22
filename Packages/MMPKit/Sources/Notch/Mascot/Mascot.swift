@@ -133,6 +133,8 @@ struct BulkLayer: View {
 
     var body: some View {
         let _ = model.tick
+        // Сторону и силу реакций меняют в настройках — подхватываем при каждом обновлении острова.
+        let _ = (model.bulk.mirrored = MascotPrefs.onLeft, model.bulk.amp = MascotPrefs.amp)
         let snap = model.mascotSnapshot
         let place = snap.place
         let homeY = model.notch.height / 2
@@ -410,49 +412,23 @@ struct MascotLeftWing: View {
 
 // MARK: - Настройки
 
-/// Раздел «Маскот»: карточка персонажа с живым превью в полоске острова и кнопками всех реакций.
+/// Раздел «Маскот»: только выбор — какой персонаж, с какой стороны выреза, насколько живо. Анимации видно в самом острове.
 struct MascotSection: View {
     let onChange: () -> Void
     @AppStorage(MascotPrefs.enabledKey) private var enabled = true
     @AppStorage(MascotPrefs.levelKey) private var level = 1
     @AppStorage(MascotPrefs.sideKey) private var side = "right"
-    @State private var brain = BulkBrain()
-    @State private var mood: BulkMood = .idle
-    @State private var zoom = false
 
     var body: some View {
         let tint = ModuleColor.notch.color
         VStack(alignment: .leading, spacing: Spacing.xs) {
             SectionLabel("Маскот")
             Card {
-                VStack(alignment: .leading, spacing: Spacing.m) {
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                        Text("Бульк").font(.system(size: 17, weight: .bold))
-                        Text("живая капля туши острова").font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                        Spacer()
-                        Toggle("Увеличить ×3", isOn: $zoom).toggleStyle(.checkbox).font(Typo.caption)
-                    }
-                    BulkStage(brain: brain, zoom: zoom, left: side == "left")
-                    Text(caption).font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    VStack(alignment: .leading, spacing: Spacing.s) {
-                        ForEach(BulkMood.groups, id: \.0) { group in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(group.0.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.6)
-                                    .foregroundStyle(Palette.textSecondary.opacity(0.7))
-                                FlowChips(items: group.1, selected: mood) { m in
-                                    mood = m
-                                    brain.calm = MascotPrefs.calm
-                                    brain.amp = MascotPrefs.amp
-                                    brain.preview(m)
-                                }
-                            }
-                        }
-                    }
+                Row("Маскот в острове", subtitle: "Бульк — живая капля туши острова. Сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки") {
+                    IconTile("drop.fill", color: tint, size: 28)
+                } trailing: {
+                    Toggle("", isOn: $enabled).toggleStyle(.switch).labelsHidden()
                 }
-                .padding(.vertical, Spacing.s)
-                toggleRow("Бульк в острове", "Живёт в правом крыле, сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки",
-                          symbol: "drop.fill", tint: tint, isOn: $enabled)
                 if enabled {
                     Row("Сторона", subtitle: "С какой стороны выреза живёт маскот. Обложка, время и проценты переезжают в крыло напротив") {
                         IconTile("arrow.left.and.right", color: tint, size: 28)
@@ -474,113 +450,8 @@ struct MascotSection: View {
             }
             .animation(Springs.control, value: enabled)
             .onChange(of: enabled) { _, _ in onChange() }
-            .onChange(of: level) { _, _ in brain.amp = MascotPrefs.amp; onChange() }
-            .onChange(of: side) { _, v in brain.mirrored = v == "left"; onChange() }
-        }
-        .onAppear {
-            brain.calm = MascotPrefs.calm
-            brain.amp = MascotPrefs.amp
-            brain.mirrored = MascotPrefs.onLeft
-            brain.preview(mood)
-        }
-    }
-
-    private var caption: String {
-        if let d = mood.duration { return "\(mood.title): реакция \(String(format: "%.1f", d).replacingOccurrences(of: ".", with: ",")) с, потом покой." }
-        return "\(mood.title): держится, пока идёт событие."
-    }
-
-    private func toggleRow(_ title: String, _ subtitle: String, symbol: String, tint: Color, isOn: Binding<Bool>) -> some View {
-        Row(title, subtitle: subtitle) {
-            IconTile(symbol, color: tint, size: 28)
-        } trailing: {
-            Toggle("", isOn: isOn).toggleStyle(.switch).labelsHidden()
-        }
-    }
-}
-
-/// Полоска закрытого острова с Бульком в правом крыле — как у челки, в настоящем размере или ×3.
-struct BulkStage: View {
-    let brain: BulkBrain
-    let zoom: Bool
-    var left = false
-
-    var body: some View {
-        let k: CGFloat = zoom ? 3 : 1
-        let notch = CGSize(width: 185, height: 32)
-        let side = IslandModel.mascotSide
-        let islandW = notch.width + 2 * side
-        ZStack {
-            LinearGradient(colors: [Color(hex: 0x3A3550), Color(hex: 0x1B2236)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            // Остров и Бульк в координатах ×k: дом — центр правого крыла.
-            let stageW: CGFloat = zoom ? 560 : 420
-            let homeX = stageW / 2 + (left ? -1 : 1) * (notch.width / 2 + side / 2) * k
-            ZStack(alignment: .topLeading) {
-                IslandShape(ear: 6 * k, bottom: 12 * k).fill(Color.black)
-                    .frame(width: islandW * k + 12 * k, height: notch.height * k)
-                    .position(x: stageW / 2, y: notch.height * k / 2)
-                BulkCanvas(brain: brain, pixelScale: k, size: CGSize(width: stageW, height: 170 * (zoom ? 1.6 : 1)),
-                           home: CGPoint(x: homeX, y: notch.height * k / 2))
-                    .allowsHitTesting(false)
-            }
-            .frame(width: stageW, height: 170 * (zoom ? 1.6 : 1), alignment: .topLeading)
-            .onAppear { brain.edge = notch.height / 2; brain.peekX = -14 }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: zoom ? 272 : 140)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-    }
-}
-
-/// Кнопки состояний, переносятся по строкам.
-struct FlowChips: View {
-    let items: [BulkMood]
-    let selected: BulkMood
-    let pick: (BulkMood) -> Void
-
-    var body: some View {
-        FlowLayout(spacing: 6) {
-            ForEach(items) { m in
-                let on = m == selected
-                Button { pick(m) } label: {
-                    Text(m.title)
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .foregroundStyle(on ? Color.black : Palette.textPrimary)
-                        .background(Capsule().fill(on ? Color.white : Color.white.opacity(0.08)))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-/// Простая раскладка «в строку с переносом».
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxW = proposal.width ?? 600
-        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
-        for s in subviews {
-            let d = s.sizeThatFits(.unspecified)
-            if x > 0, x + d.width > maxW { x = 0; y += row + spacing; row = 0 }
-            x += d.width + spacing
-            row = max(row, d.height)
-            widest = max(widest, x - spacing)
-        }
-        return CGSize(width: min(maxW, widest), height: y + row)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
-        for s in subviews {
-            let d = s.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + d.width > bounds.maxX { x = bounds.minX; y += row + spacing; row = 0 }
-            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(d))
-            x += d.width + spacing
-            row = max(row, d.height)
+            .onChange(of: level) { _, _ in onChange() }
+            .onChange(of: side) { _, _ in onChange() }
         }
     }
 }

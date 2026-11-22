@@ -42,7 +42,10 @@ struct IslandRootView: View {
             .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
             // Бульк: в правом крыле или каплей под островом; щелчки проходят насквозь.
             .overlay(alignment: .topTrailing) {
-                if model.mascotOn { BulkLayer(model: model, ear: ear, size: size) }
+                if model.mascotOn, MascotPrefs.kind != .klyaksa { BulkLayer(model: model, ear: ear, size: size) }
+            }
+            .overlay(alignment: .top) {
+                if model.mascotOn, MascotPrefs.kind == .klyaksa { KlyaksaLayer(model: model, size: size) }
             }
             .contentShape(shape)
             .onTapGesture { model.onTap?() }

@@ -8,6 +8,7 @@ enum MascotPrefs {
     static let levelKey = "module.notch.mascotLevel"
     static let sideKey = "module.notch.mascotSide"
     static let kindKey = "module.notch.mascotKind"
+    static let klyaksaWingKey = "module.notch.klyaksaWing"
 
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     /// 0 — тихо, 1 — обычно, 2 — живо.
@@ -17,17 +18,20 @@ enum MascotPrefs {
     static var onLeft: Bool { UserDefaults.standard.string(forKey: sideKey) == "left" }
     static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     static var kind: MascotKind { MascotKind(rawValue: UserDefaults.standard.string(forKey: kindKey) ?? "") ?? .bulk }
+    /// Клякса в крыле всегда (иначе в покое прячется за камерой и выходит на события).
+    static var klyaksaAlways: Bool { UserDefaults.standard.string(forKey: klyaksaWingKey) == "always" }
 }
 
 /// Кто живёт в острове.
 enum MascotKind: String, CaseIterable {
-    case bulk, blik, mig
+    case bulk, blik, mig, klyaksa
 
     var title: String {
         switch self {
         case .bulk: "Бульк"
         case .blik: "Блик"
         case .mig: "Миг"
+        case .klyaksa: "Клякса"
         }
     }
 
@@ -36,6 +40,7 @@ enum MascotKind: String, CaseIterable {
         case .bulk: "Бульк — живая капля туши острова. Сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки"
         case .blik: "Блик — живой отблеск острова: пилюля тёплого света с козырьком-бликом. Козырёк становится эквалайзером, полосой таймера и загрузки"
         case .mig: "Миг — живой вырез камеры: два глаза-капли в крыле. Говорит только глазами и знаками, глаза сами становятся эквалайзером и кольцом таймера"
+        case .klyaksa: "Клякса — чернильная капля в своей лужице. В покое выглядывает из-за камеры одним глазом, на событиях выкатывается в крыло и ловит щупальцем всё, что прилетает"
         }
     }
 
@@ -44,6 +49,7 @@ enum MascotKind: String, CaseIterable {
         case .bulk: "drop.fill"
         case .blik: "sparkle"
         case .mig: "eyes"
+        case .klyaksa: "drop.halffull"
         }
     }
 }
@@ -62,7 +68,13 @@ extension IslandModel {
         case .bulk: bulk
         case .blik: blik
         case .mig: mig
+        case .klyaksa: klyaksa
         }
+    }
+
+    /// Крыло маскота в покое: Клякса, спрятавшись за камерой, оставляет остров почти по вырезу.
+    var mascotIdleSide: CGFloat {
+        MascotPrefs.kind == .klyaksa && klyaksa.peeking && !MascotPrefs.klyaksaAlways ? KlyaksaBrain.peekSide : Self.mascotSide
     }
 
     /// Крылья, где событие показывает сам маскот, оставаясь в своём крыле: подключили наушники.
@@ -164,7 +176,7 @@ extension IslandModel {
             guard known > 0, items.allSatisfy({ $0.total != nil }) else { return nil }
             return min(Double(items.reduce(Int64(0)) { $0 + $1.bytes }) / Double(known), 1)
         }
-        for b in [bulk, blik, mig] as [any MascotBrain] {
+        for b in [bulk, blik, mig, klyaksa] as [any MascotBrain] {
             b.timerProgress = timerP
             b.downloadProgress = downloadP
         }
@@ -183,6 +195,8 @@ extension IslandModel {
             return (min(1, 0.16 + l * 0.9), min(1, 0.16 + r * 0.9))
         }
         mig.audio = bulk.audio
+        klyaksa.audio = bulk.audio
+        klyaksa.onLayout = { [weak self] in self?.tick &+= 1 }
     }
 }
 
@@ -223,6 +237,7 @@ struct BulkLayer: View {
             case .bulk: BulkCanvas(brain: model.bulk, pixelScale: 1, size: Self.canvas, home: Self.home, paused: place == .hidden)
             case .blik: BlikCanvas(brain: model.blik, size: Self.canvas, home: Self.home, paused: place == .hidden)
             case .mig: MigCanvas(brain: model.mig, size: Self.canvas, home: Self.home, paused: place == .hidden)
+            case .klyaksa: EmptyView()
             }
         }
         .offset(x: Self.canvas.width - Self.home.x - fromRight, y: homeY - Self.home.y)
@@ -237,6 +252,48 @@ struct BulkLayer: View {
         brain.amp = MascotPrefs.amp
         brain.mirrored = MascotPrefs.onLeft
         brain.edge = size.height - homeY
+    }
+}
+
+/// Слой Кляксы: отсчёт от середины острова, чтобы дом не ехал, пока остров раздвигается.
+/// Обрезается по вырезу и краю крыла; под островом (капля на нити) — свободно.
+struct KlyaksaLayer: View {
+    let model: IslandModel
+    let size: CGSize
+
+    static let canvas = CGSize(width: 260, height: 190)
+    static let home = CGPoint(x: 130, y: 46)
+
+    var body: some View {
+        let _ = model.tick
+        let brain = model.klyaksa
+        let snap = model.mascotSnapshot
+        let shelf = snap.place == .shelf
+        let n = model.notch
+        let homeY = shelf ? n.height + 54 : n.height / 2
+        let half = model.mascotWing / 2
+        // От середины острова до дома: середина крыла; в полке — у правого края ряда файлов.
+        let dx = shelf ? size.width / 2 - 46 : n.width / 2 + half
+        let left = MascotPrefs.onLeft
+        let _ = configure(brain, homeY: homeY, half: half, dx: dx, left: left)
+        KlyaksaCanvas(brain: brain, size: Self.canvas, home: Self.home, paused: snap.place == .hidden && brain.interval > 0.05)
+            .offset(x: (left ? -dx : dx) - (Self.home.x - Self.canvas.width / 2), y: homeY - Self.home.y)
+            .allowsHitTesting(false)
+            .onAppear { model.wireMascot() }
+            .onChange(of: snap, initial: true) { _, s in brain.observe(s) }
+    }
+
+    private func configure(_ b: KlyaksaBrain, homeY: CGFloat, half: CGFloat, dx: CGFloat, left: Bool) {
+        b.calm = MascotPrefs.calm
+        b.amp = MascotPrefs.amp
+        b.mirrored = left
+        b.alwaysInWing = MascotPrefs.klyaksaAlways
+        b.edge = size.height - homeY
+        b.top = -homeY
+        b.wingHalf = half
+        b.notchHalf = model.notch.width / 2
+        let g = model.geometry
+        b.homeOnScreen = CGPoint(x: g.notch.midX + (left ? -dx : dx), y: g.screenFrame.maxY - homeY)
     }
 }
 
@@ -509,6 +566,7 @@ struct MascotSection: View {
     @AppStorage(MascotPrefs.levelKey) private var level = 1
     @AppStorage(MascotPrefs.sideKey) private var side = "right"
     @AppStorage(MascotPrefs.kindKey) private var kind = MascotKind.bulk.rawValue
+    @AppStorage(MascotPrefs.klyaksaWingKey) private var klyaksaWing = "events"
 
     var body: some View {
         let tint = ModuleColor.notch.color
@@ -531,6 +589,16 @@ struct MascotSection: View {
                             }
                         }
                         .pickerStyle(.menu).labelsHidden().fixedSize()
+                    }
+                    if who == .klyaksa {
+                        Row("Клякса в крыле", subtitle: "При событиях — в покое прячется за камерой и выглядывает одним глазом, остров почти по вырезу") {
+                            IconTile("eye", color: tint, size: 28)
+                        } trailing: {
+                            Picker("", selection: $klyaksaWing) {
+                                Text("Всегда").tag("always"); Text("При событиях").tag("events")
+                            }
+                            .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        }
                     }
                     Row("Сторона", subtitle: "С какой стороны выреза живёт маскот. Обложка, время и проценты переезжают в крыло напротив") {
                         IconTile("arrow.left.and.right", color: tint, size: 28)
@@ -555,6 +623,7 @@ struct MascotSection: View {
             .onChange(of: level) { _, _ in onChange() }
             .onChange(of: side) { _, _ in onChange() }
             .onChange(of: kind) { _, _ in onChange() }
+            .onChange(of: klyaksaWing) { _, _ in onChange() }
         }
     }
 }

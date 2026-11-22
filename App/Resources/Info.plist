@@ -28,6 +28,8 @@
 	<string>Чтобы узнать, какая папка открыта в Finder, и сохранить туда картинку из буфера.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Чтобы полоски эквалайзера в острове двигались под настоящую музыку. Звук никуда не записывается.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Чтобы включать и выключать Bluetooth быстрым тумблером и на время сна.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Чтобы показывать ближайшие встречи в острове и напоминать о них.</string>
 	<key>NSHumanReadableCopyright</key>

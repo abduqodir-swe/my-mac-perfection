@@ -142,6 +142,7 @@ enum IslandContent: Equatable {
     @ObservationIgnored let bulk = BulkBrain()
     @ObservationIgnored let blik = BlikBrain()
     @ObservationIgnored let mig = MigBrain()
+    @ObservationIgnored let klyaksa = KlyaksaBrain()
     /// Нажали кнопку предложения — убрать строку.
     @ObservationIgnored var dismissOffer: (() -> Void)?
     /// Главный, выбранный щелчком по пузырю (пока он активен).
@@ -263,7 +264,7 @@ enum IslandContent: Equatable {
                 return CGSize(width: strip + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
             // Бульк живёт в правом крыле: остров в покое чуть шире выреза.
-            if mascotOn { return CGSize(width: w + 2 * Self.mascotSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0)) }
+            if mascotOn { return CGSize(width: w + 2 * mascotIdleSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0)) }
             return hovering ? CGSize(width: w + 18, height: h + 4) : CGSize(width: w - 2, height: h - 1)
         case .wings(let wings):
             return CGSize(width: w + 2 * Self.side(for: wings), height: h + 4)

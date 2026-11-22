@@ -220,12 +220,13 @@ public final class NotchModule: Module {
             if name.hasPrefix("render") {
                 // `render [blik] [left|calm]` — раскадровка в $TMPDIR/bulk… или $TMPDIR/blik….
                 let calm = name.hasSuffix("calm"), left = name.hasSuffix("left")
-                let who = name.contains("blik") ? "blik" : name.contains("mig") ? "mig" : "bulk"
+                let who = name.contains("blik") ? "blik" : name.contains("mig") ? "mig" : name.contains("klyaksa") ? "klyaksa" : "bulk"
                 let dir = URL(fileURLWithPath: NSTemporaryDirectory())
                     .appendingPathComponent(who + (calm ? "-calm" : left ? "-left" : ""))
                 switch who {
                 case "blik": BlikRender.sheet(to: dir, calm: calm, left: left)
                 case "mig": MigRender.sheet(to: dir, calm: calm, left: left)
+                case "klyaksa": KlyaksaRender.sheet(to: dir, calm: calm, left: left)
                 default: BulkRender.sheet(to: dir, calm: calm, left: left)
                 }
                 return
@@ -233,7 +234,7 @@ public final class NotchModule: Module {
             for w in c.windows.values {
                 if name == "off" {
                     // Сбрасываем показ у всех персонажей — иначе невыбранный останется в превью.
-                    for brain in [w.model.bulk, w.model.blik, w.model.mig] as [any MascotBrain] { brain.manual = nil; brain.observe(w.model.mascotSnapshot) }
+                    for brain in [w.model.bulk, w.model.blik, w.model.mig, w.model.klyaksa] as [any MascotBrain] { brain.manual = nil; brain.observe(w.model.mascotSnapshot) }
                 } else if let m = BulkMood(rawValue: name) { w.model.mascot.preview(m) }
             }
             return

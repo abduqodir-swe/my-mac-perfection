@@ -6,11 +6,14 @@ import SwiftUI
 enum MascotPrefs {
     static let enabledKey = "module.notch.mascot"
     static let levelKey = "module.notch.mascotLevel"
+    static let sideKey = "module.notch.mascotSide"
 
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     /// 0 — тихо, 1 — обычно, 2 — живо.
     static var level: Int { UserDefaults.standard.object(forKey: levelKey) as? Int ?? 1 }
     static var amp: CGFloat { [0.25, 1, 1.3][max(0, min(2, level))] }
+    /// Маскот живёт слева от выреза (иначе — справа). Общая настройка для любого персонажа.
+    static var onLeft: Bool { UserDefaults.standard.string(forKey: sideKey) == "left" }
     static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 }
 
@@ -133,7 +136,9 @@ struct BulkLayer: View {
         let snap = model.mascotSnapshot
         let place = snap.place
         let homeY = model.notch.height / 2
-        let fromRight: CGFloat = place == .under ? ear + 44 : ear + model.mascotWing / 2
+        let fromEdge: CGFloat = place == .under ? ear + 44 : ear + model.mascotWing / 2
+        // Слева — та же точка, отсчитанная от левого края острова.
+        let fromRight = MascotPrefs.onLeft ? size.width + 2 * ear - fromEdge : fromEdge
         BulkCanvas(brain: model.bulk, pixelScale: 1, size: Self.canvas, home: Self.home, paused: place == .hidden)
             .offset(x: Self.canvas.width - Self.home.x - fromRight, y: homeY - Self.home.y)
             .allowsHitTesting(false)
@@ -142,10 +147,12 @@ struct BulkLayer: View {
                 model.bulk.edge = size.height - homeY
                 model.bulk.calm = MascotPrefs.calm
                 model.bulk.amp = MascotPrefs.amp
+                model.bulk.mirrored = MascotPrefs.onLeft
             }
             .onChange(of: snap, initial: true) { _, s in
                 model.bulk.calm = MascotPrefs.calm
                 model.bulk.amp = MascotPrefs.amp
+                model.bulk.mirrored = MascotPrefs.onLeft
                 model.bulk.edge = size.height - homeY
                 model.bulk.observe(s)
             }
@@ -177,7 +184,9 @@ struct BulkCanvas: View {
                 c.rotate(by: .degrees(Double(f.tilt)))
                 c.scaleBy(x: f.scale, y: f.scale)
                 BulkPainter.draw(f.pose, in: c)
-                BulkFXPainter.drawLocal(brain.fx, now: brain.now, pose: f.pose, in: c)
+                var fc = c
+                if brain.mirrored { fc.scaleBy(x: -1, y: 1) }
+                BulkFXPainter.drawLocal(brain.fx, now: brain.now, pose: f.pose, in: fc, mirror: brain.mirrored)
             }
             .frame(width: size.width, height: size.height)
         }
@@ -193,7 +202,7 @@ enum BulkFXPainter {
     }
 
     /// Петли и разовые эффекты в координатах персонажа.
-    static func drawLocal(_ fx: BulkFX, now: Double, pose: BulkPose, in ctx: GraphicsContext) {
+    static func drawLocal(_ fx: BulkFX, now: Double, pose: BulkPose, in ctx: GraphicsContext, mirror: Bool = false) {
         let mint = BulkAccent.mint.halo, night = BulkAccent.night.halo, violet = BulkAccent.violet.halo
         let amber = BulkAccent.amber.halo, coral = BulkAccent.coral.halo
         for l in fx.loops {
@@ -205,6 +214,8 @@ enum BulkFXPainter {
                     var c = ctx
                     c.opacity = a
                     c.translateBy(x: dx + 9 * u, y: dy - 9 * u)
+                    // Зеркалится место, но не сам значок.
+                    if mirror { c.scaleBy(x: -1, y: 1) }
                     let n = BulkGeometry.note(x: 0, y: 0)
                     c.stroke(n.stem, with: .color(mint), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
                     c.fill(n.heads, with: .color(mint))
@@ -215,7 +226,7 @@ enum BulkFXPainter {
                     var c = ctx
                     c.opacity = u < 0.25 ? u / 0.25 : 1 - (u - 0.25) / 0.75
                     c.translateBy(x: dx + 5 * u, y: dy + 2 - 10 * u)
-                    c.scaleBy(x: 0.6 + 0.55 * u, y: 0.6 + 0.55 * u)
+                    c.scaleBy(x: (mirror ? -1 : 1) * (0.6 + 0.55 * u), y: 0.6 + 0.55 * u)
                     c.stroke(BulkGeometry.zee(x: 0, y: 0, s: s), with: .color(night),
                              style: StrokeStyle(lineWidth: 0.8 * s, lineCap: .round, lineJoin: .round))
                 }
@@ -341,11 +352,12 @@ struct MascotLeftWing: View {
 
     var body: some View {
         let side = model.mascotWing
+        let left = MascotPrefs.onLeft
         HStack(spacing: 0) {
-            content
-                .frame(width: side)
+            // «Что» и цифры — в крыле напротив маскота.
+            Group { if left { Color.clear } else { content } }.frame(width: side)
             Spacer(minLength: model.notch.width)
-            Color.clear.frame(width: side)
+            Group { if left { content } else { Color.clear } }.frame(width: side)
         }
         .frame(height: model.notch.height)
     }
@@ -403,6 +415,7 @@ struct MascotSection: View {
     let onChange: () -> Void
     @AppStorage(MascotPrefs.enabledKey) private var enabled = true
     @AppStorage(MascotPrefs.levelKey) private var level = 1
+    @AppStorage(MascotPrefs.sideKey) private var side = "right"
     @State private var brain = BulkBrain()
     @State private var mood: BulkMood = .idle
     @State private var zoom = false
@@ -419,7 +432,7 @@ struct MascotSection: View {
                         Spacer()
                         Toggle("Увеличить ×3", isOn: $zoom).toggleStyle(.checkbox).font(Typo.caption)
                     }
-                    BulkStage(brain: brain, zoom: zoom)
+                    BulkStage(brain: brain, zoom: zoom, left: side == "left")
                     Text(caption).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: Spacing.s) {
@@ -441,6 +454,14 @@ struct MascotSection: View {
                 toggleRow("Бульк в острове", "Живёт в правом крыле, сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки",
                           symbol: "drop.fill", tint: tint, isOn: $enabled)
                 if enabled {
+                    Row("Сторона", subtitle: "С какой стороны выреза живёт маскот. Обложка, время и проценты переезжают в крыло напротив") {
+                        IconTile("arrow.left.and.right", color: tint, size: 28)
+                    } trailing: {
+                        Picker("", selection: $side) {
+                            Text("Слева").tag("left"); Text("Справа").tag("right")
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }
                     Row("Реакции", subtitle: "Тихо — без прыжков и капель под островом. «Уменьшить движение» в macOS оставляет только глаза и цвет") {
                         IconTile("waveform.path", color: tint, size: 28)
                     } trailing: {
@@ -454,10 +475,12 @@ struct MascotSection: View {
             .animation(Springs.control, value: enabled)
             .onChange(of: enabled) { _, _ in onChange() }
             .onChange(of: level) { _, _ in brain.amp = MascotPrefs.amp; onChange() }
+            .onChange(of: side) { _, v in brain.mirrored = v == "left"; onChange() }
         }
         .onAppear {
             brain.calm = MascotPrefs.calm
             brain.amp = MascotPrefs.amp
+            brain.mirrored = MascotPrefs.onLeft
             brain.preview(mood)
         }
     }
@@ -480,6 +503,7 @@ struct MascotSection: View {
 struct BulkStage: View {
     let brain: BulkBrain
     let zoom: Bool
+    var left = false
 
     var body: some View {
         let k: CGFloat = zoom ? 3 : 1
@@ -490,7 +514,7 @@ struct BulkStage: View {
             LinearGradient(colors: [Color(hex: 0x3A3550), Color(hex: 0x1B2236)], startPoint: .topLeading, endPoint: .bottomTrailing)
             // Остров и Бульк в координатах ×k: дом — центр правого крыла.
             let stageW: CGFloat = zoom ? 560 : 420
-            let homeX = stageW / 2 + (notch.width / 2 + side / 2) * k
+            let homeX = stageW / 2 + (left ? -1 : 1) * (notch.width / 2 + side / 2) * k
             ZStack(alignment: .topLeading) {
                 IslandShape(ear: 6 * k, bottom: 12 * k).fill(Color.black)
                     .frame(width: islandW * k + 12 * k, height: notch.height * k)
@@ -565,7 +589,7 @@ struct FlowLayout: Layout {
 
 /// Раскадровка всех состояний в PNG: полоска острова и Бульк ×4, пять моментов на состояние.
 enum BulkRender {
-    static func sheet(to dir: URL, calm: Bool = false) {
+    static func sheet(to dir: URL, calm: Bool = false, left: Bool = false) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let k: CGFloat = 4
         let cell = CGSize(width: 75 * k, height: 62 * k)
@@ -573,6 +597,7 @@ enum BulkRender {
         for m in BulkMood.allCases {
             let b = BulkBrain()
             b.calm = calm
+            b.mirrored = left
             b.edge = 16
             b.preview(m)
             var date = Date(timeIntervalSinceReferenceDate: 1000)
@@ -592,9 +617,9 @@ enum BulkRender {
                         var ctx = ctx0
                         ctx.clip(to: Path(CGRect(origin: .zero, size: size)))
                         ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0x24283A)))
-                        let home = CGPoint(x: size.width * 0.62, y: 16 * k)
+                        let home = CGPoint(x: size.width * (left ? 0.38 : 0.62), y: 16 * k)
                         var isl = ctx
-                        isl.fill(Path(roundedRect: CGRect(x: home.x - 150 * k, y: -20, width: 150 * k + 30 * k, height: 32 * k + 20),
+                        isl.fill(Path(roundedRect: CGRect(x: left ? home.x - 30 * k : home.x - 150 * k, y: -20, width: 150 * k + 30 * k, height: 32 * k + 20),
                                       cornerRadius: 12 * k), with: .color(.black))
                         var world = ctx
                         world.scaleBy(x: k, y: k)
@@ -606,7 +631,9 @@ enum BulkRender {
                         c.rotate(by: .degrees(Double(f.tilt)))
                         c.scaleBy(x: f.scale, y: f.scale)
                         BulkPainter.draw(f.pose, in: c)
-                        BulkFXPainter.drawLocal(fx, now: now, pose: f.pose, in: c)
+                        var fc = c
+                        if left { fc.scaleBy(x: -1, y: 1) }
+                        BulkFXPainter.drawLocal(fx, now: now, pose: f.pose, in: fc, mirror: left)
                     }
                     .frame(width: cell.width, height: cell.height)
                     .overlay(alignment: .bottomLeading) {

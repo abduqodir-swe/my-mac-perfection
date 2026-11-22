@@ -218,8 +218,9 @@ public final class NotchModule: Module {
             // `mascot <состояние>` — реакция Булька на всех экранах; `mascot off` — вернуть к острову.
             let name = String(arg.dropFirst(7))
             if name.hasPrefix("render") {
-                let calm = name.hasSuffix("calm")
-                BulkRender.sheet(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(calm ? "bulk-calm" : "bulk"), calm: calm)
+                let calm = name.hasSuffix("calm"), left = name.hasSuffix("left")
+                BulkRender.sheet(to: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(calm ? "bulk-calm" : left ? "bulk-left" : "bulk"),
+                                 calm: calm, left: left)
                 return
             }
             for w in c.windows.values {

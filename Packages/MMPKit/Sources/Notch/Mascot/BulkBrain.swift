@@ -177,6 +177,8 @@ struct BulkSnapshot: Equatable {
     /// Мышь относительно бусины (pt), когда курсор над островом.
     @ObservationIgnored var mouse: CGPoint?
 
+    /// Маскот слева от выреза: всё зеркально (подглядывание — вправо, к камере; жесты — к крылу напротив).
+    @ObservationIgnored var mirrored = false
     /// Спокойный режим («Уменьшить движение»): только глаза, веки и ореол.
     @ObservationIgnored var calm = false
     /// Сила реакций: 0,25 — тихо, 1 — обычно, 1,3 — живо.
@@ -825,6 +827,16 @@ struct BulkSnapshot: Equatable {
         p.level = mode == .bead ? max(0, S.level.v) : 0
         p.glossStar = max(0, S.star.v)
         x = x.isFinite ? x : 0
+        if mirrored {
+            // Зеркало по горизонтали, но свет (блик-серп) остаётся сверху слева.
+            x = -x
+            tilt = -tilt
+            p.ax = -p.ax
+            p.lookX = -p.lookX
+            swap(&p.podL, &p.podR)
+            swap(&p.angL, &p.angR)
+            if let o = p.orbit { p.orbit = .pi - o }
+        }
         return Frame(pose: p, offset: CGPoint(x: x, y: y), scale: s, tilt: tilt, opacity: BulkGeometry.clamp(S.op.v, 0, 1))
     }
 

@@ -186,8 +186,8 @@ final class HUDController {
                           trailing: AudioOutput.hasVolume ? .meter(v) : nil)
         let bt = AudioOutput.isBluetooth
         island.show(.wings(wings), for: bt ? 3.0 : 2.0)
-        // Заряд наушников система узнаёт не сразу после подключения — спрашиваем несколько раз.
-        if bt { fetchBattery(device: id, name: AudioOutput.name, wings: wings, delays: [0.3, 1.0, 1.2]) }
+        // Заряд наушников система узнаёт не сразу (часто — когда их достают из футляра): спрашиваем 20 с.
+        if bt { fetchBattery(device: id, name: AudioOutput.name, wings: wings, delays: [0.3, 1.0, 1.2] + Array(repeating: 2.0, count: 9)) }
     }
 
     private func fetchBattery(device: UInt32, name: String, wings: Wings, delays: [Double]) {
@@ -200,7 +200,7 @@ final class HUDController {
                     var w = wings
                     w.battery = level
                     self.log.info("Заряд наушников: \(level)%")
-                    // Те же значок и имя — крыло обновится на месте.
+                    // Те же значок и имя — открытое крыло обновится на месте, закрытое коротко покажется снова.
                     self.island.show(.wings(w), for: 2.2)
                 } else {
                     self.fetchBattery(device: device, name: name, wings: wings, delays: Array(delays.dropFirst()))

@@ -588,7 +588,7 @@ struct GlanceHome: View {
 
     private func openTab(_ id: String, at p: CGPoint) {
         let w = model.bodySize.width, h = model.bodySize.height
-        model.openWidget(id, anchor: UnitPoint(x: p.x / max(w, 1), y: p.y / max(h, 1)))
+        model.openWidget(id, anchor: UnitPoint(x: p.x / max(w, 1), y: p.y / max(h, 1)), compact: true)
     }
 
     private func add(_ id: String) {

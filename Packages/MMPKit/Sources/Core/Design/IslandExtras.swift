@@ -40,10 +40,15 @@ import SwiftUI
         public let glance: (() -> Glance)?
         /// Сводку показывают (true) или убрали (false) — модулю включить или выключить замеры.
         public let watch: ((Bool) -> Void)?
+        /// Щелчок по сводке (компликации, строке), когда своей вкладки нет: сделать действие сразу…
+        public let tap: (() -> Void)?
+        /// …или открыть эту вкладку.
+        public let glanceTab: String?
         public init(id: String, symbol: String, title: String, tint: Color, tab: String? = nil,
-                    glance: (() -> Glance)? = nil, watch: ((Bool) -> Void)? = nil, view: @escaping (CGSize) -> AnyView) {
+                    glance: (() -> Glance)? = nil, watch: ((Bool) -> Void)? = nil,
+                    tap: (() -> Void)? = nil, glanceTab: String? = nil, view: @escaping (CGSize) -> AnyView) {
             self.id = id; self.symbol = symbol; self.title = title; self.tint = tint; self.tab = tab
-            self.glance = glance; self.watch = watch; self.view = view
+            self.glance = glance; self.watch = watch; self.tap = tap; self.glanceTab = glanceTab; self.view = view
         }
     }
 

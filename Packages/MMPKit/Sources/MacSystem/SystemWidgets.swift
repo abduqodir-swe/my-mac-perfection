@@ -11,16 +11,17 @@ enum SystemWidgets {
             AnyView(MetricsWidget(metrics: metrics, size: $0))
         })
         x.addWidget(.init(id: "system.devices", symbol: "battery.75percent", title: "Заряд устройств", tint: Color(hex: 0x4ADE80),
-                          glance: { devicesGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }) {
+                          glance: { devicesGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }, glanceTab: "system") {
             AnyView(DeviceRingsWidget(metrics: metrics, size: $0))
         })
         x.addWidget(.init(id: "system.awake", symbol: "cup.and.saucer.fill", title: "Не спать", tint: Color(hex: 0xFBBF24),
-                          glance: { .init(value: awake.active ? awake.shortText : "Выкл", detail: awake.active ? awake.describe : "Mac засыпает как обычно", relevance: awake.active ? 30 : 0) }) {
+                          glance: { .init(value: awake.active ? awake.shortText : "Выкл", detail: awake.active ? awake.describe : "Mac засыпает как обычно", relevance: awake.active ? 30 : 0) },
+                          tap: { awake.toggle() }) {
             AnyView(AwakeWidget(awake: awake, size: $0))
         })
         x.addWidget(.init(id: "system.toggles", symbol: "switch.2", title: "Тумблеры", tint: tint,
                           glance: { .init(value: QuickToggles.shown.prefix(4).map { (toggles.state[$0] ?? false) ? "●" : "○" }.joined(separator: " "),
-                                          detail: QuickToggles.shown.prefix(4).map(\.title).joined(separator: ", ")) }) {
+                                          detail: QuickToggles.shown.prefix(4).map(\.title).joined(separator: ", ")) }, glanceTab: "system") {
             AnyView(TogglesWidget(toggles: toggles, size: $0))
         })
     }

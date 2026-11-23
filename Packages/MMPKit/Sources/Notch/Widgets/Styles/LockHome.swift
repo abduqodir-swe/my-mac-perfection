@@ -724,7 +724,7 @@ struct LockHome: View {
         let f = frames[id] ?? frames["inline.\(id)"]
         let w = model.bodySize.width, h = model.bodySize.height
         let anchor = f.map { UnitPoint(x: $0.midX / max(w, 1), y: $0.midY / max(h, 1)) } ?? .center
-        model.openWidget(id, anchor: anchor)
+        model.openWidget(id, anchor: anchor, compact: true)
     }
 
     /// Сменить циферблат: старые цифры уходят вверх в камеру, новые падают оттуда же.

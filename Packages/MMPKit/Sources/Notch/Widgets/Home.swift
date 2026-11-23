@@ -195,11 +195,25 @@ extension IslandModel {
         onWidgetsChanged?()
     }
 
-    /// Щелчок по карточке: вкладка вырастает из неё.
-    func openWidget(_ id: String, anchor: UnitPoint) {
-        let tab: IslandContent? = BuiltinWidget(rawValue: id)?.tab
-            ?? IslandExtras.shared.widgets.first { $0.id == id }?.tab.map { .extra($0) }
+    /// Щелчок по виджету «Главной»: вкладка вырастает из него. `compact` — виджет показан сводкой (компликация, строка), а не целиком:
+    /// тогда виджет без своей вкладки делает своё действие или открывает вкладку для сводки.
+    func openWidget(_ id: String, anchor: UnitPoint, compact: Bool = false) {
+        let extra = IslandExtras.shared.widgets.first { $0.id == id }
+        if compact, BuiltinWidget(rawValue: id) == nil, let w = extra, w.tab == nil {
+            if let tap = w.tap {
+                tap()
+                tick &+= 1
+                Haptics.tap()
+                return
+            }
+            if let t = w.glanceTab { return openTab(.extra(t), anchor: anchor) }
+        }
+        let tab: IslandContent? = BuiltinWidget(rawValue: id)?.tab ?? extra?.tab.map { .extra($0) }
         guard let tab else { return }
+        openTab(tab, anchor: anchor)
+    }
+
+    private func openTab(_ tab: IslandContent, anchor: UnitPoint) {
         zoomAnchor = anchor
         setDevicesOpen(false)
         lastTab = tab

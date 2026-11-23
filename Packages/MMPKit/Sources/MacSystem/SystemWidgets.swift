@@ -15,8 +15,10 @@ enum SystemWidgets {
             AnyView(DeviceRingsWidget(metrics: metrics, size: $0))
         })
         x.addWidget(.init(id: "system.awake", symbol: "cup.and.saucer.fill", title: "Не спать", tint: Color(hex: 0xFBBF24),
-                          glance: { .init(value: awake.active ? awake.shortText : "Выкл", detail: awake.active ? awake.describe : "Mac засыпает как обычно", relevance: awake.active ? 30 : 0) },
-                          tap: { awake.toggle() }) {
+                          glance: { .init(value: awake.active ? awake.shortText : "Выкл",
+                                          detail: awake.active ? (awake.screen ? "Экран не гаснет · " : "Экран гаснет · ") + awake.describe : "Mac засыпает как обычно",
+                                          progress: awake.active ? (awake.screen ? 1 : 0.5) : 0, relevance: awake.active ? 30 : 0) },
+                          tap: { awake.cycle() }) {
             AnyView(AwakeWidget(awake: awake, size: $0))
         })
         x.addWidget(.init(id: "system.toggles", symbol: "switch.2", title: "Тумблеры", tint: tint,
@@ -178,6 +180,20 @@ private struct AwakeWidget: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .topTrailing) {
+            // Экран тоже: не гаснет, без заставки и блокировки.
+            Button { awake.screen.toggle(); Haptics.tap() } label: {
+                Image(systemName: awake.screen ? "display" : "display.slash")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(awake.screen ? Color(hex: 0xFBBF24) : Palette.textSecondary)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(Color.white.opacity(awake.screen ? 0.12 : 0.06)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(awake.screen ? "Экран не гаснет и не блокируется" : "Экран гаснет как обычно")
+            .padding(6)
+        }
         .animation(.spring(response: 0.4, dampingFraction: 0.65), value: on)
     }
 

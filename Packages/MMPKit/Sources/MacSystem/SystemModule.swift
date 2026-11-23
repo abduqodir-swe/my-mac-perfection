@@ -124,7 +124,7 @@ struct SystemSettings: View {
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
-                Row("Экран тоже не гаснет", subtitle: "Иначе не засыпает только система, а экран гаснет как обычно") {
+                Row("Экран тоже не гаснет", subtitle: "И не включается заставка, поэтому экран не блокируется. Иначе не засыпает только система, а экран гаснет как обычно") {
                     IconTile("display", color: tint, size: 24)
                 } trailing: {
                     Toggle("", isOn: Binding(get: { awake.screen }, set: { awake.screen = $0 }))

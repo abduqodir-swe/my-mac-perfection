@@ -4,7 +4,9 @@ import IOKit.pwr_mgt
 import Observation
 
 /// «Не спать»: Mac не засыпает на время, пока работает приложение или пока занят процессор/сеть.
-/// С переключателем «Экран тоже не гаснет» — не гаснет и экран. Пока держит — чашка у челки.
+/// С переключателем «Экран тоже не гаснет» — не гаснет и экран, не включается заставка и экран не блокируется
+/// (блокирует обычно заставка: её таймер не слушает запрет на сон дисплея, поэтому раз в 30 с говорим системе,
+/// что пользователь здесь). Пока держит — чашка у челки.
 @Observable final class KeepAwake {
     enum Mode: Equatable {
         case off
@@ -30,6 +32,9 @@ import Observation
 
     @ObservationIgnored let metrics: Metrics
     @ObservationIgnored private var assertion: IOPMAssertionID = 0
+    /// «Пользователь здесь» — сбрасывает таймер заставки; живёт сам ~30 с, обновляем раньше.
+    @ObservationIgnored private var activity: IOPMAssertionID = 0
+    @ObservationIgnored private var poked: Date = .distantPast
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var watchingMetrics = false
     @ObservationIgnored private var quietSince: Date?
@@ -72,15 +77,39 @@ import Observation
 
     func toggle() { active ? stop() : startDefault() }
 
+    /// Щелчок по сводке в острове: выкл → не спать → не спать и экран не гаснет → выкл.
+    func cycle() {
+        if !active {
+            screen = false
+            startDefault()
+        } else if !screen {
+            screen = true
+            log("system: не спать — экран тоже")
+        } else {
+            stop()
+        }
+    }
+
     private func assert() {
         release()
         let type = (screen ? "PreventUserIdleDisplaySleep" : "PreventUserIdleSystemSleep") as CFString
         IOPMAssertionCreateWithName(type, IOPMAssertionLevel(kIOPMAssertionLevelOn), "My Mac Perfection: keep awake" as CFString, &assertion)
+        poked = .distantPast
+        pokeIfNeeded()
+    }
+
+    /// Пока держим экран — не даём включиться заставке (а с ней и блокировке).
+    private func pokeIfNeeded() {
+        guard screen, mode != .off, Date().timeIntervalSince(poked) >= 25 else { return }
+        poked = Date()
+        IOPMAssertionDeclareUserActivity("My Mac Perfection: keep screen" as CFString, kIOPMUserActiveLocal, &activity)
     }
 
     private func release() {
         if assertion != 0 { IOPMAssertionRelease(assertion) }
         assertion = 0
+        if activity != 0 { IOPMAssertionRelease(activity) }
+        activity = 0
     }
 
     private func tick() {
@@ -95,6 +124,7 @@ import Observation
             if busy { quietSince = nil } else if quietSince == nil { quietSince = Date() }
             if let q = quietSince, Date().timeIntervalSince(q) > 300 { stop(); return }
         }
+        pokeIfNeeded()
         IslandExtras.shared.setLive("system.awake", IslandExtras.Live(symbol: "cup.and.saucer.fill", tint: Self.tint, text: shortText))
     }
 

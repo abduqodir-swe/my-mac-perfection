@@ -27,9 +27,16 @@ final class Snapping {
 
     /// Встроенное прилипание macOS (с 15-й версии, включено по умолчанию): рисует свою рамку у края
     /// и само двигает окно своей анимацией — вместе с нашим получаются две рамки и двойная анимация.
-    static var systemTilingEnabled: Bool {
-        UserDefaults(suiteName: "com.apple.WindowManager")?.object(forKey: "EnableTilingByEdgeDrag") as? Bool ?? true
+    /// Включённые встроенные мозаики macOS (Рабочий стол и Dock → Окна); нет ключа — включено.
+    static var systemTilingOn: [String] {
+        let d = UserDefaults(suiteName: "com.apple.WindowManager")
+        let all = [("EnableTilingByEdgeDrag", "«Перетаскивать окна к краям экрана для расположения мозаикой»"),
+                   ("EnableTopTilingByEdgeDrag", "«Перетаскивать окна к строке меню для заполнения экрана»"),
+                   ("EnableTilingOptionAccelerator", "«Удерживать клавишу Option при перетаскивании окон для расположения мозаикой»")]
+        return all.filter { d?.object(forKey: $0.0) as? Bool ?? true }.map(\.1)
     }
+
+    static var systemTilingEnabled: Bool { !systemTilingOn.isEmpty }
 
     static func openSystemSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") {

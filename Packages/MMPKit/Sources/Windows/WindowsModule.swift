@@ -437,15 +437,15 @@ struct FlowChips: View {
 /// Подсказка: встроенное прилипание macOS мешает нашему (две рамки, двойная анимация).
 /// Меняет настройку сам пользователь — кнопка открывает нужный раздел.
 struct SystemTilingNote: View {
-    @State private var on = Snapping.systemTilingEnabled
+    @State private var on = Snapping.systemTilingOn
 
     var body: some View {
         Group {
-            if on {
+            if !on.isEmpty {
                 HStack(alignment: .top, spacing: Spacing.s) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("macOS тоже прилипает окна к краям — из-за этого две рамки и двойная анимация. Выключи в Системных настройках: Рабочий стол и Dock → Окна → «Перетаскивать окна к краям экрана для расположения мозаикой».")
+                        Text("macOS тоже раскладывает окна — из-за этого её белая рамка и двойная анимация. Выключи в Системных настройках: Рабочий стол и Dock → Окна → " + on.joined(separator: ", ") + ".")
                             .font(Typo.caption).foregroundStyle(Palette.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Открыть Системные настройки") { Snapping.openSystemSettings() }
@@ -459,7 +459,7 @@ struct SystemTilingNote: View {
         .task {
             // Пока страница открыта — следим: пользователь выключит настройку и вернётся.
             while !Task.isCancelled {
-                on = Snapping.systemTilingEnabled
+                on = Snapping.systemTilingOn
                 try? await Task.sleep(for: .seconds(2))
             }
         }

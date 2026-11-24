@@ -152,13 +152,18 @@ public final class WindowsModule: Module {
                   let f = AX.frame(w), let v = AX.visibleFrame(containing: CGRect(x: max(f.minX, 0), y: f.minY, width: 10, height: 10)) else { return }
             let target = l.rect(in: v, current: f)
             let path = Snapping.magnetPath(for: l, from: f.origin, to: target, visible: v)
-            MagnetMove.run(w, size: target.size, from: path.start, to: target.origin, back: path.back)
+            let style = p.count > 2 ? SnapStyle(rawValue: p[2]) ?? .current : .current
+            MagnetMove.run(w, size: target.size, from: path.start, to: target.origin, back: path.back, style: style)
             let box = UncheckedAX(w)
             for ms in [40, 120, 200, 280, 360, 440, 520, 600, 680, 800] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) {
                     if let r = AX.frame(box.element) { log.notice("magnet \(ms) мс: x=\(Int(r.minX)) y=\(Int(r.minY)) \(Int(r.width))×\(Int(r.height))") }
                 }
             }
+        case "snapself":
+            // snapself [style] — окно настроек прилипает выбранным стилем и возвращается; кадры в лог
+            let style = p.count > 1 ? SnapStyle(rawValue: p[1]) ?? .current : .current
+            if !SnapPreview.run(style, log: { log.notice("\($0, privacy: .public)") }) { log.notice("snapself: окна настроек нет") }
         case "magnetself":
             // Магнитом — окно самого приложения (проверка, что своё окно не роняет приложение).
             guard let w = AX.windows(of: ProcessInfo.processInfo.processIdentifier).first, let f = AX.frame(w),
@@ -312,6 +317,7 @@ struct WindowsSettings: View {
             WindowSection(title: "Прилипание к краям", summary: "Тащишь окно к краю — проступает зона, отпустил — окно примагничивается. Углы — четверти, верх — весь экран, вырез — карта раскладок. С ⌥ — не прилипает",
                           symbol: "rectangle.inset.filled.and.cursorarrow", isOn: $snapOn) {
                 SystemTilingNote()
+                SnapStyleSettings()
                 LayoutMapSettings()
             }
             WindowSection(title: "Фокус за курсором", summary: "Окно под курсором становится активным без щелчка, когда курсор на нём задержался",
@@ -462,6 +468,43 @@ struct SystemTilingNote: View {
                 on = Snapping.systemTilingOn
                 try? await Task.sleep(for: .seconds(2))
             }
+        }
+    }
+}
+
+/// Анимация прилипания: выпадающее меню и показ на окне настроек.
+struct SnapStyleSettings: View {
+    @AppStorage(SnapStyle.key) private var style = SnapStyle.magnet.rawValue
+
+    var body: some View {
+        let tint = ModuleColor.windows.color
+        let current = SnapStyle(rawValue: style) ?? .magnet
+        Card {
+            Row("Анимация прилипания", subtitle: Self.about(current)) {
+                IconTile(current.symbol, color: tint, size: 24)
+            } trailing: {
+                HStack(spacing: Spacing.s) {
+                    Picker("", selection: $style) {
+                        ForEach(SnapStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    Button("Показать") { SnapPreview.run(current) }
+                        .buttonStyle(.secondary)
+                        .fixedSize()
+                        .disabled(current == .none)
+                }
+            }
+        }
+    }
+
+    private static func about(_ s: SnapStyle) -> String {
+        switch s {
+        case .magnet: "Отходит назад, резко разгоняется и щёлкает о край"
+        case .spring: "Влетает, проскакивает край и пружинит назад"
+        case .sling: "Оттягивается с дрожью, выстреливает и отскакивает от края"
+        case .comet: "Стремительный рывок, за окном тают следы"
+        case .impact: "Врезается в край — по экрану бежит волна"
+        case .none: "Окно сразу встаёт на место"
         }
     }
 }

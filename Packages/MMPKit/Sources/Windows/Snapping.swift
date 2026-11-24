@@ -97,7 +97,7 @@ final class Snapping {
         let v = AX.visibleFrame(containing: target) ?? target
         let (start, back) = Self.magnetPath(for: zone, from: f.origin, to: target, visible: v)
         MagnetMove.run(candidate.window, size: target.size, from: start, to: target.origin, back: back)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Haptics.tap() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + SnapStyle.current.hapticDelay) { Haptics.tap() }
         log.info("Окна: прилипание \(zone.rawValue, privacy: .public)")
     }
 
@@ -112,7 +112,7 @@ final class Snapping {
         let len = hypot(d.dx, d.dy)
         let back = len > 1 ? CGVector(dx: -d.dx / len * 31, dy: -d.dy / len * 31) : CGVector(dx: 0, dy: 31)
         MagnetMove.run(w, size: rect.size, from: start, to: rect.origin, back: back)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Haptics.tap() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + SnapStyle.current.hapticDelay) { Haptics.tap() }
         log.info("Окна: с карты \(target.id, privacy: .public)")
     }
 

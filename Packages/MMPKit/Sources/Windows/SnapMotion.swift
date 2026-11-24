@@ -37,10 +37,10 @@ nonisolated enum SnapStyle: String, CaseIterable, Identifiable, Sendable {
     var duration: Double {
         switch self {
         case .magnet: 0.55
-        case .spring: 0.8
+        case .spring: 0.9
         case .sling: 0.85
-        case .comet: 0.42
-        case .impact: 0.62
+        case .comet: 0.62
+        case .impact: 0.72
         case .none: 0
         }
     }
@@ -49,15 +49,18 @@ nonisolated enum SnapStyle: String, CaseIterable, Identifiable, Sendable {
     var hit: Double {
         switch self {
         case .magnet, .none: 1
-        case .spring: 0.28
+        case .spring: 0.42
         case .sling: 0.62
-        case .comet: 0.35
-        case .impact: 0.38
+        case .comet: 0.5
+        case .impact: 0.48
         }
     }
 
     /// Когда дать отдачу трекпадом: в миг касания края (с учётом паузы перед движением).
     var hapticDelay: Double { 0.06 + duration * hit }
+
+    /// Разбег кометы (доля времени): пока окно отходит, следов нет.
+    static let cometWindup = 0.28
 
     /// Положение в момент t ∈ 0…1: `a` — доля пути от старта к цели, `k` — смещение в долях отхода
     /// (отход — 31 pt от края внутрь экрана; минус — за край).
@@ -72,9 +75,11 @@ nonisolated enum SnapStyle: String, CaseIterable, Identifiable, Sendable {
             let e = pow((t - 0.55) / 0.45, 4)
             return (e, 1 - e)
         case .spring:
-            // Разгон к краю, проскок за край и 2–3 затухающих колебания.
-            if t < 0.28 { let x = t / 0.28; return (x * x, 0) }
-            let u = (t - 0.28) / 0.72
+            // Короткий разбег от края (окно, отпущенное у края, иначе стоит на месте), разгон,
+            // проскок за край и 2–3 затухающих колебания.
+            if t < 0.22 { let x = t / 0.22; return (0, 1 - (1 - x) * (1 - x)) }
+            if t < 0.42 { let e = pow((t - 0.22) / 0.2, 2); return (e, 1 - e) }
+            let u = (t - 0.42) / 0.58
             return (1, -1.0 * exp(-4.2 * u) * sin(2 * .pi * 2.2 * u))
         case .sling:
             // Сильная оттяжка с дрожью натяжения, выстрел и затухающие отскоки от края.
@@ -87,12 +92,17 @@ nonisolated enum SnapStyle: String, CaseIterable, Identifiable, Sendable {
             let u = (t - 0.62) / 0.38
             return (1, 0.5 * exp(-3.5 * u) * abs(sin(2 * .pi * 1.5 * u)))
         case .comet:
-            // Очень быстрый рывок с долгим торможением.
-            return ((1 - pow(2, -10 * t)) / (1 - pow(2, -10)), 0)
+            // Разбег на ~110 pt от края (без него окно, отпущенное у края, никуда не летит),
+            // затем стремительный рывок с долгим торможением — за ним тают следы.
+            let w = Self.cometWindup
+            if t < w { let x = t / w; return (0, 3.5 * (1 - (1 - x) * (1 - x))) }
+            let e = (1 - pow(2, -12 * (t - w) / (1 - w))) / (1 - pow(2, -12))
+            return (e, 3.5 * (1 - e))
         case .impact:
-            // Разгон и удар о край, небольшая отдача назад.
-            if t < 0.38 { let x = t / 0.38; return (x * x * x, 0) }
-            let u = (t - 0.38) / 0.62
+            // Разбег от края, разгон и удар о край, небольшая отдача назад.
+            if t < 0.3 { let x = t / 0.3; return (0, 1.6 * (1 - (1 - x) * (1 - x))) }
+            if t < 0.48 { let e = pow((t - 0.3) / 0.18, 3); return (e, 1.6 * (1 - e)) }
+            let u = (t - 0.48) / 0.52
             return (1, 0.7 * sin(.pi * u) * exp(-3 * u))
         }
     }
@@ -107,7 +117,8 @@ nonisolated enum SnapStyle: String, CaseIterable, Identifiable, Sendable {
 /// «Показать» в настройках: окно настроек прилипает к левой половине выбранным стилем и через секунду возвращается.
 enum SnapPreview {
     @discardableResult
-    static func run(_ style: SnapStyle, log: ((String) -> Void)? = nil) -> Bool {
+    /// `fromEdge` — как настоящее перетаскивание: окно отпущено уже у края (старт = цель).
+    static func run(_ style: SnapStyle, fromEdge: Bool = false, log: ((String) -> Void)? = nil) -> Bool {
         guard let win = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }),
               let primary = NSScreen.screens.first else { return false }
         let fr = win.frame
@@ -118,7 +129,7 @@ enum SnapPreview {
               }),
               let v = AX.visibleFrame(containing: ax) else { return false }
         let target = WindowLayout.leftHalf.rect(in: v, current: ax)
-        let path = Snapping.magnetPath(for: .leftHalf, from: ax.origin, to: target, visible: v)
+        let path = Snapping.magnetPath(for: .leftHalf, from: fromEdge ? target.origin : ax.origin, to: target, visible: v)
         MagnetMove.run(w, size: target.size, from: path.start, to: target.origin, back: path.back, style: style)
         DispatchQueue.main.asyncAfter(deadline: .now() + style.hapticDelay) { Haptics.tap() }
         let box = UncheckedAX(w)
@@ -230,20 +241,39 @@ struct SnapEffectsView: View {
     private static func comet(_ ctx: GraphicsContext, _ run: SnapEffectsModel.Run, _ elapsed: Double) {
         let d = run.style.duration
         let t = elapsed / d
+        let w = SnapStyle.cometWindup
+        guard t > w else { return }
         let now = rect(run, t).insetBy(dx: 2, dy: 2)
         var c = ctx
         var clip = Path(CGRect(x: -100, y: -100, width: run.screen.width + 200, height: run.screen.height + 200))
         clip.addPath(Path(roundedRect: now, cornerRadius: 10))
         c.clip(to: clip, style: FillStyle(eoFill: true))
         let tint = ModuleColor.windows.color
-        let alphas: [Double] = [0.34, 0.25, 0.17, 0.1, 0.05]
+        // Хвост: светящаяся полоса от заднего края окна до того места, где оно было 0,16 доли назад.
+        let prev = rect(run, max(t - 0.16, w))
+        let dx = prev.midX - now.midX, dy = prev.midY - now.midY
+        let len = hypot(dx, dy)
+        if len > 4 {
+            let u = CGVector(dx: dx / len, dy: dy / len)
+            func back(_ r: CGRect) -> CGPoint {
+                let ext = abs(u.dx) * r.width / 2 + abs(u.dy) * r.height / 2
+                return CGPoint(x: r.midX + u.dx * ext, y: r.midY + u.dy * ext)
+            }
+            let band = Path(roundedRect: now.union(prev), cornerRadius: 12)
+            let gradient = Gradient(stops: [.init(color: tint.opacity(0.75), location: 0),
+                                            .init(color: tint.opacity(0.25), location: 0.45),
+                                            .init(color: tint.opacity(0), location: 1)])
+            var glow = c
+            glow.addFilter(.blur(radius: 14))
+            glow.fill(band, with: .linearGradient(gradient, startPoint: back(now), endPoint: back(prev)))
+            c.fill(band, with: .linearGradient(gradient, startPoint: back(now), endPoint: back(prev)))
+        }
+        // Контуры окна там, где оно только что было.
+        let alphas: [Double] = [0.9, 0.6, 0.35, 0.18]
         for (i, alpha) in alphas.enumerated() {
-            let lag = Double(i + 1) * 0.07
-            let r = rect(run, t - lag)
+            let r = rect(run, max(t - Double(i + 1) * 0.05, w))
             guard hypot(r.minX - now.minX, r.minY - now.minY) > 3 else { continue }
-            let shape = Path(roundedRect: r, cornerRadius: 12)
-            c.fill(shape, with: .color(tint.opacity(alpha * 0.6)))
-            c.stroke(shape, with: .color(tint.opacity(alpha * 1.4)), lineWidth: 1.5)
+            c.stroke(Path(roundedRect: r, cornerRadius: 12), with: .color(tint.opacity(alpha)), lineWidth: 2)
         }
     }
 

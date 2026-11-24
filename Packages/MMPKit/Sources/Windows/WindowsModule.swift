@@ -161,9 +161,9 @@ public final class WindowsModule: Module {
                 }
             }
         case "snapself":
-            // snapself [style] — окно настроек прилипает выбранным стилем и возвращается; кадры в лог
+            // snapself [style] [edge] — окно (edge — отпущено уже у края, как при настоящем перетаскивании) настроек прилипает выбранным стилем и возвращается; кадры в лог
             let style = p.count > 1 ? SnapStyle(rawValue: p[1]) ?? .current : .current
-            if !SnapPreview.run(style, log: { log.notice("\($0, privacy: .public)") }) { log.notice("snapself: окна настроек нет") }
+            if !SnapPreview.run(style, fromEdge: p.count > 2 && p[2] == "edge", log: { log.notice("\($0, privacy: .public)") }) { log.notice("snapself: окна настроек нет") }
         case "magnetself":
             // Магнитом — окно самого приложения (проверка, что своё окно не роняет приложение).
             guard let w = AX.windows(of: ProcessInfo.processInfo.processIdentifier).first, let f = AX.frame(w),

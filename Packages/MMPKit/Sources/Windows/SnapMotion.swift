@@ -147,7 +147,8 @@ enum SnapPreview {
     }
 }
 
-/// Прозрачный слой поверх экрана для эффектов прилипания: следы кометы и волна удара. Не ловит мышь.
+/// Прозрачный слой поверх экрана для эффектов прилипания: неоновое свечение вокруг окна (у всех стилей),
+/// следы кометы и волна удара. Не ловит мышь.
 final class SnapEffects {
     static let shared = SnapEffects()
 
@@ -157,7 +158,7 @@ final class SnapEffects {
 
     /// Все прямоугольники — в координатах AX (сверху слева от главного экрана).
     func play(_ style: SnapStyle, start: CGPoint, target: CGRect, back: CGVector, began: Date) {
-        guard style == .comet || style == .impact else { return }
+        guard style != .none else { return }
         let center = CGPoint(x: target.midX, y: target.midY)
         guard let primary = NSScreen.screens.first else { return }
         let primaryTop = primary.frame.maxY
@@ -219,6 +220,7 @@ struct SnapEffectsView: View {
             TimelineView(.animation) { tl in
                 Canvas { ctx, _ in
                     let elapsed = tl.date.timeIntervalSince(run.began)
+                    Self.neon(ctx, run, elapsed)
                     switch run.style {
                     case .comet: Self.comet(ctx, run, elapsed)
                     case .impact: Self.impact(ctx, run, elapsed)
@@ -235,6 +237,34 @@ struct SnapEffectsView: View {
     private static func rect(_ run: SnapEffectsModel.Run, _ t: Double) -> CGRect {
         let o = run.style.origin(at: t, start: run.start, target: run.target.origin, back: run.back)
         return CGRect(origin: o, size: run.target.size)
+    }
+
+    /// Неон: светящаяся рамка вокруг летящего окна — ярче на скорости, гаснет после остановки.
+    /// Внутри окна не рисуем, чтобы не закрывать его содержимое.
+    private static func neon(_ ctx: GraphicsContext, _ run: SnapEffectsModel.Run, _ elapsed: Double) {
+        let d = run.style.duration
+        let t = elapsed / d
+        let rise = min(max(elapsed / 0.08, 0), 1)
+        let fall = elapsed > d ? max(0, 1 - (elapsed - d) / 0.4) : 1
+        let now = rect(run, t)
+        let was = rect(run, t - 0.03 / d)
+        let speed = min(hypot(now.minX - was.minX, now.minY - was.minY) / 25, 1)
+        let k = rise * fall * (0.6 + 0.4 * speed)
+        guard k > 0.01 else { return }
+        var c = ctx
+        var clip = Path(CGRect(x: -100, y: -100, width: run.screen.width + 200, height: run.screen.height + 200))
+        clip.addPath(Path(roundedRect: now.insetBy(dx: 1, dy: 1), cornerRadius: 14))
+        c.clip(to: clip, style: FillStyle(eoFill: true))
+        let tint = ModuleColor.windows.color
+        let frame = Path(roundedRect: now.insetBy(dx: -1.5, dy: -1.5), cornerRadius: 15)
+        var wide = c
+        wide.addFilter(.blur(radius: 26))
+        wide.stroke(frame, with: .color(tint.opacity(0.45 * k)), lineWidth: 22)
+        var near = c
+        near.addFilter(.blur(radius: 9))
+        near.stroke(frame, with: .color(tint.opacity(0.9 * k)), lineWidth: 9)
+        c.stroke(frame, with: .color(tint.opacity(k)), lineWidth: 2)
+        c.stroke(frame, with: .color(Color.white.opacity(0.55 * k)), lineWidth: 0.8)
     }
 
     /// Комета: за окном тают полупрозрачные силуэты — где окно было мгновение назад. Под самим окном не рисуем.

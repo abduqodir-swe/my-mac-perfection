@@ -493,6 +493,7 @@ enum SystemScreenshotKeys {
 struct CaptureSettings: View {
     @AppStorage(CaptureModule.styleKey) private var style = SelectionStyle.frozen.rawValue
     @AppStorage(CaptureModule.soundKey) private var sound = true
+    @AppStorage(ThumbnailCenter.lifetimeKey) private var lifetime = 0
     @AppStorage(CaptureFiles.folderKey) private var folder = ""
     @State private var systemOn = SystemScreenshotKeys.enabled
 
@@ -539,6 +540,15 @@ struct CaptureSettings: View {
                     } trailing: {
                         Picker("", selection: $style) {
                             ForEach(SelectionStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                    }
+                    Row("Карточка снимка", subtitle: lifetime == 0 ? "Висит в углу, пока не закроешь крестиком или не перетащишь"
+                        : "Закрывается сама, пока курсор не на ней") {
+                        IconTile("rectangle.on.rectangle", color: tint, size: 24)
+                    } trailing: {
+                        Picker("", selection: $lifetime) {
+                            ForEach(ThumbnailCenter.lifetimeChoices, id: \.seconds) { Text($0.title).tag($0.seconds) }
                         }
                         .pickerStyle(.menu).labelsHidden().fixedSize()
                     }

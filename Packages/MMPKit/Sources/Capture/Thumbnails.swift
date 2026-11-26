@@ -49,7 +49,11 @@ final class ThumbnailCenter {
 
     private var entries: [Entry] = []
     var actions = ShotActions(copy: { _ in }, save: { _ in }, pin: { _ in }, edit: { _ in })
-    static let lifetime: TimeInterval = 6
+    /// Сколько карточка живёт без курсора (секунды); 0 — пока не закроют вручную (по умолчанию, решение автора).
+    static let lifetimeKey = "module.capture.cardLifetime"
+    static let lifetimeChoices: [(seconds: Int, title: String)] = [(0, "Не закрывать"), (6, "6 секунд"), (10, "10 секунд"),
+                                                                   (30, "30 секунд"), (60, "1 минута")]
+    static var lifetime: TimeInterval { TimeInterval(UserDefaults.standard.integer(forKey: lifetimeKey)) }
     static let width: CGFloat = 232
 
     /// Миниатюра всегда одной формы (решение автора): снимок любой формы заполняет её с обрезкой, по верхнему краю.
@@ -192,6 +196,8 @@ final class ThumbnailCenter {
 
     private func schedule(_ e: Entry) {
         e.timer?.cancel()
+        e.timer = nil
+        guard Self.lifetime > 0 else { return }
         let w = DispatchWorkItem { [weak self, weak e] in guard let e else { return }; self?.dismiss(e) }
         e.timer = w
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.lifetime, execute: w)

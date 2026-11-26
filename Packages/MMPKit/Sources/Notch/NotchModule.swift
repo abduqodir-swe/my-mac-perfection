@@ -453,7 +453,7 @@ struct NotchSettings: View {
         let tint = ModuleColor.notch.color
         VStack(alignment: .leading, spacing: Spacing.l) {
             Card {
-                Row("Когда активно несколько процессов", subtitle: "Например, играет музыка, агент работает и идёт помодоро") {
+                Row("Когда активно несколько процессов", subtitle: (IslandMulti(rawValue: multi) ?? .bubbles).about) {
                     IconTile("circle.grid.2x1", color: tint, size: 24)
                 } trailing: {
                     Picker("", selection: $multi) {

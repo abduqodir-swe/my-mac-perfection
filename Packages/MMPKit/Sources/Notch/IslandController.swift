@@ -115,10 +115,12 @@ final class IslandWindow {
     /// Полку раскрыл перетаскиваемый файл (а не клик): после броска или ухода — свернуть.
     private var openedByDrag = false
 
-    /// Щелчок по острову: активно несколько процессов — сначала выбор главного; второй щелчок — сам остров.
+    /// Щелчок по острову. В режиме «Нажать на остров и выбрать», когда активно несколько процессов, —
+    /// сначала выпадает выбор главного (держится, пока курсор на острове); щелчок по полоске сверху — сам остров.
+    /// В остальных режимах щелчок сразу открывает остров.
     func tapped() {
         if model.geometry.detached { model.jelly &+= 1 }
-        if model.content.isIdle, model.activeOrdered.count > 1 {
+        if model.content.isIdle, IslandPrefs.multi == .choose, model.activeOrdered.count > 1 {
             show(.chooser, for: 4)
             Haptics.tap()
         } else {

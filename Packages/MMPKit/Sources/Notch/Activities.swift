@@ -34,13 +34,23 @@ enum IslandActivity: String, CaseIterable, Identifiable {
 
 /// Когда активно несколько процессов сразу.
 enum IslandMulti: String, CaseIterable, Identifiable {
-    case bubbles, primary, rotate
+    case bubbles, primary, choose, rotate
     var id: String { rawValue }
     var title: String {
         switch self {
         case .bubbles: "Главный в острове, остальные пузырями"
         case .primary: "Только главный"
+        case .choose: "Нажать на остров и выбрать"
         case .rotate: "По очереди"
+        }
+    }
+
+    var about: String {
+        switch self {
+        case .bubbles: "Рядом с островом — пузыри остальных, щелчок по пузырю делает его главным"
+        case .primary: "В острове только самый важный, остальные ждут своей очереди"
+        case .choose: "В острове только главный. Щелчок по острову — вниз выпадает список процессов, выбираешь главный; щелчок по полоске сверху — открыть остров"
+        case .rotate: "Процессы сменяют друг друга каждые 4 секунды"
         }
     }
 }
@@ -106,11 +116,9 @@ extension IslandModel {
         return n == 0 ? 0 : n * (bubbleSize + Self.bubbleGap) + 2
     }
 
-    /// Выбрали в списке (первый щелчок по острову): «По очереди» — встаём на него, иначе — он главный.
+    /// Выбрали в выпадающем списке (режим «Нажать на остров и выбрать») — он главный, пока активен.
     func choose(_ a: IslandActivity) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-            if IslandPrefs.multi == .rotate, let i = activeOrdered.firstIndex(of: a) { rotation = i } else { pinned = a }
-        }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { pinned = a }
         Haptics.tap()
     }
 

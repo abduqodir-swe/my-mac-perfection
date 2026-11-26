@@ -30,13 +30,23 @@ struct SettingsView: View {
     let registry: ModuleRegistry
     let launchGuard: LaunchGuard
     @Bindable var nav: SettingsNavigation
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
         HStack(spacing: 0) {
-            sidebar
-                .frame(width: 200)
-                .background(Color.black.opacity(0.25))
-            Rectangle().fill(Palette.panelBorder).frame(width: 1)
+            switch style {
+            case .island:
+                sidebar.frame(width: 200).background(Palette.sidebar)
+                Rectangle().fill(Palette.panelBorder).frame(width: 1)
+            case .basic:
+                sidebar.frame(width: 210).background(BehindWindowMaterial(.sidebar).ignoresSafeArea())
+                Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+            case .glass:
+                // Боковая панель — отдельная стеклянная плашка над размытыми обоями.
+                sidebar.frame(width: 200)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(8)
+            }
             ScrollView {
                 content
                     .padding(.horizontal, Spacing.xxl)
@@ -46,6 +56,10 @@ struct SettingsView: View {
             }
         }
         .frame(minWidth: 780, minHeight: 520)
+        .background {
+            // Стекло на всё окно: окно прозрачное, сквозь него преломляются обои и окна позади.
+            if style == .glass { Color.clear.glassEffect(.clear, in: Rectangle()).ignoresSafeArea() }
+        }
     }
 
     private var sidebar: some View {
@@ -68,17 +82,26 @@ struct SettingsView: View {
     }
 
     private func item(_ page: SettingsPage, _ title: String, _ symbol: String, _ color: Color, dot: Color? = nil) -> some View {
-        Button { nav.page = page } label: {
+        let selected = nav.page == page
+        let basic = style == .basic
+        return Button { nav.page = page } label: {
             HStack(spacing: Spacing.s) {
-                IconTile(symbol, color: color, size: 22)
-                Text(title).font(Typo.body).foregroundStyle(Palette.textPrimary).lineLimit(1)
+                IconTile(symbol, color: color, size: basic ? 20 : 22)
+                Text(title).font(basic ? .system(size: 13) : Typo.body)
+                    .foregroundStyle(basic ? (selected ? Color.white : Color.primary) : Palette.textPrimary)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
                 if let dot { StatusDot(dot) }
             }
             .padding(.horizontal, Spacing.s)
-            .frame(height: 30)
-            .background(nav.page == page ? Palette.fillStrong : .clear,
-                        in: RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+            .frame(height: basic ? 28 : 30)
+            .background {
+                // В «Базовой» выделение — синее, как в Системных настройках.
+                if selected {
+                    RoundedRectangle(cornerRadius: basic ? 8 : Radius.tile, style: .continuous)
+                        .fill(basic ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.fillStrong))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -102,9 +125,11 @@ struct PageTitle: View {
     let title: String
     let subtitle: String?
     init(_ title: String, _ subtitle: String? = nil) { self.title = title; self.subtitle = subtitle }
+    @Environment(\.themeStyle) private var style
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(Typo.windowTitle).foregroundStyle(Palette.textPrimary)
+            Text(title).font(style == .basic ? .system(size: 17, weight: .bold) : Typo.windowTitle)
+                .foregroundStyle(Palette.textPrimary)
             if let subtitle { Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary) }
         }
         .padding(.bottom, Spacing.s)
@@ -116,6 +141,7 @@ struct PageTitle: View {
 struct ModulePage: View {
     let module: any Module
     let registry: ModuleRegistry
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
         let d = module.descriptor
@@ -124,7 +150,8 @@ struct ModulePage: View {
             HStack(spacing: Spacing.m) {
                 IconTile(d.symbol, color: d.color.color, size: 46)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(d.name).font(Typo.windowTitle).foregroundStyle(d.color.color)
+                    Text(d.name).font(style == .basic ? .system(size: 17, weight: .bold) : Typo.windowTitle)
+                        .foregroundStyle(style == .basic ? Palette.textPrimary : d.color.color)
                     Text(d.summary).font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()

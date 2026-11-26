@@ -49,6 +49,9 @@ enum DebugCommands {
             default: .overview
             }
             SettingsWindowController.shared.show(page)
+        case "theme":
+            // theme island|light|auto|basic|glass — оформление окна настроек и главного меню
+            if let t = AppTheme(rawValue: arg) { UserDefaults.standard.set(t.rawValue, forKey: AppTheme.key) }
         case "onboarding":
             OnboardingWindowController.shared.debugStep(arg)
         case "key":

@@ -19,7 +19,10 @@ public final class FloatingPanelController {
     /// Поля под тень вокруг содержимого.
     static let shadowMargin = NSEdgeInsets(top: 4, left: 40, bottom: 56, right: 40)
 
-    public init<Content: View>(@ViewBuilder content: () -> Content) {
+    private var themeBinder: ThemeWindowBinder?
+
+    /// `themed` — панель следует выбранному оформлению (главное меню); остальные всегда тёмные.
+    public init<Content: View>(themed: Bool = false, @ViewBuilder content: () -> Content) {
         panel = KeyablePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: true)
         panel.isOpaque = false
@@ -32,10 +35,11 @@ public final class FloatingPanelController {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.appearance = NSAppearance(named: .darkAqua)
-        let root = PanelChrome(state: state, content: content())
+        let root = PanelChrome(state: state, themed: themed, content: content())
             .padding(EdgeInsets(top: Self.shadowMargin.top, leading: Self.shadowMargin.left,
                                 bottom: Self.shadowMargin.bottom, trailing: Self.shadowMargin.right))
         panel.contentView = NSHostingView(rootView: root)
+        if themed { themeBinder = ThemeWindowBinder(panel) { _, _ in } }
     }
 
     public var isVisible: Bool { panel.isVisible && state.visible }
@@ -165,43 +169,75 @@ final class KeyablePanel: NSPanel {
 
 struct PanelChrome<Content: View>: View {
     let state: PanelState
+    let themed: Bool
+    let content: Content
+    @AppStorage(AppTheme.key) private var themeRaw = AppTheme.island.rawValue
+
+    var body: some View {
+        if themed {
+            PanelSurface(state: state, content: content)
+                .environment(\.themeStyle, (AppTheme(rawValue: themeRaw) ?? .island).style)
+        } else {
+            PanelSurface(state: state, content: content)
+                .environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+private struct PanelSurface<Content: View>: View {
+    let state: PanelState
     let content: Content
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
-        content
-            .background {
-                if reduceTransparency {
-                    shape.fill(Palette.panelSolid)
-                } else {
-                    ZStack { VisualEffect(); shape.fill(Palette.panel) }.clipShape(shape)
-                }
-            }
-            .overlay(shape.strokeBorder(contrast == .increased ? Color.white.opacity(0.3) : Palette.panelBorder, lineWidth: 1))
-            .shadow(color: .black.opacity(0.55), radius: 30, y: 24)
+        let radius = style == .basic ? 14 : Radius.panel
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        surface(shape)
+            .overlay(shape.strokeBorder(contrast == .increased ? Color.primary.opacity(0.3)
+                                        : (style == .basic ? Color.primary.opacity(0.1) : Palette.panelBorder), lineWidth: 1))
+            .shadow(color: .black.opacity(scheme == .dark ? 0.55 : 0.25), radius: 30, y: 24)
             .scaleEffect(state.visible ? 1 : 0.94, anchor: state.growFrom)
             .opacity(state.visible ? 1 : 0)
             .animation(Springs.panel, value: state.visible)
-            .environment(\.colorScheme, .dark)
             .environment(\.panelVisible, state.visible)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                 // Следующим проходом: AppKit должен успеть пересчитать fittingSize.
                 DispatchQueue.main.async { state.onResize?() }
             }
     }
+
+    @ViewBuilder private func surface(_ shape: RoundedRectangle) -> some View {
+        if reduceTransparency {
+            content.background(shape.fill(style == .basic ? Color(nsColor: .windowBackgroundColor) : Palette.panelSolid))
+        } else {
+            switch style {
+            case .island:
+                content.background {
+                    ZStack { VisualEffect(material: scheme == .dark ? .hudWindow : .popover); shape.fill(Palette.panel) }
+                        .clipShape(shape)
+                }
+            case .basic:
+                content.background { VisualEffect(material: .menu).clipShape(shape) }
+            case .glass:
+                content.glassEffect(.regular, in: shape)
+            }
+        }
+    }
 }
 
 struct VisualEffect: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .hudWindow
     func makeNSView(context: Context) -> NSVisualEffectView {
         let v = NSVisualEffectView()
-        v.material = .hudWindow
+        v.material = material
         v.blendingMode = .behindWindow
         v.state = .active
         return v
     }
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) { nsView.material = material }
 }
 
 extension EnvironmentValues {

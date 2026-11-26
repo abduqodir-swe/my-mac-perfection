@@ -1,13 +1,15 @@
 import AppKit
+import Core
 import SwiftUI
 
-/// Обычное окно macOS в тёмном оформлении с SwiftUI-содержимым.
+/// Обычное окно macOS с SwiftUI-содержимым в выбранном оформлении (тёмное, светлое, системное, стекло).
 /// Приложение-агент без иконки в Dock: при показе окна активируемся, чтобы окно получило фокус.
 final class AppWindow {
     private var window: NSWindow?
     private let title: String
     private let size: NSSize
     private let make: () -> AnyView
+    private var themeBinder: ThemeWindowBinder?
 
     init(title: String, size: NSSize, content: @escaping () -> AnyView) {
         self.title = title; self.size = size; self.make = content
@@ -24,9 +26,16 @@ final class AppWindow {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isReleasedWhenClosed = false
-            w.appearance = NSAppearance(named: .darkAqua)
-            w.backgroundColor = NSColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1)
-            w.contentViewController = NSHostingController(rootView: make().environment(\.colorScheme, .dark))
+            w.contentViewController = NSHostingController(rootView: ThemedRoot { make() })
+            themeBinder = ThemeWindowBinder(w) { w, theme in
+                // Стекло: окно прозрачное, размытые обои рисует корень окна.
+                w.isOpaque = theme != .glass
+                w.backgroundColor = switch theme {
+                case .glass: .clear
+                case .basic: .windowBackgroundColor
+                default: NSColor(Palette.window)
+                }
+            }
             w.setContentSize(size)
             w.center()
             window = w

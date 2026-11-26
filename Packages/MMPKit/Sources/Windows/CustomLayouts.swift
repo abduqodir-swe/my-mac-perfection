@@ -156,9 +156,9 @@ struct ZoneGlyph: View {
             let w = g.size.width, h = g.size.height
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(Color.white.opacity(active ? 0.75 : 0.32), lineWidth: 1)
+                    .strokeBorder(Palette.textPrimary.opacity(active ? 0.75 : 0.32), lineWidth: 1)
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(active ? tint : Color.white.opacity(0.55))
+                    .fill(active ? tint : Palette.textPrimary.opacity(0.55))
                     .frame(width: max(unit.width * (w - 4), 2), height: max(unit.height * (h - 4), 2))
                     .offset(x: 2 + unit.minX * (w - 4), y: 2 + unit.minY * (h - 4))
             }

@@ -537,6 +537,7 @@ struct LayoutMapSettings: View {
                             .pickerStyle(.menu).labelsHidden().fixedSize()
                             Button("Показать") { LayoutMap.shared.preview(LayoutMapStyle(rawValue: style) ?? .columns) }
                                 .buttonStyle(.secondary)
+                                .fixedSize()
                         }
                     }
                 }

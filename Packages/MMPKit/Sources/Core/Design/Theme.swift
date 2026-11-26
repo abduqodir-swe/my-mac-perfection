@@ -1,0 +1,134 @@
+import AppKit
+import SwiftUI
+
+/// Оформление окна настроек и меню из строки меню (решение автора 26.11.2026).
+/// Остров, панели, тосты и прочие всплывающие поверхности всегда тёмные — тема их не касается.
+public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
+    /// Тёмный «Остров» — исходный вид.
+    case island
+    /// «Остров» в светлых цветах.
+    case light
+    /// «Остров» тёмный или светлый — вслед за системой.
+    case auto
+    /// Как Системные настройки macOS: родные списки, синее выделение, обычные тумблеры.
+    case basic
+    /// Liquid Glass: сквозь окно видны обои, карточки стеклянные.
+    case glass
+
+    public static let key = "app.theme"
+    public static var current: AppTheme { AppTheme(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .island }
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .island: "Остров"
+        case .light: "Светлая"
+        case .auto: "Авто"
+        case .basic: "Базовая"
+        case .glass: "Стекло"
+        }
+    }
+
+    public var style: ThemeStyle {
+        switch self {
+        case .island, .light, .auto: .island
+        case .basic: .basic
+        case .glass: .glass
+        }
+    }
+
+    /// Внешний вид окна. Приложение целиком принудительно тёмное (NSApp.appearance), поэтому «как в системе»
+    /// берём из системной настройки явно.
+    public var appearance: NSAppearance? {
+        switch self {
+        case .island: NSAppearance(named: .darkAqua)
+        case .light: NSAppearance(named: .aqua)
+        case .auto, .basic, .glass: NSAppearance(named: Self.systemIsDark ? .darkAqua : .aqua)
+        }
+    }
+
+    public static var systemIsDark: Bool {
+        UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+    }
+}
+
+/// Как рисуются компоненты: свои «Остров», родные macOS или стеклянные.
+public enum ThemeStyle: Sendable { case island, basic, glass }
+
+extension EnvironmentValues {
+    /// Стиль компонентов. По умолчанию — «Остров»; окно настроек и главное меню ставят его из темы.
+    @Entry public var themeStyle: ThemeStyle = .island
+}
+
+/// Корень окна настроек и главного меню: стиль компонентов из выбранной темы.
+/// Светлое/тёмное задаёт окно (`AppTheme.appearance`), SwiftUI следует за ним.
+public struct ThemedRoot<Content: View>: View {
+    @AppStorage(AppTheme.key) private var raw = AppTheme.island.rawValue
+    let content: Content
+
+    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    public var body: some View {
+        content.environment(\.themeStyle, (AppTheme(rawValue: raw) ?? .island).style)
+    }
+}
+
+/// Следит за выбором темы и перекрашивает окно: внешний вид, фон, прозрачность.
+public final class ThemeWindowBinder {
+    private weak var window: NSWindow?
+    private let apply: (NSWindow, AppTheme) -> Void
+    private var last: AppTheme?
+    private var observer: NSObjectProtocol?
+    private var systemObserver: NSObjectProtocol?
+    private var lastDark: Bool?
+
+    public init(_ window: NSWindow, apply: @escaping (NSWindow, AppTheme) -> Void) {
+        self.window = window
+        self.apply = apply
+        update()
+        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
+                                                          queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.update() }
+        }
+        // Система сменила светлое/тёмное — для «Авто», «Базовой» и «Стекла» перекрашиваемся.
+        systemObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.update() }
+        }
+    }
+
+
+    private func update() {
+        let theme = AppTheme.current
+        let dark = AppTheme.systemIsDark
+        guard theme != last || dark != lastDark, let window else { return }
+        last = theme
+        lastDark = dark
+        window.appearance = theme.appearance
+        apply(window, theme)
+    }
+}
+
+extension Color {
+    /// Цвет, который сам выбирает светлый или тёмный вариант по внешнему виду места, где нарисован.
+    public init(light: Color, dark: Color) {
+        self.init(nsColor: NSColor(name: nil) { ap in
+            ap.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? NSColor(light) : NSColor(dark)
+        })
+    }
+}
+
+/// Фон окна под-стекло: размытые обои за окном.
+public struct BehindWindowMaterial: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+    public init(_ material: NSVisualEffectView.Material) { self.material = material }
+    public func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material
+        v.blendingMode = .behindWindow
+        v.state = .active
+        return v
+    }
+    public func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material }
+}

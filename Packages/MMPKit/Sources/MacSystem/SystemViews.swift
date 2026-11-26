@@ -283,7 +283,7 @@ struct SystemIslandTab: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(awake.active ? Color.black.opacity(0.85) : Palette.textPrimary)
                     .padding(.horizontal, 10).frame(height: 24)
-                    .background(Capsule().fill(awake.active ? sysTint : Color.white.opacity(0.1)))
+                    .background(Capsule().fill(awake.active ? sysTint : Palette.fillStrong))
                 }
                 .buttonStyle(.plain)
                 Spacer()
@@ -332,12 +332,12 @@ struct ToggleGrid: View {
                 Button { toggles.toggle(k) } label: {
                     VStack(spacing: 4) {
                         ZStack {
-                            Circle().fill(on ? Color.white : Color.white.opacity(0.1)).frame(width: 34, height: 34)
+                            Circle().fill(on ? Color(light: Color(hex: 0x1D1D1F), dark: .white) : Palette.fillStrong).frame(width: 34, height: 34)
                             if toggles.busy == k {
                                 ProgressView().controlSize(.small)
                             } else {
                                 Image(systemName: k.symbol).font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(on ? Color.black.opacity(0.85) : Palette.textPrimary)
+                                    .foregroundStyle(on ? Color(light: .white, dark: Color.black.opacity(0.85)) : Palette.textPrimary)
                             }
                         }
                         Text(k.title).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.textSecondary)

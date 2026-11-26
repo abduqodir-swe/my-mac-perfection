@@ -10,7 +10,7 @@ final class StatusItemController {
     init(registry: ModuleRegistry, launchGuard: LaunchGuard) {
         self.registry = registry
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        menu = FloatingPanelController {
+        menu = FloatingPanelController(themed: true) {
             MainMenuView(registry: registry, launchGuard: launchGuard)
         }
         if let button = item.button {

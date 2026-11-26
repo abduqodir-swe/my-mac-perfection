@@ -6,6 +6,107 @@ import UniformTypeIdentifiers
 
 // MARK: - Обзор
 
+/// Выбор оформления: миниатюры окна, как в «Оформлении» macOS.
+struct ThemePicker: View {
+    @AppStorage(AppTheme.key) private var raw = AppTheme.island.rawValue
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Spacing.m) {
+            ForEach(AppTheme.allCases) { theme in
+                let on = raw == theme.rawValue
+                Button { raw = theme.rawValue } label: {
+                    VStack(spacing: 6) {
+                        ThemeThumb(theme: theme)
+                            .frame(width: 84, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+                            .padding(3)
+                            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2.5))
+                        Text(theme.title).font(.system(size: 11, weight: on ? .semibold : .regular))
+                            .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Оформление «\(theme.title)»")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Spacing.m)
+        .animation(.easeOut(duration: 0.15), value: raw)
+    }
+}
+
+/// Миниатюра окна в данной теме: боковая панель, выделенный пункт и две карточки.
+private struct ThemeThumb: View {
+    let theme: AppTheme
+
+    var body: some View {
+        switch theme {
+        case .island: mini(dark: true, basic: false)
+        case .light: mini(dark: false, basic: false)
+        case .basic: mini(dark: false, basic: true)
+        case .auto:
+            ZStack {
+                mini(dark: false, basic: false)
+                mini(dark: true, basic: false).mask(
+                    GeometryReader { g in
+                        Path { p in
+                            p.move(to: CGPoint(x: g.size.width * 0.62, y: 0))
+                            p.addLine(to: CGPoint(x: g.size.width, y: 0))
+                            p.addLine(to: CGPoint(x: g.size.width, y: g.size.height))
+                            p.addLine(to: CGPoint(x: g.size.width * 0.38, y: g.size.height))
+                        }
+                    })
+            }
+        case .glass:
+            ZStack {
+                LinearGradient(colors: [Color(hex: 0x5B8CFF), Color(hex: 0xB06BFF), Color(hex: 0xFF8A65)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                HStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 5).fill(.white.opacity(0.32)).frame(width: 22)
+                    VStack(spacing: 3) {
+                        RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.4)).frame(height: 14)
+                        RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.3))
+                    }
+                }
+                .padding(4)
+            }
+        }
+    }
+
+    private func mini(dark: Bool, basic: Bool) -> some View {
+        let bg = dark ? Color(hex: 0x17171A) : (basic ? Color(hex: 0xF2F2F2) : Color(hex: 0xEEEEF1))
+        let side = dark ? Color.black.opacity(0.3) : (basic ? Color(hex: 0xE4E4E6) : Color.black.opacity(0.04))
+        let card = dark ? Color.white.opacity(0.09) : (basic ? Color.black.opacity(0.06) : Color.white)
+        let pick = basic ? Color(hex: 0x2F7BF6) : Color(hex: 0xFFB020)
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 2) { ForEach([0xFF5F57, 0xFEBC2E, 0x28C840], id: \.self) { Circle().fill(Color(hex: UInt32($0))).frame(width: 3.5) } }
+                    .padding(.bottom, 2)
+                RoundedRectangle(cornerRadius: 2.5).fill(basic ? pick : (dark ? Color.white.opacity(0.16) : Color.black.opacity(0.09)))
+                    .frame(height: 6)
+                    .overlay(alignment: .leading) { if !basic { Circle().fill(pick).frame(width: 3).padding(.leading, 2) } }
+                ForEach(0..<3) { _ in RoundedRectangle(cornerRadius: 2).fill((dark ? Color.white : Color.black).opacity(0.12)).frame(width: 14, height: 3) }
+                Spacer(minLength: 0)
+            }
+            .padding(4)
+            .frame(width: 26, alignment: .leading)
+            .frame(maxHeight: .infinity)
+            .background(side)
+            VStack(spacing: 3) {
+                RoundedRectangle(cornerRadius: 3).fill(card).frame(height: 15)
+                RoundedRectangle(cornerRadius: 3).fill(card)
+            }
+            .padding(5)
+        }
+        .background(bg)
+    }
+}
+
 struct OverviewPage: View {
     let registry: ModuleRegistry
     let launchGuard: LaunchGuard
@@ -24,6 +125,10 @@ struct OverviewPage: View {
                         try? await Task.sleep(for: .seconds(2))
                     }
                 }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                SectionLabel("Оформление")
+                Card { ThemePicker() }
+            }
             Card {
                 Row("Запускать при входе в систему",
                     subtitle: autostart.needsApproval ? "Нужно подтвердить в Системных настройках → Объекты входа" : autostart.lastError) {

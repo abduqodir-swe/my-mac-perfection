@@ -1,30 +1,41 @@
+import AppKit
 import SwiftUI
 
 // Токены направления «Остров» (DESIGN.md). Стартовые значения, подгоняются по ходу.
 
+/// Каждый цвет знает светлый и тёмный вариант: светлый виден только в окне настроек и главном меню
+/// при светлой теме, всё остальное (остров, панели) принудительно тёмное.
 public enum Palette {
     public static let island = Color.black
-    public static let panel = Color(hex: 0x101014).opacity(0.80)
-    public static let panelSolid = Color(hex: 0x121216)
-    public static let panelBorder = Color.white.opacity(0.09)
-    public static let fill = Color.white.opacity(0.07)
-    public static let fillStrong = Color.white.opacity(0.13)
-    public static let textPrimary = Color(hex: 0xF5F5F7)
-    public static let textSecondary = Color.white.opacity(0.58)
-    public static let accent = Color(hex: 0xFFB020)
+    public static let panel = Color(light: Color(hex: 0xF6F6F8).opacity(0.82), dark: Color(hex: 0x101014).opacity(0.80))
+    public static let panelSolid = Color(light: Color(hex: 0xF4F4F6), dark: Color(hex: 0x121216))
+    public static let panelBorder = Color(light: Color.black.opacity(0.08), dark: Color.white.opacity(0.09))
+    public static let fill = Color(light: Color.black.opacity(0.045), dark: Color.white.opacity(0.07))
+    public static let fillStrong = Color(light: Color.black.opacity(0.085), dark: Color.white.opacity(0.13))
+    /// Фон карточки: в тёмной — лёгкая заливка, в светлой — белая карточка на сером окне.
+    public static let card = Color(light: Color.white, dark: Color.white.opacity(0.07))
+    /// Фон окна настроек и боковой панели.
+    public static let window = Color(light: Color(hex: 0xEEEEF1), dark: Color(hex: 0x141417))
+    public static let sidebar = Color(light: Color.black.opacity(0.035), dark: Color.black.opacity(0.25))
+    public static let textPrimary = Color(light: Color(hex: 0x1D1D1F), dark: Color(hex: 0xF5F5F7))
+    public static let textSecondary = Color(light: Color.black.opacity(0.55), dark: Color.white.opacity(0.58))
+    public static let accent = Color(light: Color(hex: 0xF0A000), dark: Color(hex: 0xFFB020))
     public static let onAccent = Color(hex: 0x231600)
-    public static let selection = Color(hex: 0xFFB020).opacity(0.17)
-    public static let selectionText = Color(hex: 0xFFD27A)
-    public static let success = Color(hex: 0x4ADE80)
-    public static let danger = Color(hex: 0xFF453A)
-    public static let warning = Color(hex: 0xFFB020)
+    public static let selection = Color(light: Color(hex: 0xF0A000).opacity(0.2), dark: Color(hex: 0xFFB020).opacity(0.17))
+    public static let selectionText = Color(light: Color(hex: 0x9A5A00), dark: Color(hex: 0xFFD27A))
+    public static let success = Color(light: Color(hex: 0x1E9E50), dark: Color(hex: 0x4ADE80))
+    public static let danger = Color(light: Color(hex: 0xE0352B), dark: Color(hex: 0xFF453A))
+    public static let warning = Color(light: Color(hex: 0xC98100), dark: Color(hex: 0xFFB020))
 }
 
 /// Цвет модуля. Используется только в плитке значка, тумблере и заголовке модуля.
 public enum ModuleColor: String, CaseIterable, Sendable {
     case clipboard, finder, notch, windows, capture, cleaner, input, launcher, system
 
-    public var color: Color {
+    public var color: Color { Color(light: Self.darker(base), dark: base) }
+
+    /// Исходный цвет модуля (тёмная тема).
+    public var base: Color {
         switch self {
         case .clipboard: Color(hex: 0xFFB020)
         case .finder: Color(hex: 0x4C9DFF)
@@ -36,6 +47,11 @@ public enum ModuleColor: String, CaseIterable, Sendable {
         case .launcher: Color(hex: 0xA78BFA)
         case .system: Color(hex: 0x94A3B8)
         }
+    }
+
+    /// На белом яркие цвета (салатовый, мятный) не читаются — в светлой теме они темнее.
+    private static func darker(_ c: Color) -> Color {
+        Color(nsColor: NSColor(c).blended(withFraction: 0.28, of: .black) ?? NSColor(c))
     }
 }
 

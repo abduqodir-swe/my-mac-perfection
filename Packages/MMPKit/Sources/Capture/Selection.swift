@@ -111,6 +111,7 @@ final class SelectionSession {
             model.size = s.frame.size
             model.textMode = textMode
             let p = OverlayPanel(contentRect: s.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            CaptureExclusion.add(p)
             p.isOpaque = false
             p.backgroundColor = .clear
             p.hasShadow = false
@@ -337,12 +338,13 @@ final class SelectionSession {
         return (w.id, localRect(w.bounds, i))
     }
 
-    /// Чужие окна на экране, сверху вниз (рамки WindowServer: начало сверху слева у главного экрана).
+    /// Окна на экране, сверху вниз (рамки WindowServer: начало сверху слева у главного экрана).
+    /// Свои обычные окна (настройки, редактор) тоже выбираются; служебные окна снимка — нет.
     private static func windowList() -> [(id: CGWindowID, bounds: CGRect)] {
-        let own = ProcessInfo.processInfo.processIdentifier
+        let excluded = CaptureExclusion.windowNumbers
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         return info.compactMap { w in
-            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != own,
+            guard let num = w[kCGWindowNumber as String] as? CGWindowID, !excluded.contains(num),
                   (w[kCGWindowLayer as String] as? Int ?? 0) < Int(CGWindowLevelForKey(.mainMenuWindow)),
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat],
@@ -360,7 +362,7 @@ final class SelectionSession {
         return list.first { $0.bounds.contains(p) }
     }
 
-    /// Верхнее чужое окно под точкой Cocoa (свежий список окон).
+    /// Верхнее окно под точкой Cocoa (свежий список окон).
     static func window(at m: NSPoint) -> (id: CGWindowID, bounds: CGRect)? {
         topWindow(in: windowList(), at: m)
     }

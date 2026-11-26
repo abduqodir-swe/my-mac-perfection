@@ -452,6 +452,21 @@ public final class CaptureModule: Module {
         case "rulerclose": ruler?.finish()
         case "windows":
             log.notice("cap: миниатюра \(self.thumbs.debugWindowNumber) закреп \(self.pins.debugWindowNumber)")
+        case "ownregion":
+            // ownregion <path> — снимок области ровно по окну настроек (только наши пиксели) в файл, не в буфер:
+            // проверка, что свои окна снимаются, а служебные окна снимка — нет
+            guard p.count > 1 else { return }
+            let path = p[1]
+            guard let w = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }),
+                  let screen = w.screen else { log.notice("ownregion: окна нет"); return }
+            Task {
+                do {
+                    let img = try await Grabber.region(w.frame, on: screen)
+                    let rep = NSBitmapImageRep(cgImage: img)
+                    try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    log.notice("ownregion: \(img.width)×\(img.height), исключено окон \(CaptureExclusion.windowNumbers.count)")
+                } catch { log.notice("ownregion: \(error.localizedDescription, privacy: .public)") }
+            }
         case "closeall":
             thumbs.dismissAll(); pins.closeAll()
         default:

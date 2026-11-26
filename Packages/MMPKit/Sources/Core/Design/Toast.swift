@@ -44,6 +44,7 @@ public final class Toasts {
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.contentView = NSHostingView(rootView: ToastView(model: model))
+        CaptureExclusion.add(panel)
     }
 
     /// Новое сообщение сразу заменяет предыдущее.

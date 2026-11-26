@@ -1,9 +1,11 @@
 import AppKit
+import Core
 import ImageIO
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
-/// Снимки через ScreenCaptureKit. Окна самого приложения в снимок не попадают (фильтр исключает его).
+/// Снимки через ScreenCaptureKit. Из своего приложения не снимаются только служебные окна снимка
+/// (`CaptureExclusion`: рамка выделения, линейка, превью, тосты); остров, меню и настройки — снимаются.
 enum Grabber {
     struct Failure: LocalizedError {
         let message: String
@@ -20,8 +22,12 @@ enum Grabber {
         guard let display = content.displays.first(where: { $0.displayID == id }) else {
             throw Failure(message: "Экран не найден")
         }
-        let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
-        return (SCContentFilter(display: display, excludingApplications: own, exceptingWindows: []), display)
+        return (SCContentFilter(display: display, excludingWindows: excludedWindows(in: content)), display)
+    }
+
+    static func excludedWindows(in content: SCShareableContent) -> [SCWindow] {
+        let ids = CaptureExclusion.windowNumbers
+        return content.windows.filter { ids.contains($0.windowID) }
     }
 
     /// Настройка снимка всего экрана.

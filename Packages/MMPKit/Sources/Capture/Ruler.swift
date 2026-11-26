@@ -169,6 +169,7 @@ final class RulerSession {
         for s in NSScreen.screens {
             guard let img = frames[s.displayID] else { continue }
             let p = OverlayPanel(contentRect: s.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            CaptureExclusion.add(p)
             p.isOpaque = false
             p.backgroundColor = .clear
             p.hasShadow = false

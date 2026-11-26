@@ -99,6 +99,7 @@ final class ThumbnailCenter {
     @discardableResult
     private func add(_ model: CardModel, size: CGSize, screen: NSScreen, fadeIn: Bool) -> Entry {
         let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        CaptureExclusion.add(p)
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false
@@ -425,6 +426,7 @@ enum Flyer {
                     done: @escaping () -> Void) {
         guard let first = target() else { return }
         let p = NSPanel(contentRect: start, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        CaptureExclusion.add(p)
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = true
@@ -537,6 +539,7 @@ enum Flash {
     static func show(_ rect: NSRect) {
         let r = rect.insetBy(dx: -3, dy: -3)
         let p = NSPanel(contentRect: r, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        CaptureExclusion.add(p)
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false

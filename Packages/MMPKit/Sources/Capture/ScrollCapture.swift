@@ -328,6 +328,7 @@ final class ScrollSession {
 
     private func panel(_ frame: NSRect, mouse: Bool) -> NSPanel {
         let p = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        CaptureExclusion.add(p)
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false
@@ -477,8 +478,7 @@ nonisolated final class RegionStream: NSObject, SCStreamOutput, SCStreamDelegate
         if cancelled { return }
         let id = screen.displayID
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw Grabber.Failure(message: "Экран не найден") }
-        let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
-        let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+        let filter = SCContentFilter(display: display, excludingWindows: Grabber.excludedWindows(in: content))
         let cfg = SCStreamConfiguration()
         // Область — по пикселям экрана: иначе ScreenCaptureKit пересэмплирует, и текст мылится.
         let geo = Grabber.sourceGeometry(for: rect, on: screen)

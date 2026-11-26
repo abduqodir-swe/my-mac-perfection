@@ -274,17 +274,23 @@ struct CardView: View {
                     .overlay(alignment: .top) {
                         if let preview = model.preview {
                             Image(decorative: preview, scale: 1).resizable().aspectRatio(contentMode: .fill)
+                                // При наведении снимок размывается — плитки читаются на любом фоне.
+                                .blur(radius: model.hover ? 9 : 0, opaque: true)
                         }
                     }
                     .clipped()
                 if model.hover {
-                    Color.black.opacity(0.62)
-                    VStack(spacing: 6) {
-                        HStack { closeButton; Spacer() }.frame(height: 20)
-                        HStack(spacing: 6) { buttons(shot, range: 0..<2) }
-                        HStack(spacing: 6) { buttons(shot, range: 2..<4) }
+                    // Плитки 2×2 на размытом снимке (выбор автора 26.11.2026): одноцветные тёмные, без цветов.
+                    // Крестик — в левом верхнем углу, плитки — справа от него.
+                    Color.black.opacity(0.28)
+                    HStack(alignment: .top, spacing: 6) {
+                        closeButton
+                        VStack(spacing: 5) {
+                            HStack(spacing: 5) { buttons(shot, range: 0..<2) }
+                            HStack(spacing: 5) { buttons(shot, range: 2..<4) }
+                        }
                     }
-                    .padding(8)
+                    .padding(6)
                 }
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -377,13 +383,17 @@ struct CardButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                if let title { Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
+            VStack(spacing: 2) {
+                Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+                if let title { Text(title).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.16)))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+                shape.fill(Color(white: 0.08).opacity(0.58))
+                    .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(TapButtonStyle())

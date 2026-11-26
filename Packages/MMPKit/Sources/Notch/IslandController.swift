@@ -115,11 +115,16 @@ final class IslandWindow {
     /// Полку раскрыл перетаскиваемый файл (а не клик): после броска или ухода — свернуть.
     private var openedByDrag = false
 
-    /// Щелчок по острову. В режиме «Нажать на остров и выбрать», когда активно несколько процессов, —
-    /// сначала выпадает выбор главного (держится, пока курсор на острове); щелчок по полоске сверху — сам остров.
-    /// В остальных режимах щелчок сразу открывает остров.
+    /// Щелчок по острову.
     func tapped() {
         if model.geometry.detached { model.jelly &+= 1 }
+        openOrChoose()
+    }
+
+    /// Открыть остров — щелчком или наведением (как выбрано в «Открывать при наведении»).
+    /// В режиме «Нажать на остров и выбрать», когда активно несколько процессов, сначала выпадает выбор главного
+    /// (держится, пока курсор на острове); щелчок по полоске сверху — сам остров.
+    private func openOrChoose() {
         if model.content.isIdle, IslandPrefs.multi == .choose, model.activeOrdered.count > 1 {
             show(.chooser, for: 4)
             Haptics.tap()
@@ -401,7 +406,7 @@ final class IslandWindow {
             if inside, model.content.isIdle, IslandPrefs.hoverOpen || popup {
                 let work = DispatchWorkItem { [weak self] in
                     guard let self, self.model.hovering, self.model.content.isIdle else { return }
-                    self.openExpanded()
+                    self.openOrChoose()
                 }
                 openWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + (popup ? min(IslandPrefs.openDelay, 0.25) : IslandPrefs.openDelay), execute: work)

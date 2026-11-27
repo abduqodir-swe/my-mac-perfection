@@ -21,6 +21,7 @@ public final class MacFixesModule: Module {
     public let dmg = DMGInstaller()
     let layoutFix = LayoutFix()
     let appLayouts = AppLayouts()
+    let instantSwitch = InstantSwitch()
     private static var hotkeysRegistered = false
     private var token: InputHandlerToken?
     private var hub: InputHub?
@@ -46,6 +47,8 @@ public final class MacFixesModule: Module {
         if layoutFix.isEnabled { layoutFix.start() }
         appLayouts.configure(log: context.log)
         if appLayouts.isEnabled { appLayouts.start() }
+        instantSwitch.configure(log: context.log)
+        if instantSwitch.isEnabled { instantSwitch.start() }
         if !Self.hotkeysRegistered {
             Self.hotkeysRegistered = true
             KeyboardShortcuts.onKeyDown(for: .fixLayout) { [weak self] in self?.layoutFix.carbonHotkey() }
@@ -74,6 +77,7 @@ public final class MacFixesModule: Module {
         dmg.stop()
         layoutFix.stop()
         appLayouts.stop()
+        instantSwitch.stop()
         Hotkeys.disable(hotkeys.map(\.name))
         if let token { hub?.unregister(token) }
         token = nil
@@ -104,7 +108,7 @@ public final class MacFixesModule: Module {
         guard let cur = KeyLayout.current, let (out, to) = LayoutFix.convert(text, all: all, current: cur) else {
             log.notice("layout: раскладок \(all.count) — переводить не во что"); return
         }
-        log.notice("layout: [\(all.map(\.name).joined(separator: ", "), privacy: .public)] сейчас \(cur.name, privacy: .public): «\(text, privacy: .public)» → «\(out, privacy: .public)» (\(to.name, privacy: .public)); приложений запомнено \(self.appLayouts.map.count)")
+        log.notice("layout: [\(all.map(\.name).joined(separator: ", "), privacy: .public)] сейчас \(cur.name, privacy: .public): «\(text, privacy: .public)» → «\(out, privacy: .public)» (\(to.name, privacy: .public)); приложений запомнено \(self.appLayouts.map.count); смена языка: \(InstantSwitch.triggersTitle, privacy: .public)")
     }
 
     public func debugQuitHUD() { quitGuard.debugHUD() }
@@ -120,7 +124,12 @@ public final class MacFixesModule: Module {
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
         if type.rawValue == 14 { return musicBlock.isEnabled ? musicBlock.handle(type, event) : .pass }
-        if type == .flagsChanged { return layoutFix.isEnabled ? layoutFix.handle(type, event) : .pass }
+        if type == .flagsChanged {
+            if instantSwitch.isEnabled { _ = instantSwitch.handle(type, event) }
+            return layoutFix.isEnabled ? layoutFix.handle(type, event) : .pass
+        }
+        // Мгновенная смена языка — первой: подменённая буква дальше идёт уже как новое нажатие.
+        if instantSwitch.isEnabled, instantSwitch.handle(type, event) == .swallow { return .swallow }
         // Эмодзи по имени — первым: пока открыта сетка, Return и стрелки её.
         if emoji.isEnabled, emoji.handle(type, event) == .swallow { return .swallow }
         if layoutFix.isEnabled, layoutFix.handle(type, event) == .swallow { return .swallow }
@@ -172,6 +181,7 @@ struct MacFixesSettings: View {
     @AppStorage(FinderMenuBridge.enabledKey) private var menuOn = true
     @AppStorage(LayoutFix.enabledKey) private var layoutOn = true
     @AppStorage(AppLayouts.enabledKey) private var appLayoutOn = true
+    @AppStorage(InstantSwitch.enabledKey) private var instantOn = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
@@ -197,6 +207,15 @@ struct MacFixesSettings: View {
                 LayoutFixSection()
             }
             .onChange(of: layoutOn) { _, on in on ? module.layoutFix.start() : module.layoutFix.stop() }
+            FixSection(title: "Мгновенная смена языка", summary: "Нажал смену языка — сразу печатай: буквы идут на новом языке, не дожидаясь, пока macOS доиграет переключение",
+                       symbol: "bolt.horizontal", isOn: $instantOn) {
+                Card {
+                    Row("Чем меняешь язык", subtitle: InstantSwitch.triggersTitle) {
+                        IconTile("globe", color: ModuleColor.finder.color, size: 24)
+                    }
+                }
+            }
+            .onChange(of: instantOn) { _, on in on ? module.instantSwitch.start() : module.instantSwitch.stop() }
             FixSection(title: "Раскладка для каждого приложения", summary: "Mac помнит, какая раскладка была в каждом приложении, и сам включает её, когда к нему возвращаешься",
                        symbol: "keyboard.badge.ellipsis", isOn: $appLayoutOn) {
                 AppLayoutsSection(layouts: module.appLayouts)

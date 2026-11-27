@@ -39,6 +39,11 @@ targets:
     dependencies:
       # Расширение Finder (пункты правого клика) — внутри приложения, в PlugIns.
       - target: FinderMenu
+      # Системная заставка — в ресурсах приложения; кнопка в настройках ставит её в ~/Library/Screen Savers.
+      - target: Saver
+        embed: true
+        copy:
+          destination: resources
       - package: MMPKit
         product: Core
       - package: MMPKit
@@ -120,6 +125,31 @@ targets:
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.app.FinderMenu
           MMP_EXT_NAME: My Mac Perfection
+  # Системная заставка (.saver): 10 стилей часов. Отрисовка общая с превью в модуле «Система».
+  Saver:
+    type: bundle
+    platform: macOS
+    sources:
+      - path: Saver
+        excludes: [Info.plist]
+      - path: Packages/MMPKit/Sources/MacSystem/Saver/SaverRender.swift
+    info:
+      path: Saver/Info.plist
+      properties:
+        CFBundleDisplayName: My Mac Perfection
+        CFBundleName: My Mac Perfection
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSPrincipalClass: MMPSaverView
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        LSMinimumSystemVersion: "27.0"
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: NO
+        WRAPPER_EXTENSION: saver
+        PRODUCT_NAME: My Mac Perfection
+        PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.saver
+        SKIP_INSTALL: YES
 schemes:
   MyMacPerfection:
     build:

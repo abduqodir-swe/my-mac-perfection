@@ -81,6 +81,17 @@ public final class SystemModule: Module {
             }
             log.notice("system: не спать — \(self.awake.describe, privacy: .public), у челки «\(self.awake.shortText, privacy: .public)»")
         case "screen": awake.screen = p.count > 1 && p[1] == "on"
+        case "saver":
+            // saver <стиль> [sec] [12] [full] — заставка в окне 960 × 540 (full — во весь экран); saver off; saver install
+            let arg2 = p.count > 1 ? p[1] : ""
+            if arg2 == "off" { SaverPreviewWindow.shared.close(); return }
+            if arg2 == "install" { log.notice("saver: установка \(SaverInstaller.install()) состояние \(String(describing: SaverInstaller.state), privacy: .public)"); return }
+            var cfg = SaverConfig.load()
+            if let s = SaverStyle(rawValue: arg2) { cfg.style = s }
+            cfg.seconds = p.contains("sec")
+            if p.contains("12") { cfg.hour24 = false }
+            if p.contains("full") { SaverPreviewWindow.shared.show(cfg, screens: [NSScreen.main].compactMap { $0 }) } else { SaverPreviewWindow.shared.showSmall(cfg) }
+            log.notice("saver: окна \(SaverPreviewWindow.shared.windowNumbers.map(String.init).joined(separator: ","), privacy: .public)")
         case "toggles":
             toggles.refresh()
             log.notice("system: тумблеры \(QuickToggles.Kind.allCases.map { "\($0.rawValue)=\(self.toggles.state[$0].map { $0 ? "вкл" : "выкл" } ?? "нет доступа")" }.joined(separator: " "), privacy: .public)")
@@ -131,6 +142,7 @@ struct SystemSettings: View {
                         .toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
             }
+            SaverSettings()
             SectionLabel("Сон").padding(.top, Spacing.m)
             Card {
                 Row("Выключать Bluetooth во сне", subtitle: "Mac заснул — Bluetooth выключен, проснулся — снова включён. Будить Mac Bluetooth-клавиатурой или мышью тогда не выйдет") {

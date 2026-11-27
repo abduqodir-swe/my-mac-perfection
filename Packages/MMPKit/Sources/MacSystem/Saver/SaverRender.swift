@@ -108,7 +108,7 @@ struct SaverConfig: Codable, Equatable {
     var tint: Color { accent.color ?? style.defaultAccent }
 }
 
-/// Сама заставка: чёрный фон и выбранный стиль, кадр за кадром.
+/// Сама заставка: чёрный фон и выбранный стиль, кадр за кадром (кадры ведёт SwiftUI — для превью в приложении).
 struct SaverStage: View {
     let config: SaverConfig
     /// Превью в настройках — без сдвига от выгорания.
@@ -116,18 +116,45 @@ struct SaverStage: View {
 
     var body: some View {
         TimelineView(.animation) { tl in
-            Canvas { g, size in
-                g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
-                let t = tl.date.timeIntervalSinceReferenceDate
-                var c = g
-                if !still {
-                    // Медленный дрейф против выгорания экрана.
-                    c.translateBy(x: size.width * 0.012 * sin(t / 97), y: size.height * 0.018 * cos(t / 83))
-                }
-                SaverRender.draw(config, in: &c, size: size, date: tl.date)
-            }
+            SaverFrame(config: config, date: tl.date, still: still)
         }
         .ignoresSafeArea()
+    }
+}
+
+/// Часы для заставки: кадры ведёт таймер самой заставки (animateOneFrame) — на каждом экране свой.
+/// TimelineView в хосте заставок на втором мониторе замирал.
+@Observable final class SaverTicker {
+    var date = Date()
+}
+
+struct SaverTicked: View {
+    let config: SaverConfig
+    let ticker: SaverTicker
+    var still = false
+
+    var body: some View {
+        SaverFrame(config: config, date: ticker.date, still: still).ignoresSafeArea()
+    }
+}
+
+/// Один кадр на момент `date`.
+struct SaverFrame: View {
+    let config: SaverConfig
+    let date: Date
+    var still = false
+
+    var body: some View {
+        Canvas { g, size in
+            g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
+            let t = date.timeIntervalSinceReferenceDate
+            var c = g
+            if !still {
+                // Медленный дрейф против выгорания экрана.
+                c.translateBy(x: size.width * 0.012 * sin(t / 97), y: size.height * 0.018 * cos(t / 83))
+            }
+            SaverRender.draw(config, in: &c, size: size, date: date)
+        }
     }
 }
 

@@ -29,12 +29,18 @@ grep -E "warning: " $LOG | grep -E "MMPKit/Sources|App/Sources" | sort -u | head
 APP="build/DerivedData/Build/Products/$CONFIG/$NAME.app"
 rm -rf "build/$NAME.app"
 cp -R "$APP" "build/$NAME.app"
+# Промежуточная копия в DerivedData не должна оставаться в LaunchServices: иначе Finder запускает
+# расширение (пункты правого клика) из неё — старое, и наши пункты появляются с задержкой.
+LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+$LSR -u "$PWD/$APP" >/dev/null 2>&1 || true
 codesign -dr - "build/$NAME.app" 2>&1 | tail -1
 echo "OK: $PWD/build/$NAME.app"
 
 case $MODE in
   run)
     pkill -x "$NAME" 2>/dev/null || true
+    # Расширение Finder — тоже перезапустить, чтобы Finder взял новую версию.
+    pkill -f "$NAME.app/Contents/PlugIns/FinderMenu.appex" 2>/dev/null || true
     sleep 0.5
     open "build/$NAME.app"
     ;;

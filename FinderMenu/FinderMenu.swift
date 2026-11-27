@@ -1,5 +1,6 @@
 import Cocoa
 import FinderSync
+import os
 
 /// Расширение Finder: пункты правого клика. Само ничего с файлами не делает — расширение живёт в песочнице.
 /// Выбор пункта уходит основному приложению распределённым уведомлением; оттуда же приходят настройки меню.
@@ -14,12 +15,17 @@ final class FinderMenu: FIFinderSync {
     /// Что делает пункт: Finder сохраняет у пункта только заголовок, значок и тег — по тегу и находим.
     private var actions: [Int: [String: Any]] = [:]
     private static let configKey = "config"
+    /// Значки приложений «Открыть в…» — заранее: искать приложение и грузить значок на каждый правый клик
+    /// (в песочнице это запросы к системе) — это и была задержка в секунду перед нашими пунктами.
+    private let icons = IconCache()
+    private let log = Logger(subsystem: "local.mymacperfection.FinderMenu", category: "menu")
 
     override init() {
         super.init()
         // Пункты — везде: следим за всем диском.
         FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
         if let s = UserDefaults.standard.string(forKey: Self.configKey) { config = Self.parse(s) }
+        loadIcons()
         let dnc = DistributedNotificationCenter.default()
         dnc.addObserver(self, selector: #selector(gotConfig(_:)), name: Notification.Name(appID + ".finderConfig"), object: nil)
         // Попросить свежие настройки (приложение могло поменять их, пока расширение спало).
@@ -30,6 +36,14 @@ final class FinderMenu: FIFinderSync {
         guard let s = n.object as? String else { return }
         config = Self.parse(s)
         UserDefaults.standard.set(s, forKey: Self.configKey)
+        loadIcons()
+    }
+
+    /// Значки всех приложений из настроек меню — в фоне; меню берёт готовые.
+    private func loadIcons() {
+        let ids = (list("openIn") + list("openWith")).compactMap { $0["id"] }
+        let cache = icons
+        DispatchQueue.global(qos: .utility).async { cache.load(ids) }
     }
 
     private static func parse(_ s: String) -> [String: Any] {
@@ -39,6 +53,8 @@ final class FinderMenu: FIFinderSync {
     // MARK: Меню
 
     override func menu(for kind: FIMenuKind) -> NSMenu? {
+        let t0 = Date()
+        defer { log.notice("меню \(kind.rawValue): \(Int(Date().timeIntervalSince(t0) * 1000)) мс") }
         actions = [:]
         let menu = NSMenu(title: "")
         let ctl = FIFinderSyncController.default()
@@ -140,9 +156,7 @@ final class FinderMenu: FIFinderSync {
         actions[tag] = action
         let item = NSMenuItem(title: title, action: #selector(pick(_:)), keyEquivalent: "")
         item.tag = tag
-        if let appID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: appID) {
-            let img = NSWorkspace.shared.icon(forFile: url.path)
-            img.size = NSSize(width: 16, height: 16)
+        if let appID, let img = icons[appID] {
             item.image = img
         } else if let symbol {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
@@ -163,5 +177,25 @@ final class FinderMenu: FIFinderSync {
               let s = String(data: data, encoding: .utf8) else { return }
         DistributedNotificationCenter.default().postNotificationName(Notification.Name(appID + ".finderAction"), object: s,
                                                                      userInfo: nil, deliverImmediately: true)
+    }
+}
+
+/// Значки приложений, загруженные заранее. Пишется из фона, читается при сборке меню — под замком.
+final class IconCache: @unchecked Sendable {
+    private var images: [String: NSImage] = [:]
+    private let lock = NSLock()
+
+    subscript(id: String) -> NSImage? {
+        lock.lock(); defer { lock.unlock() }
+        return images[id]
+    }
+
+    func load(_ ids: [String]) {
+        for id in ids where self[id] == nil {
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { continue }
+            let img = NSWorkspace.shared.icon(forFile: url.path)
+            img.size = NSSize(width: 16, height: 16)
+            lock.lock(); images[id] = img; lock.unlock()
+        }
     }
 }

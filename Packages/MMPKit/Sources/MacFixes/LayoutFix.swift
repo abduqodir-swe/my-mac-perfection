@@ -1,0 +1,344 @@
+import AppKit
+import Carbon
+import Core
+import KeyboardShortcuts
+import os
+
+extension KeyboardShortcuts.Name {
+    /// Исправить раскладку своим сочетанием (по умолчанию не задано: вызывают двойным ⇧).
+    static let fixLayout = Self("macfixes.fixLayout")
+}
+
+/// Раскладка клавиатуры системы: из неё узнаём, какой символ даёт клавиша, и наоборот.
+struct KeyLayout {
+    let source: TISInputSource
+    let id: String
+    let name: String
+    private let data: Data
+
+    init?(_ src: TISInputSource) {
+        guard let idPtr = TISGetInputSourceProperty(src, kTISPropertyInputSourceID),
+              let dataPtr = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        source = src
+        id = Unmanaged<CFString>.fromOpaque(idPtr).takeUnretainedValue() as String
+        data = Unmanaged<CFData>.fromOpaque(dataPtr).takeUnretainedValue() as Data
+        let namePtr = TISGetInputSourceProperty(src, kTISPropertyLocalizedName)
+        name = namePtr.map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String } ?? id
+    }
+
+    /// Символ клавиши в этой раскладке (без мёртвых клавиш).
+    func character(_ code: UInt16, shift: Bool) -> String? {
+        data.withUnsafeBytes { raw -> String? in
+            guard let layout = raw.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return nil }
+            var dead: UInt32 = 0
+            var chars = [UniChar](repeating: 0, count: 4)
+            var len = 0
+            let mods: UInt32 = shift ? UInt32(shiftKey >> 8) & 0xFF : 0
+            let st = UCKeyTranslate(layout, code, UInt16(kUCKeyActionDown), mods, UInt32(LMGetKbdType()),
+                                    OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, 4, &len, &chars)
+            guard st == noErr, len > 0 else { return nil }
+            return String(utf16CodeUnits: chars, count: len)
+        }
+    }
+
+    /// Символ → клавиша и ⇧ в этой раскладке.
+    var reverse: [Character: (UInt16, Bool)] {
+        var map: [Character: (UInt16, Bool)] = [:]
+        for code in UInt16(0)..<UInt16(51) {
+            for shift in [false, true] {
+                if let s = character(code, shift: shift), s.count == 1, let c = s.first, map[c] == nil { map[c] = (code, shift) }
+            }
+        }
+        return map
+    }
+
+    /// Буквы этой раскладки — кириллица (иначе латиница или другое письмо).
+    var isCyrillic: Bool { (character(0, shift: false) ?? "").unicodeScalars.first.map { (0x0400...0x04FF).contains($0.value) } ?? false }
+
+    /// Раскладки, включённые в системе (только сами раскладки, без методов ввода вроде китайского).
+    static var enabled: [KeyLayout] {
+        let props = [kTISPropertyInputSourceCategory: kTISCategoryKeyboardInputSource,
+                     kTISPropertyInputSourceIsSelectCapable: true] as CFDictionary
+        guard let list = TISCreateInputSourceList(props, false)?.takeRetainedValue() as? [TISInputSource] else { return [] }
+        return list.compactMap { src in
+            guard let t = TISGetInputSourceProperty(src, kTISPropertyInputSourceType),
+                  (Unmanaged<CFString>.fromOpaque(t).takeUnretainedValue() as String) == (kTISTypeKeyboardLayout as String) else { return nil }
+            return KeyLayout(src)
+        }
+    }
+
+    static var current: KeyLayout? {
+        TISCopyCurrentKeyboardLayoutInputSource().map { KeyLayout($0.takeRetainedValue()) } ?? nil
+    }
+
+    func select() { TISSelectInputSource(source) }
+}
+
+/// «Исправить раскладку»: набрал «ghbdtn» не в той раскладке — двойной ⇧ (или своё сочетание) стирает
+/// последнее слово и печатает его в другой раскладке («привет»), раскладка переключается. Есть выделение —
+/// исправляется выделенный текст. Повторный вызов возвращает как было.
+final class LayoutFix {
+    enum Trigger: String, CaseIterable, Identifiable {
+        case doubleShift, hotkey
+        var id: String { rawValue }
+        var title: String { self == .doubleShift ? "Дважды ⇧" : "Своё сочетание" }
+    }
+
+    static let enabledKey = ModuleDefaults(moduleID: "macfixes").key("layout.enabled")
+    static let triggerKey = ModuleDefaults(moduleID: "macfixes").key("layout.trigger")
+    /// Метка наших нажатий (стирание и печать) — перехват их не считает набором.
+    static let tag: Int64 = 0x4D4D_4C46
+
+    private var log = Log.logger("macfixes")
+    /// Набранные клавиши текущего места: код и ⇧. Сброс — щелчок, смена приложения, стрелки, Return.
+    private var typed: [(code: UInt16, shift: Bool)] = []
+    private var mouseMonitor: Any?
+    private var appObserver: NSObjectProtocol?
+    private var swallowUp: Int64?
+    /// Двойной ⇧: время отпускания первого и «чистота» нажатия (между нажатием и отпусканием не было других клавиш).
+    private var shiftDown = false
+    private var shiftClean = false
+    private var lastShiftUp: Date?
+    private var carbonFired: Date?
+
+    var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+    static var trigger: Trigger { Trigger(rawValue: UserDefaults.standard.string(forKey: triggerKey) ?? "") ?? .doubleShift }
+
+    func configure(log: Logger) { self.log = log }
+
+    func start() {
+        guard mouseMonitor == nil else { return }
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.typed = [] }
+        }
+        appObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.typed = [] }
+        }
+    }
+
+    func stop() {
+        if let m = mouseMonitor { NSEvent.removeMonitor(m) }
+        mouseMonitor = nil
+        if let o = appObserver { NSWorkspace.shared.notificationCenter.removeObserver(o) }
+        appObserver = nil
+        typed = []
+    }
+
+    private enum Key {
+        static let ret: UInt16 = 36, tab: UInt16 = 48, space: UInt16 = 49, delete: UInt16 = 51, esc: UInt16 = 53
+        static let enter: UInt16 = 76, fwdDelete: UInt16 = 117
+        static let lshift: UInt16 = 56, rshift: UInt16 = 60
+        static let arrows: Set<UInt16> = [123, 124, 125, 126, 115, 119, 116, 121]
+    }
+
+    func handle(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
+        if event.getIntegerValueField(.eventSourceUserData) == Self.tag { return .pass }
+        let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+        switch type {
+        case .flagsChanged:
+            return shiftChanged(code, event.flags)
+        case .keyUp:
+            if let s = swallowUp, s == Int64(code) { swallowUp = nil; return .swallow }
+            return .pass
+        case .keyDown:
+            break
+        default:
+            return .pass
+        }
+        shiftClean = false
+        let flags = event.flags
+        if Self.trigger == .hotkey, matchesHotkey(code, flags) {
+            swallowUp = Int64(code)
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                carbonFired = Date()
+                DispatchQueue.main.async { [weak self] in self?.fix() }
+            }
+            return .swallow
+        }
+        if flags.contains(.maskCommand) || flags.contains(.maskControl) { typed = []; return .pass }
+        switch code {
+        case Key.delete:
+            if !typed.isEmpty { typed.removeLast() }
+        case Key.ret, Key.enter, Key.tab, Key.esc, Key.fwdDelete:
+            typed = []
+        case _ where Key.arrows.contains(code):
+            typed = []
+        default:
+            if Self.printable(event) {
+                typed.append((code, flags.contains(.maskShift) || flags.contains(.maskAlphaShift)))
+                if typed.count > 200 { typed.removeFirst(typed.count - 200) }
+            }
+        }
+        return .pass
+    }
+
+    /// Двойной ⇧: два «чистых» нажатия ⇧ (без других клавиш) подряд, не дольше 0,4 с между ними.
+    private func shiftChanged(_ code: UInt16, _ flags: CGEventFlags) -> InputDecision {
+        guard Self.trigger == .doubleShift, code == Key.lshift || code == Key.rshift else {
+            shiftClean = false
+            return .pass
+        }
+        let down = flags.contains(.maskShift)
+        let others: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]
+        if down {
+            shiftDown = true
+            shiftClean = flags.intersection(others).isEmpty
+        } else if shiftDown {
+            shiftDown = false
+            guard shiftClean else { lastShiftUp = nil; return .pass }
+            let now = Date()
+            if let last = lastShiftUp, now.timeIntervalSince(last) < 0.4 {
+                lastShiftUp = nil
+                DispatchQueue.main.async { [weak self] in self?.fix() }
+            } else {
+                lastShiftUp = now
+            }
+        }
+        return .pass
+    }
+
+    private func matchesHotkey(_ code: UInt16, _ f: CGEventFlags) -> Bool {
+        guard let s = KeyboardShortcuts.getShortcut(for: .fixLayout), Int(code) == s.carbonKeyCode else { return false }
+        var mods: NSEvent.ModifierFlags = []
+        if f.contains(.maskCommand) { mods.insert(.command) }
+        if f.contains(.maskShift) { mods.insert(.shift) }
+        if f.contains(.maskAlternate) { mods.insert(.option) }
+        if f.contains(.maskControl) { mods.insert(.control) }
+        return s.modifiers.intersection([.command, .shift, .option, .control]) == mods
+    }
+
+    /// Системный хоткей сработал, а перехватчик нажатие не поймал (например, нет доступа).
+    func carbonHotkey() {
+        if let t = carbonFired, Date().timeIntervalSince(t) < 0.5 { return }
+        guard isEnabled, Self.trigger == .hotkey else { return }
+        fix()
+    }
+
+    private static func printable(_ event: CGEvent) -> Bool {
+        var len = 0
+        var buf = [UniChar](repeating: 0, count: 4)
+        event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &len, unicodeString: &buf)
+        guard len > 0 else { return false }
+        return String(utf16CodeUnits: buf, count: len).unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) }
+    }
+
+    // MARK: Исправление
+
+    /// Другая раскладка: из включённых — первая с другим письмом (кириллица ↔ латиница), иначе просто следующая.
+    private static func other(than cur: KeyLayout, in all: [KeyLayout]) -> KeyLayout? {
+        all.first { $0.id != cur.id && $0.isCyrillic != cur.isCyrillic } ?? all.first { $0.id != cur.id }
+    }
+
+    func fix() {
+        guard isEnabled else { return }
+        let all = KeyLayout.enabled
+        guard let cur = KeyLayout.current, all.count > 1 else {
+            log.info("Раскладка: включена одна раскладка — переводить не во что")
+            return
+        }
+        if let selected = Self.selectedText(), !selected.isEmpty {
+            fixSelection(selected, all: all, current: cur)
+            return
+        }
+        // Последнее слово: клавиши после последнего пробела (пробелы в конце — тоже стираем и печатаем заново).
+        var end = typed.count
+        while end > 0, typed[end - 1].code == Key.space { end -= 1 }
+        var start = end
+        while start > 0, typed[start - 1].code != Key.space { start -= 1 }
+        guard start < end, let target = Self.other(than: cur, in: all) else {
+            log.info("Раскладка: нечего исправлять")
+            return
+        }
+        let keys = Array(typed[start..<typed.count])
+        let text = keys.map { target.character($0.code, shift: $0.shift) ?? "" }.joined()
+        Self.erase(keys.count)
+        Self.type(text)
+        target.select()
+        Haptics.tap()
+        log.info("Раскладка: слово из \(end - start) знаков → \(target.name, privacy: .public)")
+    }
+
+    /// Выделенный текст: каждый символ — та же клавиша в другой раскладке. Направление — по тому,
+    /// в какой раскладке больше символов текста.
+    private func fixSelection(_ text: String, all: [KeyLayout], current cur: KeyLayout) {
+        guard let (out, to) = Self.convert(text, all: all, current: cur), out != text else { return }
+        Self.replaceSelection(with: out)
+        to.select()
+        typed = []
+        Haptics.tap()
+        log.info("Раскладка: выделение из \(text.count) знаков → \(to.name, privacy: .public)")
+    }
+
+    /// Текст — теми же клавишами в другой раскладке. Исходная — та, в которой больше символов текста.
+    static func convert(_ text: String, all: [KeyLayout], current cur: KeyLayout) -> (String, KeyLayout)? {
+        let tables = all.map { ($0, $0.reverse) }
+        let from = tables.max { a, b in
+            text.filter { a.1[$0] != nil }.count < text.filter { b.1[$0] != nil }.count
+        } ?? (cur, cur.reverse)
+        guard let to = other(than: from.0, in: all) else { return nil }
+        let out = text.map { c -> String in
+            guard let (code, shift) = from.1[c], let s = to.character(code, shift: shift) else { return String(c) }
+            return s
+        }.joined()
+        return (out, to)
+    }
+
+    // MARK: Ввод
+
+    private static func post(_ ev: CGEvent?) {
+        ev?.setIntegerValueField(.eventSourceUserData, value: tag)
+        ev?.post(tap: .cghidEventTap)
+    }
+
+    private static func erase(_ n: Int) {
+        let src = CGEventSource(stateID: .hidSystemState)
+        for _ in 0..<n {
+            for down in [true, false] {
+                let ev = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(Key.delete), keyDown: down)
+                ev?.flags = []
+                post(ev)
+            }
+        }
+    }
+
+    /// Напечатать текст как есть (символами, а не клавишами — не зависит от того, успела ли смениться раскладка).
+    private static func type(_ text: String) {
+        let src = CGEventSource(stateID: .hidSystemState)
+        for ch in text {
+            let units = Array(String(ch).utf16)
+            for down in [true, false] {
+                let ev = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down)
+                ev?.flags = []
+                ev?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                post(ev)
+            }
+        }
+    }
+
+    /// Выделенный текст в поле под фокусом (через «Универсальный доступ»).
+    private static func selectedText() -> String? {
+        guard let el = focused() else { return nil }
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, kAXSelectedTextAttribute as CFString, &v) == .success else { return nil }
+        return v as? String
+    }
+
+    private static func focused() -> AXUIElement? {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &v) == .success,
+              let raw = v, CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+        return (raw as! AXUIElement)
+    }
+
+    /// Заменить выделение: сначала через «Универсальный доступ», не вышло — напечатать поверх выделения.
+    private static func replaceSelection(with text: String) {
+        if let el = focused(), AXUIElementSetAttributeValue(el, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
+            return
+        }
+        type(text)
+    }
+}

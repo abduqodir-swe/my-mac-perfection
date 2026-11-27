@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import KeyboardShortcuts
 import SwiftUI
 import os
 
@@ -18,10 +19,15 @@ public final class MacFixesModule: Module {
     let quitGuard = QuitGuard()
     let musicBlock = MusicBlock()
     public let dmg = DMGInstaller()
+    let layoutFix = LayoutFix()
+    let appLayouts = AppLayouts()
+    private static var hotkeysRegistered = false
     private var token: InputHandlerToken?
     private var hub: InputHub?
 
     public init() {}
+
+    public var hotkeys: [HotkeyItem] { [HotkeyItem(.fixLayout, "Исправить раскладку")] }
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         hub = context.input
@@ -36,8 +42,17 @@ public final class MacFixesModule: Module {
         musicBlock.start()
         dmg.configure(defaults: context.defaults, log: context.log)
         dmg.start()
-        // Тип 14 — NX_SYSDEFINED: медиа-клавиши.
-        let events: [CGEventType] = [.keyDown, .keyUp, CGEventType(rawValue: 14)!]
+        layoutFix.configure(log: context.log)
+        if layoutFix.isEnabled { layoutFix.start() }
+        appLayouts.configure(log: context.log)
+        if appLayouts.isEnabled { appLayouts.start() }
+        if !Self.hotkeysRegistered {
+            Self.hotkeysRegistered = true
+            KeyboardShortcuts.onKeyDown(for: .fixLayout) { [weak self] in self?.layoutFix.carbonHotkey() }
+        }
+        Hotkeys.enable(hotkeys.map(\.name))
+        // Тип 14 — NX_SYSDEFINED: медиа-клавиши. flagsChanged — двойной ⇧ для раскладки.
+        let events: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, CGEventType(rawValue: 14)!]
         token = context.input.register(owner: descriptor.id, priority: 100, events: events) { [unowned self] type, event in
             self.handle(type, event)
         }
@@ -57,6 +72,9 @@ public final class MacFixesModule: Module {
         quitGuard.reset()
         musicBlock.stop()
         dmg.stop()
+        layoutFix.stop()
+        appLayouts.stop()
+        Hotkeys.disable(hotkeys.map(\.name))
         if let token { hub?.unregister(token) }
         token = nil
     }
@@ -79,6 +97,16 @@ public final class MacFixesModule: Module {
         catch { Log.logger("macfixes").notice("menufile: ошибка \(error.localizedDescription, privacy: .public)") }
     }
 
+    /// Самопроверка: layout <текст> — во что превратится выделенный текст (без ввода в приложения).
+    public func debugLayout(_ text: String) {
+        let all = KeyLayout.enabled
+        let log = Log.logger("macfixes")
+        guard let cur = KeyLayout.current, let (out, to) = LayoutFix.convert(text, all: all, current: cur) else {
+            log.notice("layout: раскладок \(all.count) — переводить не во что"); return
+        }
+        log.notice("layout: [\(all.map(\.name).joined(separator: ", "), privacy: .public)] сейчас \(cur.name, privacy: .public): «\(text, privacy: .public)» → «\(out, privacy: .public)» (\(to.name, privacy: .public)); приложений запомнено \(self.appLayouts.map.count)")
+    }
+
     public func debugQuitHUD() { quitGuard.debugHUD() }
     public func debugQuitPress() { quitGuard.debugPress() }
 
@@ -92,8 +120,10 @@ public final class MacFixesModule: Module {
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
         if type.rawValue == 14 { return musicBlock.isEnabled ? musicBlock.handle(type, event) : .pass }
+        if type == .flagsChanged { return layoutFix.isEnabled ? layoutFix.handle(type, event) : .pass }
         // Эмодзи по имени — первым: пока открыта сетка, Return и стрелки её.
         if emoji.isEnabled, emoji.handle(type, event) == .swallow { return .swallow }
+        if layoutFix.isEnabled, layoutFix.handle(type, event) == .swallow { return .swallow }
         if quitGuard.isEnabled, quitGuard.handle(type, event) == .swallow { return .swallow }
         if finder.isEnabled {
             // Новый файл, «открыть здесь», Delete — только когда впереди Finder.
@@ -140,6 +170,8 @@ struct MacFixesSettings: View {
     @AppStorage(DMGInstaller.enabledKey) private var dmgOn = true
     @AppStorage(EmojiPicker.enabledKey) private var emojiOn = true
     @AppStorage(FinderMenuBridge.enabledKey) private var menuOn = true
+    @AppStorage(LayoutFix.enabledKey) private var layoutOn = true
+    @AppStorage(AppLayouts.enabledKey) private var appLayoutOn = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
@@ -160,6 +192,16 @@ struct MacFixesSettings: View {
                 EmojiSection()
             }
             .onChange(of: emojiOn) { _, on in on ? module.emoji.start() : module.emoji.stop() }
+            FixSection(title: "Исправить раскладку", summary: "Набрал «ghbdtn» — вызови, и последнее слово станет «привет», а раскладка переключится. Выделил текст — исправится выделенное. Ещё раз — вернётся как было",
+                       symbol: "character.textbox", isOn: $layoutOn) {
+                LayoutFixSection()
+            }
+            .onChange(of: layoutOn) { _, on in on ? module.layoutFix.start() : module.layoutFix.stop() }
+            FixSection(title: "Раскладка для каждого приложения", summary: "Mac помнит, какая раскладка была в каждом приложении, и сам включает её, когда к нему возвращаешься",
+                       symbol: "keyboard.badge.ellipsis", isOn: $appLayoutOn) {
+                AppLayoutsSection(layouts: module.appLayouts)
+            }
+            .onChange(of: appLayoutOn) { _, on in on ? module.appLayouts.start() : module.appLayouts.stop() }
             FixSection(title: "Защита от ⌘Q и ⌘W", summary: "Случайное нажатие не закрывает приложение",
                        symbol: "hand.raised", isOn: $quitOn) {
                 QuitGuardSection()
@@ -174,5 +216,79 @@ struct MacFixesSettings: View {
                 DMGSection()
             }
         }
+    }
+}
+
+/// Как вызывать исправление раскладки.
+struct LayoutFixSection: View {
+    @AppStorage(LayoutFix.triggerKey) private var trigger = LayoutFix.Trigger.doubleShift.rawValue
+
+    var body: some View {
+        let tint = ModuleColor.finder.color
+        Card {
+            Row("Как вызвать", subtitle: trigger == LayoutFix.Trigger.doubleShift.rawValue
+                ? "Два быстрых нажатия ⇧ подряд, без других клавиш" : "Сочетание ниже") {
+                IconTile("shift", color: tint, size: 24)
+            } trailing: {
+                Picker("", selection: $trigger) {
+                    ForEach(LayoutFix.Trigger.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
+            }
+            if trigger == LayoutFix.Trigger.hotkey.rawValue {
+                Row("Сочетание") { IconTile("command", color: tint, size: 24) } trailing: { HotkeyField(.fixLayout) }
+            }
+            Row("Раскладки", subtitle: KeyLayout.enabled.map(\.name).joined(separator: " ↔ ")) {
+                IconTile("globe", color: tint, size: 24)
+            }
+        }
+    }
+}
+
+/// Запомненные раскладки приложений: можно сменить или забыть.
+struct AppLayoutsSection: View {
+    let layouts: AppLayouts
+
+    var body: some View {
+        let tint = ModuleColor.finder.color
+        let all = KeyLayout.enabled
+        let apps = layouts.map.keys.sorted { Self.name($0) < Self.name($1) }
+        Card {
+            if apps.isEmpty {
+                Row("Пока пусто", subtitle: "Переключи раскладку в любом приложении — она запомнится за ним") {
+                    IconTile("keyboard", color: tint, size: 24)
+                }
+            }
+            ForEach(apps, id: \.self) { bundle in
+                Row(Self.name(bundle)) {
+                    Self.icon(bundle).resizable().frame(width: 24, height: 24)
+                } trailing: {
+                    HStack(spacing: Spacing.s) {
+                        Picker("", selection: Binding(get: { layouts.map[bundle] ?? "" },
+                                                      set: { layouts.set(bundle, layout: $0) })) {
+                            ForEach(all, id: \.id) { Text($0.name).tag($0.id) }
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                        Button {
+                            layouts.set(bundle, layout: nil)
+                        } label: {
+                            Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                        }
+                        .buttonStyle(.secondary)
+                        .help("Забыть")
+                    }
+                }
+            }
+        }
+    }
+
+    private static func url(_ bundle: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) }
+
+    static func name(_ bundle: String) -> String {
+        url(bundle).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? bundle
+    }
+
+    static func icon(_ bundle: String) -> Image {
+        Image(nsImage: url(bundle).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(named: NSImage.applicationIconName)!)
     }
 }

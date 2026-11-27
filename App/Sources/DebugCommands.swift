@@ -101,6 +101,9 @@ enum DebugCommands {
         case "dmg":
             // dmg <точка монтирования> — показать карточку установки для уже смонтированного образа.
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.offer(volume: URL(fileURLWithPath: arg))
+        case "layout":
+            // layout <текст> — во что превратит «Исправить раскладку» выделенный текст
+            (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugLayout(arg)
         case "emoji":
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugEmoji(arg)
         case "menufile":

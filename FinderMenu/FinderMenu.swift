@@ -15,6 +15,10 @@ final class FinderMenu: FIFinderSync {
     /// Что делает пункт: Finder сохраняет у пункта только заголовок, значок и тег — по тегу и находим.
     private var actions: [Int: [String: Any]] = [:]
     private static let configKey = "config"
+    /// Символы пунктов — прогреваются заранее вместе со значками приложений.
+    private static let symbolNames = ["doc.on.clipboard", "house", "textformat", "terminal", "doc.on.doc", "scissors",
+                                      "arrow.up.forward.app", "eye.slash", "eye", "photo", "arrow.uturn.backward",
+                                      "folder.badge.gearshape", "doc.badge.plus", "doc.on.clipboard.fill"]
     /// Значки приложений «Открыть в…» — заранее: искать приложение и грузить значок на каждый правый клик
     /// (в песочнице это запросы к системе) — это и была задержка в секунду перед нашими пунктами.
     private let icons = IconCache()
@@ -43,7 +47,8 @@ final class FinderMenu: FIFinderSync {
     private func loadIcons() {
         let ids = (list("openIn") + list("openWith")).compactMap { $0["id"] }
         let cache = icons
-        DispatchQueue.global(qos: .utility).async { cache.load(ids) }
+        let names = Self.symbolNames + list("folderIcons").compactMap { $0["symbol"] } + list("newFileTypes").compactMap { $0["symbol"] }
+        DispatchQueue.global(qos: .utility).async { cache.load(ids, symbols: names) }
     }
 
     private static func parse(_ s: String) -> [String: Any] {
@@ -159,14 +164,14 @@ final class FinderMenu: FIFinderSync {
         if let appID, let img = icons[appID] {
             item.image = img
         } else if let symbol {
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.image = icons.symbol(symbol)
         }
         menu.addItem(item)
     }
 
     private func submenu(_ menu: NSMenu, _ title: String, _ symbol: String, _ sub: NSMenu) {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        item.image = icons.symbol(symbol)
         item.submenu = sub
         menu.addItem(item)
     }
@@ -180,9 +185,12 @@ final class FinderMenu: FIFinderSync {
     }
 }
 
-/// Значки приложений, загруженные заранее. Пишется из фона, читается при сборке меню — под замком.
+/// Значки приложений и символы меню, нарисованные заранее в готовую картинку. Значок из системы «ленивый»:
+/// рисуется, когда меню уходит в Finder, — ~0,1 с на приложение, и первый правый клик ждал секунду.
+/// Пишется из фона, читается при сборке меню — под замком.
 final class IconCache: @unchecked Sendable {
     private var images: [String: NSImage] = [:]
+    private var symbols: [String: NSImage] = [:]
     private let lock = NSLock()
 
     subscript(id: String) -> NSImage? {
@@ -190,12 +198,39 @@ final class IconCache: @unchecked Sendable {
         return images[id]
     }
 
-    func load(_ ids: [String]) {
+    func symbol(_ name: String) -> NSImage? {
+        lock.lock()
+        if let s = symbols[name] { lock.unlock(); return s }
+        lock.unlock()
+        guard let src = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return nil }
+        let img = Self.raster(src, size: src.size, template: true)
+        lock.lock(); symbols[name] = img; lock.unlock()
+        return img
+    }
+
+    func load(_ ids: [String], symbols names: [String]) {
+        for name in names { _ = symbol(name) }
         for id in ids where self[id] == nil {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { continue }
-            let img = NSWorkspace.shared.icon(forFile: url.path)
-            img.size = NSSize(width: 16, height: 16)
+            let img = Self.raster(NSWorkspace.shared.icon(forFile: url.path), size: NSSize(width: 16, height: 16), template: false)
             lock.lock(); images[id] = img; lock.unlock()
         }
+    }
+
+    /// Нарисовать в растр 2× — дальше картинку не надо генерировать при показе меню.
+    private static func raster(_ src: NSImage, size: NSSize, template: Bool) -> NSImage {
+        let w = Int((size.width * 2).rounded(.up)), h = Int((size.height * 2).rounded(.up))
+        guard w > 0, h > 0, let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8,
+                                                     samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                     bytesPerRow: 0, bitsPerPixel: 0) else { return src }
+        rep.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        src.draw(in: NSRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        let img = NSImage(size: size)
+        img.addRepresentation(rep)
+        img.isTemplate = template
+        return img
     }
 }

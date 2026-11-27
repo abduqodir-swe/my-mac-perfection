@@ -10,6 +10,7 @@ import os
 final class FinderMenuBridge {
     private var log = Log.logger("macfixes")
     private var observers: [NSObjectProtocol] = []
+    private var clickMonitor: Any?
     /// Вырезанное из меню — ждёт «Вставить сюда».
     private(set) var cutURLs: [URL] = []
     private let appID = Bundle.main.bundleIdentifier ?? "local.mymacperfection.app"
@@ -68,9 +69,16 @@ final class FinderMenuBridge {
         })
         try? FileManager.default.createDirectory(at: Self.templatesFolder, withIntermediateDirectories: true)
         pushConfig()
+        // Замер задержки меню: когда был правый клик в Finder (сравнить с «меню …» в логе расширения).
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.rightMouseDown]) { [weak self] _ in
+            guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else { return }
+            MainActor.assumeIsolated { self?.log.info("Finder: правый клик") }
+        }
     }
 
     func stop() {
+        if let m = clickMonitor { NSEvent.removeMonitor(m) }
+        clickMonitor = nil
         for o in observers { DistributedNotificationCenter.default().removeObserver(o) }
         observers = []
         // Пустые настройки — пункты из меню пропадают.

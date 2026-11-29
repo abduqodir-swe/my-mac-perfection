@@ -336,7 +336,8 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         log.notice("Стуки: ×\(n) → \(action.id, privacy: .public)")
         action.run()
         if UserDefaults.standard.object(forKey: Self.toastKey) as? Bool ?? true {
-            Toasts.shared.show("\(Self.word(n)) — \(action.title)", symbol: "hand.tap.fill", tint: ModuleColor.input.color)
+            // В острове — только что сделано, со значком действия.
+            Toasts.shared.show(action.title, symbol: action.symbol, tint: ModuleColor.input.color)
         }
     }
 
@@ -425,7 +426,7 @@ struct KnockSettings: View {
                     }
                     KnockMeter(knocks: knocks, threshold: level.threshold, tint: tint)
                         .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
-                    Row("Показывать, что сработало", subtitle: "Короткая подпись в острове: «Два стука — Следующий трек»") {
+                    Row("Показывать, что сработало", subtitle: "Короткая подпись в острове: «Следующий трек»") {
                         IconTile("text.bubble", color: tint, size: 24)
                     } trailing: {
                         Toggle("", isOn: $toast).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()

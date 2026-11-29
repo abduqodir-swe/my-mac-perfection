@@ -358,6 +358,12 @@ public final class NotchModule: Module {
         case let a where a.hasPrefix("pin "):
             // pin <activity> — как щелчок по пузырю
             if let act = IslandActivity(rawValue: String(a.dropFirst(4))) { c.window(for: screen)?.model.pin(act) }
+        case let a where a.hasPrefix("surface "):
+            // surface <black|glass|frosted|gradient|radial|solid> — заливка острова
+            UserDefaults.standard.set(String(a.dropFirst(8)), forKey: IslandSurface.key)
+            c.refresh()
+        case let a where a.hasPrefix("hudcolor "):
+            UserDefaults.standard.set(String(a.dropFirst(9)), forKey: HUDColorMode.key)
         case let a where a.hasPrefix("multi "):
             UserDefaults.standard.set(String(a.dropFirst(6)), forKey: IslandPrefs.multiKey)
             c.refresh()
@@ -443,6 +449,11 @@ struct NotchSettings: View {
     @AppStorage(RatesService.baseKey) private var ratesBase = ""
     @AppStorage(RatesService.listKey) private var ratesList = ""
     @State private var placeName = ""
+    @AppStorage(IslandSurface.key) private var surface = IslandSurface.black.rawValue
+    @AppStorage(IslandSurface.colorAKey) private var colorA = 0x1B1B3A
+    @AppStorage(IslandSurface.colorBKey) private var colorB = 0x5B2A86
+    @AppStorage(IslandSurface.realNotchKey) private var surfaceOnNotch = false
+    @AppStorage(HUDColorMode.key) private var hudColor = HUDColorMode.color.rawValue
     @AppStorage(IslandPrefs.styleBuiltInKey) private var styleBuiltIn = IslandStyle.notch.rawValue
     @AppStorage(IslandPrefs.styleExternalKey) private var styleExternal = IslandStyle.notch.rawValue
     @AppStorage(IslandPrefs.arrivalKey) private var arrival = IslandArrival.drop.rawValue
@@ -487,6 +498,7 @@ struct NotchSettings: View {
                 .frame(height: CGFloat(order.count) * 34 + 8)
             }
             MascotSection(onChange: { module.islandPrefsChanged() })
+            lookSection
             styleSection
             widgetsSection
             Card {
@@ -642,6 +654,64 @@ struct NotchSettings: View {
                     .frame(width: 44, alignment: .trailing)
             }
         }
+    }
+
+    /// Вид острова: заливка, свои цвета, цвет шкал громкости и яркости.
+    private var lookSection: some View {
+        let tint = ModuleColor.notch.color
+        let current = IslandSurface(rawValue: surface) ?? .black
+        return VStack(alignment: .leading, spacing: Spacing.xs) {
+            SectionLabel("Вид острова")
+            Card {
+                Row("Заливка", subtitle: current.about) {
+                    IconTile("paintbrush", color: tint, size: 28)
+                } trailing: {
+                    Picker("", selection: $surface) {
+                        ForEach(IslandSurface.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
+                if current.usesColors {
+                    Row(current == .solid ? "Цвет" : "Цвета", subtitle: current == .radial ? "Край и свечение в центре" : nil) {
+                        IconTile("paintpalette", color: tint, size: 28)
+                    } trailing: {
+                        HStack(spacing: Spacing.s) {
+                            ColorPicker("", selection: hexBinding($colorA), supportsOpacity: false).labelsHidden()
+                            if current != .solid {
+                                ColorPicker("", selection: hexBinding($colorB), supportsOpacity: false).labelsHidden()
+                            }
+                        }
+                    }
+                }
+                if current != .black {
+                    Row("И у настоящего выреза", subtitle: "На MacBook с челкой остров перестанет сливаться с чёрной вырезкой камеры") {
+                        IconTile("rectangle.topthird.inset.filled", color: tint, size: 28)
+                    } trailing: {
+                        Toggle("", isOn: $surfaceOnNotch).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                    }
+                }
+                Row("Цвет шкал", subtitle: "Громкость, яркость и другие шкалы в крыльях острова") {
+                    IconTile("slider.horizontal.below.rectangle", color: tint, size: 28)
+                } trailing: {
+                    Picker("", selection: $hudColor) {
+                        ForEach(HUDColorMode.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
+            }
+        }
+        .onChange(of: surface) { _, _ in module.islandPrefsChanged() }
+        .onChange(of: colorA) { _, _ in module.islandPrefsChanged() }
+        .onChange(of: colorB) { _, _ in module.islandPrefsChanged() }
+        .onChange(of: surfaceOnNotch) { _, _ in module.islandPrefsChanged() }
+    }
+
+    /// Цвет ⇄ число 0xRRGGBB в настройках.
+    private func hexBinding(_ v: Binding<Int>) -> Binding<Color> {
+        Binding(get: { Color(hex: UInt32(v.wrappedValue)) }, set: { c in
+            let n = NSColor(c).usingColorSpace(.sRGB) ?? .black
+            v.wrappedValue = Int(n.redComponent * 255) << 16 | Int(n.greenComponent * 255) << 8 | Int(n.blueComponent * 255)
+        })
     }
 
     /// Экраны без челки: вырез, парящий или всплывающий остров; как появляется; где стоит.

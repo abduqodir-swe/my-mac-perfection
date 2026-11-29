@@ -21,10 +21,12 @@ struct IslandRootView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 Group {
+                    // Заливка — по выбору; у настоящего выреза по умолчанию чёрная, чтобы сливаться с ним.
+                    let surface = (detached || model.geometry.isVirtual || IslandSurface.onRealNotch) ? IslandSurface.current : .black
                     if detached {
-                        FloatShape(radius: model.floatRadius).fill(Palette.island)
+                        IslandFill(shape: FloatShape(radius: model.floatRadius), surface: surface)
                     } else {
-                        IslandShape(ear: ear, bottom: model.bottomRadius).fill(Palette.island)
+                        IslandFill(shape: IslandShape(ear: ear, bottom: model.bottomRadius), surface: surface)
                     }
                 }
                 // Парящий остров отбрасывает тень и в покое — он висит над рабочим столом.
@@ -134,6 +136,7 @@ struct IslandContentView: View {
                     EmptyView()
                 }
             case .wings(let wings):
+                let _ = ArtworkAccent.update(model.player?.info)
                 WingsView(wings: wings, notch: model.notch, side: IslandModel.side(for: wings),
                           mascot: model.mascotOwnsWings ? (MascotPrefs.onLeft ? .leading : .trailing) : nil)
                     .id(model.revision)
@@ -319,9 +322,11 @@ struct SegmentedMeter: View {
     var body: some View {
         let v = max(0, min(1, value)) * Double(Self.count)
         let lead = Int(v.rounded(.up)) - 1
+        let mode = HUDColorMode.current
         HStack(spacing: 1.5) {
             ForEach(0..<Self.count, id: \.self) { i in
                 let fill = min(max(v - Double(i), 0), 1)
+                let tint = mode.color(i, of: Self.count, tint: self.tint)
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.16))
                     GeometryReader { g in

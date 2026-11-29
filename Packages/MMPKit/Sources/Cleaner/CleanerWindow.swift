@@ -5,6 +5,7 @@ import SwiftUI
 /// Окно очистки: одно на приложение. Пока открыто — у приложения значок в Dock.
 final class CleanerWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
+    private var themeBinder: ThemeWindowBinder?
     let model = CleanerModel()
     var isOpen: Bool { window?.isVisible == true }
     var windowNumber: Int { window?.windowNumber ?? 0 }
@@ -22,12 +23,19 @@ final class CleanerWindow: NSObject, NSWindowDelegate {
                          styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
-        w.title = String(localized: "Очистка")
-        w.appearance = NSAppearance(named: .darkAqua)
+        w.title = String(localized: "Приложения")
         w.isReleasedWhenClosed = false
         w.minSize = NSSize(width: 760, height: 480)
-        w.backgroundColor = NSColor(Palette.panelSolid)
-        w.contentView = NSHostingView(rootView: CleanerView(model: model))
+        w.contentView = NSHostingView(rootView: ThemedRoot { CleanerView(model: model) })
+        // Тема как у окна настроек: «Остров» тёмный, светлая и «Авто» по системе, «Стекло» прозрачное.
+        themeBinder = ThemeWindowBinder(w) { w, theme in
+            w.isOpaque = theme != .glass
+            w.backgroundColor = switch theme {
+            case .glass: .clear
+            case .basic, .system: .windowBackgroundColor
+            default: NSColor(Palette.panelSolid)
+            }
+        }
         w.delegate = self
         window = w
         model.resetFiles()
@@ -44,6 +52,7 @@ final class CleanerWindow: NSObject, NSWindowDelegate {
         model.apps.stop()
         model.updates.stop()
         model.brew.stop()
+        themeBinder = nil
         window = nil
         // Значок в Dock убираем, только если других обычных окон приложения не осталось (редактор снимков).
         DispatchQueue.main.async {
@@ -65,6 +74,39 @@ extension CleanCategory {
     }
 }
 
+extension ThemeStyle {
+    /// Линия между строками и панелями окна.
+    var line: Color { systemControls ? Color(nsColor: .separatorColor) : Palette.panelBorder }
+}
+
+/// Акцент темы для галочек и выделения: свой в наших темах, системный в «Базовой» и «Системной»
+/// (`ThemedRoot` ставит его как tint).
+func accentOr(_ on: Bool, _ off: Color = Palette.textSecondary) -> AnyShapeStyle {
+    on ? AnyShapeStyle(TintShapeStyle.tint) : AnyShapeStyle(off)
+}
+
+/// Фон карточки окна, как у `Card` в выбранной теме.
+struct CardBackground: ViewModifier {
+    @Environment(\.themeStyle) private var style
+
+    func body(content: Content) -> some View {
+        switch style {
+        case .island:
+            content.background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        case .basic, .native:
+            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            content.background(Color.primary.opacity(0.035), in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
+        case .glass:
+            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.card + 2, style: .continuous))
+        }
+    }
+}
+
+extension View {
+    func cardBackground() -> some View { modifier(CardBackground()) }
+}
+
 /// Где на экране окна иконки строк и Корзина — чтобы стайке было откуда и куда лететь.
 private struct FrameKey: PreferenceKey {
     static let defaultValue: [String: CGRect] = [:]
@@ -82,20 +124,38 @@ extension View {
 struct CleanerView: View {
     @Bindable var model: CleanerModel
     @State private var frames: [String: CGRect] = [:]
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
         HStack(spacing: 0) {
-            Sidebar(model: model)
-                .frame(width: 232)
-                .background(Color.white.opacity(0.035))
-            Rectangle().fill(Palette.panelBorder).frame(width: 1)
+            switch style {
+            case .island:
+                Sidebar(model: model).frame(width: 232)
+                    .background(Color(light: Color.black.opacity(0.035), dark: Color.white.opacity(0.035)).ignoresSafeArea())
+                Rectangle().fill(style.line).frame(width: 1)
+            case .basic, .native:
+                Sidebar(model: model).frame(width: 232)
+                    .background(BehindWindowMaterial(.sidebar).ignoresSafeArea())
+                Rectangle().fill(style.line).frame(width: 1)
+            case .glass:
+                // Боковая панель — стеклянная плашка над размытыми обоями, как в настройках.
+                Sidebar(model: model).frame(width: 232)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(8)
+            }
             VStack(spacing: 0) {
                 SectionContent(model: model)
-                Rectangle().fill(Palette.panelBorder).frame(height: 1)
+                Rectangle().fill(style.line).frame(height: 1)
                 BottomBar(model: model)
             }
         }
-        .background(Palette.panelSolid)
+        .background {
+            switch style {
+            case .island: Palette.panelSolid.ignoresSafeArea()
+            case .glass: Color.clear.glassEffect(.clear, in: Rectangle()).ignoresSafeArea()
+            case .basic, .native: Color.clear
+            }
+        }
         .foregroundStyle(Palette.textPrimary)
         .overlay { Flock(model: model, frames: frames).allowsHitTesting(false) }
         .coordinateSpace(.named("clean"))
@@ -114,17 +174,19 @@ struct CleanerView: View {
 
 private struct Sidebar: View {
     @Bindable var model: CleanerModel
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Очистка").font(Typo.panelTitle).foregroundStyle(Palette.textSecondary)
-                .padding(.horizontal, 12).padding(.top, 44).padding(.bottom, 10)
+            Text("Приложения").font(Typo.panelTitle)
+                .padding(.horizontal, 10).padding(.top, 44).padding(.bottom, 12)
+            SectionLabel(String(localized: "Очистка")).padding(.horizontal, 6).padding(.bottom, 4)
             item(.overview, String(localized: "Обзор"), "gauge.with.dots.needle.33percent", size: model.total(model.items), busy: model.scanning)
             ForEach(CleanerModel.categories) { c in
                 item(.category(c), c.title, c.symbol, size: model.total(model.items(in: c)), busy: model.isScanning(c))
             }
-            Rectangle().fill(Palette.panelBorder).frame(height: 1).padding(.vertical, 6).padding(.horizontal, 10)
-            item(.apps, String(localized: "Приложения"), "square.grid.2x2", size: 0, busy: model.apps.loading && !model.apps.loaded,
+            Rectangle().fill(style.line).frame(height: 1).padding(.vertical, 6).padding(.horizontal, 10)
+            item(.apps, String(localized: "Удаление"), "square.grid.2x2", size: 0, busy: model.apps.loading && !model.apps.loaded,
                  count: model.apps.loaded ? model.apps.apps.count : nil)
             item(.updates, String(localized: "Обновления"), "arrow.down.circle", size: 0, busy: model.updates.loading,
                  count: model.updates.loaded ? model.updates.appItems.count : nil)
@@ -141,16 +203,16 @@ private struct Sidebar: View {
             withAnimation(Springs.control) { model.section = s }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 18)
-                    .foregroundStyle(on ? Palette.accent : Palette.textSecondary)
-                Text(title).font(Typo.body).lineLimit(1)
-                Spacer(minLength: 4)
-                if busy && size == 0 {
-                    ProgressView().controlSize(.mini)
-                } else {
-                    Text(count.map(String.init) ?? (size > 0 ? Bytes.text(size) : "—")).font(Typo.numeric).foregroundStyle(Palette.textSecondary)
-                        .contentTransition(.numericText())
-                }
+        Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 18)
+            .foregroundStyle(accentOr(on))
+        Text(title).font(Typo.body).lineLimit(1)
+        Spacer(minLength: 4)
+        if busy && size == 0 {
+            ProgressView().controlSize(.mini)
+        } else {
+            Text(count.map(String.init) ?? (size > 0 ? Bytes.text(size) : "—")).font(Typo.numeric).foregroundStyle(Palette.textSecondary)
+                .contentTransition(.numericText())
+        }
             }
             .padding(.horizontal, 10).frame(height: 32)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Palette.fillStrong : .clear))
@@ -185,7 +247,7 @@ private struct SectionContent: View {
         switch model.section {
         case .overview: String(localized: "Обзор")
         case let .category(c): c.title
-        case .apps: String(localized: "Приложения")
+        case .apps: String(localized: "Удаление")
         case .updates: String(localized: "Обновления")
         case .brew: "Homebrew"
         }
@@ -227,6 +289,9 @@ private struct SectionContent: View {
 /// Диск: занято и свободно, полоса по разделам с легендой.
 private struct DiskBar: View {
     let model: CleanerModel
+    /// Занято не нашими разделами и свободно — нейтральные, видны и на светлом.
+    private let other = Color(light: Color.black.opacity(0.22), dark: Color.white.opacity(0.28))
+    private let free = Color(light: Color.black.opacity(0.07), dark: Color.white.opacity(0.08))
 
     var body: some View {
         let total = max(model.disk.total, 1)
@@ -247,23 +312,23 @@ private struct DiskBar: View {
                     ForEach(parts, id: \.0) { c, size in
                         Rectangle().fill(c.color).frame(width: w * CGFloat(size) / CGFloat(total))
                     }
-                    Rectangle().fill(Color.white.opacity(0.28)).frame(width: max(w * CGFloat(used - found) / CGFloat(total), 0))
+                    Rectangle().fill(other).frame(width: max(w * CGFloat(used - found) / CGFloat(total), 0))
                     Spacer(minLength: 0)
                 }
                 .frame(height: 10)
-                .background(Color.white.opacity(0.08))
+                .background(free)
                 .clipShape(Capsule())
                 .animation(Springs.panel, value: found)
             }
             .frame(height: 10)
             HStack(spacing: 14) {
                 ForEach(parts.filter { $0.1 > 0 }, id: \.0) { c, size in legend(c.color, "\(c.title) \(Bytes.text(size))") }
-                legend(Color.white.opacity(0.28), String(localized: "Остальное"))
-                legend(Color.white.opacity(0.08), String(localized: "Свободно"))
+                legend(other, String(localized: "Остальное"))
+                legend(free, String(localized: "Свободно"))
             }
         }
         .padding(Spacing.m)
-        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.fill))
+        .cardBackground()
     }
 
     private func legend(_ c: Color, _ t: String) -> some View {
@@ -274,37 +339,48 @@ private struct DiskBar: View {
     }
 }
 
-/// Обзор: строка на раздел — сколько найдено, сколько выбрано.
+/// Обзор: один список, строка на раздел — сколько найдено, сколько выбрано.
 private struct Overview: View {
     @Bindable var model: CleanerModel
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
-        VStack(spacing: 8) {
-            ForEach(CleanerModel.categories) { c in
-                let list = model.items(in: c)
-                Button {
-                    withAnimation(Springs.control) { model.section = .category(c) }
-                } label: {
-                    HStack(spacing: 12) {
-                        Circle().fill(c.color).frame(width: 8, height: 8).reportFrame("cat:" + c.rawValue)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(c.title).font(Typo.body)
-                            if let note = note(c, list) {
-                                Text(note).font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                            }
-                        }
-                        Spacer()
-                        Text(list.isEmpty ? "—" : Bytes.text(model.total(list))).font(Typo.numeric).contentTransition(.numericText())
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                ForEach(Array(CleanerModel.categories.enumerated()), id: \.element) { i, c in
+                    if i > 0 {
+                        // Разделитель от названия: точка слева остаётся сплошной колонкой.
+                        Rectangle().fill(style.line).frame(height: 1).padding(.leading, Spacing.m + 8 + 12)
                     }
-                    .padding(.horizontal, Spacing.m).frame(height: 52)
-                    .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
-                    .contentShape(Rectangle())
+                    row(c)
                 }
-                .buttonStyle(.plain)
             }
+            .cardBackground()
             Spacer()
         }
+    }
+
+    private func row(_ c: CleanCategory) -> some View {
+        let list = model.items(in: c)
+        return Button {
+            withAnimation(Springs.control) { model.section = .category(c) }
+        } label: {
+            HStack(spacing: 12) {
+                Circle().fill(c.color).frame(width: 8, height: 8).reportFrame("cat:" + c.rawValue)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.title).font(Typo.body)
+                    if let note = note(c, list) {
+                        Text(note).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
+                }
+                Spacer()
+                Text(list.isEmpty ? "—" : Bytes.text(model.total(list))).font(Typo.numeric).contentTransition(.numericText())
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+            }
+            .padding(.horizontal, Spacing.m).frame(height: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// Подпись под разделом: идёт поиск, ещё не искали или выбрано не всё. Иначе ничего.
@@ -343,7 +419,7 @@ private struct ItemList: View {
                     }
                     Spacer()
                     Button(all ? String(localized: "Снять всё") : String(localized: "Выбрать всё")) { model.setAll(list, on: !all) }
-                        .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.accent)
+                        .buttonStyle(.plain).font(Typo.caption).foregroundStyle(.tint)
                 }
             }
             ScrollView {
@@ -375,7 +451,7 @@ private struct ItemRow: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: on ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 15)).foregroundStyle(on ? Palette.accent : Palette.textSecondary)
+                    .font(.system(size: 15)).foregroundStyle(accentOr(on))
                 RowIcon(item: item, icon: label.icon)
                     .opacity(model.flying.contains { $0.id == item.id } ? 0 : 1)
                     .reportFrame(item.id)
@@ -435,19 +511,20 @@ private struct BottomBar: View {
                 Text(m).font(Typo.caption).foregroundStyle(model.messageIsWarning ? Palette.warning : Palette.textSecondary).lineLimit(1)
             }
             Spacer()
-            // Корзина — там, где что-то в неё уходит (очистка, удаление приложений).
+            // Корзина — там, где что-то в неё уходит (очистка, удаление приложений). Одна тихая подпись.
             if model.section != .updates && model.section != .brew {
-                if let f = model.freed {
-                    FreedCounter(bytes: f).id(f)
-                } else {
-                    Text("Уйдёт в Корзину").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                HStack(spacing: 5) {
+                    Image(systemName: model.landed > 0 ? "trash.fill" : "trash")
+                        .font(.system(size: 12))
+                        .foregroundStyle(accentOr(!model.flying.isEmpty))
+                        .symbolEffect(.bounce.down, value: model.landed)
+                        .reportFrame("trash")
+                    if let f = model.freed {
+                        FreedCounter(bytes: f).id(f)
+                    } else {
+                        Text("Уйдёт в Корзину").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
                 }
-                Image(systemName: model.landed > 0 ? "trash.fill" : "trash")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(model.flying.isEmpty ? Palette.textSecondary : Palette.accent)
-                    .symbolEffect(.bounce.down, value: model.landed)
-                    .frame(width: 26, height: 26)
-                    .reportFrame("trash")
             }
             if model.section == .brew {
                 EmptyView()
@@ -463,7 +540,7 @@ private struct BottomBar: View {
                         Text(n > 0 ? String(localized: "Обновить · \(n)") : String(localized: "Нечего обновлять"))
                     }
                 }
-                .buttonStyle(CleanButtonStyle(enabled: n > 0 && !u.running && !u.loading))
+                .buttonStyle(CleanButtonStyle())
                 .disabled(n == 0 || u.running || u.loading)
             } else if model.section == .apps {
                 let a = model.apps
@@ -476,10 +553,10 @@ private struct BottomBar: View {
                     } else if let app = a.selected, !a.chosenLeftovers.isEmpty {
                         Text(a.removesApp ? String(localized: "Удалить \(app.name) · \(Bytes.text(a.chosenSize))") : String(localized: "Убрать хвосты · \(Bytes.text(a.chosenSize))"))
                     } else {
-                        Text("Выбери приложение")
+                        Text("Удалить приложение")
                     }
                 }
-                .buttonStyle(CleanButtonStyle(enabled: ready))
+                .buttonStyle(CleanButtonStyle())
                 .disabled(!ready)
             } else {
                 Button {
@@ -493,7 +570,7 @@ private struct BottomBar: View {
                         Text(sum > 0 ? String(localized: "Очистить \(Bytes.text(sum))") : String(localized: "Нечего очищать")).contentTransition(.numericText())
                     }
                 }
-                .buttonStyle(CleanButtonStyle(enabled: sum > 0 && !model.scanning && !model.cleaning))
+                .buttonStyle(CleanButtonStyle())
                 .disabled(sum == 0 || model.scanning || model.cleaning)
                 .keyboardShortcut(.defaultAction)
             }
@@ -508,18 +585,30 @@ private struct BottomBar: View {
     }
 }
 
-/// Главная кнопка окна: акцентный цвет, как у остальных кнопок.
+/// Главная кнопка окна: акцентная, когда её можно нажать, нейтральная и приглушённая, когда нельзя.
+/// Доступность берёт из `.disabled(…)` на кнопке.
 private struct CleanButtonStyle: ButtonStyle {
-    let enabled: Bool
+    func makeBody(configuration: Configuration) -> some View { CleanButton(configuration: configuration) }
+}
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(enabled ? Palette.onAccent : Palette.textSecondary)
-            .padding(.horizontal, 16).frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: Radius.button, style: .continuous).fill(enabled ? Palette.accent : Palette.fillStrong))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Springs.control, value: configuration.isPressed)
+private struct CleanButton: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.themeStyle) private var style
+
+    var body: some View {
+        if enabled {
+            PrimaryButtonStyle().makeBody(configuration: configuration)
+        } else if style.systemControls {
+            // Родная кнопка сама приглушается, когда выключена.
+            SecondaryButtonStyle().makeBody(configuration: configuration)
+        } else {
+            configuration.label
+                .font(Typo.body)
+                .foregroundStyle(Palette.textSecondary.opacity(0.8))
+                .padding(.horizontal, Spacing.l).frame(height: 30)
+                .background(Palette.fill, in: RoundedRectangle(cornerRadius: Radius.button, style: .continuous))
+        }
     }
 }
 

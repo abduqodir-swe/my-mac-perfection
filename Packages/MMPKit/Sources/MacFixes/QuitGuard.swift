@@ -81,8 +81,8 @@ final class QuitGuard {
         let keyTitle = isQuit ? "⌘Q" : "⌘W"
         // Название приложения не склоняется — берём его в кавычки после глагола.
         let name = app.localizedName ?? String(localized: "приложение")
-        let holdText = isQuit ? String(localized: "Удерживай, чтобы закрыть «\(name)»") : String(localized: "Удерживай, чтобы закрыть окно")
-        let againText = isQuit ? String(localized: "Нажми ещё раз, чтобы закрыть «\(name)»") : String(localized: "Нажми ещё раз, чтобы закрыть окно")
+        let holdText = isQuit ? String(localized: "Держи, и «\(name)» закроется") : String(localized: "Держи, и окно закроется")
+        let againText = isQuit ? String(localized: "Нажми ещё раз, и «\(name)» закроется") : String(localized: "Нажми ещё раз, и окно закроется")
 
         switch mode {
         case .hold:
@@ -242,7 +242,6 @@ struct QuitHUDView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var visible: Bool { model.phase != .hidden }
-    private var tint: Color { ModuleColor.finder.color }
 
     var body: some View {
         HStack(spacing: Spacing.m) {
@@ -251,7 +250,8 @@ struct QuitHUDView: View {
                 Circle().stroke(Color.white.opacity(0.14), lineWidth: 3)
                 Circle()
                     .trim(from: 0, to: model.progress)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    // Прогресс нейтральный, как у системных HUD: цвет здесь ничего не добавляет.
+                    .stroke(Palette.textPrimary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 if let icon = model.icon {
                     Image(nsImage: icon).resizable().frame(width: 28, height: 28)
@@ -275,12 +275,11 @@ struct QuitHUDView: View {
         .padding(.horizontal, Spacing.m + 2)
         .padding(.vertical, Spacing.s + 2)
         .frame(width: 280)
-        .background(Palette.panelSolid.opacity(0.94), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.panelBorder))
-        .shadow(color: .black.opacity(0.45), radius: 20, y: 10)
-        .scaleEffect(visible ? 1 : 0.92)
+        .floatingSurface(radius: Radius.panel)
+        .scaleEffect(visible ? 1 : 0.95)
         .opacity(visible ? 1 : 0)
-        .animation(Springs.panel, value: visible)
+        // Уходит быстрее, чем появляется.
+        .animation(visible ? Springs.panel : .easeOut(duration: 0.14), value: visible)
         .animation(.spring(response: 0.22, dampingFraction: 0.55), value: model.phase == .done)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.colorScheme, .dark)

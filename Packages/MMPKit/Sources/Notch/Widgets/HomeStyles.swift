@@ -92,7 +92,7 @@ extension IslandModel {
         case .calendar:
             if calendar?.access == .denied { return .init(value: String(localized: "Нет доступа")) }
             guard let e = (calendar?.events ?? []).first(where: { !$0.allDay && $0.end > now }) else {
-                return .init(value: String(localized: "Встреч нет"), detail: now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLocale.current)))
+                return .init(value: String(localized: "Сегодня встреч нет"), detail: now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLocale.current)))
             }
             let mins = e.start.timeIntervalSince(now) / 60
             let rel: Double = e.isNow(now) ? 85 : (mins <= 10 ? 90 : (mins <= 30 ? 70 : 10))

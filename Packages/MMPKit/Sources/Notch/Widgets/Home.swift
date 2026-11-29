@@ -299,7 +299,7 @@ struct CardsHome: View {
                     }
                     .buttonStyle(IslandPressStyle())
                     .offset(x: -5, y: -5)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -312,7 +312,7 @@ struct CardsHome: View {
                     .buttonStyle(IslandPressStyle())
                     .offset(x: 5, y: 5)
                     .help(slot.wide ? String(localized: "Сделать узким") : String(localized: "Сделать широким"))
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
             .offset(x: dragging ? dragX : 0)

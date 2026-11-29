@@ -862,7 +862,7 @@ private struct BentoHeroCalendar: View {
             Text(now.formatted(.dateTime.weekday(.wide).month(.wide).locale(AppLocale.current)))
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.textSecondary)
             Spacer(minLength: 6)
-            Text(model.calendar?.access == .denied ? String(localized: "Нет доступа к календарю") : String(localized: "Встреч больше нет"))
+            Text(model.calendar?.access == .denied ? String(localized: "Нет доступа к календарю") : String(localized: "Сегодня встреч нет"))
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
         }
     }

@@ -16,7 +16,7 @@ struct NotificationBanner: View {
                         Image(nsImage: icon).resizable()
                     } else {
                         Image(systemName: "bell.fill").font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(Palette.accent)
+                            .foregroundStyle(Palette.textSecondary)
                     }
                 }
                 .frame(width: 30, height: 30)

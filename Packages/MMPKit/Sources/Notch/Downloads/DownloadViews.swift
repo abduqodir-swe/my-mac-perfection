@@ -79,7 +79,7 @@ struct DownloadedBanner: View {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                     .resizable().frame(width: 22, height: 22)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Скачано").font(Typo.caption).foregroundStyle(DownloadWatcher.tint)
+                    Text("Скачано").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     Text(url.lastPathComponent).font(Typo.body).foregroundStyle(Palette.textPrimary)
                         .lineLimit(1).truncationMode(.middle)
                 }

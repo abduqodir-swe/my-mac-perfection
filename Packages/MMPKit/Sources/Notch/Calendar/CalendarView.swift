@@ -244,9 +244,14 @@ struct DayEvents: View {
         let events = cal.selectedEvents
         Group {
             if events.isEmpty {
-                Text(IslandCalendar.calendar.isDateInToday(cal.selectedDay) ? String(localized: "Сегодня встреч нет") : String(localized: "Встреч нет"))
-                    .font(Typo.body).foregroundStyle(Palette.textSecondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Одна строка по центру оставшегося места; на неделе без встреч остров и так ниже.
+                HStack(spacing: 6) {
+                    Image(systemName: "calendar").font(.system(size: 13, weight: .medium))
+                    Text(IslandCalendar.calendar.isDateInToday(cal.selectedDay) ? String(localized: "Сегодня встреч нет") : String(localized: "Встреч нет"))
+                        .font(.system(size: 13, weight: .medium)).lineLimit(1)
+                }
+                .foregroundStyle(Palette.textSecondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 4) {

@@ -47,7 +47,7 @@ struct AgentMark: View {
             case .done:
                 Image(systemName: "checkmark.circle.fill").font(.system(size: size * 0.9, weight: .semibold))
                     .foregroundStyle(Palette.success)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
         .frame(width: size, height: size)
@@ -98,11 +98,13 @@ struct AgentBanner: View {
             AgentMark(session: s, size: 22)
             VStack(alignment: .leading, spacing: 0) {
                 Text(notice.waiting ? String(localized: "\(s.name) ждёт ответа · \(s.project)") : String(localized: "\(s.name) закончил · \(s.project)"))
-                    .font(Typo.caption.weight(.semibold))
-                    .foregroundStyle(notice.waiting ? Palette.warning : Palette.success)
+                    .font(notice.message == nil ? Typo.body.weight(.semibold) : Typo.caption.weight(.semibold))
+                    .foregroundStyle(notice.message == nil ? Palette.textPrimary : (notice.waiting ? Palette.warning : Palette.success))
                     .lineLimit(1)
-                Text(notice.message ?? String(localized: "Можно смотреть результат"))
-                    .font(Typo.body).foregroundStyle(Palette.textPrimary).lineLimit(1)
+                // Без текста от агента — одна строка, без подписи-заглушки.
+                if let message = notice.message {
+                    Text(message).font(Typo.body).foregroundStyle(Palette.textPrimary).lineLimit(1)
+                }
             }
             Spacer(minLength: Spacing.s)
             if s.appBundle != nil {

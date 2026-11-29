@@ -748,7 +748,7 @@ private struct GlanceRow: View {
                     }
                     .buttonStyle(IslandPressStyle())
                     .help("Убрать из сводки")
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
             .frame(height: GlanceHome.rowHeight)

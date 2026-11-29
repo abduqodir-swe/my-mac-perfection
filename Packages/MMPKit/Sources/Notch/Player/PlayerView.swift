@@ -73,7 +73,7 @@ struct PlayerView: View {
                         .offset(x: model.nudge)
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .center, spacing: Spacing.s) {
-                            MarqueeText(text: info.cleanTitle, font: .system(size: 16, weight: .semibold))
+                            MarqueeText(text: info.cleanTitle, font: .system(size: 16, weight: .semibold), running: info.playing)
                                 .foregroundStyle(Palette.textPrimary)
                             Equalizer(playing: info.playing, colors: info.colors, barWidth: 3, height: 18)
                         }
@@ -104,12 +104,14 @@ struct PlayerView: View {
                 }
                 .animation(Springs.island, value: info.trackKey)
             } else {
+                // Пусто — одна строка; причина — только если плеер недоступен.
                 VStack(spacing: 6) {
                     Image(systemName: "music.note").font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(ModuleColor.notch.color)
-                    Text("Сейчас ничего не играет").font(Typo.body).foregroundStyle(Palette.textPrimary)
-                    Text(player?.unavailableReason ?? String(localized: "Включите музыку или видео в любом приложении"))
-                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    Text("Ничего не играет").font(Typo.body).foregroundStyle(Palette.textSecondary)
+                    if let reason = player?.unavailableReason {
+                        Text(reason).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -252,10 +254,13 @@ struct DeviceTile: View {
 }
 
 /// Длинное название не обрезается, а медленно уезжает влево и возвращается по кругу:
-/// пауза 2.5 с в начале, 30 pt в секунду, края плавно гаснут.
+/// пауза 2.5 с в начале, 30 pt в секунду. Пока не играет — стоит в начале, обрезано справа мягким краем;
+/// левый край гаснет только во время прокрутки, чтобы первая буква не пряталась.
 struct MarqueeText: View {
     let text: String
     let font: Font
+    /// Прокручивать ли сейчас (на паузе название стоит с начала).
+    var running = true
     @State private var textWidth: CGFloat = 0
     /// Начало отсчёта: прокрутка всегда стартует с начала названия.
     @State private var start = Date()
@@ -266,29 +271,31 @@ struct MarqueeText: View {
     var body: some View {
         GeometryReader { g in
             let overflow = textWidth > g.size.width + 1
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !overflow)) { ctx in
-                let offset = overflow ? Self.offset(elapsed: ctx.date.timeIntervalSince(start), width: textWidth) : 0
+            let scrolling = overflow && running
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: !scrolling)) { ctx in
+                let offset = scrolling ? Self.offset(elapsed: ctx.date.timeIntervalSince(start), width: textWidth) : 0
                 HStack(spacing: Self.gap) {
                     label
-                    if overflow { label }
+                    if scrolling { label }
                 }
                 .offset(x: -offset)
+                .frame(width: g.size.width, alignment: .leading)
+                .clipped()
+                .mask(
+                    HStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: offset > 0 ? 10 : 0)
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: overflow ? 18 : 0)
+                    })
             }
-            .frame(width: g.size.width, alignment: .leading)
-            .clipped()
-            .mask(
-                HStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: overflow ? 10 : 0)
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: overflow ? 14 : 0)
-                })
         }
         .frame(height: 21)
         .background(label.hidden().fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 })
         .onAppear { start = Date() }
         .onChange(of: text) { start = Date() }
+        .onChange(of: running) { start = Date() }
     }
 
     private var label: some View {
@@ -675,9 +682,8 @@ struct IslandButton: View {
 struct IslandPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.88 : 1)
-            .blur(radius: configuration.isPressed ? 1.5 : 0)
-            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

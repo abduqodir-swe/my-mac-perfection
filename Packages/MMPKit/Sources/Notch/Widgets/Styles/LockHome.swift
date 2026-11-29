@@ -400,7 +400,7 @@ struct LockHome: View {
                     }
                     .buttonStyle(IslandPressStyle())
                     .offset(x: -7, y: -7)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
     }
@@ -945,7 +945,7 @@ private struct LockMeeting: View {
             Capsule().fill(e.map { Color(nsColor: $0.color) } ?? BuiltinWidget.calendar.tint)
                 .frame(width: 3, height: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text(denied ? String(localized: "Нет доступа") : (e?.title ?? String(localized: "Встреч нет")))
+                Text(denied ? String(localized: "Нет доступа") : (e?.title ?? String(localized: "Сегодня встреч нет")))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.textPrimary)
                 Text(e.map { CalendarWidget.until($0, now: now) + " · " + $0.start.formatted(date: .omitted, time: .shortened) }

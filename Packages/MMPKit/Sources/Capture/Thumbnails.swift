@@ -106,7 +106,8 @@ final class ThumbnailCenter {
         CaptureExclusion.add(p)
         p.isOpaque = false
         p.backgroundColor = .clear
-        p.hasShadow = false
+        // Тень окна по форме карточки: как у плавающих панелей. Пересчитывается, когда карточка проявилась.
+        p.hasShadow = true
         p.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -158,12 +159,15 @@ final class ThumbnailCenter {
         }, done: { [weak self, weak e] in
             guard let self, let e, self.alive(e) else { return }
             e.panel.alphaValue = 1
+            e.panel.invalidateShadow()
         })
     }
 
     private func alive(_ e: Entry) -> Bool { entries.contains { $0 === e } }
 
     private func reveal(_ e: Entry) {
+        // Следующим проходом: SwiftUI должен успеть нарисовать карточку, иначе тень по пустому окну.
+        DispatchQueue.main.async { [weak e] in e?.panel.invalidateShadow() }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             e.panel.animator().alphaValue = 1
@@ -214,7 +218,8 @@ final class ThumbnailCenter {
         var f = e.panel.frame
         f.origin.x += f.width + 24
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.22
+            // Уход быстрее появления.
+            ctx.duration = 0.16
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             e.panel.animator().setFrame(f, display: true)
             e.panel.animator().alphaValue = 0
@@ -239,7 +244,7 @@ struct CardView: View {
     let onClose: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
         ZStack(alignment: .topLeading) {
             switch model.kind {
             case .shot(let shot): shotBody(shot)
@@ -250,7 +255,8 @@ struct CardView: View {
             }
         }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+        // Обводка как у панелей, чуть плотнее: карточка лежит на любом фоне.
+        .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .padding(0.5)
         .onHover { h in
             withAnimation(.easeOut(duration: 0.12)) { model.hover = h }

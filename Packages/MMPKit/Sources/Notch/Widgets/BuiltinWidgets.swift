@@ -202,7 +202,7 @@ struct CalendarWidget: View {
                         if model.calendar?.access == .denied {
                             Text("Нет доступа к календарю").font(.system(size: 11)).foregroundStyle(Palette.textSecondary)
                         } else if events.isEmpty {
-                            Text("Встреч больше нет").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
+                            Text("Сегодня встреч нет").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
                         }
                         ForEach(events.prefix(3)) { e in eventRow(e, now: now) }
                     }
@@ -214,7 +214,8 @@ struct CalendarWidget: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .overlay(alignment: .bottomLeading) {
                 if !size.isWide, events.isEmpty, model.calendar?.access == .granted {
-                    Text("Встреч нет").font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.textSecondary).padding(12)
+                    Text("Сегодня встреч нет").font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1).minimumScaleFactor(0.8).padding(12)
                 }
                 if !size.isWide, let e = events.first {
                     VStack(alignment: .leading, spacing: 1) {

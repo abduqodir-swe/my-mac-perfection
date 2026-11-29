@@ -389,7 +389,7 @@ final class DMGCardController {
         keyMonitor = nil
         model.visible = false
         let p = panel
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { p.orderOut(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { p.orderOut(nil) }
     }
 }
 
@@ -408,7 +408,6 @@ struct DMGCardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var flight
 
-    private var tint: Color { ModuleColor.finder.color }
     private var appsIcon: NSImage { NSWorkspace.shared.icon(forFile: "/Applications") }
 
     var body: some View {
@@ -430,12 +429,11 @@ struct DMGCardView: View {
         }
         .padding(Spacing.l)
         .frame(width: 380, alignment: .leading)
-        .background(Palette.panelSolid, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.panelBorder))
-        .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
-        .offset(x: model.visible || reduceMotion ? 0 : 60)
+        .floatingSurface(radius: Radius.panel)
+        .offset(x: model.visible || reduceMotion ? 0 : 40)
         .opacity(model.visible ? 1 : 0)
-        .animation(Springs.island, value: model.visible)
+        // Въезжает пружиной, уходит быстрее и без перелёта.
+        .animation(model.visible ? Springs.panel : .easeOut(duration: 0.16), value: model.visible)
         .animation(Springs.gesture, value: job.phase)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(Spacing.l)
@@ -462,7 +460,7 @@ struct DMGCardView: View {
                         .offset(x: 12, y: 10)
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(Palette.success)
                         .background(Circle().fill(Palette.panelSolid)).offset(x: 20, y: -20)
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
             .frame(width: 56, height: 56)
@@ -485,7 +483,7 @@ struct DMGCardView: View {
         case .offer:
             if let old = job.existingVersion, job.existing != nil {
                 let newVersion = job.version.isEmpty ? String(localized: "другая версия") : job.version
-                return String(localized: "Сейчас стоит \(old), в образе \(newVersion). Старая версия уйдёт в Корзину.")
+                return String(localized: "\(old) → \(newVersion), старая версия уйдёт в Корзину")
             }
             return [job.version.isEmpty ? nil : String(localized: "Версия \(job.version)"), job.trashImage ? String(localized: "образ уйдёт в Корзину") : nil]
                 .compactMap { $0 }.joined(separator: " · ")

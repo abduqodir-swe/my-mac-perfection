@@ -126,7 +126,7 @@ struct ShelfTile: View {
                     }
                     .buttonStyle(IslandPressStyle())
                     .offset(x: 5, y: -5)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
             Text(missing ? String(localized: "удалён") : item.name)

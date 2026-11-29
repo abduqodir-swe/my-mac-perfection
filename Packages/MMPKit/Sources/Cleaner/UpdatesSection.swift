@@ -182,7 +182,7 @@ struct UpdatesSection: View {
                             Button(all ? String(localized: "Снять все") : String(localized: "Выбрать все")) {
                                 for f in updates.formulaItems { if all { updates.chosen.remove(f.id) } else { updates.chosen.insert(f.id) } }
                             }
-                            .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.accent)
+                            .buttonStyle(.plain).font(Typo.caption).foregroundStyle(.tint)
                         }
                         .foregroundStyle(Palette.textSecondary).padding(.top, 10).contentShape(Rectangle())
                     }
@@ -221,7 +221,7 @@ private struct UpdateRow: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 14))
-                    .foregroundStyle(on ? Palette.accent : Palette.textSecondary).frame(width: 16)
+                    .foregroundStyle(accentOr(on)).frame(width: 16)
                 Group {
                     if let app = item.appURL {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable()

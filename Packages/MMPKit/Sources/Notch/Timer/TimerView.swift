@@ -298,9 +298,10 @@ struct PomodoroSetup: View {
 
     var body: some View {
         HStack(spacing: Spacing.xl) {
+            // Пустое кольцо со значком этапа — то же место, где после «Старт» побежит отсчёт.
             ZStack {
-                Circle().fill(timer.tint.opacity(0.16))
-                Image(systemName: timer.phase.symbol).font(.system(size: 24, weight: .semibold)).foregroundStyle(timer.tint)
+                Circle().stroke(Color.white.opacity(0.14), lineWidth: 5)
+                Image(systemName: timer.phase.symbol).font(.system(size: 22, weight: .semibold)).foregroundStyle(timer.tint)
             }
             .frame(width: 62, height: 62)
             VStack(alignment: .leading, spacing: 2) {

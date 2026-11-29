@@ -233,14 +233,15 @@ struct ActivityChooser: View {
                             Text(a.title).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(on ? Color.black : Color.white)
+                        .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
                         .padding(.horizontal, 10)
                         .frame(maxWidth: .infinity).frame(height: 32)
                         .background {
+                            // Выбранный — лёгкая нейтральная подложка, текст остаётся основным.
                             ZStack {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.12))
+                                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06))
                                 if on {
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white)
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.16))
                                         .matchedGeometryEffect(id: "choice", in: choice)
                                 }
                             }

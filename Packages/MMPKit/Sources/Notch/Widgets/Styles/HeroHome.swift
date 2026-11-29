@@ -394,7 +394,7 @@ struct HeroHome: View {
                     .buttonStyle(IslandPressStyle())
                     .padding(.leading, 4)
                     .help("Убрать с «Главной»")
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -765,7 +765,7 @@ private struct HeroHomePane: View {
     private func title(_ now: Date, _ g: WidgetGlance?) -> String {
         switch BuiltinWidget(rawValue: id) {
         case .player?: return model.player?.info?.title ?? String(localized: "Ничего не играет")
-        case .calendar?: return nextEvent(now)?.title ?? String(localized: "Свободный день")
+        case .calendar?: return nextEvent(now)?.title ?? String(localized: "Сегодня встреч нет")
         case .timer?:
             guard let t = model.timer else { return String(localized: "Таймер") }
             return t.mode == .pomodoro ? String(localized: "Помодоро · \(t.phase.title)") : String(localized: "Таймер")

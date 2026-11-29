@@ -2,8 +2,6 @@ import AppKit
 import Core
 import SwiftUI
 
-private let sysTint = ModuleColor.system.color
-
 enum MetricKind: String, CaseIterable, Identifiable {
     case cpu, memory, network, battery
     var id: String { rawValue }
@@ -15,12 +13,13 @@ enum MetricKind: String, CaseIterable, Identifiable {
         case .battery: String(localized: "Батарея")
         }
     }
+    /// Свой цвет у каждого графика, приглушённый: четыре плитки рядом не должны пестрить.
     var color: Color {
         switch self {
-        case .cpu: Color(hex: 0x60A5FA)
-        case .memory: Color(hex: 0xC084FC)
-        case .network: Color(hex: 0x4ADE80)
-        case .battery: Color(hex: 0xFACC15)
+        case .cpu: Color(hex: 0x7FA6D6)
+        case .memory: Color(hex: 0xA996CC)
+        case .network: Color(hex: 0x7DB894)
+        case .battery: Color(hex: 0xCDB46E)
         }
     }
 }
@@ -72,9 +71,9 @@ struct Sparkline: View {
                 area.addLine(to: CGPoint(x: pt(values.count - 1).x, y: size.height))
                 area.addLine(to: CGPoint(x: pt(0).x, y: size.height))
                 area.closeSubpath()
-                g.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.32), color.opacity(0.02)]),
+                g.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.18), color.opacity(0)]),
                                                      startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-                g.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                g.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
             }
         }
         .clipped()
@@ -91,8 +90,14 @@ struct MetricTile: View {
         Button { details.toggle() } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(kind.title).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
-                Text(value).font(.system(size: 15, weight: .semibold).monospacedDigit()).foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText())
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(value).font(.system(size: 15, weight: .semibold).monospacedDigit()).foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1).minimumScaleFactor(0.85).contentTransition(.numericText())
+                    // Питание батареи значком рядом с цифрой, а не словом: цифре хватает места.
+                    if let power { Image(systemName: power).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken)
                 Sparkline(values: history, sampledAt: metrics.sampledAt, color: kind.color, maxValue: kind == .network ? nil : 1)
                     .frame(height: 26)
             }
@@ -101,7 +106,7 @@ struct MetricTile: View {
             .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .popover(isPresented: $details, arrowEdge: .trailing) {
             MetricDetails(metrics: metrics, kind: kind).frame(width: 260).padding(Spacing.m)
                 .onAppear { metrics.retainDetails() }
@@ -125,10 +130,22 @@ struct MetricTile: View {
         case .network: return "↓ \(Fmt.speed(metrics.netIn))"
         case .battery:
             guard let b = metrics.battery else { return String(localized: "От сети") }
-            if b.charging { return String(localized: "\(b.percent)% · заряжается") }
-            if b.onAC { return String(localized: "\(b.percent)% · от сети") }
             return "\(b.percent)%"
         }
+    }
+
+    /// Значок питания у батареи: молния, пока заряжается, вилка, когда от сети.
+    private var power: String? {
+        guard kind == .battery, let b = metrics.battery else { return nil }
+        if b.charging { return "bolt.fill" }
+        return b.onAC ? "powerplug.fill" : nil
+    }
+
+    private var spoken: String {
+        guard kind == .battery, let b = metrics.battery else { return "\(kind.title), \(value)" }
+        if b.charging { return String(localized: "\(b.percent)% · заряжается") }
+        if b.onAC { return String(localized: "\(b.percent)% · от сети") }
+        return "\(kind.title), \(value)"
     }
 }
 
@@ -189,7 +206,7 @@ struct KeepAwakeRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            IconTile("cup.and.saucer.fill", color: sysTint, size: 28)
+            RowGlyph("cup.and.saucer")
             VStack(alignment: .leading, spacing: 1) {
                 Text("Не спать").font(Typo.body)
                 Text(awake.active ? awake.describe : String(localized: "Выключено")).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
@@ -218,7 +235,7 @@ struct KeepAwakeRow: View {
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             Toggle("", isOn: Binding(get: { awake.active }, set: { $0 ? awake.startDefault() : awake.stop() }))
-                .toggleStyle(TintedToggleStyle(tint: sysTint)).labelsHidden()
+                .toggleStyle(TintedToggleStyle()).labelsHidden()
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
@@ -288,9 +305,10 @@ struct SystemIslandTab: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(awake.active ? Color.black.opacity(0.85) : Palette.textPrimary)
                     .padding(.horizontal, 10).frame(height: 24)
-                    .background(Capsule().fill(awake.active ? sysTint : Palette.fillStrong))
+                    // Включено — белая капсула, как включённый тумблер.
+                    .background(Capsule().fill(awake.active ? Color.white : Palette.fillStrong))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressScaleStyle())
                 Spacer()
                 ForEach(metrics.devices.prefix(3)) { d in
                     HStack(spacing: 4) {
@@ -350,13 +368,32 @@ struct ToggleGrid: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressScaleStyle())
                 .help(k.longTitle)
                 .animation(Springs.control, value: on)
             }
         }
         .padding(.vertical, 8).padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
+    }
+}
+
+/// Значок строки без плитки: вторичный цвет, ширина как у кружков тумблеров.
+struct RowGlyph: View {
+    let symbol: String
+    init(_ symbol: String) { self.symbol = symbol }
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 15, weight: .regular)).foregroundStyle(Palette.textSecondary)
+            .frame(width: 24).accessibilityHidden(true)
+    }
+}
+
+/// Отклик на нажатие: лёгкое сжатие до 0,96, отпускание быстрое.
+struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: configuration.isPressed ? 0.1 : 0.16), value: configuration.isPressed)
     }
 }
 
@@ -368,7 +405,7 @@ struct PortsRow: View {
     var body: some View {
         Button { open.toggle(); if open { ports.refresh() } } label: {
             HStack(spacing: 10) {
-                IconTile("network", color: ModuleColor.system.color, size: 28)
+                RowGlyph("network")
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Занятые порты").font(Typo.body)
                     if !ports.list.isEmpty {
@@ -383,7 +420,7 @@ struct PortsRow: View {
             .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .popover(isPresented: $open, arrowEdge: .trailing) { PortsList(ports: ports).frame(width: 340, height: 380) }
     }
 }

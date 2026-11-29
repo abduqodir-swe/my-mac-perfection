@@ -10,11 +10,11 @@ enum SystemWidgets {
                           glance: { metricsGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }) {
             AnyView(MetricsWidget(metrics: metrics, size: $0))
         })
-        x.addWidget(.init(id: "system.devices", symbol: "battery.75percent", title: String(localized: "Заряд устройств"), tint: Color(hex: 0x4ADE80),
+        x.addWidget(.init(id: "system.devices", symbol: "battery.75percent", title: String(localized: "Заряд устройств"), tint: tint,
                           glance: { devicesGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }, glanceTab: "system") {
             AnyView(DeviceRingsWidget(metrics: metrics, size: $0))
         })
-        x.addWidget(.init(id: "system.awake", symbol: "cup.and.saucer.fill", title: String(localized: "Не спать"), tint: Color(hex: 0xFBBF24),
+        x.addWidget(.init(id: "system.awake", symbol: "cup.and.saucer.fill", title: String(localized: "Не спать"), tint: tint,
                           glance: { .init(value: awake.active ? awake.shortText : String(localized: "Выкл"),
                                           detail: awake.active ? (awake.screen ? String(localized: "Экран не гаснет · \(awake.describe)") : String(localized: "Экран гаснет · \(awake.describe)")) : String(localized: "Mac засыпает как обычно"),
                                           progress: awake.active ? (awake.screen ? 1 : 0.5) : 0, relevance: awake.active ? 30 : 0) },
@@ -58,12 +58,12 @@ private struct MetricsWidget: View {
         Group {
             if wide {
                 HStack(spacing: 10) {
-                    column(String(localized: "Процессор"), Fmt.percent(metrics.cpu), metrics.cpuHistory, Color(hex: 0x60A5FA))
-                    column(String(localized: "Память"), Fmt.percent(metrics.memTotal > 0 ? Double(metrics.memUsed) / Double(metrics.memTotal) : 0), metrics.memHistory, Color(hex: 0xC084FC))
+                    column(String(localized: "Процессор"), Fmt.percent(metrics.cpu), metrics.cpuHistory, MetricKind.cpu.color)
+                    column(String(localized: "Память"), Fmt.percent(metrics.memTotal > 0 ? Double(metrics.memUsed) / Double(metrics.memTotal) : 0), metrics.memHistory, MetricKind.memory.color)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    column(String(localized: "Процессор"), Fmt.percent(metrics.cpu), metrics.cpuHistory, Color(hex: 0x60A5FA))
+                    column(String(localized: "Процессор"), Fmt.percent(metrics.cpu), metrics.cpuHistory, MetricKind.cpu.color)
                     HStack(spacing: 4) {
                         Text("Память").font(.system(size: 10)).foregroundStyle(Palette.textSecondary)
                         Spacer()
@@ -128,7 +128,8 @@ private struct DeviceRingsWidget: View {
 
         var body: some View {
             let p = Double(item.percent) / 100
-            let color = item.percent > 50 ? Color(hex: 0x4ADE80) : (item.percent > 20 ? Color(hex: 0xFACC15) : Color(hex: 0xF87171))
+            // Цвет говорит об уровне заряда: норма, мало, совсем мало.
+            let color = item.percent > 50 ? Palette.success : (item.percent > 20 ? Palette.warning : Palette.danger)
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !item.charging)) { ctx in
                 let spin = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2) / 2
                 ZStack {
@@ -136,7 +137,6 @@ private struct DeviceRingsWidget: View {
                     Circle().trim(from: 0, to: max(p, 0.02))
                         .stroke(color, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .shadow(color: color.opacity(0.5), radius: 4)
                     if item.charging {
                         Circle().trim(from: 0, to: max(p, 0.02))
                             .stroke(AngularGradient(colors: [.clear, .white.opacity(0.85), .clear], center: .center,
@@ -165,8 +165,8 @@ private struct AwakeWidget: View {
         Button { awake.toggle(); Haptics.tap() } label: {
             VStack(spacing: 6) {
                 ZStack {
-                    Circle().fill(on ? Color(hex: 0xFBBF24) : Color.white.opacity(0.1)).frame(width: 50, height: 50)
-                        .shadow(color: Color(hex: 0xFBBF24).opacity(on ? 0.55 : 0), radius: 10)
+                    // Включено — белый круг, как у тумблеров.
+                    Circle().fill(on ? Color.white : Color.white.opacity(0.1)).frame(width: 50, height: 50)
                     Image(systemName: "cup.and.saucer.fill").font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(on ? Color.black.opacity(0.8) : Palette.textPrimary)
                         .offset(y: 3)
@@ -179,13 +179,13 @@ private struct AwakeWidget: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .overlay(alignment: .topTrailing) {
             // Экран тоже: не гаснет, без заставки и блокировки.
             Button { awake.screen.toggle(); Haptics.tap() } label: {
                 Image(systemName: awake.screen ? "display" : "display.slash")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(awake.screen ? Color(hex: 0xFBBF24) : Palette.textSecondary)
+                    .foregroundStyle(awake.screen ? Palette.textPrimary : Palette.textSecondary)
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(Color.white.opacity(awake.screen ? 0.12 : 0.06)))
                     .contentShape(Circle())
@@ -247,7 +247,7 @@ private struct TogglesWidget: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressScaleStyle())
                 .help(k.title)
             }
         }

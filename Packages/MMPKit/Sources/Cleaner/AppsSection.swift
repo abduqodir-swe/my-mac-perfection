@@ -244,7 +244,7 @@ private struct AppCard: View {
             }
         }
         .padding(Spacing.m)
-        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.fill))
+        .cardBackground()
     }
 }
 
@@ -261,7 +261,7 @@ private struct LeftoverRow: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: item.locked ? "lock.fill" : on ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 14)).foregroundStyle(item.locked ? Palette.textSecondary : on ? Palette.accent : Palette.textSecondary)
+                    .font(.system(size: 14)).foregroundStyle(accentOr(on && !item.locked))
                     .frame(width: 16)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.url.lastPathComponent).font(Typo.body).lineLimit(1).truncationMode(.middle)

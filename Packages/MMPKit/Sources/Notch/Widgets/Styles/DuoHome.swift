@@ -40,7 +40,7 @@ struct DuoHome: View {
     }
 }
 
-/// Плеер «Главной»: обложка 120 со значком приложения в углу, текст, полоса и кнопки.
+/// Плеер «Главной»: обложка 120 со значком приложения внутри её угла, текст, полоса и кнопки.
 private struct DuoPlayer: View {
     let model: IslandModel
     static let art: CGFloat = 120
@@ -55,16 +55,19 @@ private struct DuoPlayer: View {
                 ZStack(alignment: .bottomTrailing) {
                     ArtworkView(info: info, size: Self.art, radius: 16)
                         .frame(width: Self.art, height: Self.art)
+                    // Значок источника: небольшой, в чёрном ободке, внутри угла обложки.
                     if info.artwork != nil, let icon = info.appIcon {
-                        Image(nsImage: icon).resizable().frame(width: 32, height: 32)
-                            .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
-                            .offset(x: 9, y: 9)
+                        Image(nsImage: icon).resizable().interpolation(.high)
+                            .frame(width: 22, height: 22)
+                            .padding(2)
+                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.black))
+                            .padding(6)
                     }
                 }
                 .frame(width: Self.art, height: Self.art)
                 .onTapGesture { model.switchTab(.player) }
                 VStack(alignment: .leading, spacing: 0) {
-                    MarqueeText(text: info.cleanTitle, font: .system(size: 16, weight: .bold))
+                    MarqueeText(text: info.cleanTitle, font: .system(size: 16, weight: .bold), running: info.playing)
                         .foregroundStyle(Palette.textPrimary)
                         .frame(height: 21)
                     Text(info.artist.isEmpty ? info.appName : info.artist)
@@ -91,14 +94,12 @@ private struct DuoPlayer: View {
                 }
             }
         } else {
+            // Пустое состояние — одна строка; место обложки — пустая рамка той же формы.
             HStack(spacing: 20) {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.07))
                     .frame(width: Self.art, height: Self.art)
                     .overlay(Image(systemName: "music.note").font(.system(size: 34, weight: .semibold)).foregroundStyle(Palette.textSecondary))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Ничего не играет").font(.system(size: 16, weight: .bold)).foregroundStyle(Palette.textPrimary)
-                    Text("Включи музыку или видео в любом приложении").font(.system(size: 12)).foregroundStyle(Palette.textSecondary)
-                }
+                Text("Ничего не играет").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.textSecondary)
             }
             .frame(maxHeight: .infinity)
         }
@@ -209,9 +210,9 @@ private struct DuoDay: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(Self.dateText(now)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.textPrimary)
                 if model.calendar?.access == .denied {
-                    empty("calendar.badge.exclamationmark", String(localized: "Нет доступа к календарю"), String(localized: "Разреши в настройках «Острова»"))
+                    empty("calendar.badge.exclamationmark", String(localized: "Нет доступа к календарю"))
                 } else if events.isEmpty {
-                    empty("calendar.badge.checkmark", String(localized: "Сегодня нет событий"), String(localized: "Свободный день"))
+                    empty("calendar", String(localized: "Сегодня встреч нет"))
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(events.prefix(3)) { e in row(e) }
@@ -224,14 +225,13 @@ private struct DuoDay: View {
         }
     }
 
-    private func empty(_ symbol: String, _ title: String, _ sub: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 28)).foregroundStyle(Palette.textSecondary)
-                .symbolRenderingMode(.hierarchical)
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.textPrimary)
-            Text(sub).font(.system(size: 12)).foregroundStyle(Palette.textSecondary)
-                .multilineTextAlignment(.center)
+    /// Пустое состояние: значок и одна строка, по центру оставшегося места.
+    private func empty(_ symbol: String, _ title: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+            Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
         }
+        .foregroundStyle(Palette.textSecondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -273,13 +273,15 @@ enum IslandHeaderStyle: String, CaseIterable, Identifiable {
     static var current: IslandHeaderStyle { IslandHeaderStyle(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .labels }
 }
 
-/// Слева от выреза — значки вкладок, справа — быстрые действия модулей, настройки и заряд.
+/// Слева от выреза — значки вкладок, справа — до трёх быстрых действий модулей, настройки и заряд.
 struct IslandIconHeader: View {
     let model: IslandModel
+    /// Больше трёх быстрых кнопок шапка не показывает: справа ещё настройки и заряд.
+    static let maxActions = 3
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 icon(.home, "house.fill", String(localized: "Главная"))
                 icon(.player, "music.note", String(localized: "Плеер"))
                 icon(.calendar, "calendar", String(localized: "Календарь"))
@@ -290,14 +292,15 @@ struct IslandIconHeader: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 14)
             Color.clear.frame(width: model.notch.width)
-            HStack(spacing: 4) {
-                ForEach(Self.actions.prefix(5)) { a in
+            HStack(spacing: 2) {
+                ForEach(Self.actions.prefix(Self.maxActions)) { a in
                     HeaderButton(symbol: a.symbol, help: a.title) { a.run() }
                 }
                 HeaderButton(symbol: "gearshape", help: String(localized: "Настройки")) {
                     NotificationCenter.default.post(name: .mmpOpenSettings, object: nil)
                 }
-                BatteryCapsule()
+                HeaderBattery()
+                    .padding(.leading, 4)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, 14)
@@ -311,6 +314,7 @@ struct IslandIconHeader: View {
         return reg.modules.filter { reg.isEnabled($0.descriptor.id) }.flatMap(\.quickActions)
     }
 
+    /// Вкладка-значок: выбранная — с лёгкой подложкой и основным цветом, остальные — вторичным.
     private func icon(_ which: IslandContent, _ symbol: String, _ title: String, badge: Bool = false) -> some View {
         let selected: Bool = {
             if which == .home, case .widget = model.content { return true }
@@ -318,12 +322,13 @@ struct IslandIconHeader: View {
         }()
         return Button { model.switchTab(which) } label: {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(selected ? Palette.textPrimary : Palette.textSecondary)
-                .frame(width: 32, height: 26)
-                .background(Capsule().fill(Color.white.opacity(selected ? 0.14 : 0)))
+                .frame(width: 30, height: 26)
+                .background(Capsule().fill(Color.white.opacity(selected ? 0.13 : 0)))
                 .overlay(alignment: .topTrailing) {
-                    if badge { Circle().fill(ModuleColor.notch.color).frame(width: 6, height: 6).offset(x: -3, y: 3) }
+                    // Точка: на полке что-то лежит или идёт таймер.
+                    if badge { Circle().fill(Palette.textPrimary).frame(width: 5, height: 5).offset(x: -5, y: 4) }
                 }
                 .contentShape(Capsule())
         }
@@ -337,6 +342,7 @@ extension Notification.Name {
     public static let mmpOpenSettings = Notification.Name("mmp.openSettings")
 }
 
+/// Быстрая кнопка шапки: вторичный значок, под курсором — основной с подложкой.
 private struct HeaderButton: View {
     let symbol: String
     let help: String
@@ -346,10 +352,10 @@ private struct HeaderButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(hovering ? Palette.textPrimary : Palette.textPrimary.opacity(0.85))
-                .frame(width: 30, height: 26)
-                .background(Capsule().fill(Color.white.opacity(hovering ? 0.14 : 0)))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(hovering ? Palette.textPrimary : Palette.textSecondary)
+                .frame(width: 28, height: 26)
+                .background(Capsule().fill(Color.white.opacity(hovering ? 0.13 : 0)))
                 .contentShape(Capsule())
         }
         .buttonStyle(IslandPressStyle())
@@ -358,29 +364,32 @@ private struct HeaderButton: View {
     }
 }
 
-/// Заряд батареи капсулой: зелёная заливка по уровню, молния на зарядке.
-private struct BatteryCapsule: View {
+/// Заряд в шапке: значок батареи размером с соседние и проценты рядом моноширинными цифрами.
+/// На зарядке — значок с молнией; мало заряда — значок красный.
+private struct HeaderBattery: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { _ in
             if let b = Self.read() {
-                let color: Color = b.level <= 20 && !b.charging ? Palette.danger : Color(hex: 0x34C759)
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.18))
-                    GeometryReader { g in
-                        Capsule().fill(color).frame(width: max(g.size.width * CGFloat(b.level) / 100, 10))
-                    }
-                    HStack(spacing: 1) {
-                        Text("\(b.level)").font(.system(size: 11, weight: .bold).monospacedDigit())
-                        if b.charging { Image(systemName: "bolt.fill").font(.system(size: 8, weight: .bold)) }
-                    }
-                    .foregroundStyle(.black.opacity(0.8))
-                    .frame(maxWidth: .infinity)
+                let low = b.level <= 20 && !b.charging
+                HStack(spacing: 4) {
+                    Image(systemName: Self.symbol(b.level, charging: b.charging))
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(low ? Palette.danger : Palette.textSecondary)
+                    Text(verbatim: "\(b.level)%")
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Palette.textSecondary)
+                        .contentTransition(.numericText())
                 }
-                .frame(width: 42, height: 18)
-                .padding(.leading, 4)
+                .frame(height: 26)
+                .fixedSize()
                 .help(b.charging ? String(localized: "Заряд \(b.level)%, заряжается") : String(localized: "Заряд \(b.level)%"))
             }
         }
+    }
+
+    static func symbol(_ level: Int, charging: Bool) -> String {
+        if charging { return "battery.100.bolt" }
+        return level >= 88 ? "battery.100" : level >= 63 ? "battery.75" : level >= 38 ? "battery.50" : level >= 13 ? "battery.25" : "battery.0"
     }
 
     static func read() -> (level: Int, charging: Bool)? {

@@ -43,7 +43,8 @@ public final class Offers {
     private var panel: NSPanel?
     private let model = OfferPanelModel()
     private var hideWork: DispatchWorkItem?
-    private static let size = NSSize(width: 460, height: 76)
+    /// С запасом под тень: сама плашка 56 pt.
+    private static let size = NSSize(width: 460, height: 88)
 
     private init() {}
 
@@ -52,7 +53,7 @@ public final class Offers {
         if let presenter, presenter.present(offer, on: screen) { return }
         let p = panel ?? makePanel()
         panel = p
-        p.setFrameOrigin(NSPoint(x: screen.frame.midX - Self.size.width / 2, y: screen.visibleFrame.maxY - Self.size.height - 6))
+        p.setFrameOrigin(NSPoint(x: screen.frame.midX - Self.size.width / 2, y: screen.visibleFrame.maxY - Self.size.height))
         model.offer = offer
         model.close = { [weak self] in self?.hide() }
         p.orderFrontRegardless()
@@ -75,7 +76,7 @@ public final class Offers {
     private func hide() {
         hideWork?.cancel()
         model.visible = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             if self?.model.visible == false { self?.panel?.orderOut(nil) }
         }
     }
@@ -100,7 +101,8 @@ public final class Offers {
     @ObservationIgnored var close: () -> Void = {}
 }
 
-/// Содержимое предложения — общее для острова и плашки: значок, две строки, кнопка.
+/// Содержимое предложения, общее для острова и плашки: значок, факт, подробность, кнопка.
+/// Цвет модуля только у значка-символа, кнопка — акцент.
 public struct OfferRow: View {
     let offer: OfferMessage
     let done: () -> Void
@@ -114,29 +116,29 @@ public struct OfferRow: View {
             } else {
                 Image(systemName: offer.symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(offer.tint).frame(width: 26)
             }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(offer.title).font(Typo.caption.weight(.semibold)).foregroundStyle(offer.tint).lineLimit(1)
-                Text(offer.subtitle).font(Typo.body).foregroundStyle(Palette.textPrimary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(offer.title).font(Typo.body).foregroundStyle(Palette.textPrimary).lineLimit(1)
+                Text(offer.subtitle).font(Typo.caption.monospacedDigit()).foregroundStyle(Palette.textSecondary).lineLimit(1)
             }
             Spacer(minLength: Spacing.s)
             Button(offer.actionTitle) {
                 offer.action()
                 done()
             }
-            .buttonStyle(OfferButtonStyle(tint: offer.tint))
+            .buttonStyle(OfferButtonStyle())
         }
     }
 }
 
 struct OfferButtonStyle: ButtonStyle {
-    let tint: Color
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Color.black.opacity(0.85))
+            .foregroundStyle(Palette.onAccent)
             .padding(.horizontal, 12).frame(height: 26)
-            .background(Capsule().fill(tint))
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .background(Capsule().fill(Palette.accent))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
@@ -149,13 +151,13 @@ struct OfferPanelView: View {
                 OfferRow(offer: o, done: model.close)
                     .padding(.horizontal, Spacing.l)
                     .frame(height: 56)
-                    .background(Palette.panelSolid, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.panelBorder))
-                    .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+                    .floatingSurface(radius: Radius.panel)
                     .onHover { model.hovering = $0 }
-                    .scaleEffect(model.visible ? 1 : 0.92, anchor: .top)
+                    .scaleEffect(model.visible ? 1 : 0.95, anchor: .top)
                     .opacity(model.visible ? 1 : 0)
-                    .animation(model.visible ? Springs.panel : .easeOut(duration: 0.16), value: model.visible)
+                    // Уходит быстрее, чем появляется.
+                    .animation(model.visible ? Springs.panel : .easeOut(duration: 0.14), value: model.visible)
+                    .padding(.top, 8)
             }
             Spacer(minLength: 0)
         }

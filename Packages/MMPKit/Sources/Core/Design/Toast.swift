@@ -32,7 +32,8 @@ public final class Toasts {
     private let panel: NSPanel
     private let model = ToastModel()
     private var hideWork: DispatchWorkItem?
-    private static let size = NSSize(width: 420, height: 64)
+    /// С запасом под тень: сама пилюля 36 pt.
+    private static let size = NSSize(width: 420, height: 72)
 
     private init() {
         panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.size),
@@ -59,7 +60,7 @@ public final class Toasts {
             return
         }
         if let s = screen {
-            panel.setFrameOrigin(NSPoint(x: s.frame.midX - Self.size.width / 2, y: s.visibleFrame.maxY - Self.size.height - 4))
+            panel.setFrameOrigin(NSPoint(x: s.frame.midX - Self.size.width / 2, y: s.visibleFrame.maxY - Self.size.height))
         }
         model.text = text; model.symbol = symbol; model.tint = tint
         panel.orderFrontRegardless()
@@ -68,7 +69,7 @@ public final class Toasts {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.model.visible = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 if !self.model.visible { self.panel.orderOut(nil) }
             }
         }
@@ -90,21 +91,31 @@ struct ToastView: View {
         VStack {
             HStack(spacing: Spacing.s) {
                 Image(systemName: model.symbol).foregroundStyle(model.tint)
-                Text(model.text).font(Typo.body).foregroundStyle(Palette.textPrimary)
+                Text(model.text).font(Typo.body).foregroundStyle(Palette.textPrimary).lineLimit(1)
             }
             .padding(.horizontal, Spacing.l)
             .frame(height: 36)
-            .background(Palette.panelSolid, in: Capsule())
-            .overlay(Capsule().strokeBorder(Palette.panelBorder))
-            .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+            .floatingSurface(radius: 18)
             .scaleEffect(model.visible ? 1 : 0.95, anchor: .top)
-            .blur(radius: model.visible ? 0 : 3)
             .opacity(model.visible ? 1 : 0)
-            .animation(model.visible ? Springs.panel : .easeOut(duration: 0.16), value: model.visible)
+            // Уходит быстрее, чем появляется.
+            .animation(model.visible ? Springs.panel : .easeOut(duration: 0.14), value: model.visible)
+            .padding(.top, 8)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+extension View {
+    /// Плотная плашка в стиле плавающих панелей: та же заливка, обводка и тень, только тень мельче.
+    /// Для тостов, предложений, карточки снимка, установщика и подсказки ⌘Q.
+    public func floatingSurface(radius: CGFloat = Radius.panel) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(Palette.panelSolid, in: shape)
+            .overlay(shape.strokeBorder(Palette.panelBorder, lineWidth: 1))
+            .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
     }
 }
 

@@ -253,11 +253,9 @@ struct ClipboardPanelView: View {
     let pin: (ClipItem) -> Void
     let delete: (ClipItem) -> Void
     @FocusState private var searchFocused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let width: CGFloat = 420
     private static let height: CGFloat = 520
-    private var tint: Color { ModuleColor.clipboard.color }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -265,7 +263,9 @@ struct ClipboardPanelView: View {
             Rectangle().fill(Palette.panelBorder).frame(height: 1)
             ZStack(alignment: .bottom) {
                 list
-                if let item = model.preview { PreviewCard(item: item, store: model.store).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                if let item = model.preview { PreviewCard(item: item, store: model.store)
+                    // Уходит быстрее, чем появляется: просто гаснет.
+                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity)) }
                 if let scope = model.confirmClear { confirm(scope) }
             }
             .animation(Springs.panel, value: model.preview?.id)
@@ -312,7 +312,7 @@ struct ClipboardPanelView: View {
                                 .padding(.horizontal, Spacing.s).padding(.vertical, Spacing.xs)
                         }
                         let number = rest.firstIndex(of: r.item.id).map { $0 + 1 }
-                        ClipRow(result: r, index: i, number: number, selected: i == model.selection, store: model.store, opened: model.opened)
+                        ClipRow(result: r, number: number, selected: i == model.selection, store: model.store)
                             .id(r.id)
                             .onTapGesture {
                                 model.selection = i
@@ -362,21 +362,24 @@ struct ClipboardPanelView: View {
         .padding(Spacing.s)
     }
 
+    /// Подсказки внизу: четыре, если влезают, иначе три (без «без формата», он есть в контекстном меню).
     private var footer: some View {
         let pasteDefault = ClipPrefs.pasteByDefault
-        return HStack(spacing: 10) {
-            hint("↩", pasteDefault ? String(localized: "Вставка") : String(localized: "Копия"))
-            hint("⌥↩", pasteDefault ? String(localized: "Копия") : String(localized: "Вставка"))
-            hint("⌥⇧↩", String(localized: "Без формата"))
-            hint("⌥P", String(localized: "Закрепить"))
-            Spacer(minLength: 0)
+        let enter = hint("↩", pasteDefault ? String(localized: "Вставка") : String(localized: "Копия"))
+        let option = hint("⌥↩", pasteDefault ? String(localized: "Копия") : String(localized: "Вставка"))
+        let pin = hint("⌥P", String(localized: "Закрепить"))
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.l) { enter; option; hint("⌥⇧↩", String(localized: "Без формата")); pin; Spacer(minLength: 0) }
+            HStack(spacing: Spacing.l) { enter; option; pin; Spacer(minLength: 0) }
         }
-        .padding(.horizontal, Spacing.m)
+        .padding(.horizontal, Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 36)
+        .clipped()
     }
 
     private func hint(_ key: String, _ text: String) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             KeyHint(key).fixedSize()
             Text(text).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1).fixedSize()
         }
@@ -384,18 +387,14 @@ struct ClipboardPanelView: View {
 }
 
 /// Строка истории: значок типа, одна строка с подсветкой совпадений, источник и время, клавиша ⌘1–⌘9.
+/// Без анимации появления: панель открывают десятки раз в день.
 struct ClipRow: View {
     let result: ClipSearch.Result
-    let index: Int
     let number: Int?          // ⌘1–⌘9 для незакреплённых
     let selected: Bool
     let store: ClipboardStore
-    let opened: Date
-    @State private var appeared = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var item: ClipItem { result.item }
-    private var tint: Color { ModuleColor.clipboard.color }
 
     var body: some View {
         HStack(spacing: Spacing.s + 2) {
@@ -403,7 +402,7 @@ struct ClipRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(highlighted)
                     .font(Typo.body)
-                    .foregroundStyle(selected ? Palette.selectionText : Palette.textPrimary)
+                    .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
                 Text(meta).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
             }
@@ -416,16 +415,9 @@ struct ClipRow: View {
         }
         .padding(.horizontal, Spacing.s + 2)
         .frame(height: 46)
-        .background(selected ? Palette.selection : .clear, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
+        // Выбор: нейтральная заливка, текст остаётся основным.
+        .background(selected ? Palette.fillStrong : .clear, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
         .contentShape(Rectangle())
-        .animation(Springs.control, value: selected)
-        // Каскад при открытии: строки проявляются сверху вниз за ~120 мс.
-        .opacity(appeared || reduceMotion ? 1 : 0)
-        .offset(y: appeared || reduceMotion ? 0 : 6)
-        .onAppear {
-            let recent = Date().timeIntervalSince(opened) < 0.3
-            withAnimation(.easeOut(duration: 0.18).delay(recent ? Double(min(index, 10)) * 0.012 : 0)) { appeared = true }
-        }
     }
 
     private var highlighted: AttributedString {
@@ -435,7 +427,7 @@ struct ClipRow: View {
         for r in result.ranges {
             if let lower = AttributedString.Index(r.lowerBound, within: a), let upper = AttributedString.Index(r.upperBound, within: a) {
                 a[lower..<upper].font = .system(size: 13, weight: .bold)
-                a[lower..<upper].foregroundColor = tint
+                a[lower..<upper].foregroundColor = Palette.accent
             }
         }
         return a
@@ -445,7 +437,7 @@ struct ClipRow: View {
         var parts: [String] = []
         if let app = item.app, let name = AppNames.name(for: app) { parts.append(name) }
         parts.append(RelativeTime.string(item.lastCopiedAt))
-        if item.copies > 1 { parts.append("×\(item.copies)") }
+        // Счётчик копий только в превью: в каждой строке он шум.
         return parts.joined(separator: " · ")
     }
 }
@@ -483,9 +475,10 @@ struct ClipThumb: View {
         } else { symbol(s) }
     }
 
+    /// Значок типа без плитки: сам по себе он не содержимое.
     private func symbol(_ s: String) -> some View {
-        Image(systemName: s).font(.system(size: 13, weight: .semibold)).foregroundStyle(ModuleColor.clipboard.color)
-            .frame(width: 28, height: 28).background(ModuleColor.clipboard.color.opacity(0.18))
+        Image(systemName: s).font(.system(size: 15, weight: .regular)).foregroundStyle(Palette.textSecondary)
+            .frame(width: 28, height: 28)
     }
 }
 

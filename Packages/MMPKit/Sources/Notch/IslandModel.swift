@@ -286,7 +286,9 @@ enum IslandContent: Equatable {
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.playerBand)
         case .calendar:
             // Неделя и список встреч дня — календарю нужно чуть больше высоты.
-            return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.calendarBand)
+            // Неделя без единой встречи: под ней одна строка, остров ниже.
+            let emptyWeek = calendar.map { $0.access == .granted && $0.week.isEmpty } ?? false
+            return CGSize(width: max(Self.playerWidth, w + 120), height: h + (emptyWeek ? Self.calendarEmptyBand : Self.calendarBand))
         case .chooser:
             let list = activeOrdered
             let cols = min(3, max(list.count, 1)), rows = (list.count + cols - 1) / cols
@@ -303,7 +305,7 @@ enum IslandContent: Equatable {
         case .widget:
             return CGSize(width: max(Self.homeWidth, w + 160), height: h + Self.widgetBand)
         case .agent(let n):
-            let textW = max(Self.width(n.message ?? String(localized: "Можно смотреть результат"), weight: .medium),
+            let textW = max(Self.width(n.message ?? "", weight: .medium),
                             Self.width(String(localized: "\(n.session.name) ждёт ответа · \(n.session.project)"), weight: .semibold) * 0.92)
             return CGSize(width: min(max(textW + 190, w + 220), Self.maxBannerWidth), height: top + Self.downloadedBand)
         case .offer(let o):
@@ -369,6 +371,8 @@ enum IslandContent: Equatable {
     static let badgeSide: CGFloat = 28
     static let timerSide: CGFloat = 58
     static let calendarBand: CGFloat = 200
+    /// Календарь на неделе без встреч: заголовок, дни недели и строка «встреч нет».
+    static let calendarEmptyBand: CGFloat = 150
     static let agentSide: CGFloat = 64
     static let noteBand: CGFloat = 56
     static let downloadSide: CGFloat = 64

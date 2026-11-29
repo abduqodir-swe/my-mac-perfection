@@ -335,6 +335,22 @@
         }
       }
     },
+    "%@ → %@, старая версия уйдёт в Корзину": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ → %@, the old version goes to the Trash"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ → %2$@, старая версия уйдёт в Корзину"
+          }
+        }
+      }
+    },
     "%@. Шкала ниже — как сильно сейчас дрожит Mac; стук должен заходить за черту": {
       "extractionState": "stale",
       "localizations": {
@@ -3418,6 +3434,7 @@
       }
     },
     "Включи музыку или видео в любом приложении": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3439,6 +3456,7 @@
       }
     },
     "Включите музыку или видео в любом приложении": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3858,6 +3876,7 @@
       }
     },
     "Встреч больше нет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3960,6 +3979,7 @@
       }
     },
     "Выбери приложение": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5051,6 +5071,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hold ⌥ and press Tab, then release on the window you want. Key hints are at the bottom of the panel."
+          }
+        }
+      }
+    },
+    "Держи, и «%@» закроется": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold to quit “%@”"
+          }
+        }
+      }
+    },
+    "Держи, и окно закроется": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold to close the window"
           }
         }
       }
@@ -8444,6 +8484,7 @@
       }
     },
     "Можно смотреть результат": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8846,7 +8887,28 @@
         }
       }
     },
+    "Нажми ещё раз, и «%@» закроется": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press again to quit “%@”"
+          }
+        }
+      }
+    },
+    "Нажми ещё раз, и окно закроется": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press again to close the window"
+          }
+        }
+      }
+    },
     "Нажми ещё раз, чтобы закрыть «%@»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8857,6 +8919,7 @@
       }
     },
     "Нажми ещё раз, чтобы закрыть окно": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14099,6 +14162,7 @@
       }
     },
     "Разреши в настройках «Острова»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14586,6 +14650,7 @@
       }
     },
     "Свободный день": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14729,6 +14794,7 @@
       }
     },
     "Сегодня нет событий": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14780,6 +14846,7 @@
       }
     },
     "Сейчас ничего не играет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14790,6 +14857,7 @@
       }
     },
     "Сейчас стоит %@, в образе %@. Старая версия уйдёт в Корзину.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17241,6 +17309,16 @@
         }
       }
     },
+    "Удаление": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall"
+          }
+        }
+      }
+    },
     "Удаление клавишей Delete": {
       "localizations": {
         "en": {
@@ -17317,6 +17395,16 @@
         }
       }
     },
+    "Удалить приложение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall App"
+          }
+        }
+      }
+    },
     "Удар с волной": {
       "localizations": {
         "en": {
@@ -17349,6 +17437,7 @@
       }
     },
     "Удерживай, чтобы закрыть «%@»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17359,6 +17448,7 @@
       }
     },
     "Удерживай, чтобы закрыть окно": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {

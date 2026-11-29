@@ -3,35 +3,74 @@ import Core
 import IOKit.ps
 import SwiftUI
 
-/// «Плеер и виджет»: широкий остров — слева большой плеер (обложка со значком приложения, название,
-/// исполнитель цветом обложки, толстая полоса, время, кнопки), справа один виджет на выбор (по умолчанию —
-/// день: дата и встречи).
+/// «Виджеты в ряд»: широкий остров из 2–4 одинаковых слотов, в каждом — любой виджет на выбор
+/// (плеер, день с встречами, погода, таймер…). Ширина острова не меняется: слоты делят её поровну.
+/// По умолчанию — плеер и день. Замена — в настройках «Острова» или правым щелчком по слоту.
 struct DuoHome: View {
     let model: IslandModel
 
     static let width: CGFloat = 720
     static let band: CGFloat = 176
-    static let pad: CGFloat = 26
-    static let gap: CGFloat = 24
-    static let playerWidth: CGFloat = 384
+    static let pad: CGFloat = 24
+    static let gap: CGFloat = 16
+    /// Прежний ключ (один виджет справа от плеера) — читается для перехода на слоты.
     static let sideKey = "module.notch.duo.side"
+    static let slotsKey = "module.notch.duo.slots"
+    static let counts = 2...4
 
     static func size(_ m: IslandModel) -> CGSize {
         CGSize(width: min(max(width, m.notch.width + 360), 780), height: m.notch.height + band)
     }
 
-    /// Виджет справа (по умолчанию — день с встречами).
-    static var side: String { UserDefaults.standard.string(forKey: sideKey) ?? BuiltinWidget.calendar.rawValue }
+    /// Виджеты по слотам слева направо.
+    static var slots: [String] {
+        if let raw = UserDefaults.standard.string(forKey: slotsKey) {
+            let ids = raw.split(separator: ",").map(String.init).filter { !$0.isEmpty }
+            if counts.contains(ids.count) { return ids }
+        }
+        let side = UserDefaults.standard.string(forKey: sideKey) ?? BuiltinWidget.calendar.rawValue
+        return [BuiltinWidget.player.rawValue, side == BuiltinWidget.player.rawValue ? BuiltinWidget.calendar.rawValue : side]
+    }
+
+    static func setSlots(_ ids: [String]) {
+        UserDefaults.standard.set(ids.joined(separator: ","), forKey: slotsKey)
+    }
+
+    /// Поставить виджет в слот. Если он уже стоит в другом слоте — слоты меняются местами.
+    static func replace(_ index: Int, with id: String) {
+        var ids = slots
+        guard ids.indices.contains(index) else { return }
+        if let other = ids.firstIndex(of: id) { ids.swapAt(other, index) } else { ids[index] = id }
+        setSlots(ids)
+    }
+
+    /// Сменить число слотов: новые получают первый ещё не занятый виджет, лишние уходят справа.
+    static func setCount(_ n: Int) {
+        var ids = slots
+        let n = min(max(n, counts.lowerBound), counts.upperBound)
+        while ids.count > n { ids.removeLast() }
+        while ids.count < n, let free = WidgetEntry.all.map(\.id).first(where: { !ids.contains($0) }) { ids.append(free) }
+        setSlots(ids)
+    }
+
+    /// Ширина одного слота при данном числе слотов.
+    static func slotWidth(_ m: IslandModel, count: Int) -> CGFloat {
+        (size(m).width - 2 * pad - CGFloat(count - 1) * gap) / CGFloat(count)
+    }
 
     var body: some View {
         let _ = model.tick
         let size = Self.size(model)
-        let sideWidth = size.width - 2 * Self.pad - Self.playerWidth - Self.gap
-        let sideHeight = Self.band - 30
+        let ids = Self.slots
+        let w = Self.slotWidth(model, count: ids.count)
+        let h = Self.band - 30
+        // Есть хоть одна карточка — плеер и день тоже на подложке, чтобы ряд был ровным.
+        let boxed = ids.contains { $0 != BuiltinWidget.player.rawValue && $0 != BuiltinWidget.calendar.rawValue }
         HStack(alignment: .top, spacing: Self.gap) {
-            DuoPlayer(model: model).frame(width: Self.playerWidth, height: sideHeight, alignment: .topLeading)
-            DuoSide(model: model, size: CGSize(width: sideWidth, height: sideHeight))
-                .frame(width: sideWidth, height: sideHeight, alignment: .topLeading)
+            ForEach(Array(ids.enumerated()), id: \.offset) { i, id in
+                DuoSlot(model: model, index: i, id: id, count: ids.count, boxed: boxed, size: CGSize(width: w, height: h))
+                    .frame(width: w, height: h, alignment: .topLeading)
+            }
         }
         .padding(.horizontal, Self.pad)
         .padding(.top, model.notch.height + 14)
@@ -40,13 +79,82 @@ struct DuoHome: View {
     }
 }
 
+/// Один слот: нужный виджет и меню замены по правому щелчку.
+private struct DuoSlot: View {
+    let model: IslandModel
+    let index: Int
+    let id: String
+    let count: Int
+    let boxed: Bool
+    let size: CGSize
+
+    var body: some View {
+        content
+            .contentShape(Rectangle())
+            .contextMenu {
+                Menu(String(localized: "Заменить")) {
+                    ForEach(WidgetEntry.all) { e in
+                        Button { change { DuoHome.replace(index, with: e.id) } } label: {
+                            if e.id == id { Label(e.title, systemImage: "checkmark") } else { Text(e.title) }
+                        }
+                    }
+                }
+                if count < DuoHome.counts.upperBound {
+                    Button(String(localized: "Добавить виджет")) { change { DuoHome.setCount(count + 1) } }
+                }
+                if count > DuoHome.counts.lowerBound {
+                    Button(String(localized: "Убрать этот виджет")) {
+                        change {
+                            var ids = DuoHome.slots
+                            ids.remove(at: index)
+                            DuoHome.setSlots(ids)
+                        }
+                    }
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if id == BuiltinWidget.player.rawValue {
+            box { DuoPlayer(model: model, width: size.width - (boxed ? 24 : 0)) }
+        } else if id == BuiltinWidget.calendar.rawValue {
+            box { DuoDay(model: model) }
+        } else if model.entry(id) != nil {
+            WidgetCard(model: model, slot: HomeSlot(id: id, wide: size.width > 200), size: size, frame: nil, editing: false)
+                .onTapGesture { model.openWidget(id, anchor: .center) }
+        } else {
+            DuoDay(model: model)
+        }
+    }
+
+    /// Подложка как у карточек виджетов (только когда в ряду есть карточки).
+    @ViewBuilder private func box<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        if boxed {
+            c().padding(12)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.07)))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+        } else {
+            c()
+        }
+    }
+
+    private func change(_ f: () -> Void) {
+        f()
+        withAnimation(Springs.island) { model.tick += 1 }
+    }
+}
+
 /// Плеер «Главной»: обложка 120 со значком приложения внутри её угла, текст, полоса и кнопки.
 private struct DuoPlayer: View {
     let model: IslandModel
+    let width: CGFloat
     static let art: CGFloat = 120
 
     var body: some View {
-        if let p = model.player, let info = p.info {
+        if width < 300, let p = model.player, let info = p.info {
+            compact(p, info)
+        } else if let p = model.player, let info = p.info {
             let accent: Color = {
                 ArtworkAccent.update(info)
                 return ArtworkAccent.latest ?? info.colors.last ?? Palette.accent
@@ -102,6 +210,38 @@ private struct DuoPlayer: View {
                 Text("Ничего не играет").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.textSecondary)
             }
             .frame(maxHeight: .infinity)
+        }
+    }
+
+    /// Узкий слот (3–4 виджета в ряд): обложка и название сверху, под ними полоса и кнопки.
+    private func compact(_ p: NowPlaying, _ info: NowPlayingInfo) -> some View {
+        let accent = ArtworkAccent.latest ?? info.colors.last ?? Palette.accent
+        let art: CGFloat = width < 190 ? 44 : 60
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                ArtworkView(info: info, size: art, radius: art * 0.22)
+                    .frame(width: art, height: art)
+                    .onTapGesture { model.switchTab(.player) }
+                VStack(alignment: .leading, spacing: 1) {
+                    MarqueeText(text: info.cleanTitle, font: .system(size: width < 190 ? 13 : 14, weight: .bold), running: info.playing)
+                        .foregroundStyle(Palette.textPrimary)
+                        .frame(height: 18)
+                    Text(info.artist.isEmpty ? info.appName : info.artist)
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(accent).lineLimit(1)
+                }
+            }
+            DuoScrubber(info: info, accent: accent) { p.seek(to: $0) }
+                .padding(.top, 10)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                DuoButton(symbol: "backward.fill", size: 15) { p.send(.previous) }
+                Spacer(minLength: 0)
+                DuoButton(symbol: info.playing ? "pause.fill" : "play.fill", size: 22) { p.send(.toggle) }
+                Spacer(minLength: 0)
+                DuoButton(symbol: "forward.fill", size: 15) { p.send(.next) }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 2)
         }
     }
 }
@@ -178,24 +318,6 @@ private struct DuoButton: View {
         .disabled(!enabled)
         .onHover { hovering = $0 }
         .animation(Springs.control, value: hovering)
-    }
-}
-
-/// Правая часть: день (дата и встречи) или любой выбранный виджет.
-private struct DuoSide: View {
-    let model: IslandModel
-    let size: CGSize
-
-    var body: some View {
-        let id = DuoHome.side
-        if id == BuiltinWidget.calendar.rawValue {
-            DuoDay(model: model)
-        } else if model.entry(id) != nil {
-            WidgetCard(model: model, slot: HomeSlot(id: id, wide: true), size: size, frame: nil, editing: false)
-                .onTapGesture { model.openWidget(id, anchor: .center) }
-        } else {
-            DuoDay(model: model)
-        }
     }
 }
 

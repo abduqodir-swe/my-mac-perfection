@@ -307,6 +307,11 @@ public final class NotchModule: Module {
             audioTap?.running == true ? audioTap?.stop() : audioTap?.start()
         case "home":
             c.window(for: screen)?.open(.home)
+        case let a where a.hasPrefix("slots "):
+            // slots player,calendar,weather — виджеты в ряд; slots reset — по умолчанию
+            let v = String(a.dropFirst(6))
+            if v == "reset" { UserDefaults.standard.removeObject(forKey: DuoHome.slotsKey) } else { UserDefaults.standard.set(v, forKey: DuoHome.slotsKey) }
+            c.refresh()
         case let a where a.hasPrefix("homestyle "):
             if let s = HomeStyle(rawValue: String(a.dropFirst(10))) { IslandPrefs.homeStyle = s; c.refresh() }
         case let a where a.hasPrefix("heropin "):
@@ -445,7 +450,7 @@ struct NotchSettings: View {
     @AppStorage(IslandPrefs.openTargetKey) private var openTarget = HomeOpen.home.rawValue
     @AppStorage(IslandPrefs.layoutKey) private var layout = HomeLayout.mixed.rawValue
     @AppStorage(IslandPrefs.homeStyleKey) private var homeStyle = HomeStyle.bento.rawValue
-    @AppStorage(DuoHome.sideKey) private var duoSide = BuiltinWidget.calendar.rawValue
+    @AppStorage(DuoHome.slotsKey) private var duoSlotsRaw = ""
     @AppStorage(IslandHeaderStyle.key) private var headerStyle = IslandHeaderStyle.labels.rawValue
     @AppStorage(HomeAnim.key) private var homeAnim = 0.3
     @AppStorage(RatesService.baseKey) private var ratesBase = ""
@@ -784,14 +789,20 @@ struct NotchSettings: View {
                 }
             }
             if homeStyle == HomeStyle.duo.rawValue {
-                Row(String(localized: "Справа от плеера")) { EmptyView() } trailing: {
-                    Picker("", selection: $duoSide) {
-                        ForEach(WidgetEntry.all.filter { $0.id != BuiltinWidget.player.rawValue }) { e in
-                            Label(e.title, systemImage: e.symbol).tag(e.id)
-                        }
+                let slots: [String] = { _ = duoSlotsRaw; return DuoHome.slots }()
+                Row(String(localized: "Виджетов в ряд")) { EmptyView() } trailing: {
+                    Picker("", selection: Binding(get: { slots.count }, set: { DuoHome.setCount($0); module.islandPrefsChanged() })) {
+                        ForEach(Array(DuoHome.counts), id: \.self) { Text(verbatim: "\($0)").tag($0) }
                     }
-                    .pickerStyle(.menu).labelsHidden().fixedSize()
-                    .onChange(of: duoSide) { _, _ in module.islandPrefsChanged() }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                ForEach(Array(slots.enumerated()), id: \.offset) { i, id in
+                    Row(String(localized: "Виджет \(i + 1)")) { EmptyView() } trailing: {
+                        Picker("", selection: Binding(get: { id }, set: { DuoHome.replace(i, with: $0); module.islandPrefsChanged() })) {
+                            ForEach(WidgetEntry.all) { e in Label(e.title, systemImage: e.symbol).tag(e.id) }
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                    }
                 }
             }
             if homeStyle == HomeStyle.cards.rawValue {

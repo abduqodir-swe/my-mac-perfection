@@ -57,5 +57,11 @@
   "Настройки…": "Settings…",
   "Перехваты отключены": "Key interception is off",
   "Версия %@": "Version %@",
-  "Показать в Finder": "Show in Finder"
+  "Показать в Finder": "Show in Finder",
+  "Виджеты в ряд": "Widgets in a Row",
+  "Виджетов в ряд": "Widgets in a row",
+  "Виджет %lld": "Widget %lld",
+  "Заменить": "Replace",
+  "Добавить виджет": "Add Widget",
+  "Убрать этот виджет": "Remove This Widget"
 }

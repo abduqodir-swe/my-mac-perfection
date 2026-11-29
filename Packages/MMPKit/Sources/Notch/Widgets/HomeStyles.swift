@@ -25,7 +25,7 @@ enum HomeStyle: String, CaseIterable, Identifiable {
         case .lock: String(localized: "Экран блокировки")
         case .glance: String(localized: "Сейчас и сводка")
         case .cards: String(localized: "Ряд карточек")
-        case .duo: String(localized: "Плеер и виджет")
+        case .duo: String(localized: "Виджеты в ряд")
         }
     }
 }

@@ -3349,6 +3349,26 @@
         }
       }
     },
+    "Виджет %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget %lld"
+          }
+        }
+      }
+    },
+    "Виджетов в ряд": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widgets in a row"
+          }
+        }
+      }
+    },
     "Виджеты": {
       "extractionState": "stale",
       "localizations": {
@@ -3356,6 +3376,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Widgets"
+          }
+        }
+      }
+    },
+    "Виджеты в ряд": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widgets in a Row"
           }
         }
       }
@@ -5249,6 +5279,16 @@
         }
       }
     },
+    "Добавить виджет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Widget"
+          }
+        }
+      }
+    },
     "Добавить город": {
       "localizations": {
         "en": {
@@ -6066,6 +6106,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Replaces current values with the ones in the file"
+          }
+        }
+      }
+    },
+    "Заменить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace"
           }
         }
       }
@@ -12265,6 +12315,7 @@
       }
     },
     "Плеер и виджет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16167,6 +16218,7 @@
       }
     },
     "Справа от плеера": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17224,6 +17276,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Leftovers · %@"
+          }
+        }
+      }
+    },
+    "Убрать этот виджет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove This Widget"
           }
         }
       }

@@ -66,8 +66,10 @@ struct DuoHome: View {
         let h = Self.band - 30
         // Виджеты стоят прямо на чёрном острове, без подложек и рамок.
         let boxed = false
-        HStack(alignment: .top, spacing: Self.gap) {
+        // Между слотами — тонкий разделитель в середине зазора; ширина слотов не меняется.
+        HStack(alignment: .top, spacing: (Self.gap - 1) / 2) {
             ForEach(Array(ids.enumerated()), id: \.offset) { i, id in
+                if i > 0 { DuoDivider(height: h) }
                 DuoSlot(model: model, index: i, id: id, count: ids.count, boxed: boxed, size: CGSize(width: w, height: h))
                     .frame(width: w, height: h, alignment: .topLeading)
             }
@@ -76,6 +78,22 @@ struct DuoHome: View {
         .padding(.top, model.notch.height + 14)
         .frame(width: size.width, height: size.height, alignment: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// Разделитель слотов: волосяная линия, гаснущая к краям, чтобы не резать ряд на клетки.
+private struct DuoDivider: View {
+    let height: CGFloat
+
+    var body: some View {
+        LinearGradient(stops: [.init(color: .white.opacity(0), location: 0),
+                               .init(color: .white.opacity(0.22), location: 0.3),
+                               .init(color: .white.opacity(0.22), location: 0.7),
+                               .init(color: .white.opacity(0), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(width: 1, height: height * 0.78)
+            .frame(height: height)
+            .accessibilityHidden(true)
     }
 }
 

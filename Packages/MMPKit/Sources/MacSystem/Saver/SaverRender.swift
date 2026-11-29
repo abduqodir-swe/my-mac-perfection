@@ -24,7 +24,7 @@ enum SaverStyle: String, CaseIterable, Codable, Identifiable {
         case .aura: "Аура"
         case .orbit: "Орбиты"
         case .stars: "Звёзды"
-        case .rain: "Цифровой дождь"
+        case .rain: "Дождь"
         case .flurry: "Потоки"
         }
     }

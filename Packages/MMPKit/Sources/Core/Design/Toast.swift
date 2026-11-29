@@ -118,6 +118,10 @@ extension NSScreen {
 public enum Haptics {
     /// Тактильный отклик трекпада: прилипание, сброс файла, край шкалы.
     public static func tap() {
+        onTap?()
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
+
+    /// Отдача трекпада трясёт корпус — «Стуки по корпусу» на это время замолкают.
+    public static var onTap: (() -> Void)?
 }

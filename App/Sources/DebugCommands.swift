@@ -169,6 +169,9 @@ enum DebugCommands {
             } else {
                 Toasts.shared.show(arg.isEmpty ? "Проверка тоста" : arg)
             }
+        case "knock":
+            // knock <1|2|3> — как будто постучали; knock — состояние датчика
+            if let m = ModuleRegistry.shared.module("input") as? InputModule { log.notice("knock: \(m.debugKnock(arg), privacy: .public)") }
         case "clean":
             (ModuleRegistry.shared.module("input") as? InputModule)?.startCleaning()
         case "type":

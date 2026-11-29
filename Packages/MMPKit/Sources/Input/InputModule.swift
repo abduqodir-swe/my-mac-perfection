@@ -12,10 +12,11 @@ extension KeyboardShortcuts.Name {
 public final class InputModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "input", name: "Ввод",
-        summary: "Режим чистки клавиатуры и трекпада",
+        summary: "Стуки по корпусу и режим чистки клавиатуры и трекпада",
         symbol: "keyboard", color: .input, permissions: [.accessibility])
 
     let cleaning = CleaningMode()
+    let knocks = Knocks()
     private var running = false
     private static var hotkeyRegistered = false
 
@@ -23,6 +24,8 @@ public final class InputModule: Module {
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         cleaning.configure(defaults: context.defaults, log: context.log)
+        knocks.configure(log: context.log)
+        if knocks.isEnabled { knocks.start() }
         running = true
         if !Self.hotkeyRegistered {
             Self.hotkeyRegistered = true
@@ -39,9 +42,22 @@ public final class InputModule: Module {
         running = false
         Hotkeys.disable(hotkeys.map(\.name))
         cleaning.stop()
+        knocks.stop()
     }
 
-    public func settingsView() -> AnyView { AnyView(CleaningSettings(mode: cleaning)) }
+    public func settingsView() -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: Spacing.xl) {
+            KnockSettings(knocks: knocks)
+            CleaningSettings(mode: cleaning)
+        })
+    }
+
+    /// Самопроверка: knock <n> — как будто постучали n раз; knock level — уровень дрожи сейчас.
+    public func debugKnock(_ arg: String) -> String {
+        if let n = Int(arg) { knocks.debugGesture(n); return "стук ×\(n)" }
+        if arg.hasPrefix("dump ") { return "записано \(knocks.debugDump(String(arg.dropFirst(5)))) отсчётов" }
+        return "датчик \(Knocks.available ? "есть" : "нет"), запущен \(knocks.running), уровень \(String(format: "%.3f", knocks.level)) g, последний \(knocks.lastGesture.map { "×\($0.count)" } ?? "-")"
+    }
 
     public var quickActions: [QuickAction] {
         [QuickAction(id: "input.cleaning", title: "Чистка", symbol: "sparkles", color: .input) { [weak self] in

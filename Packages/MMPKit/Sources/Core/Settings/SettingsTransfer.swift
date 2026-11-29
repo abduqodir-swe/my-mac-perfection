@@ -133,9 +133,9 @@ import KeyboardShortcuts
         dec.dateDecodingStrategy = .iso8601
         let file: File
         do { file = try dec.decode(File.self, from: Data(contentsOf: url)) }
-        catch { throw ModuleError("Файл не похож на экспорт настроек: \(error.localizedDescription)") }
+        catch { throw ModuleError(String(localized: "Файл не похож на экспорт настроек: \(error.localizedDescription)")) }
         guard file.format <= Self.format else {
-            throw ModuleError("Файл из более новой версии приложения (формат \(file.format)). Обнови приложение.")
+            throw ModuleError(String(localized: "Файл из более новой версии приложения (формат \(file.format)). Обнови приложение."))
         }
         let d = UserDefaults.standard
         // Сочетания KeyboardShortcuts регистрируются при записи через библиотеку, а мы пишем ключи напрямую:
@@ -165,7 +165,7 @@ import KeyboardShortcuts
 
     public var backupFileName: String {
         let name = Bundle.main.infoDictionary?["CFBundleName"] as? String ?? "My Mac Perfection"
-        return "\(name) — настройки.json"
+        return String(localized: "\(name) — настройки.json")
     }
 
     /// Следить за изменениями настроек и через 3 с тишины писать бэкап, если что-то поменялось.
@@ -189,7 +189,10 @@ import KeyboardShortcuts
 
     private func backupIfChanged(force: Bool = false) {
         guard let folder = backupFolder else { return }
-        let url = folder.appendingPathComponent(backupFileName)
+        // Бэкап, начатый при другом языке интерфейса, продолжаем писать в тот же файл.
+        let name = Bundle.main.infoDictionary?["CFBundleName"] as? String ?? "My Mac Perfection"
+        let russian = folder.appendingPathComponent("\(name) — настройки.json")
+        let url = FileManager.default.fileExists(atPath: russian.path) ? russian : folder.appendingPathComponent(backupFileName)
         do {
             // Сравниваем только настройки: дата экспорта меняется всегда.
             if !force, let old = try? Data(contentsOf: url) {
@@ -202,7 +205,7 @@ import KeyboardShortcuts
             lastError = nil
             UserDefaults.standard.set(lastBackup, forKey: Self.lastBackupKey)
         } catch {
-            lastError = "Бэкап не записан: \(error.localizedDescription)"
+            lastError = String(localized: "Бэкап не записан: \(error.localizedDescription)")
             log.error("\(self.lastError ?? "", privacy: .public)")
         }
     }

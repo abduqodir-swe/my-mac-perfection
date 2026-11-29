@@ -108,7 +108,7 @@ struct PlayerView: View {
                     Image(systemName: "music.note").font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(ModuleColor.notch.color)
                     Text("Сейчас ничего не играет").font(Typo.body).foregroundStyle(Palette.textPrimary)
-                    Text(player?.unavailableReason ?? "Включите музыку или видео в любом приложении")
+                    Text(player?.unavailableReason ?? String(localized: "Включите музыку или видео в любом приложении"))
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -368,7 +368,7 @@ struct ModeButton: View {
         .buttonStyle(IslandPressStyle())
         .disabled(!supported)
         .opacity(supported ? 1 : 0.3)
-        .help(supported ? "" : "Источник не поддерживает")
+        .help(supported ? "" : String(localized: "Источник не поддерживает"))
         .onHover { hovering = $0 }
         .animation(Springs.control, value: on)
         .animation(Springs.control, value: hovering)

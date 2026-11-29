@@ -9,9 +9,9 @@ enum MenuStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .classic: "Как раньше — на весь экран"
-        case .glass: "Стеклянная панель"
-        case .recent: "Сетка и недавние"
+        case .classic: String(localized: "Как раньше — на весь экран")
+        case .glass: String(localized: "Стеклянная панель")
+        case .recent: String(localized: "Сетка и недавние")
         }
     }
 }
@@ -259,18 +259,19 @@ enum MenuStyle: String, CaseIterable, Identifiable {
     func folderName(_ a: String, _ b: String) -> String {
         if b.hasPrefix("folder:") { return "" }
         let ca = apps[a]?.category, cb = apps[b]?.category
-        return Self.categoryName(cb == ca ? cb : cb ?? ca) ?? "Папка"
+        return Self.categoryName(cb == ca ? cb : cb ?? ca) ?? String(localized: "Папка")
     }
 
     static func categoryName(_ c: String?) -> String? {
         guard let c = c?.replacingOccurrences(of: "public.app-category.", with: "") else { return nil }
-        if c.contains("games") { return "Игры" }
-        return ["developer-tools": "Разработка", "productivity": "Продуктивность", "utilities": "Утилиты",
-                "social-networking": "Общение", "entertainment": "Развлечения", "graphics-design": "Графика",
-                "photography": "Фото", "video": "Видео", "music": "Музыка", "education": "Образование",
-                "business": "Бизнес", "finance": "Финансы", "news": "Новости", "reference": "Справочники",
-                "lifestyle": "Стиль жизни", "travel": "Путешествия", "weather": "Погода",
-                "healthcare-fitness": "Здоровье", "medical": "Медицина", "sports": "Спорт"][c]
+        if c.contains("games") { return String(localized: "Игры") }
+        let names: [String: String] = ["developer-tools": String(localized: "Разработка"), "productivity": String(localized: "Продуктивность"), "utilities": String(localized: "Утилиты"),
+                "social-networking": String(localized: "Общение"), "entertainment": String(localized: "Развлечения"), "graphics-design": String(localized: "Графика"),
+                "photography": String(localized: "Фото"), "video": String(localized: "Видео"), "music": String(localized: "Музыка"), "education": String(localized: "Образование"),
+                "business": String(localized: "Бизнес"), "finance": String(localized: "Финансы"), "news": String(localized: "Новости"), "reference": String(localized: "Справочники"),
+                "lifestyle": String(localized: "Стиль жизни"), "travel": String(localized: "Путешествия"), "weather": String(localized: "Погода"),
+                "healthcare-fitness": String(localized: "Здоровье"), "medical": String(localized: "Медицина"), "sports": String(localized: "Спорт")]
+        return names[c]
     }
 
     var hiddenCount: Int { layout.hidden.count }

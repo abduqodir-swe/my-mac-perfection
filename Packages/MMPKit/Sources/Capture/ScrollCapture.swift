@@ -11,12 +11,12 @@ enum ScrollHint: Equatable {
 
     var text: String {
         switch self {
-        case .smooth: "Плавно спускайтесь вниз"
-        case .slowDown: "Чуть замедлите прокрутку"
-        case .slower: "Медленнее — вернитесь чуть выше, иначе будет пропуск"
-        case .resumed: "Пропуск отмечен — дальше плавнее"
-        case .noMatch: "Не сшивается — выделите только ленту, без поля ввода"
-        case .behind: "Ниже — это место уже снято"
+        case .smooth: String(localized: "Плавно спускайтесь вниз")
+        case .slowDown: String(localized: "Чуть замедлите прокрутку")
+        case .slower: String(localized: "Медленнее — вернитесь чуть выше, иначе будет пропуск")
+        case .resumed: String(localized: "Пропуск отмечен — дальше плавнее")
+        case .noMatch: String(localized: "Не сшивается — выделите только ленту, без поля ввода")
+        case .behind: String(localized: "Ниже — это место уже снято")
         }
     }
 
@@ -129,7 +129,7 @@ final class ScrollSession {
             DispatchQueue.main.async {
                 guard let self, self.running else { return }
                 self.log.error("Поток кадров оборвался: \(reason, privacy: .public)")
-                self.onBroken("Запись экрана прервалась")
+                self.onBroken(String(localized: "Запись экрана прервалась"))
                 self.finish(cancel: false)
             }
         }
@@ -252,7 +252,7 @@ final class ScrollSession {
             } else {
                 loopFailures += 1
                 if loopFailures >= 10 {
-                    onBroken("Не удаётся снять область")
+                    onBroken(String(localized: "Не удаётся снять область"))
                     finish(cancel: false)
                     return
                 }
@@ -267,7 +267,7 @@ final class ScrollSession {
             // Автопрокрутка шлёт события прокрутки — без разрешения система молча их выбросит.
             guard CGPreflightPostEventAccess() else {
                 CGRequestPostEventAccess()
-                Toasts.shared.show("Для автопрокрутки нужен «Универсальный доступ»", symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+                Toasts.shared.show(String(localized: "Для автопрокрутки нужен «Универсальный доступ»"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
                 return
             }
         }
@@ -429,7 +429,7 @@ struct ScrollHUD: View {
                 .font(Typo.caption.monospacedDigit()).foregroundStyle(Palette.textSecondary)
             if model.autoAvailable {
                 Button(action: model.onAuto) {
-                    Label(model.auto ? "Стоп" : "Автопрокрутка", systemImage: model.auto ? "pause.fill" : "arrow.down.circle")
+                    Label(model.auto ? String(localized: "Стоп") : String(localized: "Автопрокрутка"), systemImage: model.auto ? "pause.fill" : "arrow.down.circle")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.secondary)
@@ -477,12 +477,12 @@ nonisolated final class RegionStream: NSObject, SCStreamOutput, SCStreamDelegate
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         if cancelled { return }
         let id = screen.displayID
-        guard let display = content.displays.first(where: { $0.displayID == id }) else { throw Grabber.Failure(message: "Экран не найден") }
+        guard let display = content.displays.first(where: { $0.displayID == id }) else { throw Grabber.Failure(message: String(localized: "Экран не найден")) }
         let filter = SCContentFilter(display: display, excludingWindows: Grabber.excludedWindows(in: content))
         let cfg = SCStreamConfiguration()
         // Область — по пикселям экрана: иначе ScreenCaptureKit пересэмплирует, и текст мылится.
         let geo = Grabber.sourceGeometry(for: rect, on: screen)
-        guard geo.sourceRect.width > 0, geo.sourceRect.height > 0 else { throw Grabber.Failure(message: "Область вне экрана") }
+        guard geo.sourceRect.width > 0, geo.sourceRect.height > 0 else { throw Grabber.Failure(message: String(localized: "Область вне экрана")) }
         cfg.preservesAspectRatio = false
         cfg.sourceRect = geo.sourceRect
         cfg.width = geo.width

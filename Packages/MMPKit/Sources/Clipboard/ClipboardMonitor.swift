@@ -104,7 +104,7 @@ final class ClipboardMonitor {
             let png = pb.data(forType: .png) ?? rep?.representation(using: .png, properties: [:]) ?? image
             contents.append(ClipContent(type: NSPasteboard.PasteboardType.png.rawValue, data: png))
             imageSize = rep.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }
-            title = imageSize.map { "Картинка \(Int($0.width))×\(Int($0.height))" } ?? "Картинка"
+            title = imageSize.map { String(localized: "Картинка \(Int($0.width))×\(Int($0.height))") } ?? String(localized: "Картинка")
             kind = .image
         } else if var text = pb.string(forType: .string), !text.isEmpty {
             guard ClipPrefs.storeText else { return }
@@ -146,19 +146,19 @@ final class ClipboardMonitor {
         // Копию файлов в Finder уже подтверждает Mac Fixes («Скопировано N объектов»).
         if item.kind == .file && app == "com.apple.finder" { return }
         let text: String = switch item.kind {
-        case .image: "Скопирована картинка"
-        case .file: "Скопировано: \(item.title)"
-        case .link: "Скопирована ссылка"
-        case .color: "Скопирован цвет \(item.title)"
-        default: "Скопировано"
+        case .image: String(localized: "Скопирована картинка")
+        case .file: String(localized: "Скопировано: \(item.title)")
+        case .link: String(localized: "Скопирована ссылка")
+        case .color: String(localized: "Скопирован цвет \(item.title)")
+        default: String(localized: "Скопировано")
         }
         // В крыльях острова: слева «Скопировано», справа что именно (файлы — строкой под вырезом).
         let wings: ToastWings? = switch item.kind {
-        case .image: ToastWings("Скопировано", "картинка")
-        case .link: ToastWings("Скопировано", "ссылка")
-        case .color: ToastWings("Скопировано", item.title)
+        case .image: ToastWings(String(localized: "Скопировано"), String(localized: "картинка"))
+        case .link: ToastWings(String(localized: "Скопировано"), String(localized: "ссылка"))
+        case .color: ToastWings(String(localized: "Скопировано"), item.title)
         case .file: nil
-        default: ToastWings("Скопировано")
+        default: ToastWings(String(localized: "Скопировано"))
         }
         Toasts.shared.show(text, symbol: "doc.on.clipboard", tint: ModuleColor.clipboard.color, wings: wings)
     }

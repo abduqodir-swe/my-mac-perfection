@@ -78,7 +78,7 @@ struct ShelfView: View {
     }
 
     static func summary(_ n: Int) -> String {
-        "\(n) \(ModuleRegistry.plural(n, "файл", "файла", "файлов"))"
+        String(localized: "\(n) файлов", comment: "plural")
     }
 }
 
@@ -129,7 +129,7 @@ struct ShelfTile: View {
                     .transition(.scale.combined(with: .opacity))
                 }
             }
-            Text(missing ? "удалён" : item.name)
+            Text(missing ? String(localized: "удалён") : item.name)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(missing ? Palette.danger : Palette.textSecondary)
                 .lineLimit(1).truncationMode(.middle)
@@ -184,7 +184,7 @@ struct EmptyDropZone: View {
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(targeted ? tint : Palette.textSecondary)
                 .contentTransition(.symbolEffect(.replace))
-            Text(targeted ? "Отпускай" : "Перетащи сюда файлы")
+            Text(targeted ? String(localized: "Отпускай") : String(localized: "Перетащи сюда файлы"))
                 .font(Typo.body).foregroundStyle(Palette.textPrimary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -207,8 +207,8 @@ struct IslandTabs: View {
         HStack(spacing: 0) {
             HStack(spacing: 2) {
                 homeTab.modifier(TourMark(model: model, key: "home"))
-                tab(.player, symbol: "music.note", title: "Плеер", badge: nil)
-                tab(.calendar, symbol: "calendar", title: "Календарь", badge: nil)
+                tab(.player, symbol: "music.note", title: String(localized: "Плеер"), badge: nil)
+                tab(.calendar, symbol: "calendar", title: String(localized: "Календарь"), badge: nil)
                 ForEach(IslandExtras.shared.tabs) { t in
                     tab(.extra(t.id), symbol: t.symbol, title: t.title, badge: nil)
                 }
@@ -216,9 +216,9 @@ struct IslandTabs: View {
             .frame(maxWidth: .infinity)
             Color.clear.frame(width: model.notch.width)
             HStack(spacing: 2) {
-                tab(.shelf, symbol: "tray", title: "Полка", badge: count > 0 ? "\(count)" : nil)
+                tab(.shelf, symbol: "tray", title: String(localized: "Полка"), badge: count > 0 ? "\(count)" : nil)
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    tab(.timer, symbol: "timer", title: "Таймер", badge: timerBadge(ctx.date))
+                    tab(.timer, symbol: "timer", title: String(localized: "Таймер"), badge: timerBadge(ctx.date))
                 }
             }
             .frame(maxWidth: .infinity)

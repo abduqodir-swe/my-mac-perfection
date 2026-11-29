@@ -21,9 +21,9 @@ import os
 
         var title: String {
             switch self {
-            case .focus: "Фокус"
-            case .shortBreak: "Перерыв"
-            case .longBreak: "Длинный перерыв"
+            case .focus: String(localized: "Фокус")
+            case .shortBreak: String(localized: "Перерыв")
+            case .longBreak: String(localized: "Длинный перерыв")
             }
         }
     }

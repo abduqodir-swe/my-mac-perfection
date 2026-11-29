@@ -7,16 +7,16 @@ extension IslandEvent {
 
     /// «через 25 мин», «идёт сейчас», «через 1 ч 10 мин», «завтра в 10:00».
     func relative(_ now: Date = Date(), tomorrow: Bool = false) -> String {
-        if allDay { return "весь день" }
-        if tomorrow { return "завтра" }
-        if isNow(now) { return "идёт сейчас" }
+        if allDay { return String(localized: "весь день") }
+        if tomorrow { return String(localized: "завтра") }
+        if isNow(now) { return String(localized: "идёт сейчас") }
         let m = Int((start.timeIntervalSince(now) / 60).rounded(.up))
-        if m < 60 { return "через \(m) мин" }
-        return m % 60 == 0 ? "через \(m / 60) ч" : "через \(m / 60) ч \(m % 60) мин"
+        if m < 60 { return String(localized: "через \(m) мин") }
+        return m % 60 == 0 ? String(localized: "через \(m / 60) ч") : String(localized: "через \(m / 60) ч \(m % 60) мин")
     }
 
     var timeRange: String {
-        if allDay { return "Весь день" }
+        if allDay { return String(localized: "Весь день") }
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         return "\(f.string(from: start))–\(f.string(from: end))"
@@ -69,8 +69,8 @@ struct CalendarView: View {
 
     static var today: String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ru_RU")
-        f.dateFormat = "EEEE, d MMMM"
+        f.locale = AppLocale.current
+        f.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
         return f.string(from: Date())
     }
 }
@@ -84,7 +84,7 @@ struct EventRow: View {
     /// «через N мин» — только у сегодняшних; у других дней — просто время.
     private var detail: String {
         if let onDay, !IslandCalendar.calendar.isDateInToday(onDay) { return event.timeRange }
-        if event.end < Date() { return "\(event.timeRange) · прошла" }
+        if event.end < Date() { return String(localized: "\(event.timeRange) · прошла") }
         return "\(event.timeRange) · \(event.relative(tomorrow: tomorrow))"
     }
 
@@ -160,7 +160,7 @@ struct WeekHeader: View {
     static func month(_ days: [Date]) -> String {
         guard let a = days.first, let b = days.last else { return "" }
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ru_RU")
+        f.locale = AppLocale.current
         f.dateFormat = "LLLL"
         let y = DateFormatter()
         y.dateFormat = "yyyy"
@@ -230,7 +230,7 @@ struct DayCell: View {
 
     static func weekday(_ d: Date) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ru_RU")
+        f.locale = AppLocale.current
         f.dateFormat = "EEEEEE"
         return f.string(from: d)
     }
@@ -244,7 +244,7 @@ struct DayEvents: View {
         let events = cal.selectedEvents
         Group {
             if events.isEmpty {
-                Text(IslandCalendar.calendar.isDateInToday(cal.selectedDay) ? "Сегодня встреч нет" : "Встреч нет")
+                Text(IslandCalendar.calendar.isDateInToday(cal.selectedDay) ? String(localized: "Сегодня встреч нет") : String(localized: "Встреч нет"))
                     .font(Typo.body).foregroundStyle(Palette.textSecondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

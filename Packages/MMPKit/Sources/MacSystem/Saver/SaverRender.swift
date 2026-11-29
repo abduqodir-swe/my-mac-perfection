@@ -11,39 +11,40 @@ enum SaverStyle: String, CaseIterable, Codable, Identifiable {
     /// Сами часы; остальные — картинка, время по желанию маленьким в углу.
     var isClock: Bool { ![.stars, .rain, .flurry].contains(self) }
 
+    /// Названия и описания — только для настроек приложения (в хосте заставок каталога строк нет, там они не рисуются).
     var title: String {
         switch self {
-        case .flip: "Перекидные"
-        case .neon: "Неон"
-        case .minimal: "Минимал"
-        case .words: "Словами"
-        case .analog: "Стрелки"
-        case .island: "Остров"
-        case .particles: "Частицы"
-        case .led: "Табло"
-        case .aura: "Аура"
-        case .orbit: "Орбиты"
-        case .stars: "Звёзды"
-        case .rain: "Дождь"
-        case .flurry: "Потоки"
+        case .flip: String(localized: "Перекидные")
+        case .neon: String(localized: "Неон")
+        case .minimal: String(localized: "Минимал")
+        case .words: String(localized: "Словами")
+        case .analog: String(localized: "Стрелки")
+        case .island: String(localized: "Остров")
+        case .particles: String(localized: "Частицы")
+        case .led: String(localized: "Табло")
+        case .aura: String(localized: "Аура")
+        case .orbit: String(localized: "Орбиты")
+        case .stars: String(localized: "Звёзды")
+        case .rain: String(localized: "Дождь")
+        case .flurry: String(localized: "Потоки")
         }
     }
 
     var about: String {
         switch self {
-        case .flip: "Карточки цифр перекидываются, как на старых часах"
-        case .neon: "Светящиеся трубки цифр, изредка мерцают"
-        case .minimal: "Огромные тонкие цифры и дата, медленно дышит фон"
-        case .words: "Горят слова: «десять минут пятого»"
-        case .analog: "Строгий циферблат, секундная стрелка плывёт"
-        case .island: "Остров по центру, маскот спит, время в крыле"
-        case .particles: "Цифры из точек — каждую минуту рассыпаются и собираются"
-        case .led: "Точечное табло, как на вокзале"
-        case .aura: "Плавающие цветные пятна и время поверх"
-        case .orbit: "Часы, минуты и секунды — планеты на орбитах"
-        case .stars: "Полёт сквозь звёзды, на скорости они растягиваются в штрихи"
-        case .rain: "Столбцы символов стекают вниз, ведущий символ светится"
-        case .flurry: "Цветные светящиеся ленты вьются из центра экрана"
+        case .flip: String(localized: "Карточки цифр перекидываются, как на старых часах")
+        case .neon: String(localized: "Светящиеся трубки цифр, изредка мерцают")
+        case .minimal: String(localized: "Огромные тонкие цифры и дата, медленно дышит фон")
+        case .words: String(localized: "Горят слова: «десять минут пятого»")
+        case .analog: String(localized: "Строгий циферблат, секундная стрелка плывёт")
+        case .island: String(localized: "Остров по центру, маскот спит, время в крыле")
+        case .particles: String(localized: "Цифры из точек — каждую минуту рассыпаются и собираются")
+        case .led: String(localized: "Точечное табло, как на вокзале")
+        case .aura: String(localized: "Плавающие цветные пятна и время поверх")
+        case .orbit: String(localized: "Часы, минуты и секунды — планеты на орбитах")
+        case .stars: String(localized: "Полёт сквозь звёзды, на скорости они растягиваются в штрихи")
+        case .rain: String(localized: "Столбцы символов стекают вниз, ведущий символ светится")
+        case .flurry: String(localized: "Цветные светящиеся ленты вьются из центра экрана")
         }
     }
 
@@ -70,13 +71,13 @@ enum SaverAccent: String, CaseIterable, Codable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .auto: "Свой у стиля"
-        case .white: "Белый"
-        case .amber: "Янтарный"
-        case .pink: "Розовый"
-        case .cyan: "Голубой"
-        case .green: "Зелёный"
-        case .violet: "Фиолетовый"
+        case .auto: String(localized: "Свой у стиля")
+        case .white: String(localized: "Белый")
+        case .amber: String(localized: "Янтарный")
+        case .pink: String(localized: "Розовый")
+        case .cyan: String(localized: "Голубой")
+        case .green: String(localized: "Зелёный")
+        case .violet: String(localized: "Фиолетовый")
         }
     }
     var color: Color? {
@@ -92,6 +93,20 @@ enum SaverAccent: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+/// Язык надписей на заставке. Хост заставок — чужой процесс: `Bundle.main` там — сам хост, каталог строк
+/// приложения ему не виден. Поэтому всё, что заставка рисует словами, — здесь же, на двух языках,
+/// а язык интерфейса приложение пишет в screensaver.json.
+enum SaverLanguage: String, Codable {
+    case ru, en
+
+    /// Язык системы — пока приложение свой не записало.
+    static var system: SaverLanguage {
+        Locale.preferredLanguages.first?.hasPrefix("ru") == true ? .ru : .en
+    }
+
+    var locale: Locale { Locale(identifier: rawValue) }
+}
+
 /// Выбор в настройках приложения. Заставка читает его при каждом запуске из файла в домашней папке
 /// (хост заставок в песочнице, но читать файлы ему можно).
 struct SaverConfig: Codable, Equatable {
@@ -102,6 +117,8 @@ struct SaverConfig: Codable, Equatable {
     var accent: SaverAccent = .auto
     /// У заставок без часов — маленькое время в углу.
     var overlayClock = true
+    /// Язык интерфейса приложения («ru»/«en»); нет — как в системе.
+    var language: SaverLanguage?
 
     init() {}
 
@@ -114,6 +131,7 @@ struct SaverConfig: Codable, Equatable {
         date = (try? c.decodeIfPresent(Bool.self, forKey: .date)) ?? true
         accent = (try? c.decodeIfPresent(SaverAccent.self, forKey: .accent)) ?? .auto
         overlayClock = (try? c.decodeIfPresent(Bool.self, forKey: .overlayClock)) ?? true
+        language = try? c.decodeIfPresent(SaverLanguage.self, forKey: .language)
     }
 
     static var url: URL {
@@ -133,6 +151,7 @@ struct SaverConfig: Codable, Equatable {
     }
 
     var tint: Color { accent.color ?? style.defaultAccent }
+    var lang: SaverLanguage { language ?? .system }
 }
 
 /// Сама заставка: чёрный фон и выбранный стиль, кадр за кадром (кадры ведёт SwiftUI — для превью в приложении).
@@ -189,7 +208,7 @@ struct SaverFrame: View {
 
 enum SaverRender {
     static func draw(_ cfg: SaverConfig, in g: inout GraphicsContext, size: CGSize, date: Date) {
-        let clock = Clock(date: date, hour24: cfg.hour24)
+        let clock = Clock(date: date, hour24: cfg.hour24, lang: cfg.lang)
         switch cfg.style {
         case .flip: flip(cfg, &g, size, clock)
         case .neon: neon(cfg, &g, size, clock)
@@ -342,10 +361,12 @@ enum SaverRender {
         let h, m, s: Int
         let frac: Double
         let hour24: Bool
+        let lang: SaverLanguage
         let t: Double
 
-        init(date: Date, hour24: Bool) {
+        init(date: Date, hour24: Bool, lang: SaverLanguage) {
             self.date = date
+            self.lang = lang
             let c = Calendar.current.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
             h = c.hour ?? 0; m = c.minute ?? 0; s = c.second ?? 0
             frac = Double(c.nanosecond ?? 0) / 1e9
@@ -363,13 +384,14 @@ enum SaverRender {
         var hm: String { String(format: hour24 ? "%02d:%02d" : "%d:%02d", shownHour, m) }
         var ampm: String? { hour24 ? nil : (h < 12 ? "AM" : "PM") }
         var dateText: String {
+            // «воскресенье, 29 ноября» / «Sunday, November 29» — порядок и падежи берёт форматтер.
             let f = DateFormatter()
-            f.locale = Locale(identifier: "ru_RU")
-            f.dateFormat = "EEEE, d MMMM"
+            f.locale = lang.locale
+            f.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
             return f.string(from: date)
         }
         /// Та же секунда, но на одну раньше — чтобы знать, какая цифра только что сменилась.
-        func previous() -> Clock { Clock(date: date.addingTimeInterval(-1), hour24: hour24) }
+        func previous() -> Clock { Clock(date: date.addingTimeInterval(-1), hour24: hour24, lang: lang) }
     }
 
     private static func text(_ g: inout GraphicsContext, _ s: String, _ font: Font, _ color: Color, at p: CGPoint,
@@ -422,7 +444,7 @@ enum SaverRender {
                 l.translateBy(x: 0, y: -hinge)
                 l.clip(to: Path(clipRect))
                 l.fill(Path(roundedRect: r, cornerRadius: radius), with: .color(Color(white: 0.11)))
-                l.draw(Text("\(digit)").font(.system(size: r.height * 0.8, weight: .bold)).foregroundColor(ink),
+                l.draw(Text(verbatim: "\(digit)").font(.system(size: r.height * 0.8, weight: .bold)).foregroundColor(ink),
                        at: CGPoint(x: r.midX, y: r.midY + r.height * 0.02), anchor: .center)
                 if shade > 0 { l.fill(Path(clipRect), with: .color(.black.opacity(shade))) }
             }
@@ -543,21 +565,42 @@ enum SaverRender {
     // MARK: Словами
 
     /// Все слова по порядку; горят нужные (по номеру — «пять» минут и «пять» часов разные).
-    private static let wordTokens: [String] = {
+    private static func wordTokens(_ lang: SaverLanguage) -> [String] {
+        switch lang {
+        case .ru: ruWords
+        case .en: enWords
+        }
+    }
+
+    private static let ruWords: [String] =
         ["ровно", "без", "пять", "пяти", "десять", "десяти", "четверть", "четверти", "двадцать", "двадцати",
          "двадцать пять", "двадцати пяти", "половина", "минут"]
             + ["час", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять", "одиннадцать", "двенадцать"]
             + ["первого", "второго", "третьего", "четвёртого", "пятого", "шестого", "седьмого", "восьмого", "девятого",
                "десятого", "одиннадцатого", "двенадцатого"]
-    }()
 
-    /// Номера горящих слов: «десять минут пятого», «половина пятого», «без четверти пять», «ровно пять».
+    /// По-английски: 0 it's, 1 half, 2 quarter, 3 twenty, 4 five, 5 ten, 6 past, 7 to, 8…19 часы, 20 o'clock.
+    /// «twenty five» — два слова подряд, как на настоящих часах словами.
+    private static let enWords: [String] =
+        ["it’s", "half", "quarter", "twenty", "five", "ten", "past", "to"]
+            + ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+            + ["o’clock"]
+
+    /// Номера горящих слов. До получаса — от этого часа, после — к следующему.
     private static func phrase(_ c: Clock) -> [Int] {
         var m5 = Int((Double(c.m) / 5).rounded()) * 5
         var h = c.h
         if m5 == 60 { m5 = 0; h += 1 }
-        let nom = 14 + (h % 12 == 0 ? 11 : h % 12 - 1)
         let next = (h + 1) % 12
+        switch c.lang {
+        case .ru: return ruPhrase(m5, h, next)
+        case .en: return enPhrase(m5, h, next)
+        }
+    }
+
+    /// «десять минут пятого», «половина пятого», «без четверти пять», «ровно пять».
+    private static func ruPhrase(_ m5: Int, _ h: Int, _ next: Int) -> [Int] {
+        let nom = 14 + (h % 12 == 0 ? 11 : h % 12 - 1)
         let gen = 26 + (next == 0 ? 11 : next - 1)
         let nomNext = 14 + (next == 0 ? 11 : next - 1)
         switch m5 {
@@ -576,8 +619,30 @@ enum SaverRender {
         }
     }
 
+    /// «it's five o'clock», «it's twenty past four», «it's half past four», «it's quarter to five».
+    private static func enPhrase(_ m5: Int, _ h: Int, _ next: Int) -> [Int] {
+        let hour = 8 + (h % 12 == 0 ? 11 : h % 12 - 1)
+        let nextHour = 8 + (next == 0 ? 11 : next - 1)
+        let past = 6, to = 7
+        switch m5 {
+        case 0: return [0, hour, 20]
+        case 5: return [0, 4, past, hour]
+        case 10: return [0, 5, past, hour]
+        case 15: return [0, 2, past, hour]
+        case 20: return [0, 3, past, hour]
+        case 25: return [0, 3, 4, past, hour]
+        case 30: return [0, 1, past, hour]
+        case 35: return [0, 3, 4, to, nextHour]
+        case 40: return [0, 3, to, nextHour]
+        case 45: return [0, 2, to, nextHour]
+        case 50: return [0, 5, to, nextHour]
+        default: return [0, 4, to, nextHour]
+        }
+    }
+
     private static func words(_ cfg: SaverConfig, _ g: inout GraphicsContext, _ size: CGSize, _ c: Clock) {
         let lit = Set(phrase(c))
+        let tokens = wordTokens(c.lang)
         let u = min(size.width, size.height * 1.7)
         let maxW = size.width * 0.82
         // Раскладка по строкам; не влезла по высоте — шрифт меньше.
@@ -591,8 +656,8 @@ enum SaverRender {
             lineH = fontSize * 1.5
             lines = [[]]
             var w: CGFloat = 0
-            for (i, word) in wordTokens.enumerated() {
-                let r = g.resolve(Text(word.uppercased()).font(font).foregroundColor(.white))
+            for (i, word) in tokens.enumerated() {
+                let r = g.resolve(Text(word.uppercased(with: c.lang.locale)).font(font).foregroundColor(.white))
                 let ww = r.measure(in: size).width
                 if w + ww > maxW, !(lines.last?.isEmpty ?? true) { lines.append([]); w = 0 }
                 lines[lines.count - 1].append((i, r, ww))
@@ -609,7 +674,7 @@ enum SaverRender {
             let y = top + CGFloat(li) * lineH + lineH / 2
             for (i, _, ww) in line {
                 let on = lit.contains(i)
-                let word = wordTokens[i].uppercased()
+                let word = tokens[i].uppercased(with: c.lang.locale)
                 let p = CGPoint(x: x + ww / 2, y: y)
                 if on {
                     g.drawLayer { l in
@@ -786,7 +851,7 @@ enum SaverRender {
 
     private static func particles(_ cfg: SaverConfig, _ g: inout GraphicsContext, _ size: CGSize, _ c: Clock) {
         let now = c.digits(seconds: false)
-        let before = Clock(date: c.date.addingTimeInterval(-Double(c.s) - c.frac - 1), hour24: c.hour24).digits(seconds: false)
+        let before = Clock(date: c.date.addingTimeInterval(-Double(c.s) - c.frac - 1), hour24: c.hour24, lang: c.lang).digits(seconds: false)
         let a = grid(now), b = grid(before)
         let sub = 2
         let step = min(size.width * 0.78 / CGFloat(a.width), size.height * 0.45 / 7) / CGFloat(sub)

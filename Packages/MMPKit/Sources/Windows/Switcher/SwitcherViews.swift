@@ -95,7 +95,7 @@ struct SwitcherCard: View {
 struct SwitcherHints: View {
     var body: some View {
         HStack(spacing: Spacing.m) {
-            hint("⇥", "дальше"); hint("⇧⇥", "назад"); hint("W", "закрыть окно"); hint("Q", "выйти"); hint("esc", "отмена")
+            hint("⇥", String(localized: "дальше")); hint("⇧⇥", String(localized: "назад")); hint("W", String(localized: "закрыть окно")); hint("Q", String(localized: "выйти")); hint("esc", String(localized: "отмена"))
         }
     }
 

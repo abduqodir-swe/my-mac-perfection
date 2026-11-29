@@ -9,13 +9,13 @@ enum IslandActivity: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .agentWaiting: "Агент ждёт ответа"
-        case .timer: "Таймер и помодоро"
-        case .download: "Загрузки"
-        case .agentLive: "Агент работает"
-        case .music: "Музыка"
-        case .extra: "«Не спать» и другие модули"
-        case .shelf: "Полка"
+        case .agentWaiting: String(localized: "Агент ждёт ответа")
+        case .timer: String(localized: "Таймер и помодоро")
+        case .download: String(localized: "Загрузки")
+        case .agentLive: String(localized: "Агент работает")
+        case .music: String(localized: "Музыка")
+        case .extra: String(localized: "«Не спать» и другие модули")
+        case .shelf: String(localized: "Полка")
         }
     }
 
@@ -38,19 +38,19 @@ enum IslandMulti: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .bubbles: "Главный в острове, остальные пузырями"
-        case .primary: "Только главный"
-        case .choose: "Выбрать в списке на острове"
-        case .rotate: "По очереди"
+        case .bubbles: String(localized: "Главный в острове, остальные пузырями")
+        case .primary: String(localized: "Только главный")
+        case .choose: String(localized: "Выбрать в списке на острове")
+        case .rotate: String(localized: "По очереди")
         }
     }
 
     var about: String {
         switch self {
-        case .bubbles: "Рядом с островом — пузыри остальных, щелчок по пузырю делает его главным"
-        case .primary: "В острове только самый важный, остальные ждут своей очереди"
-        case .choose: "В острове только главный. Щелчок по острову (или наведение, если остров открывается наведением) — вниз выпадает список процессов, выбираешь главный; щелчок по полоске сверху — открыть остров"
-        case .rotate: "Процессы сменяют друг друга каждые 4 секунды"
+        case .bubbles: String(localized: "Рядом с островом — пузыри остальных, щелчок по пузырю делает его главным")
+        case .primary: String(localized: "В острове только самый важный, остальные ждут своей очереди")
+        case .choose: String(localized: "В острове только главный. Щелчок по острову (или наведение, если остров открывается наведением) — вниз выпадает список процессов, выбираешь главный; щелчок по полоске сверху — открыть остров")
+        case .rotate: String(localized: "Процессы сменяют друг друга каждые 4 секунды")
         }
     }
 }

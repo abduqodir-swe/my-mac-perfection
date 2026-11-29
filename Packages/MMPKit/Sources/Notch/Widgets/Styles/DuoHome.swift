@@ -209,9 +209,9 @@ private struct DuoDay: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(Self.dateText(now)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.textPrimary)
                 if model.calendar?.access == .denied {
-                    empty("calendar.badge.exclamationmark", "Нет доступа к календарю", "Разреши в настройках «Острова»")
+                    empty("calendar.badge.exclamationmark", String(localized: "Нет доступа к календарю"), String(localized: "Разреши в настройках «Острова»"))
                 } else if events.isEmpty {
-                    empty("calendar.badge.checkmark", "Сегодня нет событий", "Наслаждайтесь свободным временем!")
+                    empty("calendar.badge.checkmark", String(localized: "Сегодня нет событий"), String(localized: "Наслаждайтесь свободным временем!"))
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(events.prefix(3)) { e in row(e) }
@@ -240,7 +240,7 @@ private struct DuoDay: View {
             Capsule().fill(Color(nsColor: e.color)).frame(width: 4, height: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text(e.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.textPrimary).lineLimit(1)
-                Text(e.allDay ? "Весь день" : "\(Self.time(e.start)) – \(Self.time(e.end))")
+                Text(e.allDay ? String(localized: "Весь день") : "\(Self.time(e.start)) – \(Self.time(e.end))")
                     .font(.system(size: 12).monospacedDigit()).foregroundStyle(Palette.textSecondary)
             }
         }
@@ -248,8 +248,8 @@ private struct DuoDay: View {
 
     static func dateText(_ d: Date) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ru_RU")
-        f.dateFormat = "EE, d MMM"
+        f.locale = AppLocale.current
+        f.setLocalizedDateFormatFromTemplate("EEdMMM")
         // «вс, 29 нояб.» → «Вс, 29 нояб.»: заглавная только первая буква.
         let s = f.string(from: d)
         return s.prefix(1).uppercased() + s.dropFirst()
@@ -268,7 +268,7 @@ private struct DuoDay: View {
 enum IslandHeaderStyle: String, CaseIterable, Identifiable {
     case labels, icons
     var id: String { rawValue }
-    var title: String { self == .labels ? "Вкладки с подписями" : "Значки и быстрые кнопки" }
+    var title: String { self == .labels ? String(localized: "Вкладки с подписями") : String(localized: "Значки и быстрые кнопки") }
     static let key = "module.notch.header"
     static var current: IslandHeaderStyle { IslandHeaderStyle(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .labels }
 }
@@ -280,11 +280,11 @@ struct IslandIconHeader: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 4) {
-                icon(.home, "house.fill", "Главная")
-                icon(.player, "music.note", "Плеер")
-                icon(.calendar, "calendar", "Календарь")
-                icon(.shelf, "tray.fill", "Полка", badge: (model.shelf?.items.count ?? 0) > 0)
-                icon(.timer, "timer", "Таймер", badge: model.timer?.isActive ?? false)
+                icon(.home, "house.fill", String(localized: "Главная"))
+                icon(.player, "music.note", String(localized: "Плеер"))
+                icon(.calendar, "calendar", String(localized: "Календарь"))
+                icon(.shelf, "tray.fill", String(localized: "Полка"), badge: (model.shelf?.items.count ?? 0) > 0)
+                icon(.timer, "timer", String(localized: "Таймер"), badge: model.timer?.isActive ?? false)
                 ForEach(IslandExtras.shared.tabs) { t in icon(.extra(t.id), t.symbol, t.title) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -294,7 +294,7 @@ struct IslandIconHeader: View {
                 ForEach(Self.actions.prefix(5)) { a in
                     HeaderButton(symbol: a.symbol, help: a.title) { a.run() }
                 }
-                HeaderButton(symbol: "gearshape", help: "Настройки") {
+                HeaderButton(symbol: "gearshape", help: String(localized: "Настройки")) {
                     NotificationCenter.default.post(name: .mmpOpenSettings, object: nil)
                 }
                 BatteryCapsule()
@@ -378,7 +378,7 @@ private struct BatteryCapsule: View {
                 }
                 .frame(width: 42, height: 18)
                 .padding(.leading, 4)
-                .help("Заряд \(b.level)%\(b.charging ? ", заряжается" : "")")
+                .help(b.charging ? String(localized: "Заряд \(b.level)%, заряжается") : String(localized: "Заряд \(b.level)%"))
             }
         }
     }

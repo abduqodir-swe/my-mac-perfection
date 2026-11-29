@@ -9,23 +9,23 @@ enum IslandSurface: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .black: "Чёрный"
-        case .glass: "Жидкое стекло"
-        case .frosted: "Матовый"
-        case .gradient: "Градиент"
-        case .radial: "Радиальный"
-        case .solid: "Свой цвет"
+        case .black: String(localized: "Чёрный")
+        case .glass: String(localized: "Жидкое стекло")
+        case .frosted: String(localized: "Матовый")
+        case .gradient: String(localized: "Градиент")
+        case .radial: String(localized: "Радиальный")
+        case .solid: String(localized: "Свой цвет")
         }
     }
 
     var about: String {
         switch self {
-        case .black: "Сливается с вырезом экрана"
-        case .glass: "Прозрачное стекло с бликом — сквозь него видны обои"
-        case .frosted: "Тёмное матовое стекло, обои еле видны"
-        case .gradient: "Переход между двумя своими цветами"
-        case .radial: "Свечение из центра острова к краям"
-        case .solid: "Любой сплошной цвет"
+        case .black: String(localized: "Сливается с вырезом экрана")
+        case .glass: String(localized: "Прозрачное стекло с бликом — сквозь него видны обои")
+        case .frosted: String(localized: "Тёмное матовое стекло, обои еле видны")
+        case .gradient: String(localized: "Переход между двумя своими цветами")
+        case .radial: String(localized: "Свечение из центра острова к краям")
+        case .solid: String(localized: "Любой сплошной цвет")
         }
     }
 
@@ -87,9 +87,9 @@ enum HUDColorMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .color: "Цветной"
-        case .artwork: "Под обложку"
-        case .gradient: "Градиент"
+        case .color: String(localized: "Цветной")
+        case .artwork: String(localized: "Под обложку")
+        case .gradient: String(localized: "Градиент")
         }
     }
 

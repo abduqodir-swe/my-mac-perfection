@@ -82,7 +82,7 @@ private struct ThemedToggle: View {
             .onTapGesture { configuration.isOn.toggle() }
             .accessibilityElement()
             .accessibilityAddTraits(.isButton)
-            .accessibilityValue(configuration.isOn ? "включено" : "выключено")
+            .accessibilityValue(configuration.isOn ? String(localized: "включено") : String(localized: "выключено"))
             .accessibilityAction { configuration.isOn.toggle() }
         }
     }

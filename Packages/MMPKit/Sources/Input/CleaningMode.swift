@@ -64,7 +64,7 @@ final class CleaningMode {
             self?.finish()
         })
         guard ok else {
-            Toasts.shared.show("Режим чистки не включился: нужен «Универсальный доступ»",
+            Toasts.shared.show(String(localized: "Режим чистки не включился: нужен «Универсальный доступ»"),
                                symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
             return
         }
@@ -98,11 +98,11 @@ final class CleaningMode {
         case .unlocked: log.notice("Режим чистки: разблокировано обеими ⌘")
         case .timeout:
             log.notice("Режим чистки: авторазблокировка")
-            Toasts.shared.show("Режим чистки завершён по таймеру", symbol: "timer", tint: ModuleColor.input.color)
+            Toasts.shared.show(String(localized: "Режим чистки завершён по таймеру"), symbol: "timer", tint: ModuleColor.input.color)
         case .stopped: break
         case nil:
             log.notice("Режим чистки снят аварийной комбинацией")
-            Toasts.shared.show("Режим чистки снят: \(InputHub.panicTitle)", symbol: "hand.raised.fill", tint: Palette.warning)
+            Toasts.shared.show(String(localized: "Режим чистки снят: \(InputHub.panicTitle)"), symbol: "hand.raised.fill", tint: Palette.warning)
         }
         withAnimation(Springs.reduceMotionAware(.easeIn(duration: 0.35))) { model.revealed = false }
         model.active = false
@@ -160,7 +160,7 @@ final class CleaningMode {
         } else if !both && wasBoth {
             unlockWork?.cancel(); unlockWork = nil
             model.holdStart = nil
-            model.hint = "Держи обе ⌘ три секунды"
+            model.hint = String(localized: "Держи обе ⌘ три секунды")
         }
     }
 
@@ -369,15 +369,15 @@ struct CleaningSettings: View {
     var body: some View {
         let tint = ModuleColor.input.color
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Режим чистки")
+            SectionLabel(String(localized: "Режим чистки"))
             Card {
-                Row("Протереть клавиатуру и трекпад", subtitle: "Экран станет чёрным, ввод отключится") {
+                Row(String(localized: "Протереть клавиатуру и трекпад"), subtitle: String(localized: "Экран станет чёрным, ввод отключится")) {
                     IconTile("sparkles", color: tint, size: 32)
                 } trailing: {
-                    Button("Начать") { mode.start() }.buttonStyle(.primary)
+                    Button(String(localized: "cleaning.start", defaultValue: "Начать")) { mode.start() }.buttonStyle(.primary)
                 }
-                Row("Хоткей") { EmptyView() } trailing: { KeyboardShortcuts.Recorder(for: .startCleaning) { _ in Hotkeys.settle([.startCleaning]) } }
-                Row("Авторазблокировка", subtitle: "Страховка, если что-то пошло не так") {
+                Row(String(localized: "Хоткей")) { EmptyView() } trailing: { KeyboardShortcuts.Recorder(for: .startCleaning) { _ in Hotkeys.settle([.startCleaning]) } }
+                Row(String(localized: "Авторазблокировка"), subtitle: String(localized: "Страховка, если что-то пошло не так")) {
                     EmptyView()
                 } trailing: {
                     Picker("", selection: $timeout) {
@@ -387,9 +387,9 @@ struct CleaningSettings: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 200)
                 }
-                Row("Как выйти", subtitle: "Зажми обе ⌘ на три секунды. Аварийно — \(InputHub.panicTitle)") {
+                Row(String(localized: "Как выйти"), subtitle: String(localized: "Зажми обе ⌘ на три секунды. Аварийно — \(InputHub.panicTitle)")) {
                     EmptyView()
-                } trailing: { KeyHint("⌘ + ⌘  3 с") }
+                } trailing: { KeyHint(String(localized: "⌘ + ⌘  3 с")) }
             }
         }
     }

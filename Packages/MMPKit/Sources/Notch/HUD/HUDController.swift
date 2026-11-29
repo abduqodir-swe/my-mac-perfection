@@ -111,7 +111,7 @@ final class HUDController {
         let muted = AudioOutput.muted
         let v = Double(AudioOutput.volume ?? 0)
         island.show(.wings(Wings(symbol: Self.volumeSymbol(v, muted: muted), tint: ModuleColor.notch.color,
-                                 leading: nil, trailing: muted || v == 0 ? .text("без звука") : .meter(v),
+                                 leading: nil, trailing: muted || v == 0 ? .text(String(localized: "без звука")) : .meter(v),
                                  kind: "volume")), for: 1.5)
     }
 
@@ -135,15 +135,15 @@ final class HUDController {
         guard powerOn, now.hasBattery else { return }
         if now.onAC && !was.onAC {
             log.info("Зарядка подключена, \(now.percent)%")
-            island.show(.wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: "Заряд",
+            island.show(.wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: String(localized: "Заряд"),
                                      trailing: .text("\(now.percent)%"))), for: 2.0)
         } else if now.onAC, now.percent >= 100, was.percent < 100 {
-            island.show(.wings(Wings(symbol: "battery.100.bolt", tint: Palette.success, leading: "Заряжено",
+            island.show(.wings(Wings(symbol: "battery.100.bolt", tint: Palette.success, leading: String(localized: "Заряжено"),
                                      trailing: .text("100%"))), for: 2.0)
         } else if !now.onAC, let level = [20, 10].first(where: { now.percent <= $0 && was.percent > $0 }) {
             log.info("Низкий заряд: \(now.percent)%")
             island.show(.wings(Wings(symbol: level == 10 ? "battery.0percent" : "battery.25percent", tint: Palette.danger,
-                                     leading: "Низкий заряд", trailing: .text("\(now.percent)%"))), for: 3.0)
+                                     leading: String(localized: "Низкий заряд"), trailing: .text("\(now.percent)%"))), for: 3.0)
         }
     }
 
@@ -152,10 +152,10 @@ final class HUDController {
         let p = PowerState.current.percent
         switch kind {
         case "low":
-            island.show(.wings(Wings(symbol: "battery.25percent", tint: Palette.danger, leading: "Низкий заряд",
+            island.show(.wings(Wings(symbol: "battery.25percent", tint: Palette.danger, leading: String(localized: "Низкий заряд"),
                                      trailing: .text("20%"))), for: 3.0)
         default:
-            island.show(.wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: "Заряд",
+            island.show(.wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: String(localized: "Заряд"),
                                      trailing: .text("\(p)%"))), for: 2.0)
         }
     }
@@ -176,7 +176,7 @@ final class HUDController {
         let manual = AudioOutput.lastManualSwitch.map { Date().timeIntervalSince($0) < 2 } ?? false
         guard force || (id != lastDevice && deviceOn && !manual) else { lastDevice = id; return }
         lastDevice = id
-        let name = AudioOutput.isBuiltIn ? "Динамики Mac" : Self.short(AudioOutput.name)
+        let name = AudioOutput.isBuiltIn ? String(localized: "Динамики Mac") : Self.short(AudioOutput.name)
         let symbol = AudioOutput.isBuiltIn ? "laptopcomputer"
             : AudioOutput.name.localizedCaseInsensitiveContains("airpods") ? "airpods"
             : AudioOutput.isBluetooth ? "headphones" : "hifispeaker.fill"

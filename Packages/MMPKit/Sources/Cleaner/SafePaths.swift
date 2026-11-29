@@ -63,9 +63,9 @@ nonisolated enum SafePaths {
         case outside(String), missing(String), root(String)
         var description: String {
             switch self {
-            case let .outside(p): "Вне разрешённых папок: \(p)"
-            case let .missing(p): "Уже нет: \(p)"
-            case let .root(p): "Это сама разрешённая папка: \(p)"
+            case let .outside(p): String(localized: "Вне разрешённых папок: \(p)")
+            case let .missing(p): String(localized: "Уже нет: \(p)")
+            case let .root(p): String(localized: "Это сама разрешённая папка: \(p)")
             }
         }
     }

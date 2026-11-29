@@ -13,45 +13,45 @@ enum BulkMood: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .idle: "Покой"
-        case .hover: "Наведение"
-        case .music: "Музыка"
-        case .pause: "Пауза"
-        case .next: "Следующий трек"
-        case .timer: "Таймер / фокус"
-        case .breakTime: "Перерыв"
-        case .timeUp: "Время вышло"
-        case .meet: "Встреча скоро"
-        case .think: "Агент думает"
-        case .wait: "Агент ждёт ответа"
-        case .agentDone: "Агент закончил"
-        case .download: "Загрузка идёт"
-        case .downloadDone: "Загрузка готова"
-        case .drag: "Файл тянут к острову"
-        case .shelf: "Файл на полку"
-        case .charge: "Зарядка"
-        case .low20: "Заряд 20%"
-        case .low: "Заряд 10%"
-        case .full: "Заряжен"
-        case .awake: "Не давать спать"
-        case .notif: "Уведомление"
-        case .nod: "Готово (тост)"
-        case .volume: "Громкость / яркость"
+        case .idle: String(localized: "Покой")
+        case .hover: String(localized: "Наведение")
+        case .music: String(localized: "Музыка")
+        case .pause: String(localized: "Пауза")
+        case .next: String(localized: "Следующий трек")
+        case .timer: String(localized: "Таймер / фокус")
+        case .breakTime: String(localized: "Перерыв")
+        case .timeUp: String(localized: "Время вышло")
+        case .meet: String(localized: "Встреча скоро")
+        case .think: String(localized: "Агент думает")
+        case .wait: String(localized: "Агент ждёт ответа")
+        case .agentDone: String(localized: "Агент закончил")
+        case .download: String(localized: "Загрузка идёт")
+        case .downloadDone: String(localized: "Загрузка готова")
+        case .drag: String(localized: "Файл тянут к острову")
+        case .shelf: String(localized: "Файл на полку")
+        case .charge: String(localized: "Зарядка")
+        case .low20: String(localized: "Заряд 20%")
+        case .low: String(localized: "Заряд 10%")
+        case .full: String(localized: "Заряжен")
+        case .awake: String(localized: "Не давать спать")
+        case .notif: String(localized: "Уведомление")
+        case .nod: String(localized: "Готово (тост)")
+        case .volume: String(localized: "Громкость / яркость")
         case .pods: "AirPods"
-        case .night: "Ночь / сон"
-        case .wake: "Пробуждение"
-        case .away: "Долго без дела"
-        case .error: "Ошибка"
+        case .night: String(localized: "Ночь / сон")
+        case .wake: String(localized: "Пробуждение")
+        case .away: String(localized: "Долго без дела")
+        case .error: String(localized: "Ошибка")
         }
     }
 
     /// Группы для превью в настройках.
     static let groups: [(String, [BulkMood])] = [
-        ("Остров", [.idle, .hover, .night, .wake, .away]),
-        ("Музыка и время", [.music, .pause, .next, .volume, .pods, .timer, .breakTime, .timeUp, .meet]),
-        ("ИИ-агент", [.think, .wait, .agentDone]),
-        ("Файлы", [.download, .downloadDone, .drag, .shelf, .nod]),
-        ("Система", [.charge, .low20, .low, .full, .awake, .notif, .error]),
+        (String(localized: "Остров"), [.idle, .hover, .night, .wake, .away]),
+        (String(localized: "Музыка и время"), [.music, .pause, .next, .volume, .pods, .timer, .breakTime, .timeUp, .meet]),
+        (String(localized: "ИИ-агент"), [.think, .wait, .agentDone]),
+        (String(localized: "Файлы"), [.download, .downloadDone, .drag, .shelf, .nod]),
+        (String(localized: "Система"), [.charge, .low20, .low, .full, .awake, .notif, .error]),
     ]
 
     /// Сколько длится реакция; nil — фоновое состояние.

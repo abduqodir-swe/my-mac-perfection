@@ -90,9 +90,9 @@ public enum MotionStyle: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .calm: "Спокойно"
-        case .lively: "Живо"
-        case .playful: "Игриво"
+        case .calm: String(localized: "Спокойно")
+        case .lively: String(localized: "Живо")
+        case .playful: String(localized: "Игриво")
         }
     }
 

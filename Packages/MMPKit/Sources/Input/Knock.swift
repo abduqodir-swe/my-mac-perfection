@@ -231,16 +231,16 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .light: "Лёгкая"
-            case .medium: "Средняя"
-            case .high: "Высокая"
+            case .light: String(localized: "Лёгкая")
+            case .medium: String(localized: "Средняя")
+            case .high: String(localized: "Высокая")
             }
         }
         var about: String {
             switch self {
-            case .light: "Только сильный стук — не реагирует на клавиши и стол"
-            case .medium: "Уверенный стук по корпусу или столу"
-            case .high: "Ловит и лёгкие стуки — может сработать от резкого нажатия"
+            case .light: String(localized: "Только сильный стук — не реагирует на клавиши и стол")
+            case .medium: String(localized: "Уверенный стук по корпусу или столу")
+            case .high: String(localized: "Ловит и лёгкие стуки — может сработать от резкого нажатия")
             }
         }
         /// Порог, g. Замер на MacBook Air M4: стук по корпусу 0,65–0,97 g, эхо 0,08–0,13 g, фон и печать до 0,07 g;
@@ -341,7 +341,7 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         }
     }
 
-    static func word(_ n: Int) -> String { n == 1 ? "Стук" : n == 2 ? "Два стука" : "Три стука" }
+    static func word(_ n: Int) -> String { n == 1 ? String(localized: "Стук") : n == 2 ? String(localized: "Два стука") : String(localized: "Три стука") }
 
     // MARK: Действия
 
@@ -355,10 +355,10 @@ nonisolated final class KnockDetector: @unchecked Sendable {
     /// Музыка — свои, остальное — быстрые действия включённых модулей.
     static var actions: [Action] {
         var list: [Action] = [
-            Action(id: "media.playPause", title: "Пауза / воспроизведение", symbol: "playpause.fill") { mediaKey(16) },
-            Action(id: "media.next", title: "Следующий трек", symbol: "forward.fill") { mediaKey(17) },
-            Action(id: "media.previous", title: "Предыдущий трек", symbol: "backward.fill") { mediaKey(18) },
-            Action(id: "media.mute", title: "Выключить звук", symbol: "speaker.slash.fill") { mediaKey(7) },
+            Action(id: "media.playPause", title: String(localized: "Пауза / воспроизведение"), symbol: "playpause.fill") { mediaKey(16) },
+            Action(id: "media.next", title: String(localized: "Следующий трек"), symbol: "forward.fill") { mediaKey(17) },
+            Action(id: "media.previous", title: String(localized: "Предыдущий трек"), symbol: "backward.fill") { mediaKey(18) },
+            Action(id: "media.mute", title: String(localized: "Выключить звук"), symbol: "speaker.slash.fill") { mediaKey(7) },
         ]
         if let reg = ModuleRegistry.shared {
             for m in reg.modules where m.descriptor.id != "input" && reg.isEnabled(m.descriptor.id) {
@@ -391,11 +391,11 @@ struct KnockSettings: View {
     var body: some View {
         let tint = ModuleColor.input.color
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Стуки по корпусу")
+            SectionLabel(String(localized: "Стуки по корпусу"))
             Card {
-                Row("Стуки по корпусу", subtitle: Knocks.available
-                    ? "Постучи по корпусу или столу рядом — Mac почувствует датчиком движения"
-                    : "На этом Mac датчика движения нет") {
+                Row(String(localized: "Стуки по корпусу"), subtitle: Knocks.available
+                    ? String(localized: "Постучи по корпусу или столу рядом — Mac почувствует датчиком движения")
+                    : String(localized: "На этом Mac датчика движения нет")) {
                     IconTile("hand.tap", color: tint, size: 24)
                 } trailing: {
                     Toggle("", isOn: $on).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
@@ -415,7 +415,7 @@ struct KnockSettings: View {
                             .pickerStyle(.menu).labelsHidden().fixedSize()
                         }
                     }
-                    Row("Чувствительность", subtitle: level.about + ". Шкала ниже — как сильно сейчас дрожит Mac; стук должен заходить за черту") {
+                    Row(String(localized: "Чувствительность"), subtitle: String(localized: "\(level.about). Шкала ниже — как сильно сейчас дрожит Mac; стук должен заходить за черту")) {
                         IconTile("waveform.path", color: tint, size: 24)
                     } trailing: {
                         Picker("", selection: $level) {
@@ -426,7 +426,7 @@ struct KnockSettings: View {
                     }
                     KnockMeter(knocks: knocks, threshold: level.threshold, tint: tint)
                         .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
-                    Row("Показывать, что сработало", subtitle: "Короткая подпись в острове: «Следующий трек»") {
+                    Row(String(localized: "Показывать, что сработало"), subtitle: String(localized: "Короткая подпись в острове: «Следующий трек»")) {
                         IconTile("text.bubble", color: tint, size: 24)
                     } trailing: {
                         Toggle("", isOn: $toast).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
@@ -459,7 +459,7 @@ struct KnockMeter: View {
                 }
             }
             .frame(height: 8)
-            Text(fresh ? "\(Knocks.word(knocks.lastGesture!.count))!" : "Постучи")
+            Text(fresh ? "\(Knocks.word(knocks.lastGesture!.count))!" : String(localized: "Постучи"))
                 .font(Typo.caption.weight(.semibold))
                 .foregroundStyle(fresh ? tint : Palette.textSecondary)
                 .frame(width: 90, alignment: .trailing)

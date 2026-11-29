@@ -22,9 +22,9 @@ nonisolated enum LegacyImport {
         case notFound, noAccess, unknownFormat(String)
         var errorDescription: String? {
             switch self {
-            case .notFound: "Не нашёл историю прежнего менеджера буфера"
-            case .noAccess: "Нет доступа к данным другого приложения. Разреши его в Настройках → Конфиденциальность"
-            case .unknownFormat(let d): "Формат истории не распознан: \(d)"
+            case .notFound: String(localized: "Не нашёл историю прежнего менеджера буфера")
+            case .noAccess: String(localized: "Нет доступа к данным другого приложения. Разреши его в Настройках → Конфиденциальность")
+            case .unknownFormat(let d): String(localized: "Формат истории не распознан: \(d)")
             }
         }
     }
@@ -65,7 +65,8 @@ nonisolated enum LegacyImport {
         return try db.read { db in
             let tables = try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE type='table'")
             guard tables.contains("ZHISTORYITEM"), tables.contains("ZHISTORYITEMCONTENT") else {
-                throw Failure.unknownFormat("таблицы: \(tables.joined(separator: ", "))")
+                let list = tables.joined(separator: ", ")
+                throw Failure.unknownFormat(String(localized: "таблицы: \(list)"))
             }
             let itemCols = Set(try GRDB.Row.fetchAll(db, sql: "PRAGMA table_info(ZHISTORYITEM)").map { $0["name"] as String })
             let contentCols = Set(try GRDB.Row.fetchAll(db, sql: "PRAGMA table_info(ZHISTORYITEMCONTENT)").map { $0["name"] as String })
@@ -131,7 +132,7 @@ extension ClipboardStore {
             let rep = NSBitmapImageRep(data: img.data)
             let png = img.type == pt.png.rawValue ? img.data : (rep?.representation(using: .png, properties: [:]) ?? img.data)
             let size = rep.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }
-            return (size.map { "Картинка \(Int($0.width))×\(Int($0.height))" } ?? "Картинка", .image, [ClipContent(type: pt.png.rawValue, data: png)], size)
+            return (size.map { String(localized: "Картинка \(Int($0.width))×\(Int($0.height))") } ?? String(localized: "Картинка"), .image, [ClipContent(type: pt.png.rawValue, data: png)], size)
         }
         return ("", .text, [], nil)
     }

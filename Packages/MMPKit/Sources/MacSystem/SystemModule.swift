@@ -7,8 +7,8 @@ import os
 /// В главном меню — карточка с графиками, в острове — вкладка «Система» и чашка у челки, пока Mac не спит.
 public final class SystemModule: Module {
     public let descriptor = ModuleDescriptor(
-        id: "system", name: "Система",
-        summary: "«Не спать» и мониторинг: процессор, память, сеть, батарея",
+        id: "system", name: String(localized: "Система"),
+        summary: String(localized: "«Не спать» и мониторинг: процессор, память, сеть, батарея"),
         symbol: "gauge.with.dots.needle.67percent", color: .system)
 
     let metrics = Metrics()
@@ -22,7 +22,7 @@ public final class SystemModule: Module {
     public init() {}
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "system.awake", title: "Не спать", symbol: "cup.and.saucer.fill", color: .system) { [weak self] in
+        [QuickAction(id: "system.awake", title: String(localized: "Не спать"), symbol: "cup.and.saucer.fill", color: .system) { [weak self] in
             self?.awake.toggle()
         }]
     }
@@ -41,10 +41,11 @@ public final class SystemModule: Module {
         toggles.refresh()
         running = true
         let m = metrics, a = awake
-        IslandExtras.shared.addTab(IslandExtras.Tab(id: "system", symbol: "gauge.with.dots.needle.67percent", title: "Система", height: 112) {
+        IslandExtras.shared.addTab(IslandExtras.Tab(id: "system", symbol: "gauge.with.dots.needle.67percent", title: String(localized: "Система"), height: 112) {
             AnyView(SystemIslandTab(metrics: m, awake: a))
         })
         SystemWidgets.register(metrics: metrics, awake: awake, toggles: toggles)
+        SaverConfig.syncLanguage()
         return .running
     }
 
@@ -125,17 +126,17 @@ struct SystemSettings: View {
     var body: some View {
         let tint = ModuleColor.system.color
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Не спать")
+            SectionLabel(String(localized: "Не спать"))
             Card {
-                Row("Плитка «Не спать» включает", subtitle: "Остальные режимы — в карточке «Система» в главном меню") {
+                Row(String(localized: "Плитка «Не спать» включает"), subtitle: String(localized: "Остальные режимы — в карточке «Система» в главном меню")) {
                     IconTile("cup.and.saucer.fill", color: tint, size: 24)
                 } trailing: {
                     Picker("", selection: $minutes) {
-                        ForEach(KeepAwake.durations, id: \.1) { title, m in Text(m == 0 ? "Пока не выключу" : "На \(title)").tag(m) }
+                        ForEach(KeepAwake.durations, id: \.1) { title, m in Text(m == 0 ? String(localized: "Пока не выключу") : String(localized: "На \(title)")).tag(m) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
-                Row("Экран тоже не гаснет", subtitle: "И не включается заставка, поэтому экран не блокируется. Иначе не засыпает только система, а экран гаснет как обычно") {
+                Row(String(localized: "Экран тоже не гаснет"), subtitle: String(localized: "И не включается заставка, поэтому экран не блокируется. Иначе не засыпает только система, а экран гаснет как обычно")) {
                     IconTile("display", color: tint, size: 24)
                 } trailing: {
                     Toggle("", isOn: Binding(get: { awake.screen }, set: { awake.screen = $0 }))
@@ -143,18 +144,18 @@ struct SystemSettings: View {
                 }
             }
             SaverSettings()
-            SectionLabel("Сон").padding(.top, Spacing.m)
+            SectionLabel(String(localized: "Сон")).padding(.top, Spacing.m)
             Card {
-                Row("Выключать Bluetooth во сне", subtitle: "Mac заснул — Bluetooth выключен, проснулся — снова включён. Будить Mac Bluetooth-клавиатурой или мышью тогда не выйдет") {
+                Row(String(localized: "Выключать Bluetooth во сне"), subtitle: String(localized: "Mac заснул — Bluetooth выключен, проснулся — снова включён. Будить Mac Bluetooth-клавиатурой или мышью тогда не выйдет")) {
                     IconTile("moon.zzz", color: tint, size: 24)
                 } trailing: {
                     Toggle("", isOn: $btSleep).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                         .onChange(of: btSleep) { _, on in if on { Task { await BluetoothAccess.request() } } }
                 }
             }
-            SectionLabel("Менюбар").padding(.top, Spacing.m)
+            SectionLabel(String(localized: "Менюбар")).padding(.top, Spacing.m)
             Card {
-                Row("Значки в менюбаре", subtitle: "Какие приложения показывают значки — выбирается в настройках macOS") {
+                Row(String(localized: "Значки в менюбаре"), subtitle: String(localized: "Какие приложения показывают значки — выбирается в настройках macOS")) {
                     IconTile("menubar.rectangle", color: tint, size: 24)
                 } trailing: {
                     Button("Открыть") {
@@ -163,7 +164,7 @@ struct SystemSettings: View {
                     .buttonStyle(.secondary)
                 }
             }
-            SectionLabel("Быстрые тумблеры в главном меню").padding(.top, Spacing.m)
+            SectionLabel(String(localized: "Быстрые тумблеры в главном меню")).padding(.top, Spacing.m)
             Card {
                 ForEach(QuickToggles.Kind.allCases) { k in
                     Row(k.longTitle) { IconTile(k.symbol, color: tint, size: 24) } trailing: {

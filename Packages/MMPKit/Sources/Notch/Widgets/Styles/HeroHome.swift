@@ -117,7 +117,7 @@ struct HeroHome: View {
         let on = pinned
         let tint = heroTint(heroID)
         let room = chipRoom()
-        let full = on ? "Закреплено" : "Авто"
+        let full = on ? String(localized: "Закреплено") : String(localized: "Авто")
         let fullW = 7 + 11 + 4 + Self.textWidth(full, 11) + 9
         let showText = fullW <= room
         return Button {
@@ -142,7 +142,7 @@ struct HeroHome: View {
             .animation(.easeInOut(duration: 0.8), value: tint)
         }
         .buttonStyle(IslandPressStyle())
-        .help(on ? "Герой закреплён. Щёлкни — снова выбирать самому" : "Герой выбирается сам. Щёлкни — закрепить этого")
+        .help(on ? String(localized: "Герой закреплён. Щёлкни — снова выбирать самому") : String(localized: "Герой выбирается сам. Щёлкни — закрепить этого"))
         .animation(Springs.control, value: on)
     }
 
@@ -312,7 +312,7 @@ struct HeroHome: View {
             Image(systemName: dropArmed ? "pin.fill" : "pin")
                 .font(.system(size: 20, weight: .semibold)).foregroundStyle(Palette.textPrimary)
                 .contentTransition(.symbolEffect(.replace))
-            Text(dropArmed ? "Отпусти — станет героем" : "Перетащи пилюлю сюда — закрепить героем")
+            Text(dropArmed ? String(localized: "Отпусти — станет героем") : String(localized: "Перетащи пилюлю сюда — закрепить героем"))
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.textPrimary)
             Text("Порядок в ленте — это важность: выше — важнее")
                 .font(.system(size: 11)).foregroundStyle(Palette.textSecondary)
@@ -653,7 +653,8 @@ private struct HeroHomePill: View {
     /// «через 25 мин» → «25 мин»; длинное — обрезать.
     private func short(_ v: String) -> String {
         var s = v
-        if s.hasPrefix("через ") { s.removeFirst(6) }
+        let pre = String(localized: "через ", comment: "prefix of «через 25 мин», cut off in short labels")
+        if s.hasPrefix(pre) { s.removeFirst(pre.count) }
         return s.count > 14 ? String(s.prefix(13)) + "…" : s
     }
 }
@@ -717,46 +718,46 @@ private struct HeroHomePane: View {
     private func reason(_ now: Date, _ g: WidgetGlance?) -> String {
         switch BuiltinWidget(rawValue: id) {
         case .player?:
-            guard let i = model.player?.info else { return "МУЗЫКА" }
-            return i.playing ? "СЕЙЧАС ИГРАЕТ" : "НА ПАУЗЕ"
+            guard let i = model.player?.info else { return String(localized: "МУЗЫКА") }
+            return i.playing ? String(localized: "СЕЙЧАС ИГРАЕТ") : String(localized: "НА ПАУЗЕ")
         case .calendar?:
-            guard let e = nextEvent(now) else { return "ВСТРЕЧ НЕТ" }
-            if e.isNow(now) { return "ИДЁТ СЕЙЧАС" }
+            guard let e = nextEvent(now) else { return String(localized: "ВСТРЕЧ НЕТ") }
+            if e.isNow(now) { return String(localized: "ИДЁТ СЕЙЧАС") }
             let m = Int(e.start.timeIntervalSince(now) / 60)
-            if m < 60 { return "ЧЕРЕЗ \(max(m, 1)) МИН" }
+            if m < 60 { return String(localized: "ЧЕРЕЗ \(max(m, 1)) МИН") }
             let t = e.start.formatted(date: .omitted, time: .shortened)
-            return Calendar.current.isDate(e.start, inSameDayAs: now) ? "СЕГОДНЯ В \(t)" : "ЗАВТРА В \(t)"
+            return Calendar.current.isDate(e.start, inSameDayAs: now) ? String(localized: "СЕГОДНЯ В \(t)") : String(localized: "ЗАВТРА В \(t)")
         case .timer?:
-            guard let t = model.timer else { return "ТАЙМЕР" }
+            guard let t = model.timer else { return String(localized: "ТАЙМЕР") }
             switch t.state {
-            case .finished: return "ВРЕМЯ ВЫШЛО"
-            case .paused: return "ПАУЗА"
-            case .idle: return "ТАЙМЕР"
-            case .running: return t.mode == .pomodoro ? "ИДЁТ · \(t.phase.title.uppercased())" : "ТАЙМЕР ИДЁТ"
+            case .finished: return String(localized: "ВРЕМЯ ВЫШЛО")
+            case .paused: return String(localized: "ПАУЗА")
+            case .idle: return String(localized: "ТАЙМЕР")
+            case .running: return t.mode == .pomodoro ? String(localized: "ИДЁТ · \(t.phase.title.uppercased())") : String(localized: "ТАЙМЕР ИДЁТ")
             }
         case .weather?:
-            guard let d = model.hub?.weather.data else { return "ПОГОДА" }
+            guard let d = model.hub?.weather.data else { return String(localized: "ПОГОДА") }
             if let h = rainHour(d, now) {
-                if h.time.timeIntervalSince(now) < 3600 { return "\(Sky(code: h.code).title.uppercased()) СКОРО" }
-                return "\(Sky(code: h.code).title.uppercased()) В \(hourText(h.time, d.timeZone))"
+                if h.time.timeIntervalSince(now) < 3600 { return String(localized: "\(Sky(code: h.code).title.uppercased()) СКОРО") }
+                return String(localized: "\(Sky(code: h.code).title.uppercased()) В \(hourText(h.time, d.timeZone))")
             }
-            return "ПОГОДА СЕЙЧАС"
+            return String(localized: "ПОГОДА СЕЙЧАС")
         case .sun?:
-            guard let today = model.hub?.weather.data?.days.first else { return "СОЛНЦЕ И ЛУНА" }
-            if now < today.sunrise { return "ДО ВОСХОДА " + SunMoonWidget.span(today.sunrise.timeIntervalSince(now)).uppercased() }
-            if now < today.sunset { return "ДО ЗАКАТА " + SunMoonWidget.span(today.sunset.timeIntervalSince(now)).uppercased() }
-            return "ЛУНА СЕГОДНЯ"
+            guard let today = model.hub?.weather.data?.days.first else { return String(localized: "СОЛНЦЕ И ЛУНА") }
+            if now < today.sunrise { return String(localized: "ДО ВОСХОДА \(SunMoonWidget.span(today.sunrise.timeIntervalSince(now)).uppercased())") }
+            if now < today.sunset { return String(localized: "ДО ЗАКАТА \(SunMoonWidget.span(today.sunset.timeIntervalSince(now)).uppercased())") }
+            return String(localized: "ЛУНА СЕГОДНЯ")
         case .agents?:
-            guard let s = model.agents?.headline else { return "АГЕНТЫ" }
+            guard let s = model.agents?.headline else { return String(localized: "АГЕНТЫ") }
             switch s.state {
-            case .waiting: return "АГЕНТ ЖДЁТ"
-            case .working: return "АГЕНТ РАБОТАЕТ"
-            case .done: return "АГЕНТ ЗАКОНЧИЛ"
+            case .waiting: return String(localized: "АГЕНТ ЖДЁТ")
+            case .working: return String(localized: "АГЕНТ РАБОТАЕТ")
+            case .done: return String(localized: "АГЕНТ ЗАКОНЧИЛ")
             }
-        case .shelf?: return "НА ПОЛКЕ"
-        case .note?: return "ЗАМЕТКА"
-        case .clocks?: return "ЧАСЫ МИРА"
-        case .rates?: return "КУРС ДНЯ"
+        case .shelf?: return String(localized: "НА ПОЛКЕ")
+        case .note?: return String(localized: "ЗАМЕТКА")
+        case .clocks?: return String(localized: "ЧАСЫ МИРА")
+        case .rates?: return String(localized: "КУРС ДНЯ")
         case nil: return (g?.title ?? "").uppercased()
         }
     }
@@ -765,21 +766,21 @@ private struct HeroHomePane: View {
 
     private func title(_ now: Date, _ g: WidgetGlance?) -> String {
         switch BuiltinWidget(rawValue: id) {
-        case .player?: return model.player?.info?.title ?? "Ничего не играет"
-        case .calendar?: return nextEvent(now)?.title ?? "Свободный день"
+        case .player?: return model.player?.info?.title ?? String(localized: "Ничего не играет")
+        case .calendar?: return nextEvent(now)?.title ?? String(localized: "Свободный день")
         case .timer?:
-            guard let t = model.timer else { return "Таймер" }
-            return t.mode == .pomodoro ? "Помодоро · \(t.phase.title)" : "Таймер"
+            guard let t = model.timer else { return String(localized: "Таймер") }
+            return t.mode == .pomodoro ? String(localized: "Помодоро · \(t.phase.title)") : String(localized: "Таймер")
         case .weather?:
-            guard let d = model.hub?.weather.data else { return "Загружается…" }
+            guard let d = model.hub?.weather.data else { return String(localized: "Загружается…") }
             return Sky(code: d.code).title
         case .clocks?:
-            return WorldClocks.zones.first.map(WorldClocks.name) ?? "Нет городов"
+            return WorldClocks.zones.first.map(WorldClocks.name) ?? String(localized: "Нет городов")
         case .rates?:
-            guard let g, g.glance.value != "—" else { return "Загружается…" }
+            guard let g, g.glance.value != "—" else { return String(localized: "Загружается…") }
             return g.glance.value + " " + RatesService.base
         case .agents?:
-            guard let s = model.agents?.headline else { return "Агенты отдыхают" }
+            guard let s = model.agents?.headline else { return String(localized: "Агенты отдыхают") }
             return s.name + " · " + s.project
         default: return g?.glance.value ?? ""
         }
@@ -790,22 +791,22 @@ private struct HeroHomePane: View {
         case .player?: return model.player?.info?.artist
         case .calendar?:
             guard let e = nextEvent(now) else {
-                return now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "ru_RU")))
+                return now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLocale.current))
             }
             let span = e.start.formatted(date: .omitted, time: .shortened) + "–" + e.end.formatted(date: .omitted, time: .shortened)
             return [span, e.location].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         case .timer?:
             guard let t = model.timer else { return nil }
             switch t.state {
-            case .running(let end): return "Закончится в " + end.formatted(date: .omitted, time: .shortened)
-            case .paused: return "Стоит на паузе"
-            case .finished: return "Можно отдохнуть"
-            case .idle: return "Готов к старту"
+            case .running(let end): return String(localized: "Закончится в \(end.formatted(date: .omitted, time: .shortened))")
+            case .paused: return String(localized: "Стоит на паузе")
+            case .finished: return String(localized: "Можно отдохнуть")
+            case .idle: return String(localized: "Готов к старту")
             }
         case .weather?:
             guard let d = model.hub?.weather.data else { return nil }
             let place = model.hub?.weather.place?.name
-            return [place, "ощущается как \(Int(d.feels.rounded()))°"].compactMap { $0 }.joined(separator: " · ")
+            return [place, String(localized: "ощущается как \(Int(d.feels.rounded()))°")].compactMap { $0 }.joined(separator: " · ")
         case .clocks?:
             guard let z = WorldClocks.zones.first, let tz = TimeZone(identifier: z) else { return nil }
             return WorldClocks.offset(tz, at: now)
@@ -896,7 +897,7 @@ private struct HeroHomePane: View {
                         .contentTransition(.numericText(countsDown: true))
                     Text("мин").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
                 } else {
-                    Text(now.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "ru_RU"))).uppercased())
+                    Text(now.formatted(.dateTime.weekday(.abbreviated).locale(AppLocale.current)).uppercased())
                         .font(.system(size: 11, weight: .bold)).foregroundStyle(tint)
                     Text(now.formatted(.dateTime.day())).font(.system(size: 32, weight: .semibold, design: .rounded))
                 }
@@ -916,7 +917,7 @@ private struct HeroHomePane: View {
                     .contentTransition(.numericText(countsDown: true))
                     .minimumScaleFactor(0.6).lineLimit(1)
                 if let t, active, t.state != .finished {
-                    Text("из " + IslandTimer.format(t.duration)).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
+                    Text("из \(IslandTimer.format(t.duration))").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
                 }
             }
             .foregroundStyle(Palette.textPrimary)
@@ -996,19 +997,19 @@ private struct HeroHomePane: View {
         case .weather?: hourly(now)
         case .sun?:
             if let today = model.hub?.weather.data?.days.first {
-                HeroHomeChips(items: [("Восход", today.sunrise.formatted(date: .omitted, time: .shortened)),
-                                      ("Закат", today.sunset.formatted(date: .omitted, time: .shortened)),
-                                      ("Луна", "\(Int((Moon.illumination(Moon.age(now)) * 100).rounded()))%")], tint: tint)
+                HeroHomeChips(items: [(String(localized: "Восход"), today.sunrise.formatted(date: .omitted, time: .shortened)),
+                                      (String(localized: "Закат"), today.sunset.formatted(date: .omitted, time: .shortened)),
+                                      (String(localized: "Луна"), "\(Int((Moon.illumination(Moon.age(now)) * 100).rounded()))%")], tint: tint)
             }
         case .clocks?: zones(now)
         case .rates?: rates
         case .shelf?:
-            capsuleButton("Открыть полку", symbol: "tray.full.fill") { model.openWidget(id, anchor: .leading) }
+            capsuleButton(String(localized: "Открыть полку"), symbol: "tray.full.fill") { model.openWidget(id, anchor: .leading) }
                 .padding(.top, 6)
         case .agents?:
             if let s = model.agents?.headline, let b = s.appBundle,
                let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: b) {
-                capsuleButton("Перейти", symbol: "arrow.up.forward.app", fill: s.agent.tint) {
+                capsuleButton(String(localized: "Перейти"), symbol: "arrow.up.forward.app", fill: s.agent.tint) {
                     NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
                 }
                 .padding(.top, 6)
@@ -1047,9 +1048,9 @@ private struct HeroHomePane: View {
         if let e = nextEvent(now) {
             HStack(spacing: 8) {
                 if let url = e.joinURL {
-                    capsuleButton("Подключиться", symbol: "video.fill", fill: tint) { NSWorkspace.shared.open(url) }
+                    capsuleButton(String(localized: "Подключиться"), symbol: "video.fill", fill: tint) { NSWorkspace.shared.open(url) }
                 }
-                capsuleButton("Календарь", symbol: "calendar") { model.openWidget(id, anchor: .leading) }
+                capsuleButton(String(localized: "Календарь"), symbol: "calendar") { model.openWidget(id, anchor: .leading) }
             }
             .padding(.top, 6)
         } else if model.calendar?.access == .denied {
@@ -1063,15 +1064,15 @@ private struct HeroHomePane: View {
                 switch t.state {
                 case .idle:
                     ForEach([5, 15, 25], id: \.self) { m in
-                        capsuleButton("\(m) мин", symbol: nil) { t.start(TimeInterval(m * 60)) }
+                        capsuleButton(String(localized: "\(m) мин"), symbol: nil) { t.start(TimeInterval(m * 60)) }
                     }
                 case .finished:
-                    capsuleButton("+1 мин", symbol: "plus") { t.add(60) }
-                    capsuleButton("Готово", symbol: "checkmark", fill: tint) { t.acknowledge() }
+                    capsuleButton(String(localized: "+1 мин"), symbol: "plus") { t.add(60) }
+                    capsuleButton(String(localized: "Готово"), symbol: "checkmark", fill: tint) { t.acknowledge() }
                 case .running, .paused:
                     let running: Bool = { if case .running = t.state { return true } else { return false } }()
                     roundButton(running ? "pause.fill" : "play.fill", main: true) { t.toggle() }
-                    capsuleButton("+1 мин", symbol: nil) { t.add(60) }
+                    capsuleButton(String(localized: "+1 мин"), symbol: nil) { t.add(60) }
                     roundButton("stop.fill") { t.stop() }
                 }
             }

@@ -60,13 +60,13 @@ nonisolated enum Simulators {
                 guard !available || size >= 50 * 1_000_000 else { continue }
                 let reason: String
                 if !available {
-                    reason = "Его среда удалена — запустить его уже нельзя"
+                    reason = String(localized: "Его среда удалена — запустить его уже нельзя")
                 } else if let used = date(d.lastUsedAt ?? d.lastBootedAt) {
-                    reason = "Запускался \(FileScan.relative(used)) · удалится насовсем"
+                    reason = String(localized: "Запускался \(FileScan.relative(used)) · удалится насовсем")
                 } else {
-                    reason = "Ни разу не запускался · удалится насовсем"
+                    reason = String(localized: "Ни разу не запускался · удалится насовсем")
                 }
-                var item = CleanItem(category: .dev, title: "Симулятор: \(d.name) · \(runtimeName(runtime))", reason: reason,
+                var item = CleanItem(category: .dev, title: String(localized: "Симулятор: \(d.name) · \(runtimeName(runtime))"), reason: reason,
                                      safety: .review, urls: [dir], size: size)
                 item.action = .simDevice(d.udid)
                 out.append(item)
@@ -75,8 +75,10 @@ nonisolated enum Simulators {
         for r in runtimes(tool) where r.deletable == true && r.kind == "Disk Image" && (r.sizeBytes ?? 0) > 0 {
             let users = all[r.runtimeIdentifier ?? ""]?.count ?? 0
             let name = "\(platformName(r.platformIdentifier)) \(r.version ?? "")"
-            let tail = users > 0 ? "\(users) симулятор(ов) на ней станут недоступны" : "Скачается заново в настройках Xcode"
-            var item = CleanItem(category: .dev, title: "Среда симуляторов: \(name)", reason: "\(tail) · удалится насовсем",
+            let reason = users > 0
+                ? String(localized: "\(users) симулятор(ов) на ней станут недоступны · удалится насовсем", comment: "plural")
+                : String(localized: "Скачается заново в настройках Xcode · удалится насовсем")
+            var item = CleanItem(category: .dev, title: String(localized: "Среда симуляторов: \(name)"), reason: reason,
                                  safety: .review, urls: [], size: r.sizeBytes ?? 0, key: "runtime:" + r.identifier)
             item.action = .simRuntime(r.identifier)
             out.append(item)
@@ -86,7 +88,7 @@ nonisolated enum Simulators {
 
     /// Удалить. Успех — только если его больше нет в списке simctl (код выхода не в счёт).
     static func delete(_ items: [CleanItem]) -> (deleted: [CleanItem], failed: [(String, String)]) {
-        guard let tool else { return ([], items.map { ($0.title, "Нет Xcode") }) }
+        guard let tool else { return ([], items.map { ($0.title, String(localized: "Нет Xcode")) }) }
         var deleted: [CleanItem] = []
         var failed: [(String, String)] = []
         for item in items {
@@ -95,10 +97,10 @@ nonisolated enum Simulators {
                 // Включили, пока шёл поиск, — не трогаем.
                 let now = devices(tool).values.flatMap { $0 }.first { $0.udid == udid }
                 guard let now else { deleted.append(item); continue }
-                guard now.state == "Shutdown" else { failed.append((item.title, "Симулятор запущен")); continue }
+                guard now.state == "Shutdown" else { failed.append((item.title, String(localized: "Симулятор запущен"))); continue }
                 _ = Proc.run(tool, ["delete", udid], timeout: 60)
                 let still = devices(tool).values.flatMap { $0 }.contains { $0.udid == udid }
-                if still { failed.append((item.title, "simctl не удалил")) } else { deleted.append(item) }
+                if still { failed.append((item.title, String(localized: "simctl не удалил"))) } else { deleted.append(item) }
             case let .simRuntime(id):
                 _ = Proc.run(tool, ["runtime", "delete", id], timeout: 60)
                 // Команда возвращается сразу — ждём, пока среда пропадёт из списка (до минуты).
@@ -107,7 +109,7 @@ nonisolated enum Simulators {
                     if !runtimes(tool).contains(where: { $0.identifier == id }) { gone = true; break }
                     Thread.sleep(forTimeInterval: 1)
                 }
-                if gone { deleted.append(item) } else { failed.append((item.title, "Среда всё ещё на месте")) }
+                if gone { deleted.append(item) } else { failed.append((item.title, String(localized: "Среда всё ещё на месте"))) }
             case .trash:
                 continue
             }
@@ -129,7 +131,7 @@ nonisolated enum Simulators {
         case "com.apple.platform.watchsimulator": "watchOS"
         case "com.apple.platform.appletvsimulator": "tvOS"
         case "com.apple.platform.xrsimulator": "visionOS"
-        default: "Симулятор"
+        default: String(localized: "Симулятор")
         }
     }
 

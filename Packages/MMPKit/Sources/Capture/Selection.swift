@@ -8,8 +8,8 @@ enum SelectionStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .frozen: "Замороженный экран"
-        case .live: "Живой экран"
+        case .frozen: String(localized: "Замороженный экран")
+        case .live: String(localized: "Живой экран")
         }
     }
 }

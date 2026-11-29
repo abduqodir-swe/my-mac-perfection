@@ -28,11 +28,11 @@ enum Ink: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .red: "Красный"
-        case .yellow: "Жёлтый"
-        case .green: "Зелёный"
-        case .blue: "Синий"
-        case .black: "Чёрный"
+        case .red: String(localized: "Красный")
+        case .yellow: String(localized: "Жёлтый")
+        case .green: String(localized: "Зелёный")
+        case .blue: String(localized: "Синий")
+        case .black: String(localized: "Чёрный")
         }
     }
 }
@@ -44,7 +44,7 @@ enum Weight: Int, CaseIterable, Identifiable {
     var line: CGFloat { [3, 5, 8][rawValue - 1] }
     var font: CGFloat { [14, 18, 26][rawValue - 1] }
     var step: CGFloat { [22, 28, 38][rawValue - 1] }
-    var title: String { ["Тонко", "Средне", "Толсто"][rawValue - 1] }
+    var title: String { [String(localized: "Тонко"), String(localized: "Средне"), String(localized: "Толсто")][rawValue - 1] }
 }
 
 enum Tool: String, CaseIterable, Identifiable {
@@ -66,14 +66,14 @@ enum Tool: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .select: "Выбор"
-        case .arrow: "Стрелка"
-        case .rect: "Рамка"
-        case .text: "Текст"
-        case .blur: "Размытие"
-        case .step: "Шаг"
-        case .marker: "Маркер"
-        case .crop: "Обрезка"
+        case .select: String(localized: "Выбор")
+        case .arrow: String(localized: "Стрелка")
+        case .rect: String(localized: "Рамка")
+        case .text: String(localized: "Текст")
+        case .blur: String(localized: "Размытие")
+        case .step: String(localized: "Шаг")
+        case .marker: String(localized: "Маркер")
+        case .crop: String(localized: "Обрезка")
         }
     }
 

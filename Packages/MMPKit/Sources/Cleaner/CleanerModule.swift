@@ -7,8 +7,8 @@ import os
 /// Позже здесь же деинсталлятор и обновления приложений.
 public final class CleanerModule: Module {
     public let descriptor = ModuleDescriptor(
-        id: "cleaner", name: "Приложения",
-        summary: "Очистка места: dev-мусор, кеши — только в Корзину, с отменой",
+        id: "cleaner", name: String(localized: "Приложения"),
+        summary: String(localized: "Очистка места: dev-мусор, кеши — только в Корзину, с отменой"),
         symbol: "bubbles.and.sparkles", color: .cleaner)
 
     private var log = Logger(subsystem: "cleaner", category: "cleaner")
@@ -23,7 +23,7 @@ public final class CleanerModule: Module {
     public init() {}
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "cleaner.open", title: "Очистка", symbol: "bubbles.and.sparkles", color: .cleaner) { [weak self] in
+        [QuickAction(id: "cleaner.open", title: String(localized: "Очистка"), symbol: "bubbles.and.sparkles", color: .cleaner) { [weak self] in
             self?.open()
         }]
     }
@@ -71,8 +71,8 @@ public final class CleanerModule: Module {
             }
             let action = { [weak self] in self?.cleanup(found, k) ?? () }
             self.lastOffer = action
-            Offers.shared.show(OfferMessage(title: "\(k.app.name) удалено", subtitle: "Осталось хвостов: \(Bytes.text(size))",
-                                            image: k.icon, tint: ModuleColor.cleaner.color, actionTitle: "Дочистить", seconds: 14,
+            Offers.shared.show(OfferMessage(title: String(localized: "\(k.app.name) удалено"), subtitle: String(localized: "Осталось хвостов: \(Bytes.text(size))"),
+                                            image: k.icon, tint: ModuleColor.cleaner.color, actionTitle: String(localized: "Дочистить"), seconds: 14,
                                             action: action))
             self.log.notice("clean: предложено дочистить \(found.count), \(Bytes.text(size), privacy: .public)")
         }
@@ -90,8 +90,8 @@ public final class CleanerModule: Module {
             }
             self.window.model.journal.add(CleanRecord(date: Date(), entries: out.trash.moved, undone: false))
             self.window.model.refreshUndo()
-            Toasts.shared.show("Убрано в Корзину \(Bytes.text(out.trash.freed))", symbol: "trash.fill", tint: ModuleColor.cleaner.color,
-                               wings: ToastWings("Убрано", Bytes.text(out.trash.freed)))
+            Toasts.shared.show(String(localized: "Убрано в Корзину \(Bytes.text(out.trash.freed))"), symbol: "trash.fill", tint: ModuleColor.cleaner.color,
+                               wings: ToastWings(String(localized: "Убрано"), Bytes.text(out.trash.freed)))
             self.log.notice("clean: дочищено \(out.trash.moved.count), ошибок \(out.trash.failed.count)")
         }
     }
@@ -510,21 +510,21 @@ struct CleanerSettings: View {
     var body: some View {
         let tint = ModuleColor.cleaner.color
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Очистка")
+            SectionLabel(String(localized: "Очистка"))
             Card {
-                Row("Очистка места", subtitle: "Dev-мусор и кеши. Всё уходит в Корзину, прошлую очистку можно отменить") {
+                Row(String(localized: "Очистка места"), subtitle: String(localized: "Dev-мусор и кеши. Всё уходит в Корзину, прошлую очистку можно отменить")) {
                     IconTile("bubbles.and.sparkles", color: tint, size: 24)
                 } trailing: {
                     Button("Открыть") { open() }.buttonStyle(.secondary)
                 }
-                Row("Дочищать удалённые приложения", subtitle: "Выкинул приложение в Корзину сам — остров предложит убрать его хвосты") {
+                Row(String(localized: "Дочищать удалённые приложения"), subtitle: String(localized: "Выкинул приложение в Корзину сам — остров предложит убрать его хвосты")) {
                     IconTile("trash", color: tint, size: 24)
                 } trailing: {
                     Toggle("", isOn: $watching).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                         .onChange(of: watching) { _, on in watch(on) }
                 }
                 if hidden > 0 {
-                    Row("Скрытые строки", subtitle: "Их больше не показывает поиск: \(hidden)") {
+                    Row(String(localized: "Скрытые строки"), subtitle: String(localized: "Их больше не показывает поиск: \(hidden)")) {
                         IconTile("eye.slash", color: tint, size: 24)
                     } trailing: {
                         Button("Вернуть все") { CleanerModel.excluded = []; hidden = 0 }.buttonStyle(.secondary)

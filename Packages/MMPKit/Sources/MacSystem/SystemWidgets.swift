@@ -6,22 +6,22 @@ enum SystemWidgets {
     static func register(metrics: Metrics, awake: KeepAwake, toggles: QuickToggles) {
         let tint = ModuleColor.system.color
         let x = IslandExtras.shared
-        x.addWidget(.init(id: "system.metrics", symbol: "gauge.with.dots.needle.67percent", title: "Процессор и память", tint: tint, tab: "system",
+        x.addWidget(.init(id: "system.metrics", symbol: "gauge.with.dots.needle.67percent", title: String(localized: "Процессор и память"), tint: tint, tab: "system",
                           glance: { metricsGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }) {
             AnyView(MetricsWidget(metrics: metrics, size: $0))
         })
-        x.addWidget(.init(id: "system.devices", symbol: "battery.75percent", title: "Заряд устройств", tint: Color(hex: 0x4ADE80),
+        x.addWidget(.init(id: "system.devices", symbol: "battery.75percent", title: String(localized: "Заряд устройств"), tint: Color(hex: 0x4ADE80),
                           glance: { devicesGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }, glanceTab: "system") {
             AnyView(DeviceRingsWidget(metrics: metrics, size: $0))
         })
-        x.addWidget(.init(id: "system.awake", symbol: "cup.and.saucer.fill", title: "Не спать", tint: Color(hex: 0xFBBF24),
-                          glance: { .init(value: awake.active ? awake.shortText : "Выкл",
-                                          detail: awake.active ? (awake.screen ? "Экран не гаснет · " : "Экран гаснет · ") + awake.describe : "Mac засыпает как обычно",
+        x.addWidget(.init(id: "system.awake", symbol: "cup.and.saucer.fill", title: String(localized: "Не спать"), tint: Color(hex: 0xFBBF24),
+                          glance: { .init(value: awake.active ? awake.shortText : String(localized: "Выкл"),
+                                          detail: awake.active ? (awake.screen ? String(localized: "Экран не гаснет · \(awake.describe)") : String(localized: "Экран гаснет · \(awake.describe)")) : String(localized: "Mac засыпает как обычно"),
                                           progress: awake.active ? (awake.screen ? 1 : 0.5) : 0, relevance: awake.active ? 30 : 0) },
                           tap: { awake.cycle() }) {
             AnyView(AwakeWidget(awake: awake, size: $0))
         })
-        x.addWidget(.init(id: "system.toggles", symbol: "switch.2", title: "Тумблеры", tint: tint,
+        x.addWidget(.init(id: "system.toggles", symbol: "switch.2", title: String(localized: "Тумблеры"), tint: tint,
                           glance: { .init(value: QuickToggles.shown.prefix(4).map { (toggles.state[$0] ?? false) ? "●" : "○" }.joined(separator: " "),
                                           detail: QuickToggles.shown.prefix(4).map(\.title).joined(separator: ", ")) }, glanceTab: "system") {
             AnyView(TogglesWidget(toggles: toggles, size: $0))
@@ -30,7 +30,7 @@ enum SystemWidgets {
 
     static func metricsGlance(_ m: Metrics) -> IslandExtras.Glance {
         let mem = m.memTotal > 0 ? Double(m.memUsed) / Double(m.memTotal) : 0
-        return .init(value: "ЦП \(Fmt.percent(m.cpu))", detail: "Память \(Fmt.gb(m.memUsed)) из \(Fmt.gb(m.memTotal)) ГБ", progress: m.cpu,
+        return .init(value: String(localized: "ЦП \(Fmt.percent(m.cpu))"), detail: String(localized: "Память \(Fmt.gb(m.memUsed)) из \(Fmt.gb(m.memTotal)) ГБ"), progress: m.cpu,
                      relevance: m.cpu > 0.85 ? 45 : 0 + mem * 0)
     }
 
@@ -39,7 +39,7 @@ enum SystemWidgets {
         if let b = m.battery { parts.append("Mac \(b.percent)%") }
         parts += m.devices.prefix(2).map { "\($0.name) \($0.percent)%" }
         let low = ([m.battery?.percent].compactMap { $0 } + m.devices.map(\.percent)).min() ?? 100
-        return .init(value: parts.first ?? "Нет устройств", detail: parts.dropFirst().joined(separator: " · "),
+        return .init(value: parts.first ?? String(localized: "Нет устройств"), detail: parts.dropFirst().joined(separator: " · "),
                      progress: m.battery.map { Double($0.percent) / 100 }, relevance: low <= 15 ? 60 : 0)
     }
 
@@ -58,16 +58,16 @@ private struct MetricsWidget: View {
         Group {
             if wide {
                 HStack(spacing: 10) {
-                    column("Процессор", Fmt.percent(metrics.cpu), metrics.cpuHistory, Color(hex: 0x60A5FA))
-                    column("Память", Fmt.percent(metrics.memTotal > 0 ? Double(metrics.memUsed) / Double(metrics.memTotal) : 0), metrics.memHistory, Color(hex: 0xC084FC))
+                    column(String(localized: "Процессор"), Fmt.percent(metrics.cpu), metrics.cpuHistory, Color(hex: 0x60A5FA))
+                    column(String(localized: "Память"), Fmt.percent(metrics.memTotal > 0 ? Double(metrics.memUsed) / Double(metrics.memTotal) : 0), metrics.memHistory, Color(hex: 0xC084FC))
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    column("Процессор", Fmt.percent(metrics.cpu), metrics.cpuHistory, Color(hex: 0x60A5FA))
+                    column(String(localized: "Процессор"), Fmt.percent(metrics.cpu), metrics.cpuHistory, Color(hex: 0x60A5FA))
                     HStack(spacing: 4) {
                         Text("Память").font(.system(size: 10)).foregroundStyle(Palette.textSecondary)
                         Spacer()
-                        Text(Fmt.gb(metrics.memUsed) + " ГБ").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(Palette.textPrimary)
+                        Text(String(localized: "\(Fmt.gb(metrics.memUsed)) ГБ")).font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(Palette.textPrimary)
                     }
                 }
             }
@@ -172,7 +172,7 @@ private struct AwakeWidget: View {
                         .offset(y: 3)
                     if on { Steam().frame(width: 22, height: 14).offset(y: -12) }
                 }
-                Text(on ? awake.shortText : "Не спать").font(.system(size: 11, weight: .semibold).monospacedDigit())
+                Text(on ? awake.shortText : String(localized: "Не спать")).font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
                     .contentTransition(.numericText())
             }
@@ -191,7 +191,7 @@ private struct AwakeWidget: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(awake.screen ? "Экран не гаснет и не блокируется" : "Экран гаснет как обычно")
+            .help(awake.screen ? String(localized: "Экран не гаснет и не блокируется") : String(localized: "Экран гаснет как обычно"))
             .padding(6)
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.65), value: on)

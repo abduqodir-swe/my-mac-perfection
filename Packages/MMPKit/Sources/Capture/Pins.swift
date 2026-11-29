@@ -250,7 +250,7 @@ final class PinView: NSView {
     }
 
     init() {
-        closeButton = PinCloseButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Закрыть")!,
+        closeButton = PinCloseButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: String(localized: "Закрыть"))!,
                                      target: nil, action: nil)
         super.init(frame: .zero)
         wantsLayer = true
@@ -377,13 +377,13 @@ final class PinView: NSView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let m = NSMenu()
-        m.addItem(withTitle: "Копировать", action: #selector(copyShot), keyEquivalent: "").target = self
-        m.addItem(withTitle: "Сохранить", action: #selector(saveShot), keyEquivalent: "").target = self
-        m.addItem(withTitle: "Править", action: #selector(editShot), keyEquivalent: "").target = self
-        m.addItem(withTitle: "Распознать текст", action: #selector(recognize), keyEquivalent: "").target = self
-        m.addItem(withTitle: "Натуральный размер", action: #selector(actualSize), keyEquivalent: "").target = self
+        m.addItem(withTitle: String(localized: "Копировать"), action: #selector(copyShot), keyEquivalent: "").target = self
+        m.addItem(withTitle: String(localized: "Сохранить"), action: #selector(saveShot), keyEquivalent: "").target = self
+        m.addItem(withTitle: String(localized: "Править"), action: #selector(editShot), keyEquivalent: "").target = self
+        m.addItem(withTitle: String(localized: "Распознать текст"), action: #selector(recognize), keyEquivalent: "").target = self
+        m.addItem(withTitle: String(localized: "Натуральный размер"), action: #selector(actualSize), keyEquivalent: "").target = self
         m.addItem(.separator())
-        m.addItem(withTitle: "Закрыть", action: #selector(closePin), keyEquivalent: "").target = self
+        m.addItem(withTitle: String(localized: "Закрыть"), action: #selector(closePin), keyEquivalent: "").target = self
         return m
     }
 

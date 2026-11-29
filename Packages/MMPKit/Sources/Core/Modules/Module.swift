@@ -40,11 +40,11 @@ public enum ModuleStatus: Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .off: "Выключен"
-        case .starting: "Запускается"
-        case .running: "Работает"
-        case .limited: "Ограничен"
-        case .stopped: "Не запущен"
+        case .off: String(localized: "Выключен")
+        case .starting: String(localized: "Запускается")
+        case .running: String(localized: "Работает")
+        case .limited: String(localized: "Ограничен")
+        case .stopped: String(localized: "Не запущен")
         }
     }
 

@@ -88,7 +88,7 @@ struct DownloadedBanner: View {
             .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
             Spacer(minLength: Spacing.s)
             if let shelf {
-                Button(shelved ? "На полке" : "На полку") {
+                Button(shelved ? String(localized: "На полке") : String(localized: "На полку")) {
                     shelf.add([url])
                     shelved = true
                     Haptics.tap()

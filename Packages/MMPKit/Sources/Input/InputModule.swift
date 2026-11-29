@@ -11,8 +11,8 @@ extension KeyboardShortcuts.Name {
 /// Модуль «Ввод»: режим чистки, дальше — Hyper key, прокрутка, кнопки мыши, сниппеты.
 public final class InputModule: Module {
     public let descriptor = ModuleDescriptor(
-        id: "input", name: "Ввод",
-        summary: "Стуки по корпусу и режим чистки клавиатуры и трекпада",
+        id: "input", name: String(localized: "Ввод"),
+        summary: String(localized: "Стуки по корпусу и режим чистки клавиатуры и трекпада"),
         symbol: "keyboard", color: .input, permissions: [.accessibility])
 
     let cleaning = CleaningMode()
@@ -60,12 +60,12 @@ public final class InputModule: Module {
     }
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "input.cleaning", title: "Чистка", symbol: "sparkles", color: .input) { [weak self] in
+        [QuickAction(id: "input.cleaning", title: String(localized: "Чистка"), symbol: "sparkles", color: .input) { [weak self] in
             self?.cleaning.start()
         }]
     }
 
-    public var hotkeys: [HotkeyItem] { [HotkeyItem(.startCleaning, "Режим чистки")] }
+    public var hotkeys: [HotkeyItem] { [HotkeyItem(.startCleaning, String(localized: "Режим чистки"))] }
 
     /// Для самопроверки.
     public func startCleaning() { cleaning.start() }

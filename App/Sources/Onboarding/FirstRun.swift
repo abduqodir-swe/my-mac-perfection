@@ -106,8 +106,8 @@ final class OnboardingWindowController {
             self.card = nil
             self.backdrops.forEach { $0.orderOut(nil) }
             self.backdrops = []
-            Toasts.shared.show("Всё готово", symbol: "checkmark.circle.fill", tint: Palette.success,
-                               wings: ToastWings("Всё готово"))
+            Toasts.shared.show(String(localized: "Всё готово"), symbol: "checkmark.circle.fill", tint: Palette.success,
+                               wings: ToastWings(String(localized: "Всё готово")))
         }
     }
 }
@@ -169,11 +169,11 @@ struct FirstRunModule: Identifiable {
                            color: $0.descriptor.color.color, ready: true, permissions: $0.descriptor.permissions)
         }
         let future: [FirstRunModule] = [
-            .init(id: "windows", name: "Окна", symbol: "macwindow.on.rectangle", color: ModuleColor.windows.color, ready: false, permissions: []),
-            .init(id: "capture", name: "Захват", symbol: "camera.viewfinder", color: ModuleColor.capture.color, ready: false, permissions: []),
-            .init(id: "cleaner", name: "Приложения", symbol: "app.badge.checkmark", color: ModuleColor.cleaner.color, ready: false, permissions: []),
-            .init(id: "sound", name: "Звук", symbol: "speaker.wave.2", color: Color(hex: 0x7DD3FC), ready: false, permissions: []),
-            .init(id: "system", name: "Система", symbol: "gauge.with.dots.needle.50percent", color: ModuleColor.system.color, ready: false, permissions: []),
+            .init(id: "windows", name: String(localized: "Окна"), symbol: "macwindow.on.rectangle", color: ModuleColor.windows.color, ready: false, permissions: []),
+            .init(id: "capture", name: String(localized: "Захват"), symbol: "camera.viewfinder", color: ModuleColor.capture.color, ready: false, permissions: []),
+            .init(id: "cleaner", name: String(localized: "Приложения"), symbol: "app.badge.checkmark", color: ModuleColor.cleaner.color, ready: false, permissions: []),
+            .init(id: "sound", name: String(localized: "Звук"), symbol: "speaker.wave.2", color: Color(hex: 0x7DD3FC), ready: false, permissions: []),
+            .init(id: "system", name: String(localized: "Система"), symbol: "gauge.with.dots.needle.50percent", color: ModuleColor.system.color, ready: false, permissions: []),
         ]
         modules = ready + future
         granted = Set(Permission.allCases.filter { PermissionCenter.shared.isGranted($0) })
@@ -242,7 +242,7 @@ struct FirstRunModule: Identifiable {
         case .greeting: return CGSize(width: 620, height: h + 236)
         case .permissions: return CGSize(width: 620, height: h + 112 + CGFloat(permissions.count) * 58)
         case .waiting(let p):
-            let text = "Жду «\(p.title)»" as NSString
+            let text = String(localized: "Жду «\(p.title)»") as NSString
             let tw = text.size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width
             return CGSize(width: max(w + 140, tw + 120), height: h + 40)
         case .finale: return CGSize(width: 620, height: h + 250)
@@ -448,7 +448,7 @@ struct PermissionsScene: View {
             Spacer(minLength: 0)
             HStack {
                 Spacer()
-                Button(missing == nil ? "Дальше" : "Позже") { model.next() }
+                Button(missing == nil ? String(localized: "Дальше") : String(localized: "Позже")) { model.next() }
                     .buttonStyle(.secondary)
                     .keyboardShortcut(missing == nil ? .defaultAction : .cancelAction)
             }
@@ -535,9 +535,9 @@ struct FinaleScene: View {
             Text("Всё готово").font(.system(size: 22, weight: .bold)).foregroundStyle(Palette.textPrimary)
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 10) {
-                tip(keys: "Клик по челке", "плеер и полка")
-                tip(keys: "⇧⌘C", "история буфера")
-                tip(keys: InputHub.panicTitle, "снять все перехваты разом")
+                tip(keys: String(localized: "Клик по челке"), String(localized: "плеер и полка"))
+                tip(keys: "⇧⌘C", String(localized: "история буфера"))
+                tip(keys: InputHub.panicTitle, String(localized: "снять все перехваты разом"))
             }
             .padding(.top, 18)
             HStack {

@@ -14,9 +14,9 @@ enum IslandStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .notch: "Вырез"
-        case .floating: "Парящий остров"
-        case .popup: "Всплывающий остров"
+        case .notch: String(localized: "Вырез")
+        case .floating: String(localized: "Парящий остров")
+        case .popup: String(localized: "Всплывающий остров")
         }
     }
 }
@@ -27,9 +27,9 @@ enum IslandArrival: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .drop: "Капля"
-        case .toast: "Тост"
-        case .slide: "Выезд из-за края"
+        case .drop: String(localized: "Капля")
+        case .toast: String(localized: "Тост")
+        case .slide: String(localized: "Выезд из-за края")
         }
     }
 }
@@ -40,8 +40,8 @@ enum IslandPlacement: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .center: "По центру"
-        case .right: "Справа, под значками"
+        case .center: String(localized: "По центру")
+        case .right: String(localized: "Справа, под значками")
         }
     }
 }

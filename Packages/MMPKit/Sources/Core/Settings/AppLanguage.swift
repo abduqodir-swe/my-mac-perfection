@@ -1,0 +1,53 @@
+import AppKit
+
+/// Язык интерфейса. Строки лежат в одном каталоге в бандле приложения (`App/Resources/Localizable.xcstrings`),
+/// ключ — русский текст. Выбор хранится как `AppleLanguages` в настройках приложения: система читает его
+/// при запуске, поэтому после смены приложение перезапускается.
+public enum AppLanguage: String, CaseIterable, Sendable {
+    case system, ru, en
+
+    static let key = "AppleLanguages"
+
+    /// Выбранный в настройках язык (`.system`, если выбор не делали).
+    public static var selected: AppLanguage {
+        let domain = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
+        guard let list = domain[key] as? [String], let first = list.first else { return .system }
+        if first.hasPrefix("en") { return .en }
+        if first.hasPrefix("ru") { return .ru }
+        return .system
+    }
+
+    /// Сменить язык и перезапустить приложение.
+    public static func select(_ language: AppLanguage) {
+        guard language != selected else { return }
+        switch language {
+        case .system: UserDefaults.standard.removeObject(forKey: key)
+        case .ru, .en: UserDefaults.standard.set([language.rawValue], forKey: key)
+        }
+        UserDefaults.standard.synchronize()
+        LaunchGuard.relaunch()
+    }
+
+    /// Язык, на котором сейчас показан интерфейс.
+    nonisolated public static var current: AppLanguage {
+        Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? .en : .ru
+    }
+
+    /// Название в списке выбора — всегда на своём языке, кроме «Как в системе».
+    public var title: String {
+        switch self {
+        case .system: String(localized: "Как в системе")
+        case .ru: "Русский"
+        case .en: "English"
+        }
+    }
+}
+
+/// Локаль для дат, дней недели и чисел — по языку интерфейса, регион из системы.
+nonisolated public enum AppLocale {
+    public static var current: Locale {
+        var c = Locale.Components(locale: .current)
+        c.languageComponents = .init(identifier: AppLanguage.current.rawValue)
+        return Locale(components: c)
+    }
+}

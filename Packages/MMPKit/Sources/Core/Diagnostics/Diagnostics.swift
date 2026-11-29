@@ -21,9 +21,9 @@ public enum Diagnostics {
             guard let l = e as? OSLogEntryLog else { return nil }
             let level: String
             switch l.level {
-            case .error, .fault: level = "ошибка"
-            case .notice: level = "важно"
-            default: level = "инфо"
+            case .error, .fault: level = String(localized: "ошибка")
+            case .notice: level = String(localized: "важно")
+            default: level = String(localized: "инфо")
             }
             if errorsOnly && !(l.level == .error || l.level == .fault || l.level == .notice) { return nil }
             return LogLine(date: l.date, category: l.category, level: level, message: l.composedMessage)

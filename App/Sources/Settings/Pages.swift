@@ -114,10 +114,12 @@ struct OverviewPage: View {
     @AppStorage("app.motion") private var motion = MotionStyle.lively.rawValue
 
     private var isDev: Bool { Bundle.main.bundleIdentifier?.hasSuffix(".dev") == true }
+    private var bundleID: String { Bundle.main.bundleIdentifier ?? "?" }
+    private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle("Обзор", registry.summary)
+            PageTitle(String(localized: "Обзор"), registry.summary)
                 .task {
                     // Пока страница открыта, следим за автозапуском: его могли поменять в Системных настройках.
                     while !Task.isCancelled {
@@ -126,12 +128,12 @@ struct OverviewPage: View {
                     }
                 }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("Оформление")
+                SectionLabel(String(localized: "Оформление"))
                 Card { ThemePicker() }
             }
             Card {
-                Row("Запускать при входе в систему",
-                    subtitle: autostart.needsApproval ? "Нужно подтвердить в Системных настройках → Объекты входа" : autostart.lastError) {
+                Row(String(localized: "Запускать при входе в систему"),
+                    subtitle: autostart.needsApproval ? String(localized: "Нужно подтвердить в Системных настройках → Объекты входа") : autostart.lastError) {
                     EmptyView()
                 } trailing: {
                     if autostart.needsApproval {
@@ -141,7 +143,15 @@ struct OverviewPage: View {
                             .toggleStyle(TintedToggleStyle(tint: Palette.accent)).labelsHidden()
                     }
                 }
-                Row("Движение", subtitle: "Упругость острова и панелей") {
+                Row(String(localized: "Язык"), subtitle: String(localized: "Приложение перезапустится")) {
+                    EmptyView()
+                } trailing: {
+                    Picker("", selection: Binding(get: { AppLanguage.selected }, set: { AppLanguage.select($0) })) {
+                        ForEach(AppLanguage.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
+                Row(String(localized: "Движение"), subtitle: String(localized: "Упругость острова и панелей")) {
                     EmptyView()
                 } trailing: {
                     Picker("", selection: $motion) {
@@ -149,7 +159,7 @@ struct OverviewPage: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 240)
                 }
-                Row("Знакомство", subtitle: "Остров покажет приветствие и разрешения ещё раз") {
+                Row(String(localized: "Знакомство"), subtitle: String(localized: "Остров покажет приветствие и разрешения ещё раз")) {
                     EmptyView()
                 } trailing: {
                     Button("Показать") {
@@ -160,13 +170,13 @@ struct OverviewPage: View {
                 }
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("Эта копия")
+                SectionLabel(String(localized: "Эта копия"))
                 Card {
-                    Row(isDev ? "Dev-сборка" : "Стабильная сборка",
-                        subtitle: "\(Bundle.main.bundleIdentifier ?? "?") · версия \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")") {
+                    Row(isDev ? String(localized: "Dev-сборка") : String(localized: "Стабильная сборка"),
+                        subtitle: String(localized: "\(bundleID) · версия \(version)")) {
                         StatusDot(isDev ? Palette.warning : Palette.success)
                     }
-                    Row("Расположение", subtitle: Bundle.main.bundlePath) {
+                    Row(String(localized: "Расположение"), subtitle: Bundle.main.bundlePath) {
                         EmptyView()
                     } trailing: {
                         Button("Показать") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
@@ -184,7 +194,7 @@ struct PermissionsPage: View {
     let registry: ModuleRegistry
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle("Разрешения", "Проверяются на лету: если отозвать, зависящие модули перейдут в ограниченный режим")
+            PageTitle(String(localized: "Разрешения"), String(localized: "Проверяются на лету: если отозвать, зависящие модули перейдут в ограниченный режим"))
             PermissionsCard(registry: registry)
         }
     }
@@ -240,7 +250,7 @@ struct HotkeysPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle("Хоткеи", "Глобальные сочетания. Нажми на поле и введи сочетание")
+            PageTitle(String(localized: "Хоткеи"), String(localized: "Глобальные сочетания. Нажми на поле и введи сочетание"))
             Card {
                 ForEach(Hotkeys.app) { h in
                     Row(h.title) { EmptyView() } trailing: { HotkeyField(h.name) }
@@ -259,7 +269,7 @@ struct HotkeysPage: View {
                 }
             }
             Card {
-                Row("Аварийное отключение перехватов", subtitle: "Зашито в приложение, не меняется") {
+                Row(String(localized: "Аварийное отключение перехватов"), subtitle: String(localized: "Зашито в приложение, не меняется")) {
                     EmptyView()
                 } trailing: { KeyHint(InputHub.panicTitle) }
             }
@@ -277,18 +287,18 @@ struct DiagnosticsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle("Диагностика", launchGuard.safeMode ? (launchGuard.safeModeReason ?? "Безопасный режим") : nil)
+            PageTitle(String(localized: "Диагностика"), launchGuard.safeMode ? (launchGuard.safeModeReason ?? String(localized: "Безопасный режим")) : nil)
             modulesCard
             inputCard
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("Последние ошибки и важные события, 60 минут")
+                SectionLabel(String(localized: "Последние ошибки и важные события, 60 минут"))
                 Card {
                     if log.isEmpty {
-                        Row("Ничего не случилось") { StatusDot(Palette.success) }
+                        Row(String(localized: "Ничего не случилось")) { StatusDot(Palette.success) }
                     } else {
                         ForEach(log.suffix(8)) { l in
                             Row(l.message, subtitle: "\(l.date.formatted(date: .omitted, time: .standard)) · \(l.category) · \(l.level)") {
-                                StatusDot(l.level == "ошибка" ? Palette.danger : Palette.warning)
+                                StatusDot(l.level == String(localized: "ошибка") ? Palette.danger : Palette.warning)
                             }
                         }
                     }
@@ -316,12 +326,13 @@ struct DiagnosticsPage: View {
         let enabled = registry.modules.filter { registry.isEnabled($0.descriptor.id) || registry.disabledByGuard[$0.descriptor.id] != nil }
         let running = enabled.filter { registry.status($0.descriptor.id) == .running }
         let other = enabled.filter { registry.status($0.descriptor.id) != .running }
+        let runningNames = running.map(\.descriptor.name).joined(separator: ", ")
         return VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Модули")
+            SectionLabel(String(localized: "Модули"))
             Card {
                 if !running.isEmpty {
                     // Работающие сворачиваются в одну строку.
-                    Row("Работают: \(running.map(\.descriptor.name).joined(separator: ", "))") { StatusDot(Palette.success) }
+                    Row(String(localized: "Работают: \(runningNames)")) { StatusDot(Palette.success) }
                 }
                 ForEach(other, id: \.descriptor.id) { m in
                     HStack(spacing: 0) {
@@ -329,16 +340,16 @@ struct DiagnosticsPage: View {
                         StatusRow(id: m.descriptor.id, status: registry.status(m.descriptor.id), registry: registry)
                     }
                 }
-                if enabled.isEmpty { Row("Все модули выключены") { StatusDot(Palette.textSecondary) } }
+                if enabled.isEmpty { Row(String(localized: "Все модули выключены")) { StatusDot(Palette.textSecondary) } }
             }
         }
     }
 
     private var inputCard: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Перехват ввода")
+            SectionLabel(String(localized: "Перехват ввода"))
             Card {
-                Row(hubTitle, subtitle: hub.handlerOwners.isEmpty ? "Обработчиков нет" : "Обработчики: \(hub.handlerOwners.joined(separator: ", "))") {
+                Row(hubTitle, subtitle: hub.handlerOwners.isEmpty ? String(localized: "Обработчиков нет") : String(localized: "Обработчики: \(handlerNames)")) {
                     StatusDot(hubColor)
                 } trailing: {
                     if hub.state == .suspended {
@@ -350,23 +361,25 @@ struct DiagnosticsPage: View {
                         Button("Выдать разрешение") { PermissionCenter.shared.request(.accessibility) }.buttonStyle(.primary)
                     }
                 }
-                Row("Перезапусков после тайм-аута", subtitle: hub.lastRestart.map { "Последний: \($0.formatted(date: .abbreviated, time: .standard))" }) {
+                Row(String(localized: "Перезапусков после тайм-аута"), subtitle: hub.lastRestart.map { String(localized: "Последний: \($0.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(AppLocale.current)))") }) {
                     EmptyView()
                 } trailing: { Text("\(hub.restarts)").font(Typo.numeric).foregroundStyle(Palette.textPrimary) }
-                Row("Аварийная комбинация", subtitle: "Разом отключает все перехваты. Не работает в полях паролей (Secure Input)") {
+                Row(String(localized: "Аварийная комбинация"), subtitle: String(localized: "Разом отключает все перехваты. Не работает в полях паролей (Secure Input)")) {
                     EmptyView()
                 } trailing: { KeyHint(InputHub.panicTitle) }
             }
         }
     }
 
+    private var handlerNames: String { hub.handlerOwners.joined(separator: ", ") }
+
     private var hubTitle: String {
         switch hub.state {
-        case .idle: "Не нужен: ни один модуль не перехватывает ввод"
-        case .running: "Работает"
-        case .suspended: "Отключён аварийной комбинацией"
-        case .noPermission: "Нет «Универсального доступа»"
-        case .failed: "Система не дала создать перехватчик"
+        case .idle: String(localized: "Не нужен: ни один модуль не перехватывает ввод")
+        case .running: String(localized: "Работает")
+        case .suspended: String(localized: "Отключён аварийной комбинацией")
+        case .noPermission: String(localized: "Нет «Универсального доступа»")
+        case .failed: String(localized: "Система не дала создать перехватчик")
         }
     }
 
@@ -381,15 +394,15 @@ struct DiagnosticsPage: View {
 
     private func saveReport() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Отчёт \(Date().formatted(.iso8601.year().month().day())).txt"
+        panel.nameFieldStringValue = String(localized: "Отчёт \(Date().formatted(.iso8601.year().month().day())).txt")
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let text = Diagnostics.report(registry: registry, launchGuard: launchGuard)
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
-            Toasts.shared.show("Отчёт сохранён")
+            Toasts.shared.show(String(localized: "Отчёт сохранён"))
         } catch {
-            Toasts.shared.show("Отчёт не сохранён: \(error.localizedDescription)", symbol: "xmark.octagon.fill", tint: Palette.danger)
+            Toasts.shared.show(String(localized: "Отчёт не сохранён: \(error.localizedDescription)"), symbol: "xmark.octagon.fill", tint: Palette.danger)
         }
     }
 }
@@ -401,20 +414,20 @@ struct TransferPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle("Перенос настроек", "Все настройки одним файлом — для нового Mac или на всякий случай")
+            PageTitle(String(localized: "Перенос настроек"), String(localized: "Все настройки одним файлом — для нового Mac или на всякий случай"))
             TransferCard()
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("Автобэкап")
+                SectionLabel(String(localized: "Автобэкап"))
                 Card {
-                    Row("Папка", subtitle: transfer.backupFolder?.path ?? "Не выбрана — автобэкап выключен") {
+                    Row(String(localized: "Папка"), subtitle: transfer.backupFolder?.path ?? String(localized: "Не выбрана — автобэкап выключен")) {
                         EmptyView()
                     } trailing: {
-                        Button(transfer.backupFolder == nil ? "Выбрать…" : "Сменить…") { chooseFolder() }
+                        Button(transfer.backupFolder == nil ? String(localized: "Выбрать…") : String(localized: "Сменить…")) { chooseFolder() }
                             .buttonStyle(.secondary)
                     }
                     if transfer.backupFolder != nil {
-                        Row("Последний бэкап",
-                            subtitle: transfer.lastError ?? transfer.lastBackup?.formatted(date: .abbreviated, time: .standard) ?? "Ещё не было") {
+                        Row(String(localized: "Последний бэкап"),
+                            subtitle: transfer.lastError ?? transfer.lastBackup?.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(AppLocale.current)) ?? String(localized: "Ещё не было")) {
                             StatusDot(transfer.lastError == nil ? Palette.success : Palette.danger)
                         } trailing: {
                             Button("Сохранить сейчас") { transfer.backupNow() }.buttonStyle(.secondary)
@@ -432,7 +445,7 @@ struct TransferPage: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "Выбрать"
+        panel.prompt = String(localized: "Выбрать")
         if panel.runModal() == .OK, let url = panel.url { transfer.backupFolder = url }
     }
 }
@@ -441,12 +454,12 @@ struct TransferPage: View {
 struct TransferCard: View {
     var body: some View {
         Card {
-            Row("Экспортировать настройки", subtitle: "Сохранить файл .json") {
+            Row(String(localized: "Экспортировать настройки"), subtitle: String(localized: "Сохранить файл .json")) {
                 EmptyView()
             } trailing: {
                 Button("Экспорт…") { Transfer.export() }.buttonStyle(.secondary)
             }
-            Row("Импортировать настройки", subtitle: "Заменит текущие значения теми, что в файле") {
+            Row(String(localized: "Импортировать настройки"), subtitle: String(localized: "Заменит текущие значения теми, что в файле")) {
                 EmptyView()
             } trailing: {
                 Button("Импорт…") { Transfer.importFile() }.buttonStyle(.secondary)
@@ -463,24 +476,24 @@ enum Transfer {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try SettingsTransfer.shared.export(to: url)
-            Toasts.shared.show("Настройки экспортированы")
+            Toasts.shared.show(String(localized: "Настройки экспортированы"))
         } catch {
-            Toasts.shared.show("Не экспортировано: \(error.localizedDescription)", symbol: "xmark.octagon.fill", tint: Palette.danger)
+            Toasts.shared.show(String(localized: "Не экспортировано: \(error.localizedDescription)"), symbol: "xmark.octagon.fill", tint: Palette.danger)
         }
     }
 
     static func importFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        panel.prompt = "Импортировать"
+        panel.prompt = String(localized: "Импортировать")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let n = try SettingsTransfer.shared.importSettings(from: url)
             AppDelegate.shared.reloadModules()
-            Toasts.shared.show("Импортировано настроек: \(n)")
+            Toasts.shared.show(String(localized: "Импортировано настроек: \(n)"))
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Настройки не импортированы"
+            alert.messageText = String(localized: "Настройки не импортированы")
             alert.informativeText = error.localizedDescription
             alert.runModal()
         }

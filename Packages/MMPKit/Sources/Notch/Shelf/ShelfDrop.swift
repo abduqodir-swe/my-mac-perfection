@@ -82,7 +82,7 @@ enum ShelfDrop {
 
     /// Ссылка из браузера — файлом .webloc: его можно вытащить с полки и открыть.
     private static func saveLink(_ url: URL, into store: ShelfStore) {
-        let name = (url.host() ?? "Ссылка").replacingOccurrences(of: "www.", with: "")
+        let name = (url.host() ?? String(localized: "Ссылка")).replacingOccurrences(of: "www.", with: "")
         let dest = store.copyDestination(for: name + ".webloc")
         let plist: [String: Any] = ["URL": url.absoluteString]
         guard let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0),
@@ -91,7 +91,7 @@ enum ShelfDrop {
     }
 
     private static func saveText(_ text: String, into store: ShelfStore) {
-        let first = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? "Текст"
+        let first = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? String(localized: "Текст")
         let title = String(first.prefix(32)).replacingOccurrences(of: "/", with: "-")
         let dest = store.copyDestination(for: title + ".txt")
         guard (try? text.write(to: dest, atomically: true, encoding: .utf8)) != nil else { return }

@@ -7,10 +7,10 @@ nonisolated enum CleanCategory: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .dev: "Dev-мусор"
-        case .caches: "Кеши"
-        case .large: "Большие файлы"
-        case .duplicates: "Дубликаты"
+        case .dev: String(localized: "Dev-мусор")
+        case .caches: String(localized: "Кеши")
+        case .large: String(localized: "Большие файлы")
+        case .duplicates: String(localized: "Дубликаты")
         }
     }
 

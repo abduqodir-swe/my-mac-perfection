@@ -8,8 +8,8 @@ import os
 /// Дальше (фаза 4b): раскладки хоткеями и прилипание к краям.
 public final class WindowsModule: Module {
     public let descriptor = ModuleDescriptor(
-        id: "windows", name: "Окна",
-        summary: "Зелёная кнопка, клик по Dock, выход после последнего окна",
+        id: "windows", name: String(localized: "Окна"),
+        summary: String(localized: "Зелёная кнопка, клик по Dock, выход после последнего окна"),
         symbol: "macwindow.on.rectangle", color: .windows, permissions: [.accessibility])
 
     private var zoom: GreenZoom?
@@ -72,9 +72,9 @@ public final class WindowsModule: Module {
         }
         switch context.input.state {
         case .running: return .running
-        case .suspended: return .limited("Перехват отключён аварийной комбинацией")
-        case .noPermission: return .limited("Нужен «Универсальный доступ»")
-        default: return .limited("Перехватчик не создан")
+        case .suspended: return .limited(String(localized: "Перехват отключён аварийной комбинацией"))
+        case .noPermission: return .limited(String(localized: "Нужен «Универсальный доступ»"))
+        default: return .limited(String(localized: "Перехватчик не создан"))
         }
     }
 
@@ -314,25 +314,25 @@ struct WindowsSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
-            WindowSection(title: "Прилипание к краям", summary: "Тащишь окно к краю — проступает зона, отпустил — окно примагничивается. Углы — четверти, верх — весь экран, вырез — карта раскладок. С ⌥ — не прилипает",
+            WindowSection(title: String(localized: "Прилипание к краям"), summary: String(localized: "Тащишь окно к краю — проступает зона, отпустил — окно примагничивается. Углы — четверти, верх — весь экран, вырез — карта раскладок. С ⌥ — не прилипает"),
                           symbol: "rectangle.inset.filled.and.cursorarrow", isOn: $snapOn) {
                 SystemTilingNote()
                 SnapStyleSettings()
                 LayoutMapSettings()
             }
-            WindowSection(title: "Фокус за курсором", summary: "Окно под курсором становится активным без щелчка, когда курсор на нём задержался",
+            WindowSection(title: String(localized: "Фокус за курсором"), summary: String(localized: "Окно под курсором становится активным без щелчка, когда курсор на нём задержался"),
                           symbol: "cursorarrow.motionlines", isOn: $focusOn) {
                 FocusSettings()
             }
             .onChange(of: focusOn) { _, _ in module.refreshFocus() }
-            WindowSection(title: "Превью в Dock", summary: "Навёл на иконку — над ней окна приложения. Щелчок — окно впереди, крестик — закрыть",
+            WindowSection(title: String(localized: "Превью в Dock"), summary: String(localized: "Навёл на иконку — над ней окна приложения. Щелчок — окно впереди, крестик — закрыть"),
                           symbol: "dock.arrow.up.rectangle", isOn: $dockPreviewOn) { EmptyView() }
             .onChange(of: dockPreviewOn) { _, _ in module.refreshDockPreview() }
-            WindowSection(title: "Переключатель окон", summary: "Держишь ⌘, Tab — следующее окно, ⇧Tab — назад, отпустил — окно впереди. Стрелки, W — закрыть окно, Q — выйти, esc — отмена",
+            WindowSection(title: String(localized: "Переключатель окон"), summary: String(localized: "Держишь ⌘, Tab — следующее окно, ⇧Tab — назад, отпустил — окно впереди. Стрелки, W — закрыть окно, Q — выйти, esc — отмена"),
                           symbol: "rectangle.stack", isOn: $switcherOn) {
                 SwitcherSettings(module: module)
             }
-            WindowSection(title: "Раскладки хоткеями", summary: "Половины, четверти, трети, центр, соседний монитор. Повторное нажатие половины: ½ → ⅔ → ⅓",
+            WindowSection(title: String(localized: "Раскладки хоткеями"), summary: String(localized: "Половины, четверти, трети, центр, соседний монитор. Повторное нажатие половины: ½ → ⅔ → ⅓"),
                           symbol: "rectangle.split.2x2", isOn: $layoutsOn) {
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     ForEach(WindowLayout.groups, id: \.0) { group in
@@ -355,16 +355,16 @@ struct WindowsSettings: View {
                 let names = WindowLayout.allCases.map(\.shortcutName)
                 on ? Hotkeys.enable(names) : Hotkeys.disable(names)
             }
-            WindowSection(title: "Зелёная кнопка", summary: "Разворачивает окно на весь экран без отдельного стола. Ещё раз — прежний размер. С ⌥ — как в macOS",
+            WindowSection(title: String(localized: "Зелёная кнопка"), summary: String(localized: "Разворачивает окно на весь экран без отдельного стола. Ещё раз — прежний размер. С ⌥ — как в macOS"),
                           symbol: "arrow.up.left.and.arrow.down.right", isOn: $zoomOn) { EmptyView() }
-            WindowSection(title: "Клик по Dock", summary: "Клик по иконке активного приложения убирает его окна",
+            WindowSection(title: String(localized: "Клик по Dock"), summary: String(localized: "Клик по иконке активного приложения убирает его окна"),
                           symbol: "dock.rectangle", isOn: $dockOn) {
                 Picker("", selection: $dockAction) {
                     ForEach(DockClick.Action.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 360)
             }
-            WindowSection(title: "Выход после последнего окна", summary: "Закрыл последнее окно — приложение завершается. Кроме исключений",
+            WindowSection(title: String(localized: "Выход после последнего окна"), summary: String(localized: "Закрыл последнее окно — приложение завершается. Кроме исключений"),
                           symbol: "xmark.rectangle", isOn: $quitOn) {
                 ExceptionsList(exceptions: $exceptions)
             }
@@ -451,7 +451,7 @@ struct SystemTilingNote: View {
                 HStack(alignment: .top, spacing: Spacing.s) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("macOS тоже раскладывает окна — из-за этого её белая рамка и двойная анимация. Выключи в Системных настройках: Рабочий стол и Dock → Окна → " + on.joined(separator: ", ") + ".")
+                        Text("macOS тоже раскладывает окна — из-за этого её белая рамка и двойная анимация. Выключи в Системных настройках: Рабочий стол и Dock → Окна → \(on.joined(separator: ", ")).")
                             .font(Typo.caption).foregroundStyle(Palette.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Открыть Системные настройки") { Snapping.openSystemSettings() }
@@ -480,7 +480,7 @@ struct SnapStyleSettings: View {
         let tint = ModuleColor.windows.color
         let current = SnapStyle(rawValue: style) ?? .magnet
         Card {
-            Row("Анимация прилипания", subtitle: Self.about(current)) {
+            Row(String(localized: "Анимация прилипания"), subtitle: Self.about(current)) {
                 IconTile(current.symbol, color: tint, size: 24)
             } trailing: {
                 HStack(spacing: Spacing.s) {
@@ -499,12 +499,12 @@ struct SnapStyleSettings: View {
 
     private static func about(_ s: SnapStyle) -> String {
         switch s {
-        case .magnet: "Отходит назад, резко разгоняется и щёлкает о край"
-        case .spring: "Влетает, проскакивает край и пружинит назад"
-        case .sling: "Оттягивается с дрожью, выстреливает и отскакивает от края"
-        case .comet: "Стремительный рывок, за окном тают следы"
-        case .impact: "Врезается в край — по экрану бежит волна"
-        case .none: "Окно сразу встаёт на место"
+        case .magnet: String(localized: "Отходит назад, резко разгоняется и щёлкает о край")
+        case .spring: String(localized: "Влетает, проскакивает край и пружинит назад")
+        case .sling: String(localized: "Оттягивается с дрожью, выстреливает и отскакивает от края")
+        case .comet: String(localized: "Стремительный рывок, за окном тают следы")
+        case .impact: String(localized: "Врезается в край — по экрану бежит волна")
+        case .none: String(localized: "Окно сразу встаёт на место")
         }
     }
 }
@@ -520,14 +520,14 @@ struct LayoutMapSettings: View {
         let tint = ModuleColor.windows.color
         VStack(alignment: .leading, spacing: Spacing.s) {
             Card {
-                Row("Карта раскладок у выреза") {
+                Row(String(localized: "Карта раскладок у выреза")) {
                     IconTile("rectangle.3.group", color: tint, size: 24)
                 } trailing: {
                     Toggle("", isOn: $mapOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                         .accessibilityLabel("Карта раскладок у выреза")
                 }
                 if mapOn {
-                    Row("Вид карты") {
+                    Row(String(localized: "Вид карты")) {
                         IconTile("square.grid.2x2", color: tint, size: 24)
                     } trailing: {
                         HStack(spacing: Spacing.s) {
@@ -543,7 +543,7 @@ struct LayoutMapSettings: View {
                 }
             }
             if mapOn {
-                SectionLabel("Мои зоны")
+                SectionLabel(String(localized: "Мои зоны"))
                 Card {
                     ForEach(zones) { z in
                         Row(z.title) {
@@ -590,7 +590,7 @@ struct SwitcherSettings: View {
         let tint = ModuleColor.windows.color
         VStack(alignment: .leading, spacing: Spacing.s) {
             Card {
-                Row("Вид") {
+                Row(String(localized: "Вид")) {
                     IconTile("square.grid.2x2", color: tint, size: 24)
                 } trailing: {
                     HStack(spacing: Spacing.s) {
@@ -602,7 +602,7 @@ struct SwitcherSettings: View {
                             .buttonStyle(.secondary)
                     }
                 }
-                Row("Вместо ⌘Tab", subtitle: commandTab ? "Системный ⌘Tab вернётся, если перехват клавиш отключится" : "Открывается по ⌥Tab, системный ⌘Tab как был") {
+                Row(String(localized: "Вместо ⌘Tab"), subtitle: commandTab ? String(localized: "Системный ⌘Tab вернётся, если перехват клавиш отключится") : String(localized: "Открывается по ⌥Tab, системный ⌘Tab как был")) {
                     IconTile("command", color: tint, size: 24)
                 } trailing: {
                     Toggle("", isOn: $commandTab).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
@@ -643,9 +643,9 @@ struct FocusSettings: View {
     var body: some View {
         let tint = ModuleColor.windows.color
         Card {
-            Row("Окно под курсором", subtitle: mode == FocusFollowsMouse.Mode.noRaise.rawValue
-                ? (SkyLight.available ? "Ввод идёт в окно, а оно остаётся позади других" : "На этой macOS недоступно — окно будет подниматься")
-                : "Окно выходит поверх остальных") {
+            Row(String(localized: "Окно под курсором"), subtitle: mode == FocusFollowsMouse.Mode.noRaise.rawValue
+                ? (SkyLight.available ? String(localized: "Ввод идёт в окно, а оно остаётся позади других") : String(localized: "На этой macOS недоступно — окно будет подниматься"))
+                : String(localized: "Окно выходит поверх остальных")) {
                 IconTile("square.stack.3d.up", color: tint, size: 24)
             } trailing: {
                 Picker("", selection: $mode) {
@@ -653,7 +653,7 @@ struct FocusSettings: View {
                 }
                 .pickerStyle(.menu).labelsHidden().fixedSize()
             }
-            Row("Задержка", subtitle: "\(Int((delay * 1000).rounded())) мс — чтобы фокус не прыгал, когда курсор пролетает мимо") {
+            Row(String(localized: "Задержка"), subtitle: String(localized: "\(Int((delay * 1000).rounded())) мс — чтобы фокус не прыгал, когда курсор пролетает мимо")) {
                 IconTile("timer", color: tint, size: 24)
             } trailing: {
                 Slider(value: $delay, in: 0...0.6, step: 0.02).frame(width: 160)

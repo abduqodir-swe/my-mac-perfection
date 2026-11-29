@@ -22,7 +22,7 @@ final class CleanerWindow: NSObject, NSWindowDelegate {
                          styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
-        w.title = "Очистка"
+        w.title = String(localized: "Очистка")
         w.appearance = NSAppearance(named: .darkAqua)
         w.isReleasedWhenClosed = false
         w.minSize = NSSize(width: 760, height: 480)
@@ -121,14 +121,14 @@ private struct Sidebar: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Очистка").font(Typo.panelTitle).foregroundStyle(Palette.textSecondary)
                 .padding(.horizontal, 12).padding(.top, 44).padding(.bottom, 10)
-            item(.overview, "Обзор", "gauge.with.dots.needle.33percent", size: model.total(model.items), busy: model.scanning)
+            item(.overview, String(localized: "Обзор"), "gauge.with.dots.needle.33percent", size: model.total(model.items), busy: model.scanning)
             ForEach(CleanerModel.categories) { c in
                 item(.category(c), c.title, c.symbol, size: model.total(model.items(in: c)), busy: model.isScanning(c))
             }
             Rectangle().fill(Palette.panelBorder).frame(height: 1).padding(.vertical, 6).padding(.horizontal, 10)
-            item(.apps, "Приложения", "square.grid.2x2", size: 0, busy: model.apps.loading && !model.apps.loaded,
+            item(.apps, String(localized: "Приложения"), "square.grid.2x2", size: 0, busy: model.apps.loading && !model.apps.loaded,
                  count: model.apps.loaded ? model.apps.apps.count : nil)
-            item(.updates, "Обновления", "arrow.down.circle", size: 0, busy: model.updates.loading,
+            item(.updates, String(localized: "Обновления"), "arrow.down.circle", size: 0, busy: model.updates.loading,
                  count: model.updates.loaded ? model.updates.appItems.count : nil)
             item(.brew, "Homebrew", "mug", size: 0, busy: model.brew.loading && !model.brew.loaded,
                  count: model.brew.loaded ? model.brew.shown.count : nil)
@@ -185,10 +185,10 @@ private struct SectionContent: View {
 
     private var title: String {
         switch model.section {
-        case .overview: "Обзор"
+        case .overview: String(localized: "Обзор")
         case let .category(c): c.title
-        case .apps: "Приложения"
-        case .updates: "Обновления"
+        case .apps: String(localized: "Приложения")
+        case .updates: String(localized: "Обновления")
         case .brew: "Homebrew"
         }
     }
@@ -260,8 +260,8 @@ private struct DiskBar: View {
             .frame(height: 10)
             HStack(spacing: 14) {
                 ForEach(parts.filter { $0.1 > 0 }, id: \.0) { c, size in legend(c.color, "\(c.title) \(Bytes.text(size))") }
-                legend(Color.white.opacity(0.28), "Остальное")
-                legend(Color.white.opacity(0.08), "Свободно")
+                legend(Color.white.opacity(0.28), String(localized: "Остальное"))
+                legend(Color.white.opacity(0.08), String(localized: "Свободно"))
             }
         }
         .padding(Spacing.m)
@@ -291,9 +291,9 @@ private struct Overview: View {
                         IconTile(c.symbol, color: c.color, size: 30).reportFrame("cat:" + c.rawValue)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.title).font(Typo.body)
-                            Text(list.isEmpty ? (model.isScanning(c) ? "Ищу…"
-                                    : (c == .large || c == .duplicates) && model.filesState == .idle ? "Ещё не искали" : "Ничего не найдено")
-                                 : "Выбрано \(Bytes.text(model.selectedTotal(list))) из \(Bytes.text(model.total(list)))")
+                            Text(list.isEmpty ? (model.isScanning(c) ? String(localized: "Ищу…")
+                                    : (c == .large || c == .duplicates) && model.filesState == .idle ? String(localized: "Ещё не искали") : String(localized: "Ничего не найдено"))
+                                 : String(localized: "Выбрано \(Bytes.text(model.selectedTotal(list))) из \(Bytes.text(model.total(list)))"))
                                 .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                         }
                         Spacer()
@@ -335,7 +335,7 @@ private struct ItemList: View {
                         .menuStyle(.borderlessButton).fixedSize().font(Typo.caption)
                     }
                     Spacer()
-                    Button(all ? "Снять всё" : "Выбрать всё") { model.setAll(list, on: !all) }
+                    Button(all ? String(localized: "Снять всё") : String(localized: "Выбрать всё")) { model.setAll(list, on: !all) }
                         .buttonStyle(.plain).font(Typo.caption).foregroundStyle(cleanTint)
                 }
             }
@@ -347,7 +347,7 @@ private struct ItemList: View {
             }
             .overlay {
                 if list.isEmpty {
-                    Text(model.isScanning(category) ? (category == .duplicates ? "Сравниваю файлы…" : "Ищу…") : "Здесь чисто")
+                    Text(model.isScanning(category) ? (category == .duplicates ? String(localized: "Сравниваю файлы…") : String(localized: "Ищу…")) : String(localized: "Здесь чисто"))
                         .font(Typo.body).foregroundStyle(Palette.textSecondary)
                 }
             }
@@ -405,7 +405,7 @@ private struct SafetyBadge: View {
     let safety: Safety
 
     var body: some View {
-        let (text, color): (String, Color) = safety == .safe ? ("Безопасно", Palette.success) : ("Проверь", Palette.warning)
+        let (text, color): (String, Color) = safety == .safe ? (String(localized: "Безопасно"), Palette.success) : (String(localized: "Проверь"), Palette.warning)
         Text(text).font(.system(size: 11, weight: .semibold))
             .foregroundStyle(color)
             .padding(.horizontal, 8).frame(height: 20)
@@ -455,7 +455,7 @@ private struct BottomBar: View {
                     if u.running {
                         ProgressView().controlSize(.small).frame(width: 120)
                     } else {
-                        Text(n > 0 ? "Обновить · \(n)" : "Нечего обновлять")
+                        Text(n > 0 ? String(localized: "Обновить · \(n)") : String(localized: "Нечего обновлять"))
                     }
                 }
                 .buttonStyle(CleanButtonStyle(enabled: n > 0 && !u.running && !u.loading))
@@ -469,7 +469,7 @@ private struct BottomBar: View {
                     if model.cleaning {
                         ProgressView().controlSize(.small).frame(width: 120)
                     } else if let app = a.selected, !a.chosenLeftovers.isEmpty {
-                        Text(a.removesApp ? "Удалить \(app.name) · \(Bytes.text(a.chosenSize))" : "Убрать хвосты · \(Bytes.text(a.chosenSize))")
+                        Text(a.removesApp ? String(localized: "Удалить \(app.name) · \(Bytes.text(a.chosenSize))") : String(localized: "Убрать хвосты · \(Bytes.text(a.chosenSize))"))
                     } else {
                         Text("Выбери приложение")
                     }
@@ -485,7 +485,7 @@ private struct BottomBar: View {
                     if model.cleaning {
                         ProgressView().controlSize(.small).frame(width: 120)
                     } else {
-                        Text(sum > 0 ? "Очистить \(Bytes.text(sum))" : "Нечего очищать").contentTransition(.numericText())
+                        Text(sum > 0 ? String(localized: "Очистить \(Bytes.text(sum))") : String(localized: "Нечего очищать")).contentTransition(.numericText())
                     }
                 }
                 .buttonStyle(CleanButtonStyle(enabled: sum > 0 && !model.scanning && !model.cleaning))

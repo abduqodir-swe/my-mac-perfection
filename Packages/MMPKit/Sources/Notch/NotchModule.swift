@@ -8,8 +8,8 @@ import os
 /// Дальше (фаза 3a): HUD, плеер, полка.
 public final class NotchModule: Module {
     public let descriptor = ModuleDescriptor(
-        id: "notch", name: "Остров",
-        summary: "Остров в челке: подтверждения, HUD, плеер, полка",
+        id: "notch", name: String(localized: "Остров"),
+        summary: String(localized: "Остров в челке: подтверждения, HUD, плеер, полка"),
         symbol: "rectangle.topthird.inset.filled", color: .notch, permissions: [.accessibility])
 
     static let toastsKey = "module.notch.toasts"
@@ -124,9 +124,9 @@ public final class NotchModule: Module {
         updateAudioTap()
         switch context.input.state {
         case .running: return .running
-        case .suspended: return .limited("HUD громкости и яркости выключен аварийной комбинацией")
-        case .noPermission: return .limited("HUD громкости и яркости ждёт «Универсального доступа»")
-        default: return .limited("Перехватчик не создан: HUD громкости и яркости не работает")
+        case .suspended: return .limited(String(localized: "HUD громкости и яркости выключен аварийной комбинацией"))
+        case .noPermission: return .limited(String(localized: "HUD громкости и яркости ждёт «Универсального доступа»"))
+        default: return .limited(String(localized: "Перехватчик не создан: HUD громкости и яркости не работает"))
         }
     }
 
@@ -192,11 +192,11 @@ public final class NotchModule: Module {
         let steps: [(TimeInterval, IslandContent, TimeInterval)] = [
             (0.0, .wings(Wings(symbol: "speaker.wave.2.fill", tint: tint, leading: nil, trailing: .meter(0.45))), 1.0),
             (0.5, .wings(Wings(symbol: "speaker.wave.3.fill", tint: tint, leading: nil, trailing: .meter(0.75))), 1.2),
-            (1.6, .wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: "Заряд", trailing: .text("82%"))), 1.4),
-            (3.2, .wings(Wings(symbol: "scissors", tint: ModuleColor.finder.color, leading: "Вырезано",
-                               trailing: .text("3 объекта"))), 1.4),
+            (1.6, .wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: String(localized: "Заряд"), trailing: .text("82%"))), 1.4),
+            (3.2, .wings(Wings(symbol: "scissors", tint: ModuleColor.finder.color, leading: String(localized: "Вырезано"),
+                               trailing: .text(String(localized: "3 объекта")))), 1.4),
             (4.8, .banner(Banner(symbol: "photo", tint: ModuleColor.finder.color,
-                                 text: "Картинка сохранена в «Загрузки»")), 1.8),
+                                 text: String(localized: "Картинка сохранена в «Загрузки»"))), 1.8),
         ]
         for (at, content, hold) in steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { c.show(content, on: screen, for: hold) }
@@ -466,7 +466,7 @@ struct NotchSettings: View {
         let tint = ModuleColor.notch.color
         VStack(alignment: .leading, spacing: Spacing.l) {
             Card {
-                Row("Когда активно несколько процессов", subtitle: (IslandMulti(rawValue: multi) ?? .bubbles).about) {
+                Row(String(localized: "Когда активно несколько процессов"), subtitle: (IslandMulti(rawValue: multi) ?? .bubbles).about) {
                     IconTile("circle.grid.2x1", color: tint, size: 24)
                 } trailing: {
                     Picker("", selection: $multi) {
@@ -504,42 +504,42 @@ struct NotchSettings: View {
             styleSection
             widgetsSection
             Card {
-                toggleRow("Открывать при наведении", "Без клика и свайпа: подержи курсор на челке",
+                toggleRow(String(localized: "Открывать при наведении"), String(localized: "Без клика и свайпа: подержи курсор на челке"),
                           symbol: "cursorarrow.rays", isOn: $hoverOpen)
                 if hoverOpen {
-                    delayRow("Задержка открытия", symbol: "timer", value: $openDelay, range: 0...2)
+                    delayRow(String(localized: "Задержка открытия"), symbol: "timer", value: $openDelay, range: 0...2)
                 }
-                delayRow("Задержка закрытия", symbol: "arrow.down.right.and.arrow.up.left", value: $closeDelay, range: 0.1...2)
+                delayRow(String(localized: "Задержка закрытия"), symbol: "arrow.down.right.and.arrow.up.left", value: $closeDelay, range: 0.1...2)
             }
             .animation(Springs.control, value: hoverOpen)
             Card {
-                toggleRow("Громкость и яркость", "Свой индикатор вместо системного. С ⌥ — полшага, с ⌥⇧ — четверть шага",
+                toggleRow(String(localized: "Громкость и яркость"), String(localized: "Свой индикатор вместо системного. С ⌥ — полшага, с ⌥⇧ — четверть шага"),
                           symbol: "speaker.wave.2", isOn: $keysOn)
-                toggleRow("Зарядка", "Подключение зарядки, полный заряд и низкий заряд (20% и 10%)",
+                toggleRow(String(localized: "Зарядка"), String(localized: "Подключение зарядки, полный заряд и низкий заряд (20% и 10%)"),
                           symbol: "bolt", isOn: $powerOn)
-                toggleRow("Устройство звука", "Подключились наушники или колонка — название и громкость",
+                toggleRow(String(localized: "Устройство звука"), String(localized: "Подключились наушники или колонка — название и громкость"),
                           symbol: "headphones", isOn: $deviceOn)
-                toggleRow("Загрузки", "Прогресс скачивания у челки, по окончании — файл можно утащить или положить на полку",
+                toggleRow(String(localized: "Загрузки"), String(localized: "Прогресс скачивания у челки, по окончании — файл можно утащить или положить на полку"),
                           symbol: "arrow.down.circle", isOn: $downloadsOn)
             }
             .onChange(of: downloadsOn) { _, on in module.setDownloads(on) }
             Card {
-                toggleRow("Музыка в покое", "Пока играет музыка, у челки видны обложка и эквалайзер. Клик по острову открывает плеер",
+                toggleRow(String(localized: "Музыка в покое"), String(localized: "Пока играет музыка, у челки видны обложка и эквалайзер. Клик по острову открывает плеер"),
                           symbol: "music.note", isOn: $liveOn)
             }
             .onChange(of: liveOn) { _, on in module.setLive(on) }
             Card {
-                toggleRow("Живой эквалайзер", "Полоски пляшут под настоящий звук. macOS спросит разрешение «Запись системного звука»; звук никуда не сохраняется. Выключено — имитация",
+                toggleRow(String(localized: "Живой эквалайзер"), String(localized: "Полоски пляшут под настоящий звук. macOS спросит разрешение «Запись системного звука»; звук никуда не сохраняется. Выключено — имитация"),
                           symbol: "waveform", isOn: $liveEQ)
             }
             .onChange(of: liveEQ) { _, _ in module.updateAudioTap() }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("Уведомления")
+                SectionLabel(String(localized: "Уведомления"))
                 Card {
-                    toggleRow("Уведомления в острове", "Сообщения приложений появляются из челки. Читаются через «Универсальный доступ»",
+                    toggleRow(String(localized: "Уведомления в острове"), String(localized: "Сообщения приложений появляются из челки. Читаются через «Универсальный доступ»"),
                               symbol: "bell.badge", isOn: $notesOn)
                     if notesOn {
-                        toggleRow("Убирать системный баннер", "Чтобы не было двойного уведомления справа сверху. Уведомление при этом закрывается",
+                        toggleRow(String(localized: "Убирать системный баннер"), String(localized: "Чтобы не было двойного уведомления справа сверху. Уведомление при этом закрывается"),
                                   symbol: "rectangle.badge.xmark", isOn: $notesDismiss)
                     }
                 }
@@ -547,15 +547,15 @@ struct NotchSettings: View {
                 .onChange(of: notesOn) { _, on in module.setNotifications(on) }
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("AI-агенты")
+                SectionLabel(String(localized: "AI-агенты"))
                 Card {
-                    toggleRow("Показывать агентов", "Claude Code и Codex у челки: думает, ждёт ответа, готово",
+                    toggleRow(String(localized: "Показывать агентов"), String(localized: "Claude Code и Codex у челки: думает, ждёт ответа, готово"),
                               symbol: "sparkles", isOn: $agentsOn)
                     if agentsOn {
                         ForEach(AgentHooks.Agent.allCases, id: \.rawValue) { agent in hookRow(agent) }
-                        toggleRow("Когда ждёт ответа", "Строка под вырезом со звуком: нужно разрешение или вопрос",
+                        toggleRow(String(localized: "Когда ждёт ответа"), String(localized: "Строка под вырезом со звуком: нужно разрешение или вопрос"),
                                   symbol: "hand.raised", isOn: $agentWait)
-                        toggleRow("Когда закончил", "Короткая строка «закончил» с кнопкой «Открыть»",
+                        toggleRow(String(localized: "Когда закончил"), String(localized: "Короткая строка «закончил» с кнопкой «Открыть»"),
                                   symbol: "checkmark.circle", isOn: $agentDone)
                     }
                 }
@@ -566,30 +566,30 @@ struct NotchSettings: View {
                 }
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("Календарь")
+                SectionLabel(String(localized: "Календарь"))
                 Card {
-                    toggleRow("Напоминать о встречах", "Строка под вырезом перед началом, со ссылкой на звонок, если она есть",
+                    toggleRow(String(localized: "Напоминать о встречах"), String(localized: "Строка под вырезом перед началом, со ссылкой на звонок, если она есть"),
                               symbol: "calendar.badge.clock", isOn: $reminderOn)
                     if reminderOn {
-                        stepperRow("Напоминать за", symbol: "clock", value: $lead, range: 1...30, unit: "мин")
+                        stepperRow(String(localized: "Напоминать за"), symbol: "clock", value: $lead, range: 1...30) { String(localized: "\($0) мин") }
                     }
                 }
                 .animation(Springs.control, value: reminderOn)
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("Помодоро")
+                SectionLabel(String(localized: "Помодоро"))
                 Card {
-                    stepperRow("Фокус", symbol: "brain.head.profile", value: $focus, range: 5...90, unit: "мин")
-                    stepperRow("Короткий перерыв", symbol: "cup.and.saucer", value: $shortBreak, range: 1...30, unit: "мин")
-                    stepperRow("Длинный перерыв", symbol: "figure.walk", value: $longBreak, range: 5...60, unit: "мин")
-                    stepperRow("Длинный перерыв после", symbol: "repeat", value: $every, range: 2...8, unit: "фокусов")
-                    toggleRow("Следующий этап начинается сам", "Без нажатия «Начать»: фокус → перерыв → фокус",
+                    stepperRow(String(localized: "Фокус"), symbol: "brain.head.profile", value: $focus, range: 5...90) { String(localized: "\($0) мин") }
+                    stepperRow(String(localized: "Короткий перерыв"), symbol: "cup.and.saucer", value: $shortBreak, range: 1...30) { String(localized: "\($0) мин") }
+                    stepperRow(String(localized: "Длинный перерыв"), symbol: "figure.walk", value: $longBreak, range: 5...60) { String(localized: "\($0) мин") }
+                    stepperRow(String(localized: "Длинный перерыв после"), symbol: "repeat", value: $every, range: 2...8) { String(localized: "\($0) фокусов", comment: "plural") }
+                    toggleRow(String(localized: "Следующий этап начинается сам"), String(localized: "Без нажатия «Начать»: фокус → перерыв → фокус"),
                               symbol: "forward.end", isOn: $autoNext)
                 }
             }
             Card {
-                Row("Подтверждения в острове",
-                    subtitle: "«Скопировано», «Вырезано» и другие сообщения появляются из челки, а не тостом") {
+                Row(String(localized: "Подтверждения в острове"),
+                    subtitle: String(localized: "«Скопировано», «Вырезано» и другие сообщения появляются из челки, а не тостом")) {
                     IconTile("text.bubble", color: tint, size: 28)
                 } trailing: {
                     Toggle("", isOn: $toastsOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
@@ -609,8 +609,8 @@ struct NotchSettings: View {
         let _ = hooksTick
         let installed = AgentHooks.isInstalled(agent)
         let available = AgentHooks.isAvailable(agent)
-        return Row(agent.title, subtitle: !available ? "Не установлен"
-                   : installed ? "Подключено" : (agent == .codex ? "Codex один раз попросит доверять новым хукам" : "Хуки дописываются к существующим")) {
+        return Row(agent.title, subtitle: !available ? String(localized: "Не установлен")
+                   : installed ? String(localized: "Подключено") : (agent == .codex ? String(localized: "Codex один раз попросит доверять новым хукам") : String(localized: "Хуки дописываются к существующим"))) {
             IconTile(agent.symbol, color: agent.tint, size: 28)
         } trailing: {
             if available {
@@ -632,16 +632,23 @@ struct NotchSettings: View {
         }
     }
 
-    private func stepperRow(_ title: String, symbol: String, value: Binding<Int>, range: ClosedRange<Int>, unit: String) -> some View {
+    private func stepperRow(_ title: String, symbol: String, value: Binding<Int>, range: ClosedRange<Int>, label: @escaping (Int) -> String) -> some View {
         let tint = ModuleColor.notch.color
         return Row(title) {
             IconTile(symbol, color: tint, size: 28)
         } trailing: {
             HStack(spacing: Spacing.s) {
-                Text("\(value.wrappedValue) \(unit)").font(Typo.numeric).foregroundStyle(Palette.textSecondary)
+                Text(label(value.wrappedValue)).font(Typo.numeric).foregroundStyle(Palette.textSecondary)
                 Stepper("", value: value, in: range).labelsHidden()
             }
         }
+    }
+
+    /// «0,3 с» по-русски, «0.3 s» по-английски.
+    private static func seconds(_ v: Double) -> String {
+        let n = String(format: "%.1f", v)
+        let number = AppLanguage.current == .ru ? n.replacingOccurrences(of: ".", with: ",") : n
+        return String(localized: "\(number) с")
     }
 
     private func delayRow(_ title: String, symbol: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
@@ -651,7 +658,7 @@ struct NotchSettings: View {
         } trailing: {
             HStack(spacing: Spacing.m) {
                 Slider(value: value, in: range, step: 0.1).tint(tint).frame(width: 180)
-                Text(String(format: "%.1f с", value.wrappedValue).replacingOccurrences(of: ".", with: ","))
+                Text(Self.seconds(value.wrappedValue))
                     .font(Typo.numeric).foregroundStyle(Palette.textSecondary)
                     .frame(width: 44, alignment: .trailing)
             }
@@ -663,9 +670,9 @@ struct NotchSettings: View {
         let tint = ModuleColor.notch.color
         let current = IslandSurface(rawValue: surface) ?? .black
         return VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Вид острова")
+            SectionLabel(String(localized: "Вид острова"))
             Card {
-                Row("Заливка", subtitle: current.about) {
+                Row(String(localized: "Заливка"), subtitle: current.about) {
                     IconTile("paintbrush", color: tint, size: 28)
                 } trailing: {
                     Picker("", selection: $surface) {
@@ -674,7 +681,7 @@ struct NotchSettings: View {
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
                 if current.usesColors {
-                    Row(current == .solid ? "Цвет" : "Цвета", subtitle: current == .radial ? "Край и свечение в центре" : nil) {
+                    Row(current == .solid ? String(localized: "Цвет") : String(localized: "Цвета"), subtitle: current == .radial ? String(localized: "Край и свечение в центре") : nil) {
                         IconTile("paintpalette", color: tint, size: 28)
                     } trailing: {
                         HStack(spacing: Spacing.s) {
@@ -686,13 +693,13 @@ struct NotchSettings: View {
                     }
                 }
                 if current != .black {
-                    Row("И у настоящего выреза", subtitle: "На MacBook с челкой остров перестанет сливаться с чёрной вырезкой камеры") {
+                    Row(String(localized: "И у настоящего выреза"), subtitle: String(localized: "На MacBook с челкой остров перестанет сливаться с чёрной вырезкой камеры")) {
                         IconTile("rectangle.topthird.inset.filled", color: tint, size: 28)
                     } trailing: {
                         Toggle("", isOn: $surfaceOnNotch).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                     }
                 }
-                Row("Цвет шкал", subtitle: "Громкость, яркость и другие шкалы в крыльях острова") {
+                Row(String(localized: "Цвет шкал"), subtitle: String(localized: "Громкость, яркость и другие шкалы в крыльях острова")) {
                     IconTile("slider.horizontal.below.rectangle", color: tint, size: 28)
                 } trailing: {
                     Picker("", selection: $hudColor) {
@@ -721,13 +728,13 @@ struct NotchSettings: View {
         let tint = ModuleColor.notch.color
         let styles = [styleBuiltIn, styleExternal]
         return VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Экраны без челки")
+            SectionLabel(String(localized: "Экраны без челки"))
             Card {
-                stylePicker("MacBook без челки", "Встроенный экран без выреза камеры", symbol: "laptopcomputer", selection: $styleBuiltIn)
-                stylePicker("Внешние мониторы", "Вырез — всегда в менюбаре; парящий — чуть ниже края; всплывающий — только по событию и наведению на верх экрана",
+                stylePicker(String(localized: "MacBook без челки"), String(localized: "Встроенный экран без выреза камеры"), symbol: "laptopcomputer", selection: $styleBuiltIn)
+                stylePicker(String(localized: "Внешние мониторы"), String(localized: "Вырез — всегда в менюбаре; парящий — чуть ниже края; всплывающий — только по событию и наведению на верх экрана"),
                             symbol: "display", selection: $styleExternal)
                 if styles.contains(IslandStyle.popup.rawValue) {
-                    Row("Как появляется", subtitle: "Для всплывающего острова") {
+                    Row(String(localized: "Как появляется"), subtitle: String(localized: "Для всплывающего острова")) {
                         IconTile("drop", color: tint, size: 28)
                     } trailing: {
                         Picker("", selection: $arrival) {
@@ -737,12 +744,12 @@ struct NotchSettings: View {
                     }
                 }
                 if styles.contains(IslandStyle.popup.rawValue) {
-                    toggleRow("Мини-капля в покое", "Пока играет музыка, идёт таймер или работает агент, под менюбаром висит маленькая капсула",
+                    toggleRow(String(localized: "Мини-капля в покое"), String(localized: "Пока играет музыка, идёт таймер или работает агент, под менюбаром висит маленькая капсула"),
                               symbol: "capsule", isOn: $miniDrop)
                         .onChange(of: miniDrop) { _, _ in module.islandPrefsChanged() }
                 }
                 if styles.contains(where: { $0 != IslandStyle.notch.rawValue }) {
-                    Row("Где", subtitle: "Для парящего и всплывающего острова") {
+                    Row(String(localized: "Где"), subtitle: String(localized: "Для парящего и всплывающего острова")) {
                         IconTile("arrow.left.and.right", color: tint, size: 28)
                     } trailing: {
                         Picker("", selection: $placement) {
@@ -773,9 +780,9 @@ struct NotchSettings: View {
     private var widgetsSection: some View {
         let tint = ModuleColor.notch.color
         return VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Виджеты")
+            SectionLabel(String(localized: "Виджеты"))
             Card {
-                Row("Остров открывается на", subtitle: "Наведением (если включено ниже) и щелчком") {
+                Row(String(localized: "Остров открывается на"), subtitle: String(localized: "Наведением (если включено ниже) и щелчком")) {
                     IconTile("square.grid.2x2", color: tint, size: 28)
                 } trailing: {
                     Picker("", selection: $openTarget) {
@@ -783,7 +790,7 @@ struct NotchSettings: View {
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
-                Row("Вид «Главной»", subtitle: "Набор и порядок виджетов настраиваются прямо в острове — долгим нажатием") {
+                Row(String(localized: "Вид «Главной»"), subtitle: String(localized: "Набор и порядок виджетов настраиваются прямо в острове — долгим нажатием")) {
                     IconTile("rectangle.3.group", color: tint, size: 28)
                 } trailing: {
                     Picker("", selection: $homeStyle) {
@@ -793,7 +800,7 @@ struct NotchSettings: View {
                     .onChange(of: homeStyle) { _, _ in module.islandPrefsChanged() }
                 }
                 if homeStyle == HomeStyle.duo.rawValue {
-                    Row("Справа от плеера", subtitle: "Календарь — дата и встречи дня; остальные — карточкой виджета") {
+                    Row(String(localized: "Справа от плеера"), subtitle: String(localized: "Календарь — дата и встречи дня; остальные — карточкой виджета")) {
                         IconTile("rectangle.righthalf.inset.filled", color: tint, size: 28)
                     } trailing: {
                         Picker("", selection: $duoSide) {
@@ -805,8 +812,8 @@ struct NotchSettings: View {
                         .onChange(of: duoSide) { _, _ in module.islandPrefsChanged() }
                     }
                 }
-                Row("Шапка открытого острова", subtitle: headerStyle == IslandHeaderStyle.icons.rawValue
-                    ? "Слева значки вкладок, справа быстрые кнопки модулей, настройки и заряд" : "Вкладки с подписями по обе стороны выреза") {
+                Row(String(localized: "Шапка открытого острова"), subtitle: headerStyle == IslandHeaderStyle.icons.rawValue
+                    ? String(localized: "Слева значки вкладок, справа быстрые кнопки модулей, настройки и заряд") : String(localized: "Вкладки с подписями по обе стороны выреза")) {
                     IconTile("menubar.rectangle", color: tint, size: 28)
                 } trailing: {
                     Picker("", selection: $headerStyle) {
@@ -815,7 +822,7 @@ struct NotchSettings: View {
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: headerStyle) { _, _ in module.islandPrefsChanged() }
                 }
-                Row("Скорость появления", subtitle: "Как быстро виджеты вылетают, когда остров открывается") {
+                Row(String(localized: "Скорость появления"), subtitle: String(localized: "Как быстро виджеты вылетают, когда остров открывается")) {
                     IconTile("hare", color: tint, size: 28)
                 } trailing: {
                     HStack(spacing: Spacing.s) {
@@ -825,7 +832,7 @@ struct NotchSettings: View {
                     }
                 }
                 if homeStyle == HomeStyle.cards.rawValue {
-                Row("Раскладка", subtitle: "Набор, порядок и размер — прямо в острове: подержи виджет или нажми ползунки справа внизу") {
+                Row(String(localized: "Раскладка"), subtitle: String(localized: "Набор, порядок и размер — прямо в острове: подержи виджет или нажми ползунки справа внизу")) {
                     IconTile("rectangle.split.3x1", color: tint, size: 28)
                 } trailing: {
                     Picker("", selection: $layout) {
@@ -837,7 +844,7 @@ struct NotchSettings: View {
                 }
             }
             Card {
-                Row("Город для погоды", subtitle: placeName.isEmpty ? "По часовому поясу этого Mac" : placeName) {
+                Row(String(localized: "Город для погоды"), subtitle: placeName.isEmpty ? String(localized: "По часовому поясу этого Mac") : placeName) {
                     IconTile("cloud.sun", color: tint, size: 28)
                 } trailing: { EmptyView() }
                 WeatherCityPicker(service: module.hub?.weather) { placeName = $0.name }
@@ -845,19 +852,20 @@ struct NotchSettings: View {
             }
             .onAppear { placeName = module.hub?.weather.place?.name ?? "" }
             Card {
-                Row("Часы мира", subtitle: "Первый город — в узком виджете, до трёх — в широком") {
+                Row(String(localized: "Часы мира"), subtitle: String(localized: "Первый город — в узком виджете, до трёх — в широком")) {
                     IconTile("globe", color: tint, size: 28)
                 } trailing: { EmptyView() }
                 ClocksSettings().padding(.horizontal, Spacing.m).padding(.bottom, Spacing.m)
             }
             Card {
-                Row("Своя валюта", subtitle: "В ней показываются курсы. Пусто — валюта региона Mac (\(Locale.current.currency?.identifier ?? "USD"))") {
+                let regionCurrency = Locale.current.currency?.identifier ?? "USD"
+                Row(String(localized: "Своя валюта"), subtitle: String(localized: "В ней показываются курсы. Пусто — валюта региона Mac (\(regionCurrency))")) {
                     IconTile("dollarsign.circle", color: tint, size: 28)
                 } trailing: {
                     TextField("UZS", text: $ratesBase).textFieldStyle(.roundedBorder).frame(width: 70)
                         .onSubmit { module.hub?.rates.refreshIfStale(force: true) }
                 }
-                Row("Курсы каких валют", subtitle: "Коды через запятую: USD, EUR, CNY. Первая — в узком виджете") {
+                Row(String(localized: "Курсы каких валют"), subtitle: String(localized: "Коды через запятую: USD, EUR, CNY. Первая — в узком виджете")) {
                     IconTile("list.bullet", color: tint, size: 28)
                 } trailing: {
                     TextField("USD, EUR", text: $ratesList).textFieldStyle(.roundedBorder).frame(width: 150)

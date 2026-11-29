@@ -47,9 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Hotkeys.app + (self?.registry.modules.flatMap(\.hotkeys) ?? [])
         }
         if let crashed = launchGuard.crashedModule {
-            registry.disableByGuard(crashed, reason: "Выключен: приложение дважды подряд упало при его запуске")
+            registry.disableByGuard(crashed, reason: String(localized: "Выключен: приложение дважды подряд упало при его запуске"))
             let name = registry.module(crashed)?.descriptor.name ?? crashed
-            Toasts.shared.show("Модуль «\(name)» выключен после двух падений", symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+            Toasts.shared.show(String(localized: "Модуль «\(name)» выключен после двух падений"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
         }
 
         let permissions = PermissionCenter.shared
@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissions.start()
 
         InputHub.shared.onPanic = {
-            Toasts.shared.show("Перехваты отключены", symbol: "hand.raised.fill", tint: Palette.warning)
+            Toasts.shared.show(String(localized: "Перехваты отключены"), symbol: "hand.raised.fill", tint: Palette.warning)
         }
 
         statusItem = StatusItemController(registry: registry, launchGuard: launchGuard)
@@ -137,22 +137,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             i.keyEquivalentModifierMask = mods
             return i
         }
-        let settings = item("Настройки…", #selector(AppDelegate.openSettings), ",")
+        let settings = item(String(localized: "Настройки…"), #selector(AppDelegate.openSettings), ",")
         settings.target = self
         // Первое меню — меню приложения: его заголовок система заменяет названием приложения.
-        submenu("", [settings, .separator(), item("Выйти", #selector(NSApplication.terminate(_:)), "")])
-        submenu("Правка", [
-            item("Отменить", Selector(("undo:")), "z"),
-            item("Вернуть", Selector(("redo:")), "z", [.command, .shift]),
+        submenu("", [settings, .separator(), item(String(localized: "Выйти"), #selector(NSApplication.terminate(_:)), "")])
+        submenu(String(localized: "Правка"), [
+            item(String(localized: "Отменить"), Selector(("undo:")), "z"),
+            item(String(localized: "Вернуть"), Selector(("redo:")), "z", [.command, .shift]),
             .separator(),
-            item("Вырезать", #selector(NSText.cut(_:)), "x"),
-            item("Копировать", #selector(NSText.copy(_:)), "c"),
-            item("Вставить", #selector(NSText.paste(_:)), "v"),
-            item("Выбрать все", #selector(NSText.selectAll(_:)), "a"),
+            item(String(localized: "Вырезать"), #selector(NSText.cut(_:)), "x"),
+            item(String(localized: "Копировать"), #selector(NSText.copy(_:)), "c"),
+            item(String(localized: "Вставить"), #selector(NSText.paste(_:)), "v"),
+            item(String(localized: "Выбрать все"), #selector(NSText.selectAll(_:)), "a"),
         ])
-        submenu("Окно", [
-            item("Свернуть", #selector(NSWindow.performMiniaturize(_:)), "m"),
-            item("Закрыть", #selector(NSWindow.performClose(_:)), "w"),
+        submenu(String(localized: "Окно"), [
+            item(String(localized: "Свернуть"), #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item(String(localized: "Закрыть"), #selector(NSWindow.performClose(_:)), "w"),
         ])
         return main
     }

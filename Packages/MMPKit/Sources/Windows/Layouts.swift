@@ -16,24 +16,24 @@ enum WindowLayout: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .leftHalf: "Левая половина"
-        case .rightHalf: "Правая половина"
-        case .topHalf: "Верхняя половина"
-        case .bottomHalf: "Нижняя половина"
-        case .topLeft: "Левая верхняя четверть"
-        case .topRight: "Правая верхняя четверть"
-        case .bottomLeft: "Левая нижняя четверть"
-        case .bottomRight: "Правая нижняя четверть"
-        case .leftThird: "Левая треть"
-        case .centerThird: "Средняя треть"
-        case .rightThird: "Правая треть"
-        case .leftTwoThirds: "Левые две трети"
-        case .rightTwoThirds: "Правые две трети"
-        case .maximize: "На весь экран"
-        case .center: "По центру"
-        case .restore: "Прежний размер"
-        case .nextDisplay: "На следующий монитор"
-        case .previousDisplay: "На предыдущий монитор"
+        case .leftHalf: String(localized: "Левая половина")
+        case .rightHalf: String(localized: "Правая половина")
+        case .topHalf: String(localized: "Верхняя половина")
+        case .bottomHalf: String(localized: "Нижняя половина")
+        case .topLeft: String(localized: "Левая верхняя четверть")
+        case .topRight: String(localized: "Правая верхняя четверть")
+        case .bottomLeft: String(localized: "Левая нижняя четверть")
+        case .bottomRight: String(localized: "Правая нижняя четверть")
+        case .leftThird: String(localized: "Левая треть")
+        case .centerThird: String(localized: "Средняя треть")
+        case .rightThird: String(localized: "Правая треть")
+        case .leftTwoThirds: String(localized: "Левые две трети")
+        case .rightTwoThirds: String(localized: "Правые две трети")
+        case .maximize: String(localized: "На весь экран")
+        case .center: String(localized: "По центру")
+        case .restore: String(localized: "Прежний размер")
+        case .nextDisplay: String(localized: "На следующий монитор")
+        case .previousDisplay: String(localized: "На предыдущий монитор")
         }
     }
 
@@ -88,10 +88,10 @@ enum WindowLayout: String, CaseIterable, Identifiable {
 
     /// Группы для настроек.
     static let groups: [(String, [WindowLayout])] = [
-        ("Половины", [.leftHalf, .rightHalf, .topHalf, .bottomHalf]),
-        ("Четверти", [.topLeft, .topRight, .bottomLeft, .bottomRight]),
-        ("Трети", [.leftThird, .centerThird, .rightThird, .leftTwoThirds, .rightTwoThirds]),
-        ("Прочее", [.maximize, .center, .restore, .nextDisplay, .previousDisplay]),
+        (String(localized: "Половины"), [.leftHalf, .rightHalf, .topHalf, .bottomHalf]),
+        (String(localized: "Четверти"), [.topLeft, .topRight, .bottomLeft, .bottomRight]),
+        (String(localized: "Трети"), [.leftThird, .centerThird, .rightThird, .leftTwoThirds, .rightTwoThirds]),
+        (String(localized: "Прочее"), [.maximize, .center, .restore, .nextDisplay, .previousDisplay]),
     ]
 
     /// Рамка в видимой области `v` (координаты AX). Для половин — доля `fraction` (½, ⅔, ⅓ при повторном нажатии).

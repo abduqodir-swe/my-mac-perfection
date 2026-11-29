@@ -68,9 +68,9 @@ final class DockClick {
         case minimize, hide, cycle
         var title: String {
             switch self {
-            case .minimize: "Свернуть"
-            case .hide: "Скрыть"
-            case .cycle: "Перебрать окна"
+            case .minimize: String(localized: "Свернуть")
+            case .hide: String(localized: "Скрыть")
+            case .cycle: String(localized: "Перебрать окна")
             }
         }
     }

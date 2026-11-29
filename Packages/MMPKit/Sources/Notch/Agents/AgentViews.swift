@@ -11,9 +11,9 @@ extension AgentHooks.Agent {
 extension AgentSession {
     var shortStatus: String {
         switch state {
-        case .working: "думает"
-        case .waiting: "ждёт"
-        case .done: "готово"
+        case .working: String(localized: "думает")
+        case .waiting: String(localized: "ждёт")
+        case .done: String(localized: "готово")
         }
     }
 }
@@ -97,11 +97,11 @@ struct AgentBanner: View {
         HStack(spacing: Spacing.s) {
             AgentMark(session: s, size: 22)
             VStack(alignment: .leading, spacing: 0) {
-                Text("\(s.name) \(notice.waiting ? "ждёт ответа" : "закончил") · \(s.project)")
+                Text(notice.waiting ? String(localized: "\(s.name) ждёт ответа · \(s.project)") : String(localized: "\(s.name) закончил · \(s.project)"))
                     .font(Typo.caption.weight(.semibold))
                     .foregroundStyle(notice.waiting ? Palette.warning : Palette.success)
                     .lineLimit(1)
-                Text(notice.message ?? "Можно смотреть результат")
+                Text(notice.message ?? String(localized: "Можно смотреть результат"))
                     .font(Typo.body).foregroundStyle(Palette.textPrimary).lineLimit(1)
             }
             Spacer(minLength: Spacing.s)

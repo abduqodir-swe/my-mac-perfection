@@ -11,17 +11,17 @@ enum HomeLayout: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .mixed: "Узкие и широкие"
-        case .three: "Три в ряд"
-        case .four: "Четыре в ряд"
+        case .mixed: String(localized: "Узкие и широкие")
+        case .three: String(localized: "Три в ряд")
+        case .four: String(localized: "Четыре в ряд")
         }
     }
     /// Подпись в панели правки острова.
     var short: String {
         switch self {
-        case .mixed: "Узкие и широкие"
-        case .three: "По 3"
-        case .four: "По 4"
+        case .mixed: String(localized: "Узкие и широкие")
+        case .three: String(localized: "По 3")
+        case .four: String(localized: "По 4")
         }
     }
 }
@@ -32,9 +32,9 @@ enum HomeOpen: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .home: "«Главную» с виджетами"
-        case .homeOrPlayer: "«Главную», а при музыке — плеер"
-        case .lastTab: "Последнюю вкладку"
+        case .home: String(localized: "«Главную» с виджетами")
+        case .homeOrPlayer: String(localized: "«Главную», а при музыке — плеер")
+        case .lastTab: String(localized: "Последнюю вкладку")
         }
     }
 }
@@ -71,16 +71,16 @@ enum BuiltinWidget: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .player: "Музыка"
-        case .calendar: "Календарь"
-        case .timer: "Таймер"
-        case .weather: "Погода"
-        case .sun: "Солнце и луна"
-        case .clocks: "Часы мира"
-        case .rates: "Курсы валют"
-        case .note: "Заметка"
-        case .shelf: "Полка"
-        case .agents: "AI-агенты"
+        case .player: String(localized: "Музыка")
+        case .calendar: String(localized: "Календарь")
+        case .timer: String(localized: "Таймер")
+        case .weather: String(localized: "Погода")
+        case .sun: String(localized: "Солнце и луна")
+        case .clocks: String(localized: "Часы мира")
+        case .rates: String(localized: "Курсы валют")
+        case .note: String(localized: "Заметка")
+        case .shelf: String(localized: "Полка")
+        case .agents: String(localized: "AI-агенты")
         }
     }
 
@@ -311,7 +311,7 @@ struct CardsHome: View {
                     }
                     .buttonStyle(IslandPressStyle())
                     .offset(x: 5, y: 5)
-                    .help(slot.wide ? "Сделать узким" : "Сделать широким")
+                    .help(slot.wide ? String(localized: "Сделать узким") : String(localized: "Сделать широким"))
                     .transition(.scale.combined(with: .opacity))
                 }
             }

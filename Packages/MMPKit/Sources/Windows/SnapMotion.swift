@@ -14,12 +14,12 @@ nonisolated enum SnapStyle: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .magnet: "Магнит"
-        case .spring: "Пружина"
-        case .sling: "Рогатка"
-        case .comet: "Комета"
-        case .impact: "Удар с волной"
-        case .none: "Без анимации"
+        case .magnet: String(localized: "Магнит")
+        case .spring: String(localized: "Пружина")
+        case .sling: String(localized: "Рогатка")
+        case .comet: String(localized: "Комета")
+        case .impact: String(localized: "Удар с волной")
+        case .none: String(localized: "Без анимации")
         }
     }
 

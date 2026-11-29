@@ -5,7 +5,7 @@ import SwiftUI
 final class SettingsWindowController {
     static let shared = SettingsWindowController()
     let nav = SettingsNavigation()
-    private lazy var window = AppWindow(title: "Настройки", size: NSSize(width: 780, height: 520)) { [nav] in
+    private lazy var window = AppWindow(title: String(localized: "Настройки"), size: NSSize(width: 780, height: 520)) { [nav] in
         AnyView(SettingsView(registry: AppDelegate.shared.registry, launchGuard: AppDelegate.shared.launchGuard, nav: nav))
     }
 
@@ -65,13 +65,13 @@ struct SettingsView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
             Spacer().frame(height: 40)
-            SectionLabel("Основное").padding(.horizontal, Spacing.s).padding(.bottom, 2)
-            item(.overview, "Обзор", "square.grid.2x2", Palette.accent)
-            item(.permissions, "Разрешения", "lock.shield", Palette.accent)
-            item(.hotkeys, "Хоткеи", "command", Palette.accent)
-            item(.diagnostics, "Диагностика", "stethoscope", Palette.accent)
-            item(.transfer, "Перенос настроек", "arrow.left.arrow.right", Palette.accent)
-            SectionLabel("Модули").padding(.horizontal, Spacing.s).padding(.top, Spacing.m).padding(.bottom, 2)
+            SectionLabel(String(localized: "Основное")).padding(.horizontal, Spacing.s).padding(.bottom, 2)
+            item(.overview, String(localized: "Обзор"), "square.grid.2x2", Palette.accent)
+            item(.permissions, String(localized: "Разрешения"), "lock.shield", Palette.accent)
+            item(.hotkeys, String(localized: "Хоткеи"), "command", Palette.accent)
+            item(.diagnostics, String(localized: "Диагностика"), "stethoscope", Palette.accent)
+            item(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right", Palette.accent)
+            SectionLabel(String(localized: "Модули")).padding(.horizontal, Spacing.s).padding(.top, Spacing.m).padding(.bottom, 2)
             ForEach(registry.modules, id: \.descriptor.id) { m in
                 item(.module(m.descriptor.id), m.descriptor.name, m.descriptor.symbol, m.descriptor.color.color,
                      dot: registry.isEnabled(m.descriptor.id) ? registry.status(m.descriptor.id).dotColor : nil)
@@ -163,7 +163,7 @@ struct ModulePage: View {
             }
             if !d.permissions.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    SectionLabel("Разрешения")
+                    SectionLabel(String(localized: "Разрешения"))
                     Card {
                         ForEach(d.permissions) { p in PermissionRow(permission: p, registry: registry, primary: false) }
                     }
@@ -182,7 +182,7 @@ struct StatusRow: View {
 
     var body: some View {
         if let guardReason = registry.disabledByGuard[id] {
-            Row(guardReason, subtitle: "Включи модуль снова, когда исправишь причину") {
+            Row(guardReason, subtitle: String(localized: "Включи модуль снова, когда исправишь причину")) {
                 StatusDot(Palette.danger)
             }
         } else {

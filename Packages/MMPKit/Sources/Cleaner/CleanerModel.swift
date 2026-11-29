@@ -225,8 +225,8 @@ enum CleanSection: Hashable {
     }
 
     static func folderName(_ root: String) -> String {
-        ["Desktop": "Рабочий стол", "Documents": "Документы", "Downloads": "Загрузки",
-         "Movies": "Фильмы", "Music": "Музыка", "Pictures": "Изображения"][root] ?? root
+        ["Desktop": String(localized: "Рабочий стол"), "Documents": String(localized: "Документы"), "Downloads": String(localized: "Загрузки"),
+         "Movies": String(localized: "Фильмы"), "Music": String(localized: "Музыка"), "Pictures": String(localized: "Изображения")][root] ?? root
     }
 
     /// Самопроверка: показать только эти строки (тестовые папки), все выбраны.
@@ -336,14 +336,14 @@ enum CleanSection: Hashable {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
         if !running.isEmpty {
             guard quit else {
-                message = "Сначала закройте \(app.name)"
+                message = String(localized: "Сначала закройте \(app.name)")
                 messageIsWarning = true
                 return
             }
             for r in running { r.terminate() }
             for _ in 0..<30 where running.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(200)) }
             if running.contains(where: { !$0.isTerminated }) {
-                message = "\(app.name) не закрылось — ничего не удалено"
+                message = String(localized: "\(app.name) не закрылось — ничего не удалено")
                 messageIsWarning = true
                 return
             }
@@ -385,10 +385,10 @@ enum CleanSection: Hashable {
         apps.finished(removedApp: removedApp)
         freed = out.trash.freed > 0 ? out.trash.freed : nil
         if !out.trash.failed.isEmpty {
-            message = "Не удалось убрать: \(out.trash.failed.count)"
+            message = String(localized: "Не удалось убрать: \(out.trash.failed.count)")
             messageIsWarning = true
         } else {
-            message = removedApp ? "\(app.name) удалено" : nil
+            message = removedApp ? String(localized: "\(app.name) удалено") : nil
             messageIsWarning = false
         }
         log("clean: удаление приложения — в Корзину \(out.trash.moved.count), ошибок \(out.trash.failed.count), приложение ушло \(removedApp)")
@@ -415,7 +415,7 @@ enum CleanSection: Hashable {
         let skipped = list.filter { $0.bundleID.map(still.contains) ?? false }
         list.removeAll { $0.bundleID.map(still.contains) ?? false }
         guard !list.isEmpty else {
-            message = "Ничего не очищено: приложения не закрылись"
+            message = String(localized: "Ничего не очищено: приложения не закрылись")
             return
         }
         let chosen = list
@@ -446,12 +446,19 @@ enum CleanSection: Hashable {
         freed = outcome.freed > 0 ? outcome.freed : nil
         refreshDisk()
         var notes: [String] = []
-        if !skipped.isEmpty { notes.append("пропущено открытых приложений: \(Set(skipped.compactMap(\.bundleID)).count)") }
-        if !outcome.failed.isEmpty { notes.append("не удалось переместить: \(outcome.failed.count)") }
-        if !simOut.deleted.isEmpty {
-            notes.append("удалено насовсем: \(simOut.deleted.count), \(Bytes.text(simOut.deleted.reduce(0) { $0 + $1.size }))")
+        if !skipped.isEmpty {
+            let openCount = Set(skipped.compactMap(\.bundleID)).count
+            notes.append(String(localized: "пропущено открытых приложений: \(openCount)"))
         }
-        if !simOut.failed.isEmpty { notes.append("симуляторы не удалены: \(simOut.failed.map(\.1).joined(separator: "; "))") }
+        if !outcome.failed.isEmpty { notes.append(String(localized: "не удалось переместить: \(outcome.failed.count)")) }
+        if !simOut.deleted.isEmpty {
+            let size = Bytes.text(simOut.deleted.reduce(0) { $0 + $1.size })
+            notes.append(String(localized: "удалено насовсем: \(simOut.deleted.count), \(size)"))
+        }
+        if !simOut.failed.isEmpty {
+            let why = simOut.failed.map(\.1).joined(separator: "; ")
+            notes.append(String(localized: "симуляторы не удалены: \(why)"))
+        }
         message = notes.isEmpty ? nil : notes.joined(separator: ", ").capitalizedFirst
         messageIsWarning = !skipped.isEmpty || !outcome.failed.isEmpty || !simOut.failed.isEmpty
         log("clean: в Корзину \(outcome.moved.count), \(Bytes.text(outcome.freed)); ошибок \(outcome.failed.count); насовсем \(simOut.deleted.count), не вышло \(simOut.failed.count)")
@@ -466,8 +473,8 @@ enum CleanSection: Hashable {
         journal.markLastUndone()
         undoable = journal.undoable
         cleaning = false
-        message = outcome.failed.isEmpty ? "Возвращено из Корзины: \(Bytes.text(outcome.freed))"
-            : "Возвращено \(outcome.moved.count) из \(r.entries.count) — остальное уже не в Корзине"
+        message = outcome.failed.isEmpty ? String(localized: "Возвращено из Корзины: \(Bytes.text(outcome.freed))")
+            : String(localized: "Возвращено \(outcome.moved.count) из \(r.entries.count) — остальное уже не в Корзине")
         log("clean: отмена — вернули \(outcome.moved.count) из \(r.entries.count)")
         scan()
     }

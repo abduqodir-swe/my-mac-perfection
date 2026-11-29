@@ -137,23 +137,23 @@ import Observation
             let s = max(Int(until.timeIntervalSinceNow), 0)
             return s >= 3600 ? String(format: "%d:%02d", s / 3600, (s % 3600) / 60) : String(format: "%d:%02d", s / 60, s % 60)
         case let .app(_, name): return String(name.prefix(5))
-        case .busy: return "занят"
+        case .busy: return String(localized: "занят")
         }
     }
 
     /// Строкой для меню.
     var describe: String {
         switch mode {
-        case .off: return "Выключено"
+        case .off: return String(localized: "Выключено")
         case let .timed(until):
-            guard let until else { return "Пока не выключите" }
+            guard let until else { return String(localized: "Пока не выключите") }
             let f = DateFormatter()
             f.dateFormat = "HH:mm"
-            return "До \(f.string(from: until))"
-        case let .app(_, name): return "Пока работает \(name)"
-        case .busy: return "Пока занят процессор или сеть"
+            return String(localized: "До \(f.string(from: until))")
+        case let .app(_, name): return String(localized: "Пока работает \(name)")
+        case .busy: return String(localized: "Пока занят процессор или сеть")
         }
     }
 
-    static let durations: [(String, Int)] = [("15 мин", 15), ("1 ч", 60), ("2 ч", 120), ("5 ч", 300), ("∞", 0)]
+    static let durations: [(String, Int)] = [(String(localized: "15 мин"), 15), (String(localized: "1 ч"), 60), (String(localized: "2 ч"), 120), (String(localized: "5 ч"), 300), ("∞", 0)]
 }

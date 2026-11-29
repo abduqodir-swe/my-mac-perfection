@@ -71,7 +71,7 @@ nonisolated struct WeatherData: Equatable, Sendable {
     nonisolated static func search(_ query: String) async -> [WeatherPlace] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty, var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search") else { return [] }
-        c.queryItems = [.init(name: "name", value: q), .init(name: "count", value: "6"), .init(name: "language", value: "ru")]
+        c.queryItems = [.init(name: "name", value: q), .init(name: "count", value: "6"), .init(name: "language", value: Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? "en" : "ru")]
         guard let url = c.url, let (d, _) = try? await URLSession.shared.data(from: url),
               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let results = obj["results"] as? [[String: Any]] else { return [] }
@@ -142,14 +142,14 @@ enum Sky {
 
     var title: String {
         switch self {
-        case .clear: "Ясно"
-        case .partly: "Переменная облачность"
-        case .cloudy: "Пасмурно"
-        case .fog: "Туман"
-        case .drizzle: "Морось"
-        case .rain: "Дождь"
-        case .snow: "Снег"
-        case .thunder: "Гроза"
+        case .clear: String(localized: "Ясно")
+        case .partly: String(localized: "Переменная облачность")
+        case .cloudy: String(localized: "Пасмурно")
+        case .fog: String(localized: "Туман")
+        case .drizzle: String(localized: "Морось")
+        case .rain: String(localized: "Дождь")
+        case .snow: String(localized: "Снег")
+        case .thunder: String(localized: "Гроза")
         }
     }
 
@@ -395,7 +395,7 @@ struct WeatherDetail: View {
         return HStack(spacing: 8) {
             ForEach(Array(days.enumerated()), id: \.offset) { i, day in
                 VStack(spacing: 3) {
-                    Text(i == 0 ? "Сег" : day.date.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "ru_RU"))).capitalized)
+                    Text(i == 0 ? String(localized: "Сег") : day.date.formatted(.dateTime.weekday(.abbreviated).locale(AppLocale.current)).capitalized)
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                     Image(systemName: Sky(code: day.code).symbol(day: true)).symbolRenderingMode(.multicolor).font(.system(size: 12)).frame(height: 14)
                     GeometryReader { geo in
@@ -477,7 +477,7 @@ struct SunMoonWidget: View {
                     timeLabel("sunrise.fill", day.sunrise)
                     Spacer()
                     if size.isWide {
-                        Text("до заката " + Self.span(day.sunset.timeIntervalSince(now))).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                        Text("до заката \(Self.span(day.sunset.timeIntervalSince(now)))").font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.7))
                             .lineLimit(1).fixedSize()
                         Spacer()
                     }
@@ -519,7 +519,7 @@ struct SunMoonWidget: View {
 
     static func span(_ s: TimeInterval) -> String {
         let m = Int(s / 60)
-        return m >= 60 ? "\(m / 60) ч \(m % 60) мин" : "\(m) мин"
+        return m >= 60 ? String(localized: "\(m / 60) ч \(m % 60) мин") : String(localized: "\(m) мин")
     }
 }
 
@@ -536,14 +536,14 @@ enum Moon {
 
     static func name(_ a: Double) -> String {
         switch a {
-        case ..<0.03, 0.97...: "Новолуние"
-        case ..<0.22: "Растущий серп"
-        case ..<0.28: "Первая четверть"
-        case ..<0.47: "Растущая луна"
-        case ..<0.53: "Полнолуние"
-        case ..<0.72: "Убывающая луна"
-        case ..<0.78: "Последняя четверть"
-        default: "Убывающий серп"
+        case ..<0.03, 0.97...: String(localized: "Новолуние")
+        case ..<0.22: String(localized: "Растущий серп")
+        case ..<0.28: String(localized: "Первая четверть")
+        case ..<0.47: String(localized: "Растущая луна")
+        case ..<0.53: String(localized: "Полнолуние")
+        case ..<0.72: String(localized: "Убывающая луна")
+        case ..<0.78: String(localized: "Последняя четверть")
+        default: String(localized: "Убывающий серп")
         }
     }
 }

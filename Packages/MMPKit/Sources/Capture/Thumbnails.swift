@@ -51,8 +51,8 @@ final class ThumbnailCenter {
     var actions = ShotActions(copy: { _ in }, save: { _ in }, pin: { _ in }, edit: { _ in })
     /// Сколько карточка живёт без курсора (секунды); 0 — пока не закроют вручную (по умолчанию, решение автора).
     static let lifetimeKey = "module.capture.cardLifetime"
-    static let lifetimeChoices: [(seconds: Int, title: String)] = [(0, "Не закрывать"), (6, "6 секунд"), (10, "10 секунд"),
-                                                                   (30, "30 секунд"), (60, "1 минута")]
+    static let lifetimeChoices: [(seconds: Int, title: String)] = [(0, String(localized: "Не закрывать")), (6, String(localized: "6 секунд")), (10, String(localized: "10 секунд")),
+                                                                   (30, String(localized: "30 секунд")), (60, String(localized: "1 минута"))]
     static var lifetime: TimeInterval { TimeInterval(UserDefaults.standard.integer(forKey: lifetimeKey)) }
     static let width: CGFloat = 232
 
@@ -92,7 +92,7 @@ final class ThumbnailCenter {
     /// Файл сохранён: «Сохранено в «папка»» (имя папки как в Finder) и «Показать в Finder».
     func showSaved(_ url: URL, from rect: NSRect, screen: NSScreen) {
         let folder = FileManager.default.displayName(atPath: url.deletingLastPathComponent().path)
-        let model = CardModel(.text(title: "Сохранено в «\(folder)»", body: url.lastPathComponent, link: url))
+        let model = CardModel(.text(title: String(localized: "Сохранено в «\(folder)»"), body: url.lastPathComponent, link: url))
         add(model, size: CGSize(width: 280, height: 100), screen: screen, fadeIn: true)
     }
 
@@ -328,13 +328,13 @@ struct CardView: View {
 
     @ViewBuilder private func buttons(_ shot: Shot, range: Range<Int>) -> some View {
         let all: [(String, String, () -> Void)] = [
-            (model.copied ? "checkmark" : "doc.on.doc", model.copied ? "Скопировано" : "Копировать", {
+            (model.copied ? "checkmark" : "doc.on.doc", model.copied ? String(localized: "Скопировано") : String(localized: "Копировать"), {
                 actions.copy(shot)
                 withAnimation { model.copied = true }
             }),
-            ("square.and.arrow.down", model.saving ? "Сохраняю…" : "Сохранить", { save(shot) }),
-            ("pin", "Закрепить", { actions.pin(shot); onClose() }),
-            ("pencil.tip.crop.circle", "Править", { actions.edit(shot); onClose() }),
+            ("square.and.arrow.down", model.saving ? String(localized: "Сохраняю…") : String(localized: "Сохранить"), { save(shot) }),
+            ("pin", String(localized: "Закрепить"), { actions.pin(shot); onClose() }),
+            ("pencil.tip.crop.circle", String(localized: "Править"), { actions.edit(shot); onClose() }),
         ]
         ForEach(range, id: \.self) { i in
             CardButton(symbol: all[i].0, title: all[i].1, action: all[i].2)
@@ -368,7 +368,7 @@ struct CardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
             if let link {
-                Button(file ? "Показать в Finder" : "Открыть ссылку") {
+                Button(file ? String(localized: "Показать в Finder") : String(localized: "Открыть ссылку")) {
                     if file { NSWorkspace.shared.activateFileViewerSelecting([link]) } else { NSWorkspace.shared.open(link) }
                     onClose()
                 }
@@ -591,14 +591,18 @@ enum CaptureFiles {
 
     static var folder: URL {
         if let p = UserDefaults.standard.string(forKey: folderKey), !p.isEmpty { return URL(fileURLWithPath: p) }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Снимки экрана")
+        let pictures = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures")
+        // Папка, куда снимки уже сохранялись, остаётся той же при смене языка интерфейса.
+        let russian = pictures.appendingPathComponent("Снимки экрана")
+        if FileManager.default.fileExists(atPath: russian.path) { return russian }
+        return pictures.appendingPathComponent(String(localized: "Снимки экрана", comment: "Default folder name for saved screenshots, inside ~/Pictures"))
     }
 
     /// Имя файла по времени снимка (не сохранения).
     nonisolated static func name(_ date: Date = Date()) -> String {
         let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"
-        return "Снимок экрана \(f.string(from: date)).png"
+        f.dateFormat = String(localized: "yyyy-MM-dd 'в' HH.mm.ss", comment: "Date format in screenshot file names; quoted text is literal")
+        return String(localized: "Снимок экрана \(f.string(from: date)).png", comment: "Screenshot file name; %@ is the date and time")
     }
 
     /// Не удалось сохранить; `message` — причина словами для тоста.
@@ -609,7 +613,7 @@ enum CaptureFiles {
 
     /// В папку сохранения. PNG — готовый у снимка, запись — не на главном потоке.
     static func save(_ shot: Shot) async throws -> URL {
-        guard let data = await shot.pngData() else { throw SaveError(message: "Не удалось сохранить") }
+        guard let data = await shot.pngData() else { throw SaveError(message: String(localized: "Не удалось сохранить")) }
         let dir = folder, base = name(shot.date)
         return try await Task.detached(priority: .userInitiated) {
             try CaptureFiles.write(data, named: base, in: dir)
@@ -621,7 +625,7 @@ enum CaptureFiles {
         // Папка на отключённом диске: создать её не выйдет, а ошибка была бы про права.
         let parts = dir.standardizedFileURL.pathComponents
         if parts.count > 2, parts[1] == "Volumes", !fm.fileExists(atPath: "/Volumes/\(parts[2])") {
-            throw SaveError(message: "Папка недоступна — диск отключён?")
+            throw SaveError(message: String(localized: "Папка недоступна — диск отключён?"))
         }
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -653,12 +657,12 @@ enum CaptureFiles {
         let cocoa: Int? = ns.domain == NSCocoaErrorDomain ? ns.code : nil
         let full = [CocoaError.Code.fileWriteOutOfSpace.rawValue]
         let denied = [CocoaError.Code.fileWriteNoPermission.rawValue, CocoaError.Code.fileWriteVolumeReadOnly.rawValue]
-        if let c = cocoa, full.contains(c) { return "Нет места на диске" }
-        if let p = posix, [ENOSPC, EDQUOT].contains(Int32(truncatingIfNeeded: p)) { return "Нет места на диске" }
-        if let c = cocoa, denied.contains(c) { return "Нет доступа к папке — выберите другую в настройках" }
+        if let c = cocoa, full.contains(c) { return String(localized: "Нет места на диске") }
+        if let p = posix, [ENOSPC, EDQUOT].contains(Int32(truncatingIfNeeded: p)) { return String(localized: "Нет места на диске") }
+        if let c = cocoa, denied.contains(c) { return String(localized: "Нет доступа к папке — выберите другую в настройках") }
         if let p = posix, [EACCES, EPERM, EROFS].contains(Int32(truncatingIfNeeded: p)) {
-            return "Нет доступа к папке — выберите другую в настройках"
+            return String(localized: "Нет доступа к папке — выберите другую в настройках")
         }
-        return "Не удалось сохранить"
+        return String(localized: "Не удалось сохранить")
     }
 }

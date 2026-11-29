@@ -10,20 +10,20 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .accessibility: "Универсальный доступ"
-        case .screenRecording: "Запись экрана"
-        case .fullDiskAccess: "Полный доступ к диску"
-        case .clipboard: "Доступ к буферу обмена"
+        case .accessibility: String(localized: "Универсальный доступ")
+        case .screenRecording: String(localized: "Запись экрана")
+        case .fullDiskAccess: String(localized: "Полный доступ к диску")
+        case .clipboard: String(localized: "Доступ к буферу обмена")
         }
     }
 
     /// Что разрешение даёт, простыми словами.
     public var purpose: String {
         switch self {
-        case .accessibility: "Перехват клавиш, управление окнами, понимание, где фокус"
-        case .screenRecording: "Снимки экрана и окон, распознавание текста"
-        case .fullDiskAccess: "Поиск кешей и остатков приложений при очистке"
-        case .clipboard: "История буфера без системных предупреждений"
+        case .accessibility: String(localized: "Перехват клавиш, управление окнами, понимание, где фокус")
+        case .screenRecording: String(localized: "Снимки экрана и окон, распознавание текста")
+        case .fullDiskAccess: String(localized: "Поиск кешей и остатков приложений при очистке")
+        case .clipboard: String(localized: "История буфера без системных предупреждений")
         }
     }
 

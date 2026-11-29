@@ -1,3 +1,4 @@
+import Core
 import CryptoKit
 import Foundation
 
@@ -120,15 +121,15 @@ nonisolated enum FileScan {
     /// «~/Downloads · открывался 8 месяцев назад»; в iCloud — предупреждение.
     static func describe(_ f: Found) -> String {
         let folder = SafePaths.short(f.url.deletingLastPathComponent().path)
-        if f.ubiquitous { return "\(folder) · в iCloud — удалится на всех устройствах" }
-        if f.isVM { return "\(folder) · виртуальная машина" }
+        if f.ubiquitous { return String(localized: "\(folder) · в iCloud — удалится на всех устройствах") }
+        if f.isVM { return String(localized: "\(folder) · виртуальная машина") }
         guard let a = f.accessed else { return folder }
-        return "\(folder) · открывался \(relative(a))"
+        return String(localized: "\(folder) · открывался \(relative(a))")
     }
 
     static func relative(_ d: Date) -> String {
         let r = RelativeDateTimeFormatter()
-        r.locale = Locale(identifier: "ru_RU")
+        r.locale = AppLocale.current
         r.unitsStyle = .full
         return r.localizedString(for: d, relativeTo: Date())
     }
@@ -206,8 +207,9 @@ nonisolated enum FileScan {
     /// Строка дубликатов: в Корзину — все копии, кроме оставляемой.
     static func duplicateItem(_ group: [URL], keep: URL, size each: Int64) -> CleanItem {
         let extra = group.filter { $0 != keep }
+        let kept = SafePaths.short(keep.path)
         var item = CleanItem(category: .duplicates, title: keep.lastPathComponent,
-                             reason: "\(group.count) \(copiesWord(group.count)) · оставим \(SafePaths.short(keep.path))", safety: .review,
+                             reason: String(localized: "\(group.count) копий · оставим \(kept)", comment: "plural"), safety: .review,
                              urls: extra, size: each * Int64(extra.count))
         item.copies = group
         return item

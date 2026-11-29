@@ -15,8 +15,8 @@ extension KeyboardShortcuts.Name {
 /// чистка ссылок от трекинга.
 public final class ClipboardModule: Module {
     public let descriptor = ModuleDescriptor(
-        id: "clipboard", name: "Буфер",
-        summary: "История буфера: поиск, закрепление, вставка",
+        id: "clipboard", name: String(localized: "Буфер"),
+        summary: String(localized: "История буфера: поиск, закрепление, вставка"),
         symbol: "doc.on.clipboard", color: .clipboard, permissions: [.accessibility])
 
     let store = ClipboardStore()
@@ -58,14 +58,14 @@ public final class ClipboardModule: Module {
     public func settingsView() -> AnyView { AnyView(ClipboardSettingsView(module: self)) }
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "clipboard.open", title: "Буфер", symbol: "doc.on.clipboard", color: .clipboard) { [weak self] in
+        [QuickAction(id: "clipboard.open", title: String(localized: "Буфер"), symbol: "doc.on.clipboard", color: .clipboard) { [weak self] in
             // Даём главному меню закрыться, потом открываем панель у курсора.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self?.panel.open() }
         }]
     }
 
     public var hotkeys: [HotkeyItem] {
-        [HotkeyItem(.clipboardHistory, "История буфера"), HotkeyItem(.pastePlain, "Вставить без форматирования")]
+        [HotkeyItem(.clipboardHistory, String(localized: "История буфера")), HotkeyItem(.pastePlain, String(localized: "Вставить без форматирования"))]
     }
 
     /// Для самопроверки.
@@ -100,7 +100,7 @@ public final class ClipboardModule: Module {
     /// Перенести историю из прежнего менеджера буфера. Чтение — в фоне (macOS может спросить о доступе).
     public func importLegacy() {
         let log = Log.logger("clipboard")
-        Toasts.shared.show("Переношу историю…", symbol: "arrow.down.doc", tint: ModuleColor.clipboard.color)
+        Toasts.shared.show(String(localized: "Переношу историю…"), symbol: "arrow.down.doc", tint: ModuleColor.clipboard.color)
         Task.detached {
             let result = Result { try LegacyImport.read() }
             await MainActor.run {
@@ -109,7 +109,7 @@ public final class ClipboardModule: Module {
                     let added = self.store.importRecords(records)
                     self.store.trim(to: max(ClipPrefs.historySize, self.store.items.count))
                     log.notice("Перенесено записей: \(added) из \(records.count)")
-                    Toasts.shared.show("Перенесено: \(added) \(ModuleRegistry.plural(added, "запись", "записи", "записей"))",
+                    Toasts.shared.show(String(localized: "Перенесено: \(added) записей", comment: "plural"),
                                        symbol: "checkmark.circle.fill", tint: Palette.success)
                 case .failure(let error):
                     log.error("Перенос не удался: \(error.localizedDescription, privacy: .public)")
@@ -129,12 +129,12 @@ struct PanelPosition {
     let spot: UnitPoint
 
     static let all: [PanelPosition] = [
-        .init(id: "cursor", title: "У курсора", spot: UnitPoint(x: 0.42, y: 0.42)),
-        .init(id: "topRight", title: "Справа сверху", spot: .topTrailing),
-        .init(id: "topLeft", title: "Слева сверху", spot: .topLeading),
-        .init(id: "bottomRight", title: "Справа снизу", spot: .bottomTrailing),
-        .init(id: "bottomLeft", title: "Слева снизу", spot: .bottomLeading),
-        .init(id: "center", title: "По центру", spot: .center),
+        .init(id: "cursor", title: String(localized: "У курсора"), spot: UnitPoint(x: 0.42, y: 0.42)),
+        .init(id: "topRight", title: String(localized: "Справа сверху"), spot: .topTrailing),
+        .init(id: "topLeft", title: String(localized: "Слева сверху"), spot: .topLeading),
+        .init(id: "bottomRight", title: String(localized: "Справа снизу"), spot: .bottomTrailing),
+        .init(id: "bottomLeft", title: String(localized: "Слева снизу"), spot: .bottomLeading),
+        .init(id: "center", title: String(localized: "По центру"), spot: .center),
     ]
 }
 
@@ -200,8 +200,8 @@ struct ClipboardSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
-            group("Панель") {
-                Row("Открыть историю", subtitle: "\(module.historyCount) \(ModuleRegistry.plural(module.historyCount, "запись", "записи", "записей"))") {
+            group(String(localized: "Панель")) {
+                Row(String(localized: "Открыть историю"), subtitle: String(localized: "\(module.historyCount) записей", comment: "plural")) {
                     EmptyView()
                 } trailing: {
                     HStack(spacing: Spacing.s) {
@@ -209,7 +209,7 @@ struct ClipboardSettingsView: View {
                         Button("Открыть") { module.openPanel() }.buttonStyle(.secondary)
                     }
                 }
-                Row("Где открывать", subtitle: "Углы и центр — на экране, где сейчас курсор") { EmptyView() } trailing: {
+                Row(String(localized: "Где открывать"), subtitle: String(localized: "Углы и центр — на экране, где сейчас курсор")) { EmptyView() } trailing: {
                     HStack(spacing: Spacing.m) {
                         PositionPreview(position: $position, tint: tint)
                         Picker("", selection: $position) {
@@ -218,69 +218,69 @@ struct ClipboardSettingsView: View {
                         .pickerStyle(.menu).labelsHidden().frame(width: 160)
                     }
                 }
-                Row("↩ сразу вставляет", subtitle: "Иначе ↩ копирует, а ⌥↩ вставляет") { EmptyView() } trailing: { toggle($pasteByDefault) }
-                Row("Вставлять без форматирования", subtitle: "По умолчанию для ↩; ⌥⇧↩ — всегда без форматирования") { EmptyView() } trailing: { toggle($plainByDefault) }
-                Row("Превью через", subtitle: "Полный текст или картинка выбранной записи") { EmptyView() } trailing: {
+                Row(String(localized: "↩ сразу вставляет"), subtitle: String(localized: "Иначе ↩ копирует, а ⌥↩ вставляет")) { EmptyView() } trailing: { toggle($pasteByDefault) }
+                Row(String(localized: "Вставлять без форматирования"), subtitle: String(localized: "По умолчанию для ↩; ⌥⇧↩ — всегда без форматирования")) { EmptyView() } trailing: { toggle($plainByDefault) }
+                Row(String(localized: "Превью через"), subtitle: String(localized: "Полный текст или картинка выбранной записи")) { EmptyView() } trailing: {
                     Picker("", selection: $previewDelay) {
                         Text("0,5 с").tag(0.5); Text("1,5 с").tag(1.5); Text("3 с").tag(3.0); Text("Выкл").tag(0.0)
                     }.pickerStyle(.segmented).labelsHidden().frame(width: 240)
                 }
-                Row("Значки приложений", subtitle: "Откуда скопирован текст") { EmptyView() } trailing: { toggle($showAppIcons) }
+                Row(String(localized: "Значки приложений"), subtitle: String(localized: "Откуда скопирован текст")) { EmptyView() } trailing: { toggle($showAppIcons) }
             }
-            group("История") {
-                Row("Хранить записей") { EmptyView() } trailing: {
+            group(String(localized: "История")) {
+                Row(String(localized: "Хранить записей")) { EmptyView() } trailing: {
                     Picker("", selection: $size) {
                         ForEach([50, 200, 500, 1000, 5000], id: \.self) { Text("\($0)").tag($0) }
                     }.pickerStyle(.segmented).labelsHidden().frame(width: 260)
                 }
-                Row("Сохранять", subtitle: "Какие копии попадают в историю") { EmptyView() } trailing: {
+                Row(String(localized: "Сохранять"), subtitle: String(localized: "Какие копии попадают в историю")) { EmptyView() } trailing: {
                     HStack(spacing: Spacing.s) {
                         Toggle("Текст", isOn: $storeText); Toggle("Картинки", isOn: $storeImages); Toggle("Файлы", isOn: $storeFiles)
                     }.toggleStyle(.checkbox).font(Typo.caption)
                 }
-                Row("Сортировка") { EmptyView() } trailing: {
-                    seg($sortBy, [("lastCopied", "Последние"), ("firstCopied", "Первые"), ("copies", "Частые")], width: 280)
+                Row(String(localized: "Сортировка")) { EmptyView() } trailing: {
+                    seg($sortBy, [("lastCopied", String(localized: "Последние")), ("firstCopied", String(localized: "Первые")), ("copies", String(localized: "Частые"))], width: 280)
                 }
-                Row("Закреплённые", subtitle: "Чипами над списком, ⌘ + буква") { EmptyView() } trailing: {
+                Row(String(localized: "Закреплённые"), subtitle: String(localized: "Чипами над списком, ⌘ + буква")) { EmptyView() } trailing: {
                     Picker("", selection: $pinsAtTop) { Text("Сверху").tag(true); Text("Снизу").tag(false) }
                         .pickerStyle(.segmented).labelsHidden().frame(width: 160)
                 }
-                Row("Поиск") { EmptyView() } trailing: {
-                    seg($searchMode, [("exact", "Точный"), ("fuzzy", "Нечёткий"), ("regexp", "Regex"), ("mixed", "Смешанный")], width: 340)
+                Row(String(localized: "Поиск")) { EmptyView() } trailing: {
+                    seg($searchMode, [("exact", String(localized: "Точный")), ("fuzzy", String(localized: "Нечёткий")), ("regexp", "Regex"), ("mixed", String(localized: "Смешанный"))], width: 340)
                 }
-                Row("Очищать при выходе", subtitle: "Закреплённое остаётся") { EmptyView() } trailing: { toggle($clearOnQuit) }
+                Row(String(localized: "Очищать при выходе"), subtitle: String(localized: "Закреплённое остаётся")) { EmptyView() } trailing: { toggle($clearOnQuit) }
                 if LegacyImport.isAvailable {
-                    Row("Перенести историю", subtitle: "Из менеджера буфера, которым ты пользовался раньше: записи, даты и закреплённое. macOS спросит доступ к его данным") {
+                    Row(String(localized: "Перенести историю"), subtitle: String(localized: "Из менеджера буфера, которым ты пользовался раньше: записи, даты и закреплённое. macOS спросит доступ к его данным")) {
                         EmptyView()
                     } trailing: {
                         Button("Перенести") { module.importLegacy() }.buttonStyle(.secondary)
                     }
                 }
-                Row("Очистить историю", subtitle: "В панели: ⌥⌘⌫, вместе с закреплённым — ⇧⌥⌘⌫") { EmptyView() } trailing: {
+                Row(String(localized: "Очистить историю"), subtitle: String(localized: "В панели: ⌥⌘⌫, вместе с закреплённым — ⇧⌥⌘⌫")) { EmptyView() } trailing: {
                     HStack(spacing: Spacing.s) {
                         Button("Кроме закреплённого") { module.clear(all: false) }.buttonStyle(.secondary)
                         Button("Всё") { module.clear(all: true) }.buttonStyle(.danger)
                     }
                 }
             }
-            group("Удобства") {
-                Row("Тост при копировании", subtitle: "«Скопировано» вверху экрана") { EmptyView() } trailing: { toggle($copyToast) }
-                Row("Чистить ссылки от трекинга", subtitle: "utm_*, fbclid, gclid, si у YouTube и другие — прямо в буфере") { EmptyView() } trailing: { toggle($cleanLinks) }
-                Row("Вставить без форматирования", subtitle: "Глобальный хоткей для текущего буфера") { EmptyView() } trailing: {
+            group(String(localized: "Удобства")) {
+                Row(String(localized: "Тост при копировании"), subtitle: String(localized: "«Скопировано» вверху экрана")) { EmptyView() } trailing: { toggle($copyToast) }
+                Row(String(localized: "Чистить ссылки от трекинга"), subtitle: String(localized: "utm_*, fbclid, gclid, si у YouTube и другие — прямо в буфере")) { EmptyView() } trailing: { toggle($cleanLinks) }
+                Row(String(localized: "Вставить без форматирования"), subtitle: String(localized: "Глобальный хоткей для текущего буфера")) { EmptyView() } trailing: {
                     KeyboardShortcuts.Recorder(for: .pastePlain) { _ in Hotkeys.settle([.pastePlain]) }
                 }
             }
-            group("Конфиденциальность") {
-                Row("Пауза", subtitle: paused ? "Новые копии не записываются" : "Временно не записывать копии") { EmptyView() } trailing: { toggle($paused) }
-                Row("Пропустить следующую копию", subtitle: "Например, перед копированием пароля") { EmptyView() } trailing: {
-                    Button("Пропустить") { module.skipNext(); Toasts.shared.show("Следующая копия не попадёт в историю", symbol: "eye.slash", tint: tint) }
+            group(String(localized: "Конфиденциальность")) {
+                Row(String(localized: "Пауза"), subtitle: paused ? String(localized: "Новые копии не записываются") : String(localized: "Временно не записывать копии")) { EmptyView() } trailing: { toggle($paused) }
+                Row(String(localized: "Пропустить следующую копию"), subtitle: String(localized: "Например, перед копированием пароля")) { EmptyView() } trailing: {
+                    Button("Пропустить") { module.skipNext(); Toasts.shared.show(String(localized: "Следующая копия не попадёт в историю"), symbol: "eye.slash", tint: tint) }
                         .buttonStyle(.secondary)
                 }
-                Row("Менеджеры паролей", subtitle: "Копии с пометкой «пароль» или «временное» не сохраняются никогда") {
+                Row(String(localized: "Менеджеры паролей"), subtitle: String(localized: "Копии с пометкой «пароль» или «временное» не сохраняются никогда")) {
                     Image(systemName: "lock.shield").foregroundStyle(Palette.success).frame(width: 22)
                 }
-                Row(onlyListed ? "Записывать только из этих приложений" : "Не записывать из приложений",
-                    subtitle: ignoredApps.isEmpty ? "Список пуст" : ignoredApps.compactMap(AppNames.name(for:)).joined(separator: ", ")) {
+                Row(onlyListed ? String(localized: "Записывать только из этих приложений") : String(localized: "Не записывать из приложений"),
+                    subtitle: ignoredApps.isEmpty ? String(localized: "Список пуст") : ignoredApps.compactMap(AppNames.name(for:)).joined(separator: ", ")) {
                     EmptyView()
                 } trailing: {
                     HStack(spacing: Spacing.s) {

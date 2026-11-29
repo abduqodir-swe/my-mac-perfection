@@ -16,8 +16,8 @@ extension KeyboardShortcuts.Name {
 /// Снимок сразу в буфере; в углу миниатюра: копировать, сохранить, закрепить, править, утащить.
 public final class CaptureModule: Module {
     public let descriptor = ModuleDescriptor(
-        id: "capture", name: "Снимки",
-        summary: "Снимки экрана, области и окна, текст и QR с экрана, закрепление поверх окон, линейка",
+        id: "capture", name: String(localized: "Снимки"),
+        summary: String(localized: "Снимки экрана, области и окна, текст и QR с экрана, закрепление поверх окон, линейка"),
         symbol: "camera.viewfinder", color: .capture, permissions: [.screenRecording])
 
     static let styleKey = ModuleDefaults(moduleID: "capture").key("selection")
@@ -44,13 +44,13 @@ public final class CaptureModule: Module {
     public init() {}
 
     public var hotkeys: [HotkeyItem] {
-        [HotkeyItem(.captureFull, "Снимок экрана"), HotkeyItem(.captureArea, "Снимок области или окна"),
-         HotkeyItem(.captureText, "Текст и QR с экрана"), HotkeyItem(.captureScroll, "Снимок с прокруткой"),
-         HotkeyItem(.captureRuler, "Линейка")]
+        [HotkeyItem(.captureFull, String(localized: "Снимок экрана")), HotkeyItem(.captureArea, String(localized: "Снимок области или окна")),
+         HotkeyItem(.captureText, String(localized: "Текст и QR с экрана")), HotkeyItem(.captureScroll, String(localized: "Снимок с прокруткой")),
+         HotkeyItem(.captureRuler, String(localized: "Линейка"))]
     }
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "capture.area", title: "Снимок", symbol: "camera.viewfinder", color: .capture) { [weak self] in
+        [QuickAction(id: "capture.area", title: String(localized: "Снимок"), symbol: "camera.viewfinder", color: .capture) { [weak self] in
             // Дать главному меню закрыться, чтобы оно не попало в кадр.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self?.captureArea() }
         }]
@@ -70,7 +70,7 @@ public final class CaptureModule: Module {
             pinFrom: { [weak self] shot, card in self?.pins.pin(shot, from: card) })
         editor.onSave = { [weak self] shot in Task { await self?.save(shot) } }
         editor.onPin = { [weak self] in self?.pins.pin($0) }
-        pins.onCopy = { $0.copy(); Toasts.shared.show("Снимок скопирован", on: $0.screen) }
+        pins.onCopy = { $0.copy(); Toasts.shared.show(String(localized: "Снимок скопирован"), on: $0.screen) }
         pins.onSave = { [weak self] shot in Task { await self?.save(shot) } }
         pins.onRecognize = { [weak self] in self?.recognize($0) }
         pins.onEdit = { [weak self] shot, repin, restore in
@@ -90,7 +90,7 @@ public final class CaptureModule: Module {
         keyToken = context.input.register(owner: "capture.keys", priority: 1000, events: [.keyDown, .keyUp]) { [weak self] type, event in
             self?.tapKey(type, event) ?? .pass
         }
-        return Grabber.permitted ? .running : .limited("Нужна «Запись экрана»")
+        return Grabber.permitted ? .running : .limited(String(localized: "Нужна «Запись экрана»"))
     }
 
     public func deactivate() {
@@ -118,7 +118,7 @@ public final class CaptureModule: Module {
     private func permitted() -> Bool {
         guard Grabber.permitted else {
             CGRequestScreenCaptureAccess()
-            Toasts.shared.show("Нужна «Запись экрана»", symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+            Toasts.shared.show(String(localized: "Нужна «Запись экрана»"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
             return false
         }
         return true
@@ -193,7 +193,7 @@ public final class CaptureModule: Module {
     func captureArea(text: Bool = false) {
         // Во время снимка с прокруткой его Esc и Return не должны достаться новому выделению.
         guard scroll == nil else {
-            Toasts.shared.show("Сначала закончите снимок с прокруткой", symbol: "arrow.up.and.down.text.horizontal", tint: Palette.warning)
+            Toasts.shared.show(String(localized: "Сначала закончите снимок с прокруткой"), symbol: "arrow.up.and.down.text.horizontal", tint: Palette.warning)
             return
         }
         guard permitted(), session == nil, let hub else { return }
@@ -222,7 +222,7 @@ public final class CaptureModule: Module {
                 }
                 self.deliver(Shot(image: img, rect: rect, screen: screen, scale: screen.backingScaleFactor))
                 if s?.hitLimit == true {
-                    Toasts.shared.show("Достигнут предел высоты — снимок обрезан", symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: screen)
+                    Toasts.shared.show(String(localized: "Достигнут предел высоты — снимок обрезан"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: screen)
                 }
             }
             s.onBroken = { text in
@@ -301,15 +301,15 @@ public final class CaptureModule: Module {
                 pb.clearContents()
                 pb.setString(code, forType: .string)
                 let link = URL(string: code).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
-                thumbs.showText(title: "QR-код скопирован", body: code, link: link, from: shot.rect, screen: shot.screen)
+                thumbs.showText(title: String(localized: "QR-код скопирован"), body: code, link: link, from: shot.rect, screen: shot.screen)
             } else if !found.text.isEmpty {
                 pb.clearContents()
                 pb.setString(found.text, forType: .string)
                 let lines = found.text.split(separator: "\n").count
-                thumbs.showText(title: "Текст скопирован · \(lines) \(Self.lines(lines))", body: found.text, link: nil,
+                thumbs.showText(title: String(localized: "Текст скопирован · \(lines) строк", comment: "plural"), body: found.text, link: nil,
                                 from: shot.rect, screen: shot.screen)
             } else {
-                Toasts.shared.show("Текст не найден", symbol: "text.viewfinder", tint: Palette.warning, on: shot.screen)
+                Toasts.shared.show(String(localized: "Текст не найден"), symbol: "text.viewfinder", tint: Palette.warning, on: shot.screen)
             }
             log.info("Распознано: строк \(found.text.split(separator: "\n").count), кодов \(found.codes.count)")
         }
@@ -330,7 +330,7 @@ public final class CaptureModule: Module {
             thumbs.showSaved(url, from: shot.rect, screen: shot.screen)
             return true
         } catch {
-            let text = (error as? CaptureFiles.SaveError)?.message ?? "Не удалось сохранить"
+            let text = (error as? CaptureFiles.SaveError)?.message ?? String(localized: "Не удалось сохранить")
             log.error("Сохранение не удалось: \(error.localizedDescription, privacy: .public)")
             Toasts.shared.show(text, symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: shot.screen)
             return false
@@ -339,7 +339,7 @@ public final class CaptureModule: Module {
 
     private func fail(_ error: Error) {
         log.error("Снимок не удался: \(error.localizedDescription, privacy: .public)")
-        let text = (error as? Grabber.Failure).map { "Снимок не удался: \($0.message.lowercased())" } ?? "Снимок не удался"
+        let text = (error as? Grabber.Failure).map { String(localized: "Снимок не удался: \($0.message.lowercased())") } ?? String(localized: "Снимок не удался")
         Toasts.shared.show(text, symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
     }
 
@@ -513,29 +513,29 @@ struct CaptureSettings: View {
                 .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.warning.opacity(0.12)))
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("Сочетания")
+                SectionLabel(String(localized: "Сочетания"))
                 Card {
-                    Row("Снимок экрана") { IconTile("display", color: tint, size: 24) } trailing: { HotkeyField(.captureFull, refresh: systemOn) }
-                    Row("Область или окно", subtitle: "Пробел — режим окна, щелчок без протяжки — окно под курсором, esc или правый щелчок — отмена") {
+                    Row(String(localized: "Снимок экрана")) { IconTile("display", color: tint, size: 24) } trailing: { HotkeyField(.captureFull, refresh: systemOn) }
+                    Row(String(localized: "Область или окно"), subtitle: String(localized: "Пробел — режим окна, щелчок без протяжки — окно под курсором, esc или правый щелчок — отмена")) {
                         IconTile("viewfinder", color: tint, size: 24)
                     } trailing: { HotkeyField(.captureArea, refresh: systemOn) }
-                    Row("Текст и QR с экрана", subtitle: "Распознанное сразу в буфере") {
+                    Row(String(localized: "Текст и QR с экрана"), subtitle: String(localized: "Распознанное сразу в буфере")) {
                         IconTile("text.viewfinder", color: tint, size: 24)
                     } trailing: { HotkeyField(.captureText, refresh: systemOn) }
-                    Row("Снимок с прокруткой", subtitle: "Выдели область и прокручивай сам или включи автопрокрутку. Return — готово, esc — отмена") {
+                    Row(String(localized: "Снимок с прокруткой"), subtitle: String(localized: "Выдели область и прокручивай сам или включи автопрокрутку. Return — готово, esc — отмена")) {
                         IconTile("arrow.up.and.down.text.horizontal", color: tint, size: 24)
                     } trailing: { HotkeyField(.captureScroll, refresh: systemOn) }
-                    Row("Линейка", subtitle: "Линии от курсора до краёв. Щелчок — оставить замер, протяжка — рамка по содержимому (с ⌥ — как протянул), с ⇧ — от точки к точке, ⌘C — копировать") {
+                    Row(String(localized: "Линейка"), subtitle: String(localized: "Линии от курсора до краёв. Щелчок — оставить замер, протяжка — рамка по содержимому (с ⌥ — как протянул), с ⇧ — от точки к точке, ⌘C — копировать")) {
                         IconTile("ruler", color: tint, size: 24)
                     } trailing: { HotkeyField(.captureRuler, refresh: systemOn) }
                 }
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel("Снимок")
+                SectionLabel(String(localized: "Снимок"))
                 Card {
-                    Row("Выделение", subtitle: style == SelectionStyle.frozen.rawValue
-                        ? "Экран замирает: видео и меню не убегут, у курсора лупа"
-                        : "Экран живой, кадр — в миг отпускания") {
+                    Row(String(localized: "Выделение"), subtitle: style == SelectionStyle.frozen.rawValue
+                        ? String(localized: "Экран замирает: видео и меню не убегут, у курсора лупа")
+                        : String(localized: "Экран живой, кадр — в миг отпускания")) {
                         IconTile("snowflake", color: tint, size: 24)
                     } trailing: {
                         Picker("", selection: $style) {
@@ -543,8 +543,8 @@ struct CaptureSettings: View {
                         }
                         .pickerStyle(.menu).labelsHidden().fixedSize()
                     }
-                    Row("Карточка снимка", subtitle: lifetime == 0 ? "Висит в углу, пока не закроешь крестиком или не перетащишь"
-                        : "Закрывается сама, пока курсор не на ней") {
+                    Row(String(localized: "Карточка снимка"), subtitle: lifetime == 0 ? String(localized: "Висит в углу, пока не закроешь крестиком или не перетащишь")
+                        : String(localized: "Закрывается сама, пока курсор не на ней")) {
                         IconTile("rectangle.on.rectangle", color: tint, size: 24)
                     } trailing: {
                         Picker("", selection: $lifetime) {
@@ -552,11 +552,11 @@ struct CaptureSettings: View {
                         }
                         .pickerStyle(.menu).labelsHidden().fixedSize()
                     }
-                    Row("Звук затвора") { IconTile("speaker.wave.2", color: tint, size: 24) } trailing: {
+                    Row(String(localized: "Звук затвора")) { IconTile("speaker.wave.2", color: tint, size: 24) } trailing: {
                         Toggle("", isOn: $sound).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                             .accessibilityLabel("Звук затвора")
                     }
-                    Row("Папка для сохранения", subtitle: CaptureFiles.folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) {
+                    Row(String(localized: "Папка для сохранения"), subtitle: CaptureFiles.folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) {
                         IconTile("folder", color: tint, size: 24)
                     } trailing: {
                         Button("Выбрать…") { choose() }.buttonStyle(.secondary)
@@ -578,7 +578,7 @@ struct CaptureSettings: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.directoryURL = CaptureFiles.folder
-        panel.prompt = "Выбрать"
+        panel.prompt = String(localized: "Выбрать")
         if panel.runModal() == .OK, let url = panel.url { folder = url.path }
     }
 }
@@ -591,9 +591,9 @@ struct SystemKeysGuide: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("⌘⇧3 и ⌘⇧4 сейчас забирает macOS").font(Typo.body).foregroundStyle(Palette.textPrimary)
                 VStack(alignment: .leading, spacing: 3) {
-                    step(1, "Открой Системные настройки → Клавиатура")
-                    step(2, "Нажми «Сочетания клавиш…» и выбери «Снимки экрана»")
-                    step(3, "Сними галочки у ⌘⇧3 и ⌘⇧4 — эта плашка исчезнет сама")
+                    step(1, String(localized: "Открой Системные настройки → Клавиатура"))
+                    step(2, String(localized: "Нажми «Сочетания клавиш…» и выбери «Снимки экрана»"))
+                    step(3, String(localized: "Сними галочки у ⌘⇧3 и ⌘⇧4 — эта плашка исчезнет сама"))
                 }
                 Button("Открыть настройки клавиатуры") { SystemScreenshotKeys.openSettings() }
                     .buttonStyle(.secondary)

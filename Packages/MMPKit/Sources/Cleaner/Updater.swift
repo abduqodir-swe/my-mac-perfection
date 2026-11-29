@@ -27,13 +27,13 @@ nonisolated enum SparkleInstaller {
         case noKey, badSignature, download(String), unpack(String), notFound, codeSign(String), move(String)
         var description: String {
             switch self {
-            case .noKey: "У приложения нет ключа подписи обновлений — обновите его само"
-            case .badSignature: "Подпись обновления не сошлась — файл не от разработчика"
-            case let .download(s): "Не скачалось: \(s)"
-            case let .unpack(s): "Не распаковалось: \(s)"
-            case .notFound: "В обновлении нет этого приложения"
-            case let .codeSign(s): "Подпись кода не та: \(s)"
-            case let .move(s): "Не удалось заменить: \(s)"
+            case .noKey: String(localized: "У приложения нет ключа подписи обновлений — обновите его само")
+            case .badSignature: String(localized: "Подпись обновления не сошлась — файл не от разработчика")
+            case let .download(s): String(localized: "Не скачалось: \(s)")
+            case let .unpack(s): String(localized: "Не распаковалось: \(s)")
+            case .notFound: String(localized: "В обновлении нет этого приложения")
+            case let .codeSign(s): String(localized: "Подпись кода не та: \(s)")
+            case let .move(s): String(localized: "Не удалось заменить: \(s)")
             }
         }
     }
@@ -56,22 +56,22 @@ nonisolated enum SparkleInstaller {
               let keyData = Data(base64Encoded: keyText.trimmingCharacters(in: .whitespaces)),
               let key = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
               let sigText = u.signature, let sig = Data(base64Encoded: sigText) else { throw Failure.noKey }
-        progress("Скачиваю")
+        progress(String(localized: "Скачиваю"))
         try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         let file = work.appendingPathComponent(src.lastPathComponent.isEmpty ? "update" : src.lastPathComponent)
         do {
             let (tmp, resp) = try await URLSession.shared.download(from: src)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.download("ответ сервера") }
+            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.download(String(localized: "ответ сервера")) }
             try FileManager.default.moveItem(at: tmp, to: file)
         } catch let f as Failure {
             throw f
         } catch {
             throw Failure.download(error.localizedDescription)
         }
-        progress("Проверяю подпись")
+        progress(String(localized: "Проверяю подпись"))
         guard let data = try? Data(contentsOf: file, options: .mappedIfSafe), key.isValidSignature(sig, for: data) else { throw Failure.badSignature }
         if let len = u.length, len > 0, Int64(data.count) != len { throw Failure.badSignature }
-        progress("Распаковываю")
+        progress(String(localized: "Распаковываю"))
         let out = work.appendingPathComponent("unpacked")
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let ext = file.pathExtension.lowercased()
@@ -90,15 +90,18 @@ nonisolated enum SparkleInstaller {
         } else if ["tar", "gz", "tgz", "bz2", "xz"].contains(ext) {
             guard Proc.run("/usr/bin/tar", ["-xf", file.path, "-C", out.path], timeout: 300) != nil else { throw Failure.unpack(ext) }
         } else {
-            throw Failure.unpack("формат .\(ext) не поддерживается")
+            throw Failure.unpack(String(localized: "формат .\(ext) не поддерживается"))
         }
         guard let new = findApp(in: out, bundleID: u.key) else { throw Failure.notFound }
-        progress("Проверяю подпись кода")
+        progress(String(localized: "Проверяю подпись кода"))
         guard Proc.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", new.path], timeout: 120) != nil else {
-            throw Failure.codeSign("подпись нарушена")
+            throw Failure.codeSign(String(localized: "подпись нарушена"))
         }
         let oldTeam = team(app), newTeam = team(new)
-        if let oldTeam, oldTeam != newTeam { throw Failure.codeSign("\(newTeam ?? "без команды") вместо \(oldTeam)") }
+        if let oldTeam, oldTeam != newTeam {
+            let newName = newTeam ?? String(localized: "без команды")
+            throw Failure.codeSign(String(localized: "\(newName) вместо \(oldTeam)"))
+        }
         return new
     }
 

@@ -22,11 +22,11 @@ public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .island: "Остров"
-        case .light: "Светлая"
-        case .auto: "Авто"
-        case .basic: "Базовая"
-        case .glass: "Стекло"
+        case .island: String(localized: "Остров")
+        case .light: String(localized: "Светлая")
+        case .auto: String(localized: "Авто")
+        case .basic: String(localized: "Базовая")
+        case .glass: String(localized: "Стекло")
         }
     }
 

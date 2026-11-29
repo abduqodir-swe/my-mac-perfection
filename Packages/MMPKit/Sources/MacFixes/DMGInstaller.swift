@@ -142,7 +142,7 @@ public final class DMGInstaller {
     /// установка по решению пользователя; прошла — перенос в «Программы».
     func install() {
         guard phase == .offer else { return }
-        phase = .working("Копирую из образа")
+        phase = .working(String(localized: "Копирую из образа"))
         let app = self.app
         let started = Date()
         log.info("Копирование из образа: \(app.lastPathComponent, privacy: .public)")
@@ -164,7 +164,7 @@ public final class DMGInstaller {
     }
 
     private func verify(_ copy: URL) {
-        phase = .working("Проверяю подпись")
+        phase = .working(String(localized: "Проверяю подпись"))
         let started = Date()
         DispatchQueue.global(qos: .userInitiated).async {
             let verdict = Signature.check(copy)
@@ -179,7 +179,7 @@ public final class DMGInstaller {
     func copy() {
         guard phase == .offer || { if case .warning = phase { return true }; return false }() else { return }
         if staged != nil { commit(); return }
-        phase = .working("Копирую из образа")
+        phase = .working(String(localized: "Копирую из образа"))
         let app = self.app
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result { try Self.stage(app) }
@@ -200,7 +200,7 @@ public final class DMGInstaller {
     /// Перенос проверенной копии в «Программы» — переименование на том же диске, мгновенно.
     private func commit() {
         guard let staged else { return }
-        phase = .working("Переношу в «Программы»")
+        phase = .working(String(localized: "Переношу в «Программы»"))
         let existing = self.existing
         if let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: staged)?.bundleIdentifier ?? "-").first {
             running.terminate()
@@ -227,18 +227,18 @@ public final class DMGInstaller {
         let text = error.localizedDescription.lowercased()
         let ns = error as NSError
         if !FileManager.default.fileExists(atPath: app.path) || text.contains("real path") || text.contains("no such file") {
-            return "Образ отключили до конца установки. Открой .dmg ещё раз."
+            return String(localized: "Образ отключили до конца установки. Открой .dmg ещё раз.")
         }
         if ns.code == NSFileWriteOutOfSpaceError || text.contains("no space") {
-            return "Не хватает места на диске."
+            return String(localized: "Не хватает места на диске.")
         }
         if ns.code == NSFileWriteNoPermissionError || text.contains("permission denied") || text.contains("not permitted") {
-            return "Нет прав на запись в «Программы»."
+            return String(localized: "Нет прав на запись в «Программы».")
         }
         if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: app)?.bundleIdentifier ?? "-").first != nil {
-            return "«\(name)» сейчас открыто и не закрылось. Закрой его и попробуй ещё раз."
+            return String(localized: "«\(name)» сейчас открыто и не закрылось. Закрой его и попробуй ещё раз.")
         }
-        return "Не получилось установить «\(name)». Открой образ ещё раз и повтори."
+        return String(localized: "Не получилось установить «\(name)». Открой образ ещё раз и повтори.")
     }
 
     /// Убрать временную копию (после переноса или если установку отменили).
@@ -309,7 +309,7 @@ nonisolated enum Shell {
         let errData = err.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         guard p.terminationStatus == 0 else {
-            throw Failure(message: String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "код \(p.terminationStatus)")
+            throw Failure(message: String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? String(localized: "код \(p.terminationStatus)"))
         }
         return String(data: data, encoding: .utf8) ?? ""
     }
@@ -335,12 +335,12 @@ nonisolated enum Signature {
     /// nil — подпись в порядке и Gatekeeper согласен; иначе — что не так, простыми словами.
     static func check(_ app: URL) -> String? {
         if (try? Shell.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])) == nil {
-            return "Подпись приложения повреждена или отсутствует."
+            return String(localized: "Подпись приложения повреждена или отсутствует.")
         }
         // Gatekeeper выключен — его мнение не спрашиваем.
         if let status = try? Shell.run("/usr/sbin/spctl", ["--status"]), status.contains("disabled") { return nil }
         if (try? Shell.run("/usr/sbin/spctl", ["-a", "-t", "exec", app.path])) == nil {
-            return "Gatekeeper не узнаёт разработчика: приложение не нотаризовано Apple."
+            return String(localized: "Gatekeeper не узнаёт разработчика: приложение не нотаризовано Apple.")
         }
         return nil
     }
@@ -472,11 +472,11 @@ struct DMGCardView: View {
 
     private var title: String {
         switch job.phase {
-        case .offer: job.existing == nil ? "Установить «\(job.name)»?" : "Обновить «\(job.name)»?"
+        case .offer: job.existing == nil ? String(localized: "Установить «\(job.name)»?") : String(localized: "Обновить «\(job.name)»?")
         case .working(let step): step
-        case .warning: "Проверка подписи не прошла"
-        case .done: "«\(job.name)» в «Программах»"
-        case .failed: "Не установлено"
+        case .warning: String(localized: "Проверка подписи не прошла")
+        case .done: String(localized: "«\(job.name)» в «Программах»")
+        case .failed: String(localized: "Не установлено")
         }
     }
 
@@ -484,13 +484,14 @@ struct DMGCardView: View {
         switch job.phase {
         case .offer:
             if let old = job.existingVersion, job.existing != nil {
-                return "Сейчас стоит \(old), в образе \(job.version.isEmpty ? "другая версия" : job.version). Старая версия уйдёт в Корзину."
+                let newVersion = job.version.isEmpty ? String(localized: "другая версия") : job.version
+                return String(localized: "Сейчас стоит \(old), в образе \(newVersion). Старая версия уйдёт в Корзину.")
             }
-            return [job.version.isEmpty ? nil : "Версия \(job.version)", job.trashImage ? "образ уйдёт в Корзину" : nil]
+            return [job.version.isEmpty ? nil : String(localized: "Версия \(job.version)"), job.trashImage ? String(localized: "образ уйдёт в Корзину") : nil]
                 .compactMap { $0 }.joined(separator: " · ")
-        case .working: return "Образ отмонтируется сам, когда всё будет готово"
-        case .warning(let problem): return problem + " Устанавливай, только если доверяешь источнику."
-        case .done: return job.trashImage ? "Образ отмонтирован и убран в Корзину" : "Образ отмонтирован"
+        case .working: return String(localized: "Образ отмонтируется сам, когда всё будет готово")
+        case .warning(let problem): return String(localized: "\(problem) Устанавливай, только если доверяешь источнику.")
+        case .done: return job.trashImage ? String(localized: "Образ отмонтирован и убран в Корзину") : String(localized: "Образ отмонтирован")
         case .failed(let message): return message
         }
     }
@@ -507,7 +508,7 @@ struct DMGCardView: View {
         HStack(spacing: Spacing.s) {
             switch job.phase {
             case .offer:
-                Button(job.existing == nil ? "Установить в «Программы»" : "Обновить") { job.install() }
+                Button(job.existing == nil ? String(localized: "Установить в «Программы»") : String(localized: "Обновить")) { job.install() }
                     .buttonStyle(.primary).keyboardShortcut(.defaultAction)
                 Button("Не сейчас", action: close).buttonStyle(.secondary)
             case .working:
@@ -529,12 +530,12 @@ struct DMGSection: View {
     @AppStorage(DMGInstaller.trashKey) private var trash = true
     var body: some View {
         Card {
-            Row("Убирать образ в Корзину", subtitle: "После установки .dmg больше не нужен") {
+            Row(String(localized: "Убирать образ в Корзину"), subtitle: String(localized: "После установки .dmg больше не нужен")) {
                 EmptyView()
             } trailing: {
                 Toggle("", isOn: $trash).toggleStyle(TintedToggleStyle(tint: ModuleColor.finder.color)).labelsHidden()
             }
-            Row("Проверка перед установкой", subtitle: "Подпись приложения и Gatekeeper. Если что-то не так — предупреждение, решаешь ты") {
+            Row(String(localized: "Проверка перед установкой"), subtitle: String(localized: "Подпись приложения и Gatekeeper. Если что-то не так — предупреждение, решаешь ты")) {
                 Image(systemName: "checkmark.shield").foregroundStyle(Palette.textSecondary).frame(width: 22)
             }
         }

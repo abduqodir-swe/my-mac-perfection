@@ -13,8 +13,8 @@ extension KeyboardShortcuts.Name {
 /// esc или щелчком мимо.
 public final class LauncherModule: Module {
     public let descriptor = ModuleDescriptor(
-        id: "launcher", name: "Меню приложений",
-        summary: "Все приложения на весь экран — сведением пальцев, как раньше",
+        id: "launcher", name: String(localized: "Меню приложений"),
+        summary: String(localized: "Все приложения на весь экран — сведением пальцев, как раньше"),
         symbol: "square.grid.3x3.fill", color: .launcher, permissions: [.accessibility])
 
     static let gestureKey = ModuleDefaults(moduleID: "launcher").key("gesture")
@@ -30,10 +30,10 @@ public final class LauncherModule: Module {
 
     public init() {}
 
-    public var hotkeys: [HotkeyItem] { [HotkeyItem(.appMenu, "Меню приложений")] }
+    public var hotkeys: [HotkeyItem] { [HotkeyItem(.appMenu, String(localized: "Меню приложений"))] }
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "launcher.open", title: "Меню", symbol: "square.grid.3x3.fill", color: .launcher) { [weak self] in
+        [QuickAction(id: "launcher.open", title: String(localized: "Меню"), symbol: "square.grid.3x3.fill", color: .launcher) { [weak self] in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.window.show() }
         }]
     }
@@ -50,7 +50,7 @@ public final class LauncherModule: Module {
         }
         Hotkeys.enable(hotkeys.map(\.name))
         if Self.gestureOn { pinch.start() }
-        guard !Self.gestureOn || pinch.running else { return .limited("Жест не работает — нужен «Универсальный доступ»") }
+        guard !Self.gestureOn || pinch.running else { return .limited(String(localized: "Жест не работает — нужен «Универсальный доступ»")) }
         return .running
     }
 
@@ -170,35 +170,35 @@ struct LauncherSettings: View {
     var body: some View {
         let tint = ModuleColor.launcher.color
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Меню приложений")
+            SectionLabel(String(localized: "Меню приложений"))
             Card {
-                Row("Вид") { IconTile("square.grid.3x3", color: tint, size: 24) } trailing: {
+                Row(String(localized: "Вид")) { IconTile("square.grid.3x3", color: tint, size: 24) } trailing: {
                     Picker("", selection: $style) {
                         ForEach(MenuStyle.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: style) { _, s in model.setStyle(s) }
                 }
-                Row("Сведение 4–5 пальцев", subtitle: "Открывает это меню вместо системного окна приложений; разведение — закрывает") {
+                Row(String(localized: "Сведение 4–5 пальцев"), subtitle: String(localized: "Открывает это меню вместо системного окна приложений; разведение — закрывает")) {
                     IconTile("hand.pinch", color: tint, size: 24)
                 } trailing: {
                     Toggle("", isOn: $gestureOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                         .onChange(of: gestureOn) { _, on in gesture(on) }
                 }
-                Row("Сочетание клавиш") { IconTile("keyboard", color: tint, size: 24) } trailing: {
+                Row(String(localized: "Сочетание клавиш")) { IconTile("keyboard", color: tint, size: 24) } trailing: {
                     HotkeyField(.appMenu)
                 }
-                Row("Скрытые приложения", subtitle: hidden > 0 ? "Скрыто: \(hidden)" : "Правый щелчок по значку — «Скрыть из меню»") {
+                Row(String(localized: "Скрытые приложения"), subtitle: hidden > 0 ? String(localized: "Скрыто: \(hidden)") : String(localized: "Правый щелчок по значку — «Скрыть из меню»")) {
                     IconTile("eye.slash", color: tint, size: 24)
                 } trailing: {
                     if hidden > 0 { Button("Вернуть все") { model.unhideAll(); hidden = 0 }.buttonStyle(.secondary) }
                 }
-                Row("Раскладка", subtitle: "Вернуть порядок по имени, утилиты — в папке «Другие»") {
+                Row(String(localized: "Раскладка"), subtitle: String(localized: "Вернуть порядок по имени, утилиты — в папке «Другие»")) {
                     IconTile("arrow.counterclockwise", color: tint, size: 24)
                 } trailing: {
                     Button("Сбросить") { model.resetLayout() }.buttonStyle(.secondary)
                 }
-                Row("Открыть меню") { IconTile("square.grid.3x3.fill", color: tint, size: 24) } trailing: {
+                Row(String(localized: "Открыть меню")) { IconTile("square.grid.3x3.fill", color: tint, size: 24) } trailing: {
                     Button("Открыть") { open() }.buttonStyle(.secondary)
                 }
             }

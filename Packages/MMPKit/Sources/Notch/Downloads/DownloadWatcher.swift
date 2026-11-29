@@ -90,7 +90,7 @@ struct Download: Identifiable, Equatable {
             lastSample[path] = (bytes, now)
             if totals[path] == nil { lookupTotal(path) }
             // Chromium сначала пишет «Unconfirmed 123.crdownload», имя появляется чуть позже.
-            let display = finalName.hasPrefix("Unconfirmed ") ? "Файл" : finalName
+            let display = finalName.hasPrefix("Unconfirmed ") ? String(localized: "Файл") : finalName
             next.append(Download(id: path, name: display, bytes: bytes, total: totals[path], speed: speed))
         }
         // Пропавшие недокачанные файлы: если рядом появился готовый — загрузка завершилась.

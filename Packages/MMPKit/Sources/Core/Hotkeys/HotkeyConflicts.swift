@@ -17,10 +17,10 @@ public enum HotkeyConflict: Equatable, Sendable {
 
     public var text: String {
         switch self {
-        case .ours(let t): "Уже стоит на «\(t)»"
-        case .system(let t): "Системное сочетание macOS: \(t)"
-        case .menu(let app, let item): "Занято в «\(app)»: \(item)"
-        case .global: "Занято другим приложением"
+        case .ours(let t): String(localized: "Уже стоит на «\(t)»")
+        case .system(let t): String(localized: "Системное сочетание macOS: \(t)")
+        case .menu(let app, let item): String(localized: "Занято в «\(app)»: \(item)")
+        case .global: String(localized: "Занято другим приложением")
         }
     }
 
@@ -57,14 +57,14 @@ public enum HotkeyConflicts {
 
     /// Названия частых системных сочетаний (id из com.apple.symbolichotkeys).
     private static let systemNames: [Int: String] = [
-        7: "фокус на менюбар", 8: "фокус на Dock", 9: "фокус на окно", 10: "фокус на панель инструментов",
-        11: "фокус на плавающее окно", 27: "переключение окон", 28: "снимок экрана", 29: "снимок экрана в буфер",
-        30: "снимок области", 31: "снимок области в буфер", 32: "Mission Control", 33: "окна приложения",
-        36: "показать рабочий стол", 52: "скрыть Dock", 60: "смена раскладки клавиатуры", 61: "следующая раскладка",
-        64: "Spotlight", 65: "поиск в Finder", 79: "рабочий стол слева", 80: "рабочий стол слева",
-        81: "рабочий стол справа", 82: "рабочий стол справа", 118: "рабочий стол 1", 119: "рабочий стол 2",
-        120: "рабочий стол 3", 160: "Launchpad", 162: "Пункт управления", 163: "Центр уведомлений",
-        175: "Не беспокоить", 184: "снимок и запись экрана", 190: "Быстрая заметка",
+        7: String(localized: "фокус на менюбар"), 8: String(localized: "фокус на Dock"), 9: String(localized: "фокус на окно"), 10: String(localized: "фокус на панель инструментов"),
+        11: String(localized: "фокус на плавающее окно"), 27: String(localized: "переключение окон"), 28: String(localized: "снимок экрана"), 29: String(localized: "снимок экрана в буфер"),
+        30: String(localized: "снимок области"), 31: String(localized: "снимок области в буфер"), 32: "Mission Control", 33: String(localized: "окна приложения"),
+        36: String(localized: "показать рабочий стол"), 52: String(localized: "скрыть Dock"), 60: String(localized: "смена раскладки клавиатуры"), 61: String(localized: "следующая раскладка"),
+        64: "Spotlight", 65: String(localized: "поиск в Finder"), 79: String(localized: "рабочий стол слева"), 80: String(localized: "рабочий стол слева"),
+        81: String(localized: "рабочий стол справа"), 82: String(localized: "рабочий стол справа"), 118: String(localized: "рабочий стол 1"), 119: String(localized: "рабочий стол 2"),
+        120: String(localized: "рабочий стол 3"), 160: "Launchpad", 162: String(localized: "Пункт управления"), 163: String(localized: "Центр уведомлений"),
+        175: String(localized: "Не беспокоить"), 184: String(localized: "снимок и запись экрана"), 190: String(localized: "Быстрая заметка"),
     ]
 
     /// Сочетания по умолчанию для id выше: код клавиши и модификаторы Carbon. В плисте хранятся только
@@ -82,7 +82,7 @@ public enum HotkeyConflicts {
 
     /// Не из com.apple.symbolichotkeys (пункты меню во всех приложениях), выключить нельзя — действуют всегда.
     private static let fixedSystem: [(key: Int, mods: Int, name: String)] = [
-        (3, cmdKey | controlKey, "полноэкранный режим"), (12, cmdKey | controlKey, "заблокировать экран"),
+        (3, cmdKey | controlKey, String(localized: "полноэкранный режим")), (12, cmdKey | controlKey, String(localized: "заблокировать экран")),
     ]
 
     /// Снимок Touch Bar (⇧⌘6, ⌃⇧⌘6): в списке macOS включён и на Mac без Touch Bar, но там ничего не забирает.
@@ -124,16 +124,16 @@ public enum HotkeyConflicts {
             let entry = dict[String(id)] as? [String: Any]
             guard let on = entry?["enabled"] as? Bool,
                   let c = combo(of: entry) ?? systemDefaults[id], c.key == key, c.mods == mods else { continue }
-            if on { return systemNames[id] ?? "сочетание macOS" }
+            if on { return systemNames[id] ?? String(localized: "сочетание macOS") }
             off = true
         }
         let touchBar = touchBarKeys.contains { $0.key == key && $0.mods == mods }
         guard !off, !touchBar || hasTouchBar,
               effectiveSystemKeys().contains(where: { $0.key == key && $0.mods == mods }) else { return nil }
-        if touchBar { return "снимок Touch Bar" }
+        if touchBar { return String(localized: "снимок Touch Bar") }
         // Записи нет — значит, действует умолчание: по нему и название.
         let id = systemDefaults.first { $0.value.key == key && $0.value.mods == mods && dict[String($0.key)] == nil }?.key
-        return id.flatMap { systemNames[$0] } ?? "сочетание macOS"
+        return id.flatMap { systemNames[$0] } ?? String(localized: "сочетание macOS")
     }
 
     /// Модификаторы для сравнения: ⌘⌥⌃⇧, а сочетанию с настоящим fn — -1 (с нашими не совпадёт).
@@ -193,7 +193,7 @@ public enum HotkeyConflicts {
             AXUIElementSetMessagingTimeout(el, 0.25)
             var bar: CFTypeRef?
             guard AXUIElementCopyAttributeValue(el, kAXMenuBarAttribute as CFString, &bar) == .success, let bar else { continue }
-            collect(bar as! AXUIElement, app: app.localizedName ?? "приложение", path: [], depth: 0, into: &out)
+            collect(bar as! AXUIElement, app: app.localizedName ?? String(localized: "приложение"), path: [], depth: 0, into: &out)
         }
         return out
     }

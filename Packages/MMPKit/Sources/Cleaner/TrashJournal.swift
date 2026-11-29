@@ -52,11 +52,11 @@ nonisolated enum TrashMover {
         for e in record.entries {
             let trashed = SafePaths.expand(e.trashed), original = SafePaths.expand(e.original)
             guard !trashed.isEmpty, fm.fileExists(atPath: trashed) else {
-                out.failed.append((e.original, "Уже нет в Корзине"))
+                out.failed.append((e.original, String(localized: "Уже нет в Корзине")))
                 continue
             }
             guard !fm.fileExists(atPath: original) else {
-                out.failed.append((e.original, "На этом месте уже есть новый файл"))
+                out.failed.append((e.original, String(localized: "На этом месте уже есть новый файл")))
                 continue
             }
             do {

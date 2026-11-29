@@ -68,7 +68,7 @@ import os
         let d = m.descriptor
         if case .running = status(d.id) { return }
         if let missing = d.permissions.first(where: { !PermissionCenter.shared.isGranted($0) }) {
-            statuses[d.id] = .limited("Нет разрешения «\(missing.title)»", fix: .grant(missing))
+            statuses[d.id] = .limited(String(localized: "Нет разрешения «\(missing.title)»"), fix: .grant(missing))
             log.info("\(d.id, privacy: .public): ждёт разрешения \(missing.rawValue, privacy: .public)")
             return
         }
@@ -120,7 +120,7 @@ import os
                 if case .limited(_, fix: .grant) = status(id) { Task { await activate(m) } }
             } else if status(id) != .off {
                 m.deactivate()
-                statuses[id] = .limited("Нет разрешения «\(p.title)»", fix: .grant(p))
+                statuses[id] = .limited(String(localized: "Нет разрешения «\(p.title)»"), fix: .grant(p))
                 log.notice("\(id, privacy: .public): ограничен — отозвано \(p.rawValue, privacy: .public)")
             }
         }
@@ -143,10 +143,10 @@ import os
     /// «2 модуля, всё работает» / «1 модуль ограничен».
     public var summary: String {
         let n = enabledCount
-        if n == 0 { return "Все модули выключены" }
+        if n == 0 { return String(localized: "Все модули выключены") }
         let p = problems.count
-        if p == 0 { return "\(n) \(Self.plural(n, "модуль", "модуля", "модулей")), всё работает" }
-        return "\(p) \(Self.plural(p, "модуль", "модуля", "модулей")) с проблемой"
+        if p == 0 { return String(localized: "\(n) модулей, всё работает", comment: "plural") }
+        return String(localized: "\(p) модулей с проблемой", comment: "plural")
     }
 
     public static func plural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {

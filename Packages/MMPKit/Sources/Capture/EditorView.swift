@@ -214,7 +214,7 @@ struct EditorBottomBar: View {
                         .foregroundStyle(Palette.textPrimary)
                     }
                     .buttonStyle(.plain)
-                    .help(model.fitAll ? "По ширине окна" : "Вписать целиком")
+                    .help(model.fitAll ? String(localized: "По ширине окна") : String(localized: "Вписать целиком"))
                 } else {
                     percent
                 }
@@ -416,11 +416,11 @@ private final class EditorWindowDelegate: NSObject, NSWindowDelegate {
         model.finishEditing()
         guard model.hasUnexportedChanges else { return true }
         let alert = NSAlert()
-        alert.messageText = "Закрыть без сохранения?"
-        alert.informativeText = "Пометки пропадут."
-        alert.addButton(withTitle: "Копировать и закрыть")
-        alert.addButton(withTitle: "Отмена").keyEquivalent = "\u{1b}"
-        let discard = alert.addButton(withTitle: "Не сохранять")
+        alert.messageText = String(localized: "Закрыть без сохранения?")
+        alert.informativeText = String(localized: "Пометки пропадут.")
+        alert.addButton(withTitle: String(localized: "Копировать и закрыть"))
+        alert.addButton(withTitle: String(localized: "Отмена")).keyEquivalent = "\u{1b}"
+        let discard = alert.addButton(withTitle: String(localized: "Не сохранять"))
         discard.keyEquivalent = "d"
         discard.keyEquivalentModifierMask = .command
         alert.beginSheetModal(for: sender) { [weak self, weak sender] r in
@@ -475,7 +475,7 @@ final class EditorCenter {
                          styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
-        w.title = "Правка снимка"
+        w.title = String(localized: "Правка снимка")
         w.identifier = EditorWindows.id
         w.appearance = NSAppearance(named: .darkAqua)
         w.isReleasedWhenClosed = false
@@ -492,7 +492,7 @@ final class EditorCenter {
             guard let s = finished() else { return false }
             s.copy()
             model.markExported()
-            Toasts.shared.show("Скопировано")
+            Toasts.shared.show(String(localized: "Скопировано"))
             return true
         }
         let view = EditorView(model: model,

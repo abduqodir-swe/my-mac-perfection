@@ -9,8 +9,11 @@ nonisolated enum Ruler {
     static func num(_ v: CGFloat) -> String {
         let r = (v * 10).rounded() / 10
         if r == r.rounded() { return String(Int(r)) }
-        return String(format: "%.1f", r).replacingOccurrences(of: ".", with: ",")
+        return String(format: "%.1f", r).replacingOccurrences(of: ".", with: decimalSeparator)
     }
+
+    /// Запятая в русском интерфейсе, точка в остальных (Ruler вне главного потока — без AppLocale).
+    static let decimalSeparator = (Bundle.main.preferredLocalizations.first ?? "ru").hasPrefix("ru") ? "," : "."
 }
 
 /// Кадр экрана таблицей пикселей (BGRA, строки сверху вниз) — для поиска краёв.
@@ -157,7 +160,7 @@ final class RulerSession {
             guard self.running else { return }
             guard !frames.isEmpty else {
                 self.finish()
-                Toasts.shared.show("Не удалось снять экран для линейки", symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+                Toasts.shared.show(String(localized: "Не удалось снять экран для линейки"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
                 return
             }
             self.show(frames)
@@ -214,7 +217,7 @@ final class RulerSession {
         onLog("ruler: открыта, экранов \(entries.count)")
     }
 
-    private static let hint = "Щелчок — оставить замер  ·  протяни — рамка  ·  ⇧ — от точки к точке  ·  ⌘C — копировать  ·  esc — выход"
+    private static let hint = String(localized: "Щелчок — оставить замер  ·  протяни — рамка  ·  ⇧ — от точки к точке  ·  ⌘C — копировать  ·  esc — выход")
 
     // MARK: Мышь
 
@@ -336,7 +339,7 @@ final class RulerSession {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(m.measure.text, forType: .string)
-        entries[m.screen].view.showHint("Скопировано: \(m.measure.text)")
+        entries[m.screen].view.showHint(String(localized: "Скопировано: \(m.measure.text)"))
         onLog("ruler: скопировано \(m.measure.text)")
     }
 

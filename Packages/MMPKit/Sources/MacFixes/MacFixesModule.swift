@@ -4,12 +4,12 @@ import KeyboardShortcuts
 import SwiftUI
 import os
 
-/// Mac Fixes — исправления неудобств macOS. Каждое исправление — раздел со своим тумблером.
+/// Доработки Mac — исправления неудобств macOS. Каждое исправление — раздел со своим тумблером.
 /// Модуль держит один обработчик в InputHub и раздаёт события включённым разделам по очереди.
 public final class MacFixesModule: Module {
     public let descriptor = ModuleDescriptor(
-        id: "macfixes", name: "Mac Fixes",
-        summary: "Исправляет неудобства macOS",
+        id: "macfixes", name: String(localized: "Доработки Mac"),
+        summary: String(localized: "Исправляет неудобства macOS"),
         symbol: "wrench.and.screwdriver", color: .finder, permissions: [.accessibility])
 
     let finder = FinderFix()
@@ -28,7 +28,7 @@ public final class MacFixesModule: Module {
 
     public init() {}
 
-    public var hotkeys: [HotkeyItem] { [HotkeyItem(.fixLayout, "Исправить раскладку")] }
+    public var hotkeys: [HotkeyItem] { [HotkeyItem(.fixLayout, String(localized: "Исправить раскладку"))] }
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         hub = context.input
@@ -61,9 +61,9 @@ public final class MacFixesModule: Module {
         }
         switch context.input.state {
         case .running: return .running
-        case .suspended: return .limited("Перехват отключён аварийной комбинацией")
-        case .noPermission: return .limited("Перехватчик ждёт «Универсального доступа»")
-        default: return .limited("Перехватчик не создан")
+        case .suspended: return .limited(String(localized: "Перехват отключён аварийной комбинацией"))
+        case .noPermission: return .limited(String(localized: "Перехватчик ждёт «Универсального доступа»"))
+        default: return .limited(String(localized: "Перехватчик не создан"))
         }
     }
 
@@ -186,51 +186,51 @@ struct MacFixesSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xl) {
             SecureInputBanner()
-            FixSection(title: "Finder", summary: "Вырезание файлов по ⌘X и переименование по F2",
+            FixSection(title: "Finder", summary: String(localized: "Вырезание файлов по ⌘X и переименование по F2"),
                        symbol: "folder", isOn: $finderOn) {
                 FinderSection(fix: module.finder)
                 FinderExtrasSection()
             }
             .onChange(of: finderOn) { _, on in if !on { module.finder.reset() } }
-            FixSection(title: "Правый клик в Finder", summary: "Новый файл, путь, вырезать, «Открыть в…», скрытые файлы, значок папки — прямо в меню Finder",
+            FixSection(title: String(localized: "Правый клик в Finder"), summary: String(localized: "Новый файл, путь, вырезать, «Открыть в…», скрытые файлы, значок папки — прямо в меню Finder"),
                        symbol: "contextualmenu.and.cursorarrow", isOn: $menuOn) {
                 FinderMenuSection(bridge: module.finderMenu)
             }
             .onChange(of: menuOn) { _, on in on ? module.finderMenu.start() : module.finderMenu.stop() }
-            FixSection(title: "Эмодзи по имени", summary: "Набери «:» и слово — :огонь, :fire — и выбери эмодзи прямо там, где печатаешь",
+            FixSection(title: String(localized: "Эмодзи по имени"), summary: String(localized: "Набери «:» и слово — :огонь, :fire — и выбери эмодзи прямо там, где печатаешь"),
                        symbol: "face.smiling", isOn: $emojiOn) {
                 EmojiSection()
             }
             .onChange(of: emojiOn) { _, on in on ? module.emoji.start() : module.emoji.stop() }
-            FixSection(title: "Исправить раскладку", summary: "Набрал «ghbdtn» — вызови, и последнее слово станет «привет», а раскладка переключится. Выделил текст — исправится выделенное. Ещё раз — вернётся как было",
+            FixSection(title: String(localized: "Исправить раскладку"), summary: String(localized: "Набрал «ghbdtn» — вызови, и последнее слово станет «привет», а раскладка переключится. Выделил текст — исправится выделенное. Ещё раз — вернётся как было"),
                        symbol: "character.textbox", isOn: $layoutOn) {
                 LayoutFixSection()
             }
             .onChange(of: layoutOn) { _, on in on ? module.layoutFix.start() : module.layoutFix.stop() }
-            FixSection(title: "Мгновенная смена языка", summary: "Нажал смену языка — сразу печатай: буквы идут на новом языке, не дожидаясь, пока macOS доиграет переключение",
+            FixSection(title: String(localized: "Мгновенная смена языка"), summary: String(localized: "Нажал смену языка — сразу печатай: буквы идут на новом языке, не дожидаясь, пока macOS доиграет переключение"),
                        symbol: "bolt.horizontal", isOn: $instantOn) {
                 Card {
-                    Row("Чем меняешь язык", subtitle: InstantSwitch.triggersTitle) {
+                    Row(String(localized: "Чем меняешь язык"), subtitle: InstantSwitch.triggersTitle) {
                         IconTile("globe", color: ModuleColor.finder.color, size: 24)
                     }
                 }
             }
             .onChange(of: instantOn) { _, on in on ? module.instantSwitch.start() : module.instantSwitch.stop() }
-            FixSection(title: "Раскладка для каждого приложения", summary: "Mac помнит, какая раскладка была в каждом приложении, и сам включает её, когда к нему возвращаешься",
+            FixSection(title: String(localized: "Раскладка для каждого приложения"), summary: String(localized: "Mac помнит, какая раскладка была в каждом приложении, и сам включает её, когда к нему возвращаешься"),
                        symbol: "keyboard.badge.ellipsis", isOn: $appLayoutOn) {
                 AppLayoutsSection(layouts: module.appLayouts)
             }
             .onChange(of: appLayoutOn) { _, on in on ? module.appLayouts.start() : module.appLayouts.stop() }
-            FixSection(title: "Защита от ⌘Q и ⌘W", summary: "Случайное нажатие не закрывает приложение",
+            FixSection(title: String(localized: "Защита от ⌘Q и ⌘W"), summary: String(localized: "Случайное нажатие не закрывает приложение"),
                        symbol: "hand.raised", isOn: $quitOn) {
                 QuitGuardSection()
             }
             .onChange(of: quitOn) { _, on in if !on { module.quitGuard.reset() } }
-            FixSection(title: "«Музыка» по клавише Play", summary: "Play больше не открывает «Музыку»",
+            FixSection(title: String(localized: "«Музыка» по клавише Play"), summary: String(localized: "Play больше не открывает «Музыку»"),
                        symbol: "music.note", isOn: $musicOn) {
                 MusicBlockSection()
             }
-            FixSection(title: "Установка из DMG", summary: "Открыл образ — приложение в «Программах» в один клик",
+            FixSection(title: String(localized: "Установка из DMG"), summary: String(localized: "Открыл образ — приложение в «Программах» в один клик"),
                        symbol: "externaldrive.badge.plus", isOn: $dmgOn) {
                 DMGSection()
             }
@@ -245,8 +245,8 @@ struct LayoutFixSection: View {
     var body: some View {
         let tint = ModuleColor.finder.color
         Card {
-            Row("Как вызвать", subtitle: trigger == LayoutFix.Trigger.doubleShift.rawValue
-                ? "Два быстрых нажатия ⇧ подряд, без других клавиш" : "Сочетание ниже") {
+            Row(String(localized: "Как вызвать"), subtitle: trigger == LayoutFix.Trigger.doubleShift.rawValue
+                ? String(localized: "Два быстрых нажатия ⇧ подряд, без других клавиш") : String(localized: "Сочетание ниже")) {
                 IconTile("shift", color: tint, size: 24)
             } trailing: {
                 Picker("", selection: $trigger) {
@@ -255,9 +255,9 @@ struct LayoutFixSection: View {
                 .pickerStyle(.menu).labelsHidden().fixedSize()
             }
             if trigger == LayoutFix.Trigger.hotkey.rawValue {
-                Row("Сочетание") { IconTile("command", color: tint, size: 24) } trailing: { HotkeyField(.fixLayout) }
+                Row(String(localized: "Сочетание")) { IconTile("command", color: tint, size: 24) } trailing: { HotkeyField(.fixLayout) }
             }
-            Row("Раскладки", subtitle: KeyLayout.enabled.map(\.name).joined(separator: " ↔ ")) {
+            Row(String(localized: "Раскладки"), subtitle: KeyLayout.enabled.map(\.name).joined(separator: " ↔ ")) {
                 IconTile("globe", color: tint, size: 24)
             }
         }
@@ -274,7 +274,7 @@ struct AppLayoutsSection: View {
         let apps = layouts.map.keys.sorted { Self.name($0) < Self.name($1) }
         Card {
             if apps.isEmpty {
-                Row("Пока пусто", subtitle: "Переключи раскладку в любом приложении — она запомнится за ним") {
+                Row(String(localized: "Пока пусто"), subtitle: String(localized: "Переключи раскладку в любом приложении — она запомнится за ним")) {
                     IconTile("keyboard", color: tint, size: 24)
                 }
             }

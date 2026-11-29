@@ -303,8 +303,8 @@ enum IslandContent: Equatable {
         case .widget:
             return CGSize(width: max(Self.homeWidth, w + 160), height: h + Self.widgetBand)
         case .agent(let n):
-            let textW = max(Self.width(n.message ?? "Можно смотреть результат", weight: .medium),
-                            Self.width("\(n.session.name) ждёт ответа · \(n.session.project)", weight: .semibold) * 0.92)
+            let textW = max(Self.width(n.message ?? String(localized: "Можно смотреть результат"), weight: .medium),
+                            Self.width(String(localized: "\(n.session.name) ждёт ответа · \(n.session.project)"), weight: .semibold) * 0.92)
             return CGSize(width: min(max(textW + 190, w + 220), Self.maxBannerWidth), height: top + Self.downloadedBand)
         case .offer(let o):
             let textW = max(Self.width(o.subtitle, weight: .medium), Self.width(o.title, weight: .semibold) * 0.92)

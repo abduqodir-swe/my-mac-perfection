@@ -9,10 +9,10 @@ enum MetricKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .cpu: "Процессор"
-        case .memory: "Память"
-        case .network: "Сеть"
-        case .battery: "Батарея"
+        case .cpu: String(localized: "Процессор")
+        case .memory: String(localized: "Память")
+        case .network: String(localized: "Сеть")
+        case .battery: String(localized: "Батарея")
         }
     }
     var color: Color {
@@ -27,13 +27,16 @@ enum MetricKind: String, CaseIterable, Identifiable {
 
 enum Fmt {
     static func percent(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }
-    static func gb(_ b: UInt64) -> String { String(format: "%.1f", Double(b) / 1_073_741_824).replacingOccurrences(of: ".", with: ",") }
+    /// Десятичный разделитель — по языку интерфейса: «1,5» по-русски, «1.5» по-английски.
+    private static var comma: String { AppLanguage.current == .en ? "." : "," }
+    static func gb(_ b: UInt64) -> String { String(format: "%.1f", Double(b) / 1_073_741_824).replacingOccurrences(of: ".", with: comma) }
     static func speed(_ bps: Double) -> String {
-        if bps < 1000 { return "\(Int(bps)) Б/с" }
-        if bps < 1_000_000 { return "\(Int(bps / 1000)) КБ/с" }
-        return String(format: "%.1f МБ/с", bps / 1_000_000).replacingOccurrences(of: ".", with: ",")
+        if bps < 1000 { return String(localized: "\(Int(bps)) Б/с") }
+        if bps < 1_000_000 { return String(localized: "\(Int(bps / 1000)) КБ/с") }
+        let mb = String(format: "%.1f", bps / 1_000_000).replacingOccurrences(of: ".", with: comma)
+        return String(localized: "\(mb) МБ/с")
     }
-    static func minutes(_ m: Int) -> String { m >= 60 ? "\(m / 60) ч \(m % 60) мин" : "\(m) мин" }
+    static func minutes(_ m: Int) -> String { m >= 60 ? String(localized: "\(m / 60) ч \(m % 60) мин") : String(localized: "\(m) мин") }
 }
 
 /// Живой график: история за минуту плавно едет влево между замерами (без рывков раз в секунду).
@@ -118,11 +121,13 @@ struct MetricTile: View {
     private var value: String {
         switch kind {
         case .cpu: return Fmt.percent(metrics.cpu)
-        case .memory: return "\(Fmt.gb(metrics.memUsed)) из \(Fmt.gb(metrics.memTotal)) ГБ"
+        case .memory: return String(localized: "\(Fmt.gb(metrics.memUsed)) из \(Fmt.gb(metrics.memTotal)) ГБ")
         case .network: return "↓ \(Fmt.speed(metrics.netIn))"
         case .battery:
-            guard let b = metrics.battery else { return "От сети" }
-            return "\(b.percent)%" + (b.charging ? " · заряжается" : b.onAC ? " · от сети" : "")
+            guard let b = metrics.battery else { return String(localized: "От сети") }
+            if b.charging { return String(localized: "\(b.percent)% · заряжается") }
+            if b.onAC { return String(localized: "\(b.percent)% · от сети") }
+            return "\(b.percent)%"
         }
     }
 }
@@ -137,26 +142,26 @@ struct MetricDetails: View {
             Text(kind.title).font(Typo.panelTitle)
             switch kind {
             case .cpu:
-                row("Загрузка", Fmt.percent(metrics.cpu))
+                row(String(localized: "Загрузка"), Fmt.percent(metrics.cpu))
                 Text("Больше всех").font(Typo.caption).foregroundStyle(Palette.textSecondary).padding(.top, 4)
                 ForEach(Array(metrics.topProcesses.enumerated()), id: \.offset) { _, p in
                     row(p.name, String(format: "%.0f%%", p.cpu))
                 }
             case .memory:
-                row("Занято", "\(Fmt.gb(metrics.memUsed)) ГБ")
-                row("Всего", "\(Fmt.gb(metrics.memTotal)) ГБ")
-                row("Свободно", "\(Fmt.gb(metrics.memTotal > metrics.memUsed ? metrics.memTotal - metrics.memUsed : 0)) ГБ")
+                row(String(localized: "Занято"), String(localized: "\(Fmt.gb(metrics.memUsed)) ГБ"))
+                row(String(localized: "Всего"), String(localized: "\(Fmt.gb(metrics.memTotal)) ГБ"))
+                row(String(localized: "Свободно"), String(localized: "\(Fmt.gb(metrics.memTotal > metrics.memUsed ? metrics.memTotal - metrics.memUsed : 0)) ГБ"))
             case .network:
-                row("Загрузка ↓", Fmt.speed(metrics.netIn))
-                row("Отдача ↑", Fmt.speed(metrics.netOut))
+                row(String(localized: "Загрузка ↓"), Fmt.speed(metrics.netIn))
+                row(String(localized: "Отдача ↑"), Fmt.speed(metrics.netOut))
             case .battery:
                 if let b = metrics.battery {
-                    row("Заряд", "\(b.percent)%")
-                    row("Питание", b.charging ? "Заряжается" : b.onAC ? "От сети" : "От батареи")
-                    if let m = b.minutesLeft { row(b.charging ? "До полной" : "Хватит на", Fmt.minutes(m)) }
-                    if let w = b.adapterWatts { row("Адаптер", "\(w) Вт") }
-                    if let c = b.cycles { row("Циклов", "\(c)") }
-                    if let h = b.health { row("Здоровье", "\(h)%") }
+                    row(String(localized: "Заряд"), "\(b.percent)%")
+                    row(String(localized: "Питание"), b.charging ? String(localized: "Заряжается") : b.onAC ? String(localized: "От сети") : String(localized: "От батареи"))
+                    if let m = b.minutesLeft { row(b.charging ? String(localized: "До полной") : String(localized: "Хватит на"), Fmt.minutes(m)) }
+                    if let w = b.adapterWatts { row(String(localized: "Адаптер"), String(localized: "\(w) Вт")) }
+                    if let c = b.cycles { row(String(localized: "Циклов"), "\(c)") }
+                    if let h = b.health { row(String(localized: "battery.health", defaultValue: "Здоровье"), "\(h)%") }
                 } else {
                     Text("Батареи нет").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
@@ -187,12 +192,12 @@ struct KeepAwakeRow: View {
             IconTile("cup.and.saucer.fill", color: sysTint, size: 28)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Не спать").font(Typo.body)
-                Text(awake.active ? awake.describe : "Выключено").font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                Text(awake.active ? awake.describe : String(localized: "Выключено")).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
             }
             Spacer()
             Menu {
                 ForEach(KeepAwake.durations, id: \.1) { title, m in
-                    Button(m == 0 ? "Пока не выключу" : "На \(title)") {
+                    Button(m == 0 ? String(localized: "Пока не выключу") : String(localized: "На \(title)")) {
                         awake.start(.timed(m > 0 ? Date().addingTimeInterval(TimeInterval(m * 60)) : nil))
                     }
                 }
@@ -231,7 +236,7 @@ struct SystemMenuCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Система")
+            SectionLabel(String(localized: "Система"))
             if !QuickToggles.shown.isEmpty { ToggleGrid(toggles: toggles) }
             KeepAwakeRow(awake: awake)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Spacing.s), GridItem(.flexible())], spacing: Spacing.s) {
@@ -278,7 +283,7 @@ struct SystemIslandTab: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "cup.and.saucer.fill")
-                        Text(awake.active ? "Не спать · \(awake.shortText)" : "Не спать")
+                        Text(awake.active ? String(localized: "Не спать · \(awake.shortText)") : String(localized: "Не спать"))
                     }
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(awake.active ? Color.black.opacity(0.85) : Palette.textPrimary)
@@ -313,9 +318,9 @@ struct SystemIslandTab: View {
     private func short(_ k: MetricKind) -> String {
         switch k {
         case .cpu: Fmt.percent(metrics.cpu)
-        case .memory: "\(Fmt.gb(metrics.memUsed)) ГБ"
+        case .memory: String(localized: "\(Fmt.gb(metrics.memUsed)) ГБ")
         case .network: "↓ \(Fmt.speed(metrics.netIn))"
-        case .battery: metrics.battery.map { "\($0.percent)%\($0.charging ? " ⚡︎" : "")" } ?? "сеть"
+        case .battery: metrics.battery.map { "\($0.percent)%\($0.charging ? " ⚡︎" : "")" } ?? String(localized: "сеть")
         }
     }
 }
@@ -366,7 +371,7 @@ struct PortsRow: View {
                 IconTile("network", color: ModuleColor.system.color, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Кто занял порт").font(Typo.body)
-                    Text(ports.list.isEmpty ? "Список занятых портов" : "Занято: \(ports.list.count)")
+                    Text(ports.list.isEmpty ? String(localized: "Список занятых портов") : String(localized: "Занято: \(ports.list.count)"))
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()
@@ -401,7 +406,7 @@ struct PortsList: View {
             }
             .overlay {
                 if ports.loading && ports.list.isEmpty { ProgressView().controlSize(.small) }
-                else if ports.shown.isEmpty { Text(ports.list.isEmpty ? "Никто не слушает" : "Не найдено").font(Typo.caption).foregroundStyle(Palette.textSecondary) }
+                else if ports.shown.isEmpty { Text(ports.list.isEmpty ? String(localized: "Никто не слушает") : String(localized: "Не найдено")).font(Typo.caption).foregroundStyle(Palette.textSecondary) }
             }
             Text("Видно ваши процессы; системные — только с правами администратора").font(.system(size: 10)).foregroundStyle(Palette.textSecondary)
         }
@@ -426,7 +431,7 @@ private struct PortRow: View {
                     Text(":\(item.port)").font(.system(size: 13, weight: .semibold).monospacedDigit())
                     Text(ports.name(for: item)).font(Typo.body).lineLimit(1)
                 }
-                Text("\(item.local ? "только этот Mac" : item.address) · PID \(item.pid)").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                Text("\(item.local ? String(localized: "только этот Mac") : item.address) · PID \(item.pid)").font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
             Spacer(minLength: 4)
             if ports.stubborn.contains(item.pid) {

@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import EventKit
 import os
 
@@ -41,7 +42,7 @@ struct IslandEvent: Identifiable, Equatable {
     /// Неделя с понедельника, как принято в России.
     static var calendar: Calendar {
         var c = Calendar(identifier: .gregorian)
-        c.locale = Locale(identifier: "ru_RU")
+        c.locale = AppLocale.current
         c.firstWeekday = 2
         return c
     }
@@ -195,7 +196,7 @@ struct IslandEvent: Identifiable, Equatable {
             .sorted { ($0.isAllDay ? 0 : 1, $0.startDate) < ($1.isAllDay ? 0 : 1, $1.startDate) }
             .map { e in
                 IslandEvent(id: e.calendarItemIdentifier + "\(e.startDate.timeIntervalSince1970)",
-                            title: e.title?.isEmpty == false ? e.title! : "Без названия",
+                            title: e.title?.isEmpty == false ? e.title! : String(localized: "Без названия"),
                             start: e.startDate, end: e.endDate, allDay: e.isAllDay,
                             color: e.calendar.color ?? .systemBlue,
                             location: e.location?.isEmpty == false ? e.location : nil,

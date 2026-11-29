@@ -9,10 +9,10 @@ private enum LockFace: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .sky: "Небо"
-        case .cover: "Обложка"
-        case .focus: "Фокус"
-        case .white: "Белый"
+        case .sky: String(localized: "Небо")
+        case .cover: String(localized: "Обложка")
+        case .focus: String(localized: "Фокус")
+        case .white: String(localized: "Белый")
         }
     }
 
@@ -34,10 +34,10 @@ private enum LockFont: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .thin: "Тонкий"
-        case .light: "Светлый"
-        case .rounded: "Округлый"
-        case .mono: "Моно"
+        case .thin: String(localized: "Тонкий")
+        case .light: String(localized: "Светлый")
+        case .rounded: String(localized: "Округлый")
+        case .mono: String(localized: "Моно")
         }
     }
 
@@ -163,9 +163,9 @@ struct LockHome: View {
 
     private func dateTitle(_ now: Date) -> String {
         if current == .focus, let t = model.timer, t.isActive {
-            return t.mode == .pomodoro ? "Помодоро · \(t.phase.title)" : "Фокус"
+            return t.mode == .pomodoro ? String(localized: "Помодоро · \(t.phase.title)") : String(localized: "Фокус")
         }
-        let s = now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "ru_RU")))
+        let s = now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLocale.current))
         return s.prefix(1).uppercased() + s.dropFirst()
     }
 
@@ -520,19 +520,19 @@ struct LockHome: View {
         switch hover {
         case "inline.music":
             guard let i = model.player?.info else { return nil }
-            return i.playing ? "Сейчас играет · щелчок — пауза" : "На паузе · щелчок — продолжить"
+            return i.playing ? String(localized: "Сейчас играет · щелчок — пауза") : String(localized: "На паузе · щелчок — продолжить")
         case "inline.weather":
             return model.glance(BuiltinWidget.weather.rawValue, now: now)?.glance.detail
         case "time":
             guard current == .focus, let t = model.timer else { return nil }
-            if !t.isActive { return "Щелчок — запустить таймер на \(IslandTimer.format(t.duration))" }
-            if case .running = t.state { return "Щелчок — пауза" }
-            return "Щелчок — продолжить"
+            if !t.isActive { return String(localized: "Щелчок — запустить таймер на \(IslandTimer.format(t.duration))") }
+            if case .running = t.state { return String(localized: "Щелчок — пауза") }
+            return String(localized: "Щелчок — продолжить")
         default:
             guard let g = model.glance(hover, now: now) else { return nil }
             var parts = [g.glance.value]
             if let d = g.glance.detail, !d.isEmpty { parts.append(d) } else { parts.insert(g.title, at: 0) }
-            if hover == BuiltinWidget.calendar.rawValue, joinable(now) != nil { parts.append("щелчок — подключиться") }
+            if hover == BuiltinWidget.calendar.rawValue, joinable(now) != nil { parts.append(String(localized: "щелчок — подключиться")) }
             return parts.joined(separator: " · ")
         }
     }
@@ -597,7 +597,7 @@ struct LockHome: View {
         let full = ids.count >= Self.maxSlots
         let shownRest = Array(rest.prefix(10))
         return HStack(spacing: 7) {
-            Text(rest.isEmpty ? "Все виджеты уже здесь" : (full ? "Все 5 мест заняты" : "Добавить"))
+            Text(rest.isEmpty ? String(localized: "Все виджеты уже здесь") : (full ? String(localized: "Все 5 мест заняты") : String(localized: "Добавить")))
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.textSecondary)
                 .contentTransition(.opacity)
             ForEach(Array(shownRest.enumerated()), id: \.element.id) { i, e in
@@ -945,11 +945,11 @@ private struct LockMeeting: View {
             Capsule().fill(e.map { Color(nsColor: $0.color) } ?? BuiltinWidget.calendar.tint)
                 .frame(width: 3, height: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text(denied ? "Нет доступа" : (e?.title ?? "Встреч нет"))
+                Text(denied ? String(localized: "Нет доступа") : (e?.title ?? String(localized: "Встреч нет")))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.textPrimary)
                 Text(e.map { CalendarWidget.until($0, now: now) + " · " + $0.start.formatted(date: .omitted, time: .shortened) }
-                     ?? now.formatted(.dateTime.weekday(.wide).day().locale(Locale(identifier: "ru_RU"))))
+                     ?? now.formatted(.dateTime.weekday(.wide).day().locale(AppLocale.current)))
                     .font(.system(size: 12, weight: .medium).monospacedDigit())
                     .foregroundStyle(Palette.textSecondary)
                     .contentTransition(.numericText())

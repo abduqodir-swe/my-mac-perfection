@@ -22,13 +22,13 @@ final class FinderMenuBridge {
     static let openInKey = d.key("menu.openIn")
     static let openWithKey = d.key("menu.openWith")
     static let items: [(String, String, String)] = [
-        ("newFile", "Новый файл", "Текст, Markdown, JSON, RTF, .gitignore, Word, Excel и свои шаблоны"),
-        ("copyPath", "Копировать путь", "Полный, с ~, только имя, для Терминала"),
-        ("cut", "Вырезать и вставить", "Вырезать файлы, потом «Вставить сюда» в другой папке"),
-        ("openIn", "Открыть в терминале или редакторе", "Открыть папку в выбранных приложениях"),
-        ("openWith", "Открыть в приложении", "Выделенные файлы — в приложении из своего списка"),
-        ("hidden", "Скрытые файлы", "Показать скрытые файлы; спрятать или показать выделенное"),
-        ("folderIcon", "Значок папки", "Цвет, эмодзи или своя картинка; сброс к обычному"),
+        ("newFile", String(localized: "Новый файл"), String(localized: "Текст, Markdown, JSON, RTF, .gitignore, Word, Excel и свои шаблоны")),
+        ("copyPath", String(localized: "Копировать путь"), String(localized: "Полный, с ~, только имя, для Терминала")),
+        ("cut", String(localized: "Вырезать и вставить"), String(localized: "Вырезать файлы, потом «Вставить сюда» в другой папке")),
+        ("openIn", String(localized: "Открыть в терминале или редакторе"), String(localized: "Открыть папку в выбранных приложениях")),
+        ("openWith", String(localized: "Открыть в приложении"), String(localized: "Выделенные файлы — в приложении из своего списка")),
+        ("hidden", String(localized: "Скрытые файлы"), String(localized: "Показать скрытые файлы; спрятать или показать выделенное")),
+        ("folderIcon", String(localized: "Значок папки"), String(localized: "Цвет, эмодзи или своя картинка; сброс к обычному")),
     ]
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
@@ -102,6 +102,8 @@ final class FinderMenuBridge {
         c["cutPending"] = !cutURLs.isEmpty
         c["cutCount"] = cutURLs.count
         c["hiddenShown"] = Self.hiddenShown
+        // Язык интерфейса: у расширения свой процесс, и без подсказки оно говорит на языке системы.
+        c["lang"] = AppLanguage.current.rawValue
         post(c)
     }
 
@@ -149,8 +151,12 @@ final class FinderMenuBridge {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(lines.joined(separator: style == "shell" ? " " : "\n"), forType: .string)
-        let what = style == "name" ? (urls.count == 1 ? "Имя" : "Имена") : (urls.count == 1 ? "Путь" : "Пути")
-        Toasts.shared.show("\(what) скопирован\(urls.count == 1 ? "" : "ы")", symbol: "doc.on.clipboard", tint: ModuleColor.finder.color,
+        let one = urls.count == 1
+        let what = style == "name" ? (one ? String(localized: "Имя") : String(localized: "Имена"))
+            : (one ? String(localized: "Путь") : String(localized: "Пути"))
+        let text = style == "name" ? (one ? String(localized: "Имя скопировано") : String(localized: "Имена скопированы"))
+            : (one ? String(localized: "Путь скопирован") : String(localized: "Пути скопированы"))
+        Toasts.shared.show(text, symbol: "doc.on.clipboard", tint: ModuleColor.finder.color,
                            wings: ToastWings(what, urls.count == 1 ? nil : "\(urls.count)"))
     }
 
@@ -160,9 +166,9 @@ final class FinderMenuBridge {
         CutTag.mark(urls)
         pushConfig()
         let n = urls.count
-        let count = "\(n) \(ModuleRegistry.plural(n, "объект", "объекта", "объектов"))"
-        Toasts.shared.show("Вырезано \(count) — «Вставить сюда» в нужной папке", symbol: "scissors", tint: ModuleColor.finder.color,
-                           wings: ToastWings("Вырезано", count))
+        let count = String(localized: "\(n) объектов", comment: "plural")
+        Toasts.shared.show(String(localized: "Вырезано \(n) объектов — «Вставить сюда» в нужной папке", comment: "plural"), symbol: "scissors",
+                           tint: ModuleColor.finder.color, wings: ToastWings(String(localized: "Вырезано"), count))
     }
 
     /// Перенести вырезанное; если имя занято — «Имя 2». Одинаковая папка — ничего не делаем.
@@ -181,9 +187,10 @@ final class FinderMenuBridge {
             }
         }
         pushConfig()
-        let count = "\(moved) \(ModuleRegistry.plural(moved, "объект", "объекта", "объектов"))"
-        Toasts.shared.show(moved > 0 ? "Перемещено \(count)" : "Файлы уже здесь", symbol: "arrow.right.doc.on.clipboard",
-                           tint: ModuleColor.finder.color, wings: ToastWings("Перемещено", count))
+        let count = String(localized: "\(moved) объектов", comment: "plural")
+        Toasts.shared.show(moved > 0 ? String(localized: "Перемещено \(moved) объектов", comment: "plural") : String(localized: "Файлы уже здесь"),
+                           symbol: "arrow.right.doc.on.clipboard", tint: ModuleColor.finder.color,
+                           wings: ToastWings(String(localized: "Перемещено"), count))
     }
 
     /// Свободное имя: «Файл.txt» занят — «Файл 2.txt».
@@ -205,11 +212,11 @@ final class FinderMenuBridge {
             try t.make(url)
         } catch {
             log.error("Новый файл: \(error.localizedDescription, privacy: .public)")
-            Toasts.shared.show("Не удалось создать файл", symbol: "exclamationmark.triangle.fill", tint: Palette.danger)
+            Toasts.shared.show(String(localized: "Не удалось создать файл"), symbol: "exclamationmark.triangle.fill", tint: Palette.danger)
             return
         }
-        Toasts.shared.show("Создан «\(url.lastPathComponent)»", symbol: "doc.badge.plus", tint: ModuleColor.finder.color,
-                           wings: ToastWings("Новый файл", url.pathExtension.isEmpty ? nil : "." + url.pathExtension))
+        Toasts.shared.show(String(localized: "Создан «\(url.lastPathComponent)»"), symbol: "doc.badge.plus", tint: ModuleColor.finder.color,
+                           wings: ToastWings(String(localized: "Новый файл"), url.pathExtension.isEmpty ? nil : "." + url.pathExtension))
         // Выделить и сразу начать переименование.
         DispatchQueue.global(qos: .userInitiated).async {
             let ok = FinderScript.select(url)
@@ -235,8 +242,8 @@ final class FinderMenuBridge {
             v.isHidden = hidden
             try? u.setResourceValues(v)
         }
-        Toasts.shared.show(hidden ? "Спрятано" : "Снова видно", symbol: hidden ? "eye.slash" : "eye", tint: ModuleColor.finder.color,
-                           wings: ToastWings(hidden ? "Спрятано" : "Видно", "\(urls.count)"))
+        Toasts.shared.show(hidden ? String(localized: "Спрятано") : String(localized: "Снова видно"), symbol: hidden ? "eye.slash" : "eye", tint: ModuleColor.finder.color,
+                           wings: ToastWings(hidden ? String(localized: "Спрятано") : String(localized: "Видно"), "\(urls.count)"))
     }
 
     static var hiddenShown: Bool {
@@ -272,19 +279,19 @@ struct MenuFileType {
 
     static var all: [MenuFileType] {
         var list: [MenuFileType] = NewFileType.allCases.filter { $0 != .blank }.map { t in
-            MenuFileType(id: t.rawValue, title: t.title, symbol: t.symbol, fileName: "Без названия" + (t.ext.map { ".\($0)" } ?? "")) {
+            MenuFileType(id: t.rawValue, title: t.title, symbol: t.symbol, fileName: String(localized: "Без названия") + (t.ext.map { ".\($0)" } ?? "")) {
                 try t.content.write(to: $0, atomically: true, encoding: .utf8)
             }
         }
         list.append(MenuFileType(id: "gitignore", title: ".gitignore", symbol: "eye.slash", fileName: ".gitignore") {
             try ".DS_Store\n".write(to: $0, atomically: true, encoding: .utf8)
         })
-        list.append(MenuFileType(id: "docx", title: "Документ Word", symbol: "doc.richtext", fileName: "Без названия.docx") { url in
+        list.append(MenuFileType(id: "docx", title: String(localized: "Документ Word"), symbol: "doc.richtext", fileName: String(localized: "Без названия") + ".docx") { url in
             let data = try NSAttributedString(string: "").data(from: NSRange(location: 0, length: 0),
                                                                documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
             try data.write(to: url)
         })
-        list.append(MenuFileType(id: "xlsx", title: "Таблица Excel", symbol: "tablecells", fileName: "Без названия.xlsx") { url in
+        list.append(MenuFileType(id: "xlsx", title: String(localized: "Таблица Excel"), symbol: "tablecells", fileName: String(localized: "Без названия") + ".xlsx") { url in
             try OfficeBlank.xlsx(to: url)
         })
         // Свои шаблоны: файл из папки копируется под своим именем.
@@ -303,6 +310,7 @@ struct MenuFileType {
 /// Пустая книга Excel: минимальный набор частей OOXML, упакованный в zip системной утилитой.
 enum OfficeBlank {
     static func xlsx(to url: URL) throws {
+        let sheet = String(localized: "Лист1")
         let parts: [String: String] = [
             "[Content_Types].xml": """
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -314,7 +322,7 @@ enum OfficeBlank {
             """,
             "xl/workbook.xml": """
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-            <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Лист1" sheetId="1" r:id="rId1"/></sheets></workbook>
+            <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="\(sheet)" sheetId="1" r:id="rId1"/></sheets></workbook>
             """,
             "xl/_rels/workbook.xml.rels": """
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -349,12 +357,12 @@ enum FolderIcon {
     struct Preset { let id: String; let title: String; let symbol: String }
 
     static let colors: [(String, String, NSColor)] = [
-        ("red", "Красная", .systemRed), ("orange", "Оранжевая", .systemOrange), ("yellow", "Жёлтая", .systemYellow),
-        ("green", "Зелёная", .systemGreen), ("teal", "Бирюзовая", .systemTeal), ("purple", "Фиолетовая", .systemPurple),
-        ("pink", "Розовая", .systemPink), ("gray", "Серая", .systemGray),
+        ("red", String(localized: "Красная"), .systemRed), ("orange", String(localized: "Оранжевая"), .systemOrange), ("yellow", String(localized: "Жёлтая"), .systemYellow),
+        ("green", String(localized: "Зелёная"), .systemGreen), ("teal", String(localized: "Бирюзовая"), .systemTeal), ("purple", String(localized: "Фиолетовая"), .systemPurple),
+        ("pink", String(localized: "Розовая"), .systemPink), ("gray", String(localized: "Серая"), .systemGray),
     ]
-    static let emoji: [(String, String)] = [("⭐️", "Звезда"), ("💼", "Работа"), ("🎵", "Музыка"), ("📸", "Фото"), ("🎮", "Игры"),
-                                            ("💻", "Код"), ("📚", "Учёба"), ("❤️", "Любимое"), ("🔒", "Личное"), ("🚀", "Проекты")]
+    static let emoji: [(String, String)] = [("⭐️", String(localized: "Звезда")), ("💼", String(localized: "Работа")), ("🎵", String(localized: "Музыка")), ("📸", String(localized: "foldericon.photos", defaultValue: "Фото")), ("🎮", String(localized: "Игры")),
+                                            ("💻", String(localized: "Код")), ("📚", String(localized: "Учёба")), ("❤️", String(localized: "Любимое")), ("🔒", String(localized: "Личное")), ("🚀", String(localized: "Проекты"))]
 
     static var presets: [Preset] {
         colors.map { Preset(id: "c:" + $0.0, title: $0.1, symbol: "folder.fill") }
@@ -364,22 +372,22 @@ enum FolderIcon {
     static func apply(_ id: String, to folders: [URL]) {
         if id == "reset" {
             for f in folders { NSWorkspace.shared.setIcon(nil, forFile: f.path, options: []) }
-            Toasts.shared.show("Обычный значок", symbol: "folder", tint: ModuleColor.finder.color)
+            Toasts.shared.show(String(localized: "Обычный значок"), symbol: "folder", tint: ModuleColor.finder.color)
             return
         }
         if id == "custom" {
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.image]
-            panel.prompt = "Поставить значком"
+            panel.prompt = String(localized: "Поставить значком")
             NSApp.activate(ignoringOtherApps: true)
             guard panel.runModal() == .OK, let u = panel.url, let img = NSImage(contentsOf: u) else { return }
             for f in folders { NSWorkspace.shared.setIcon(img, forFile: f.path, options: []) }
-            Toasts.shared.show("Значок поставлен", symbol: "photo", tint: ModuleColor.finder.color)
+            Toasts.shared.show(String(localized: "Значок поставлен"), symbol: "photo", tint: ModuleColor.finder.color)
             return
         }
         guard let img = render(id) else { return }
         for f in folders { NSWorkspace.shared.setIcon(img, forFile: f.path, options: []) }
-        Toasts.shared.show("Значок папки изменён", symbol: "folder.fill", tint: ModuleColor.finder.color)
+        Toasts.shared.show(String(localized: "Значок папки изменён"), symbol: "folder.fill", tint: ModuleColor.finder.color)
     }
 
     /// Значок 512×512: системная папка, перекрашенная в цвет, или с эмодзи посередине.
@@ -420,9 +428,9 @@ struct FinderMenuSection: View {
         let tint = ModuleColor.finder.color
         VStack(alignment: .leading, spacing: Spacing.s) {
             Card {
-                Row(extensionOn == true ? "Расширение Finder включено" : "Включи расширение Finder",
-                    subtitle: extensionOn == true ? "Пункты уже в правом клике по файлам, папкам и пустому месту"
-                        : "Один раз: Системные настройки → Основные → Объекты входа и расширения → «Расширения Finder» → My Mac Perfection") {
+                Row(extensionOn == true ? String(localized: "Расширение Finder включено") : String(localized: "Включи расширение Finder"),
+                    subtitle: extensionOn == true ? String(localized: "Пункты уже в правом клике по файлам, папкам и пустому месту")
+                        : String(localized: "Один раз: Системные настройки → Основные → Объекты входа и расширения → «Расширения Finder» → My Mac Perfection")) {
                     IconTile(extensionOn == true ? "checkmark.seal.fill" : "puzzlepiece.extension", color: extensionOn == true ? Palette.success : Palette.warning, size: 28)
                 } trailing: {
                     Button("Открыть настройки") {
@@ -445,7 +453,7 @@ struct FinderMenuSection: View {
             }
             if on["openIn"] ?? true {
                 Card {
-                    Row("«Открыть в…» показывает", subtitle: "Найденные терминалы и редакторы") { EmptyView() } trailing: { EmptyView() }
+                    Row(String(localized: "«Открыть в…» показывает"), subtitle: String(localized: "Найденные терминалы и редакторы")) { EmptyView() } trailing: { EmptyView() }
                     ForEach(OpenHereApp.installed) { a in
                         Toggle(a.name, isOn: Binding(get: { openIn.contains(a.id) }, set: { v in
                             if v { openIn.insert(a.id) } else { openIn.remove(a.id) }
@@ -458,7 +466,7 @@ struct FinderMenuSection: View {
             }
             if on["openWith"] ?? true {
                 Card {
-                    Row("«Открыть в приложении»", subtitle: "Свой список приложений для выделенных файлов") { EmptyView() } trailing: {
+                    Row(String(localized: "«Открыть в приложении»"), subtitle: String(localized: "Свой список приложений для выделенных файлов")) { EmptyView() } trailing: {
                         Button("Добавить…") { addApp() }.buttonStyle(.secondary)
                     }
                     ForEach(openWith, id: \.self) { id in
@@ -476,7 +484,7 @@ struct FinderMenuSection: View {
             }
             if on["newFile"] ?? true {
                 Card {
-                    Row("Свои шаблоны", subtitle: "Положи файл (например, презентацию PowerPoint) в папку — он появится в «Новом файле»") {
+                    Row(String(localized: "Свои шаблоны"), subtitle: String(localized: "Положи файл (например, презентацию PowerPoint) в папку — он появится в «Новом файле»")) {
                         EmptyView()
                     } trailing: {
                         Button("Открыть папку") { NSWorkspace.shared.open(FinderMenuBridge.templatesFolder); bridge.pushConfig() }
@@ -492,7 +500,7 @@ struct FinderMenuSection: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Добавить"
+        panel.prompt = String(localized: "Добавить")
         guard panel.runModal() == .OK, let u = panel.url, let id = Bundle(url: u)?.bundleIdentifier, !openWith.contains(id) else { return }
         openWith.append(id)
         FinderMenuBridge.openWith = openWith

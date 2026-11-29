@@ -133,7 +133,7 @@ final class ClipboardPanelController {
             if e.keyCode == 36 || e.keyCode == 76 {
                 store.clear(includingPinned: pending == .all)
                 model.confirmClear = nil
-                Toasts.shared.show(pending == .all ? "История очищена полностью" : "История очищена, закреплённое осталось",
+                Toasts.shared.show(pending == .all ? String(localized: "История очищена полностью") : String(localized: "История очищена, закреплённое осталось"),
                                    symbol: "trash", tint: ModuleColor.clipboard.color)
             } else if e.keyCode == 53 { model.confirmClear = nil }
             return true
@@ -335,14 +335,14 @@ struct ClipboardPanelView: View {
         Button("Вставить") { choose(item, .paste) }
         Button("Вставить без форматирования") { choose(item, .pastePlain) }
         Divider()
-        Button(item.pin == nil ? "Закрепить" : "Открепить") { pin(item) }
+        Button(item.pin == nil ? String(localized: "Закрепить") : String(localized: "Открепить")) { pin(item) }
         Button("Удалить", role: .destructive) { delete(item) }
     }
 
     private var empty: some View {
         VStack(spacing: Spacing.s) {
             Image(systemName: model.query.isEmpty ? "doc.on.clipboard" : "magnifyingglass").font(.system(size: 26)).foregroundStyle(Palette.textSecondary)
-            Text(model.query.isEmpty ? "История пуста — скопируй что-нибудь" : "Ничего не найдено")
+            Text(model.query.isEmpty ? String(localized: "История пуста — скопируй что-нибудь") : String(localized: "Ничего не найдено"))
                 .font(Typo.body).foregroundStyle(Palette.textSecondary)
         }
         .frame(maxWidth: .infinity).padding(.top, 120)
@@ -351,10 +351,10 @@ struct ClipboardPanelView: View {
     private func confirm(_ scope: ClipPanelModel.ClearScope) -> some View {
         HStack(spacing: Spacing.s) {
             Image(systemName: "trash").foregroundStyle(Palette.danger)
-            Text(scope == .all ? "Очистить всю историю, вместе с закреплённым?" : "Очистить историю? Закреплённое останется")
+            Text(scope == .all ? String(localized: "Очистить всю историю, вместе с закреплённым?") : String(localized: "Очистить историю? Закреплённое останется"))
                 .font(Typo.caption).foregroundStyle(Palette.textPrimary)
             Spacer()
-            KeyHint("↩ да"); KeyHint("Esc нет")
+            KeyHint(String(localized: "↩ да")); KeyHint(String(localized: "Esc нет"))
         }
         .padding(Spacing.m)
         .background(Palette.panelSolid, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
@@ -365,10 +365,10 @@ struct ClipboardPanelView: View {
     private var footer: some View {
         let pasteDefault = ClipPrefs.pasteByDefault
         return HStack(spacing: 10) {
-            hint("↩", pasteDefault ? "Вставка" : "Копия")
-            hint("⌥↩", pasteDefault ? "Копия" : "Вставка")
-            hint("⌥⇧↩", "Без формата")
-            hint("⌥P", "Закрепить")
+            hint("↩", pasteDefault ? String(localized: "Вставка") : String(localized: "Копия"))
+            hint("⌥↩", pasteDefault ? String(localized: "Копия") : String(localized: "Вставка"))
+            hint("⌥⇧↩", String(localized: "Без формата"))
+            hint("⌥P", String(localized: "Закрепить"))
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Spacing.m)
@@ -531,10 +531,11 @@ struct PreviewCard: View {
 
     private var details: String {
         var p: [String] = []
-        if let app = item.app, let name = AppNames.name(for: app) { p.append("Из «\(name)»") }
+        if let app = item.app, let name = AppNames.name(for: app) { p.append(String(localized: "Из «\(name)»")) }
         if let size = item.imageSize { p.append("\(Int(size.width))×\(Int(size.height))") }
-        p.append(item.copies == 1 ? "скопировано 1 раз" : "скопировано \(item.copies) \(ModuleRegistry.plural(item.copies, "раз", "раза", "раз"))")
-        p.append("впервые \(item.firstCopiedAt.formatted(date: .abbreviated, time: .shortened))")
+        p.append(String(localized: "скопировано \(item.copies) раз", comment: "plural"))
+        let first = item.firstCopiedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLocale.current))
+        p.append(String(localized: "впервые \(first)"))
         return p.joined(separator: " · ")
     }
 }
@@ -583,13 +584,13 @@ enum Thumbnails {
 enum RelativeTime {
     private static let f: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "ru_RU")
+        f.locale = AppLocale.current
         f.unitsStyle = .short
         return f
     }()
 
     static func string(_ date: Date) -> String {
-        Date().timeIntervalSince(date) < 30 ? "только что" : f.localizedString(for: date, relativeTo: Date())
+        Date().timeIntervalSince(date) < 30 ? String(localized: "только что") : f.localizedString(for: date, relativeTo: Date())
     }
 }
 

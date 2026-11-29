@@ -77,6 +77,14 @@ final class FinderMenu: FIFinderSync {
     }
 
     private func on(_ key: String) -> Bool { config[key] as? Bool ?? true }
+
+    /// Строка на языке приложения: у расширения свой процесс, и само оно говорило бы на языке системы.
+    /// Приложение присылает свой язык в настройках («lang»); нет его — язык системы.
+    private func s(_ text: LocalizedStringResource) -> String {
+        var text = text
+        if let lang = config["lang"] as? String { text.locale = Locale(identifier: lang) }
+        return String(localized: text)
+    }
     private func list(_ key: String) -> [[String: String]] { config[key] as? [[String: String]] ?? [] }
 
     /// Правый клик по файлам и папкам.
@@ -86,14 +94,14 @@ final class FinderMenu: FIFinderSync {
         let folders = selected.filter { $0.hasDirectoryPath }
         if on("copyPath") {
             let sub = NSMenu(title: "")
-            add(sub, "Полный путь", "doc.on.clipboard", ["action": "copyPath", "arg": "full", "items": paths])
-            add(sub, "Путь с ~", "house", ["action": "copyPath", "arg": "tilde", "items": paths])
-            add(sub, "Только имя", "textformat", ["action": "copyPath", "arg": "name", "items": paths])
-            add(sub, "Путь для Терминала", "terminal", ["action": "copyPath", "arg": "shell", "items": paths])
-            submenu(menu, "Копировать путь", "doc.on.doc", sub)
+            add(sub, s("Полный путь"), "doc.on.clipboard", ["action": "copyPath", "arg": "full", "items": paths])
+            add(sub, s("Путь с ~"), "house", ["action": "copyPath", "arg": "tilde", "items": paths])
+            add(sub, s("Только имя"), "textformat", ["action": "copyPath", "arg": "name", "items": paths])
+            add(sub, s("Путь для Терминала"), "terminal", ["action": "copyPath", "arg": "shell", "items": paths])
+            submenu(menu, s("Копировать путь"), "doc.on.doc", sub)
         }
         if on("cut") {
-            add(menu, "Вырезать", "scissors", ["action": "cut", "items": paths])
+            add(menu, s("Вырезать"), "scissors", ["action": "cut", "items": paths])
         }
         // «Открыть в» — выделена одна папка: в ней; иначе в папке, где лежат файлы.
         let dir = folders.count == 1 && selected.count == 1 ? folders[0] : (target ?? selected[0].deletingLastPathComponent())
@@ -102,13 +110,13 @@ final class FinderMenu: FIFinderSync {
         if on("openWith"), !apps.isEmpty {
             let sub = NSMenu(title: "")
             for a in apps { add(sub, a["name"] ?? "", nil, ["action": "openWith", "arg": a["id"] ?? "", "items": paths], appID: a["id"]) }
-            submenu(menu, "Открыть в приложении", "arrow.up.forward.app", sub)
+            submenu(menu, s("Открыть в приложении"), "arrow.up.forward.app", sub)
         }
         if on("hidden") {
             let sub = NSMenu(title: "")
-            add(sub, "Спрятать выделенное", "eye.slash", ["action": "hideItems", "items": paths])
-            add(sub, "Показать выделенное", "eye", ["action": "unhideItems", "items": paths])
-            submenu(menu, "Скрытые", "eye.slash", sub)
+            add(sub, s("Спрятать выделенное"), "eye.slash", ["action": "hideItems", "items": paths])
+            add(sub, s("Показать выделенное"), "eye", ["action": "unhideItems", "items": paths])
+            submenu(menu, s("Скрытые"), "eye.slash", sub)
         }
         if on("folderIcon"), !folders.isEmpty {
             let sub = NSMenu(title: "")
@@ -116,9 +124,9 @@ final class FinderMenu: FIFinderSync {
                 add(sub, i["title"] ?? "", i["symbol"], ["action": "folderIcon", "arg": i["id"] ?? "", "items": folders.map(\.path)])
             }
             sub.addItem(.separator())
-            add(sub, "Своя картинка…", "photo", ["action": "folderIcon", "arg": "custom", "items": folders.map(\.path)])
-            add(sub, "Обычный значок", "arrow.uturn.backward", ["action": "folderIcon", "arg": "reset", "items": folders.map(\.path)])
-            submenu(menu, "Значок папки", "folder.badge.gearshape", sub)
+            add(sub, s("Своя картинка…"), "photo", ["action": "folderIcon", "arg": "custom", "items": folders.map(\.path)])
+            add(sub, s("Обычный значок"), "arrow.uturn.backward", ["action": "folderIcon", "arg": "reset", "items": folders.map(\.path)])
+            submenu(menu, s("Значок папки"), "folder.badge.gearshape", sub)
         }
     }
 
@@ -130,19 +138,19 @@ final class FinderMenu: FIFinderSync {
             for t in list("newFileTypes") {
                 add(sub, t["title"] ?? "", t["symbol"], ["action": "newFile", "arg": t["id"] ?? "", "target": dir.path])
             }
-            if !sub.items.isEmpty { submenu(menu, "Новый файл", "doc.badge.plus", sub) }
+            if !sub.items.isEmpty { submenu(menu, s("Новый файл"), "doc.badge.plus", sub) }
         }
         if on("cut"), config["cutPending"] as? Bool == true {
             let n = config["cutCount"] as? Int ?? 0
-            add(menu, n > 0 ? "Вставить сюда (\(n))" : "Вставить сюда", "doc.on.clipboard.fill", ["action": "paste", "target": dir.path])
+            add(menu, n > 0 ? s("Вставить сюда (\(n))") : s("Вставить сюда"), "doc.on.clipboard.fill", ["action": "paste", "target": dir.path])
         }
         openIn(menu, dir: dir)
         if on("copyPath") {
-            add(menu, "Копировать путь папки", "doc.on.doc", ["action": "copyPath", "arg": "full", "items": [dir.path]])
+            add(menu, s("Копировать путь папки"), "doc.on.doc", ["action": "copyPath", "arg": "full", "items": [dir.path]])
         }
         if on("hidden") {
             let shown = config["hiddenShown"] as? Bool ?? false
-            add(menu, shown ? "Не показывать скрытые файлы" : "Показать скрытые файлы", shown ? "eye.slash" : "eye",
+            add(menu, shown ? s("Не показывать скрытые файлы") : s("Показать скрытые файлы"), shown ? "eye.slash" : "eye",
                 ["action": "toggleHidden"])
         }
     }
@@ -150,7 +158,8 @@ final class FinderMenu: FIFinderSync {
     private func openIn(_ menu: NSMenu, dir: URL) {
         guard on("openIn") else { return }
         for a in list("openIn") {
-            add(menu, "Открыть в \(a["name"] ?? "")", nil, ["action": "openIn", "arg": a["id"] ?? "", "target": dir.path], appID: a["id"])
+            let name = a["name"] ?? ""
+            add(menu, s("Открыть в \(name)"), nil, ["action": "openIn", "arg": a["id"] ?? "", "target": dir.path], appID: a["id"])
         }
     }
 

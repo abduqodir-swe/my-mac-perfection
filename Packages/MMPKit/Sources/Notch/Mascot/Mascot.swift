@@ -28,19 +28,19 @@ enum MascotKind: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .bulk: "Бульк"
-        case .blik: "Блик"
-        case .mig: "Миг"
-        case .klyaksa: "Клякса"
+        case .bulk: String(localized: "Бульк")
+        case .blik: String(localized: "Блик")
+        case .mig: String(localized: "Миг")
+        case .klyaksa: String(localized: "Клякса")
         }
     }
 
     var about: String {
         switch self {
-        case .bulk: "Бульк — живая капля туши острова. Сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки"
-        case .blik: "Блик — живой отблеск острова: пилюля тёплого света с козырьком-бликом. Козырёк становится эквалайзером, полосой таймера и загрузки"
-        case .mig: "Миг — живой вырез камеры: два глаза-капли в крыле. Говорит только глазами и знаками, глаза сами становятся эквалайзером и кольцом таймера"
-        case .klyaksa: "Клякса — чернильная капля в своей лужице. В покое выглядывает из-за камеры одним глазом, на событиях выкатывается в крыло и ловит щупальцем всё, что прилетает"
+        case .bulk: String(localized: "Бульк — живая капля туши острова. Сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки")
+        case .blik: String(localized: "Блик — живой отблеск острова: пилюля тёплого света с козырьком-бликом. Козырёк становится эквалайзером, полосой таймера и загрузки")
+        case .mig: String(localized: "Миг — живой вырез камеры: два глаза-капли в крыле. Говорит только глазами и знаками, глаза сами становятся эквалайзером и кольцом таймера")
+        case .klyaksa: String(localized: "Клякса — чернильная капля в своей лужице. В покое выглядывает из-за камеры одним глазом, на событиях выкатывается в крыло и ловит щупальцем всё, что прилетает")
         }
     }
 
@@ -131,8 +131,8 @@ extension IslandModel {
         case .wings(let w):
             if w.kind == "volume" || w.kind == "brightness" { return .volume }
             if w.symbol == "battery.100.bolt" { return .full }
-            if w.symbol == "bolt.fill", w.leading == "Заряд" { return .charge }
-            if w.leading == "Низкий заряд" {
+            if w.symbol == "bolt.fill", w.leading == String(localized: "Заряд") { return .charge }
+            if w.leading == String(localized: "Низкий заряд") {
                 if case .text(let t)? = w.trailing, let n = Int(t.filter(\.isNumber)), n <= 10 { return .low }
                 return .low20
             }
@@ -592,16 +592,16 @@ struct MascotSection: View {
     var body: some View {
         let tint = ModuleColor.notch.color
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Маскот")
+            SectionLabel(String(localized: "Маскот"))
             Card {
                 let who = MascotKind(rawValue: kind) ?? .bulk
-                Row("Маскот в острове", subtitle: who.about) {
+                Row(String(localized: "Маскот в острове"), subtitle: who.about) {
                     IconTile(who.symbol, color: tint, size: 28)
                 } trailing: {
                     Toggle("", isOn: $enabled).toggleStyle(.switch).labelsHidden()
                 }
                 if enabled {
-                    Row("Персонаж", subtitle: "Кто живёт в острове. Реакции на события у всех одни и те же, но каждый показывает их по-своему") {
+                    Row(String(localized: "Персонаж"), subtitle: String(localized: "Кто живёт в острове. Реакции на события у всех одни и те же, но каждый показывает их по-своему")) {
                         IconTile("person.crop.circle", color: tint, size: 28)
                     } trailing: {
                         Picker("", selection: $kind) {
@@ -612,7 +612,7 @@ struct MascotSection: View {
                         .pickerStyle(.menu).labelsHidden().fixedSize()
                     }
                     if who == .klyaksa {
-                        Row("Клякса в крыле", subtitle: "При событиях — в покое прячется за камерой и выглядывает одним глазом, остров почти по вырезу") {
+                        Row(String(localized: "Клякса в крыле"), subtitle: String(localized: "При событиях — в покое прячется за камерой и выглядывает одним глазом, остров почти по вырезу")) {
                             IconTile("eye", color: tint, size: 28)
                         } trailing: {
                             Picker("", selection: $klyaksaWing) {
@@ -621,7 +621,7 @@ struct MascotSection: View {
                             .pickerStyle(.segmented).labelsHidden().fixedSize()
                         }
                     }
-                    Row("Сторона", subtitle: "С какой стороны выреза живёт маскот. Обложка, время и проценты переезжают в крыло напротив") {
+                    Row(String(localized: "Сторона"), subtitle: String(localized: "С какой стороны выреза живёт маскот. Обложка, время и проценты переезжают в крыло напротив")) {
                         IconTile("arrow.left.and.right", color: tint, size: 28)
                     } trailing: {
                         Picker("", selection: $side) {
@@ -629,7 +629,7 @@ struct MascotSection: View {
                         }
                         .pickerStyle(.segmented).labelsHidden().fixedSize()
                     }
-                    Row("Реакции", subtitle: "Тихо — без прыжков и капель под островом. «Уменьшить движение» в macOS оставляет только глаза и цвет") {
+                    Row(String(localized: "Реакции"), subtitle: String(localized: "Тихо — без прыжков и капель под островом. «Уменьшить движение» в macOS оставляет только глаза и цвет")) {
                         IconTile("waveform.path", color: tint, size: 28)
                     } trailing: {
                         Picker("", selection: $level) {

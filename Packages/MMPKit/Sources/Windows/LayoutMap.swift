@@ -9,10 +9,10 @@ enum LayoutMapStyle: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .strip: "Лента"
-        case .mini: "Мини-экран"
-        case .columns: "Колонки"
-        case .fan: "Веер"
+        case .strip: String(localized: "Лента")
+        case .mini: String(localized: "Мини-экран")
+        case .columns: String(localized: "Колонки")
+        case .fan: String(localized: "Веер")
         }
     }
 }
@@ -284,9 +284,9 @@ final class LayoutMap {
                 ("½", [.leftHalf, .rightHalf, .topHalf, .bottomHalf].map(LayoutTarget.preset)),
                 ("¼", [.topLeft, .topRight, .bottomLeft, .bottomRight].map(LayoutTarget.preset)),
                 ("⅓", [.leftThird, .centerThird, .rightThird, .leftTwoThirds, .rightTwoThirds].map(LayoutTarget.preset)),
-                ("Весь", [.maximize, .center].map(LayoutTarget.preset)),
+                (String(localized: "Весь"), [.maximize, .center].map(LayoutTarget.preset)),
             ]
-            if !mine.isEmpty { groups.append(("Мои", Array(mine))) }
+            if !mine.isEmpty { groups.append((String(localized: "Мои"), Array(mine))) }
             let stepX = tile.width + 6, stepY = tile.height + 6, groupGap: CGFloat = 20
             let widths = groups.map { CGFloat(($0.1.count + 1) / 2) * stepX - 6 }
             let total = widths.reduce(0, +) + groupGap * CGFloat(groups.count - 1)

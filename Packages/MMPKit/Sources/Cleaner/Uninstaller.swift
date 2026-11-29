@@ -66,10 +66,10 @@ nonisolated struct Leftover: Identifiable, Sendable, Hashable {
 
         var title: String {
             switch self {
-            case .app: "Приложение"
-            case .data: "Данные и настройки"
-            case .caches: "Кеши и журналы"
-            case .services: "Фоновые службы"
+            case .app: String(localized: "Приложение")
+            case .data: String(localized: "Данные и настройки")
+            case .caches: String(localized: "Кеши и журналы")
+            case .services: String(localized: "Фоновые службы")
             }
         }
     }

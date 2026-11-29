@@ -105,7 +105,7 @@ nonisolated struct MenuLayout: Codable, Sendable {
             let main = fresh.filter { !$0.utility }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             let utils = fresh.filter(\.utility).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             var flat: [MenuEntry] = main.map { .app($0.id) }
-            if !utils.isEmpty { flat.append(.folder(MenuFolder(id: "other", name: "Другие", apps: utils.map(\.id)))) }
+            if !utils.isEmpty { flat.append(.folder(MenuFolder(id: "other", name: String(localized: "Другие"), apps: utils.map(\.id)))) }
             pages = stride(from: 0, to: flat.count, by: perPage).map { Array(flat[$0..<min($0 + perPage, flat.count)]) }
             return
         }
@@ -202,7 +202,8 @@ nonisolated struct MenuLayout: Codable, Sendable {
     }
 
     static func load() -> MenuLayout {
-        guard let d = try? Data(contentsOf: file), let l = try? JSONDecoder().decode(MenuLayout.self, from: d) else { return MenuLayout() }
+        guard let d = try? Data(contentsOf: file), var l = try? JSONDecoder().decode(MenuLayout.self, from: d) else { return MenuLayout() }
+        l.localizeDefaultNames()
         return l
     }
 
@@ -210,5 +211,30 @@ nonisolated struct MenuLayout: Codable, Sendable {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         try? e.encode(self).write(to: Self.file, options: .atomic)
+    }
+}
+
+nonisolated extension MenuLayout {
+    /// Папки с именами по умолчанию («Другие», «Игры»…) созданы на языке, который был тогда; после смены языка
+    /// интерфейса показываем их на текущем. Имена, которые пользователь задал сам, не трогаем.
+    mutating func localizeDefaultNames() {
+        let keys: [String.LocalizationValue] = ["Другие", "Папка", "Игры", "Разработка", "Продуктивность", "Утилиты", "Общение",
+            "Развлечения", "Графика", "Фото", "Видео", "Музыка", "Образование", "Бизнес", "Финансы", "Новости", "Справочники",
+            "Стиль жизни", "Путешествия", "Погода", "Здоровье", "Медицина", "Спорт"]
+        var map: [String: String] = [:]
+        for k in keys {
+            let current = String(localized: k)
+            for lang in ["ru", "en"] {
+                var r = LocalizedStringResource(k); r.locale = Locale(identifier: lang)
+                map[String(localized: r)] = current
+            }
+        }
+        for p in pages.indices {
+            for i in pages[p].indices {
+                guard case var .folder(f) = pages[p][i], let name = map[f.name], name != f.name else { continue }
+                f.name = name
+                pages[p][i] = .folder(f)
+            }
+        }
     }
 }

@@ -3,6 +3,24 @@ import Core
 import SwiftUI
 import os
 
+extension SaverConfig {
+    /// С языком интерфейса приложения: заставка рисует слова и даты на нём (свой каталог строк ей не виден).
+    var withAppLanguage: SaverConfig {
+        var c = self
+        c.language = SaverLanguage(rawValue: AppLanguage.current.rawValue)
+        return c
+    }
+
+    /// Выбор из файла — с текущим языком приложения.
+    static func loadInApp() -> SaverConfig { load().withAppLanguage }
+
+    /// Язык сменили (приложение перезапустилось) — записать его в файл, чтобы заставка заговорила на нём же.
+    static func syncLanguage() {
+        let c = loadInApp()
+        if c != load() { c.save() }
+    }
+}
+
 /// Установка заставки в систему и показ во весь экран.
 enum SaverInstaller {
     static let name = "My Mac Perfection.saver"
@@ -75,7 +93,7 @@ final class SaverPreviewWindow {
             w.backgroundColor = .black
             w.isReleasedWhenClosed = false
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            w.contentView = NSHostingView(rootView: SaverStage(config: config))
+            w.contentView = NSHostingView(rootView: SaverStage(config: config.withAppLanguage))
             w.setFrame(s.frame, display: true)
             w.orderFrontRegardless()
             windows.append(w)
@@ -98,7 +116,7 @@ final class SaverPreviewWindow {
         let w = NSWindow(contentRect: r, styleMask: [.borderless], backing: .buffered, defer: false)
         w.level = .floating
         w.isReleasedWhenClosed = false
-        w.contentView = NSHostingView(rootView: SaverStage(config: config, still: true))
+        w.contentView = NSHostingView(rootView: SaverStage(config: config.withAppLanguage, still: true))
         w.orderFrontRegardless()
         windows.append(w)
     }
@@ -120,13 +138,13 @@ final class SaverPreviewWindow {
 
 /// «Система» → «Заставка»: живое превью, стиль, время и цвет, установка в систему.
 struct SaverSettings: View {
-    @State private var config = SaverConfig.load()
+    @State private var config = SaverConfig.loadInApp()
     @State private var state = SaverInstaller.state
 
     var body: some View {
         let tint = ModuleColor.system.color
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel("Заставка").padding(.top, Spacing.m)
+            SectionLabel(String(localized: "Заставка")).padding(.top, Spacing.m)
             VStack(spacing: Spacing.m) {
                 SaverStage(config: config, still: true)
                     .aspectRatio(16 / 9, contentMode: .fit)
@@ -153,23 +171,23 @@ struct SaverSettings: View {
             .frame(maxWidth: .infinity)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             Card {
-                Row("24-часовой формат") { IconTile("clock", color: tint, size: 24) } trailing: {
+                Row(String(localized: "24-часовой формат")) { IconTile("clock", color: tint, size: 24) } trailing: {
                     Toggle("", isOn: $config.hour24).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
-                Row("Секунды") { IconTile("timer", color: tint, size: 24) } trailing: {
+                Row(String(localized: "Секунды")) { IconTile("timer", color: tint, size: 24) } trailing: {
                     Toggle("", isOn: $config.seconds).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
                 if !config.style.isClock {
-                    Row("Часы поверх", subtitle: "Маленькое время в правом нижнем углу") {
+                    Row(String(localized: "Часы поверх"), subtitle: String(localized: "Маленькое время в правом нижнем углу")) {
                         IconTile("clock.badge", color: tint, size: 24)
                     } trailing: {
                         Toggle("", isOn: $config.overlayClock).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                     }
                 }
-                Row("Дата") { IconTile("calendar", color: tint, size: 24) } trailing: {
+                Row(String(localized: "Дата")) { IconTile("calendar", color: tint, size: 24) } trailing: {
                     Toggle("", isOn: $config.date).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
-                Row("Цвет") { IconTile("paintpalette", color: tint, size: 24) } trailing: {
+                Row(String(localized: "Цвет")) { IconTile("paintpalette", color: tint, size: 24) } trailing: {
                     Picker("", selection: $config.accent) {
                         ForEach(SaverAccent.allCases) { Text($0.title).tag($0) }
                     }
@@ -177,14 +195,14 @@ struct SaverSettings: View {
                 }
             }
             Card {
-                Row(state == .current ? "Заставка установлена" : state == .outdated ? "Есть новая версия заставки" : "Заставка не установлена",
-                    subtitle: state == .current ? "Выбери «My Mac Perfection» в Системных настройках → Заставка — стиль меняется здесь"
-                        : "Поставим её в систему; потом выбери «My Mac Perfection» в Системных настройках → Заставка") {
+                Row(state == .current ? String(localized: "Заставка установлена") : state == .outdated ? String(localized: "Есть новая версия заставки") : String(localized: "Заставка не установлена"),
+                    subtitle: state == .current ? String(localized: "Выбери «My Mac Perfection» в Системных настройках → Заставка — стиль меняется здесь")
+                        : String(localized: "Поставим её в систему; потом выбери «My Mac Perfection» в Системных настройках → Заставка")) {
                     StatusDot(state == .current ? Palette.success : Palette.warning)
                 } trailing: {
                     HStack(spacing: Spacing.s) {
                         if state != .current {
-                            Button(state == .missing ? "Установить" : "Обновить") {
+                            Button(state == .missing ? String(localized: "Установить") : String(localized: "Обновить")) {
                                 if SaverInstaller.install() { state = SaverInstaller.state; SaverInstaller.openSystemSettings() }
                             }
                             .buttonStyle(.primary)

@@ -30,9 +30,9 @@ final class Snapping {
     /// Включённые встроенные мозаики macOS (Рабочий стол и Dock → Окна); нет ключа — включено.
     static var systemTilingOn: [String] {
         let d = UserDefaults(suiteName: "com.apple.WindowManager")
-        let all = [("EnableTilingByEdgeDrag", "«Перетаскивать окна к краям экрана для расположения мозаикой»"),
-                   ("EnableTopTilingByEdgeDrag", "«Перетаскивать окна к строке меню для заполнения экрана»"),
-                   ("EnableTilingOptionAccelerator", "«Удерживать клавишу Option при перетаскивании окон для расположения мозаикой»")]
+        let all = [("EnableTilingByEdgeDrag", String(localized: "«Перетаскивать окна к краям экрана для расположения мозаикой»")),
+                   ("EnableTopTilingByEdgeDrag", String(localized: "«Перетаскивать окна к строке меню для заполнения экрана»")),
+                   ("EnableTilingOptionAccelerator", String(localized: "«Удерживать клавишу Option при перетаскивании окон для расположения мозаикой»"))]
         return all.filter { d?.object(forKey: $0.0) as? Bool ?? true }.map(\.1)
     }
 

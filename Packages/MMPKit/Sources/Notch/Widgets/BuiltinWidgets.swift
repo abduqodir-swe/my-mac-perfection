@@ -229,7 +229,7 @@ struct CalendarWidget: View {
 
     private func dateBlock(_ now: Date) -> some View {
         VStack(alignment: .leading, spacing: -2) {
-            Text(now.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "ru_RU"))).uppercased())
+            Text(now.formatted(.dateTime.weekday(.abbreviated).locale(AppLocale.current)).uppercased())
                 .font(.system(size: 11, weight: .bold)).foregroundStyle(BuiltinWidget.calendar.tint)
             Text(now.formatted(.dateTime.day())).font(.system(size: 34, weight: .semibold, design: .rounded))
                 .foregroundStyle(Palette.textPrimary)
@@ -248,11 +248,11 @@ struct CalendarWidget: View {
     }
 
     static func until(_ e: IslandEvent, now: Date) -> String {
-        if e.isNow(now) { return "идёт сейчас" }
+        if e.isNow(now) { return String(localized: "идёт сейчас") }
         let m = Int(e.start.timeIntervalSince(now) / 60)
-        if m < 60 { return "через \(max(m, 1)) мин" }
-        if Calendar.current.isDate(e.start, inSameDayAs: now) { return "в " + e.start.formatted(date: .omitted, time: .shortened) }
-        return "завтра в " + e.start.formatted(date: .omitted, time: .shortened)
+        if m < 60 { return String(localized: "через \(max(m, 1)) мин") }
+        if Calendar.current.isDate(e.start, inSameDayAs: now) { return String(localized: "в \(e.start.formatted(date: .omitted, time: .shortened))") }
+        return String(localized: "завтра в \(e.start.formatted(date: .omitted, time: .shortened))")
     }
 }
 
@@ -290,16 +290,16 @@ struct TimerWidget: View {
                     .animation(.linear(duration: 1), value: ctx.date)
                     if size.isWide {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(t.mode == .pomodoro ? "Помодоро · \(t.phase.title)" : "Таймер")
+                            Text(t.mode == .pomodoro ? String(localized: "Помодоро · \(t.phase.title)") : String(localized: "Таймер"))
                                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textPrimary)
                             if active {
                                 HStack(spacing: 6) {
-                                    chip("+1 мин") { t.add(60) }
-                                    chip("Стоп") { t.stop() }
+                                    chip(String(localized: "+1 мин")) { t.add(60) }
+                                    chip(String(localized: "Стоп")) { t.stop() }
                                 }
                             } else {
                                 HStack(spacing: 6) {
-                                    ForEach([5, 15, 25], id: \.self) { m in chip("\(m) мин") { t.start(TimeInterval(m * 60)) } }
+                                    ForEach([5, 15, 25], id: \.self) { m in chip(String(localized: "\(m) мин")) { t.start(TimeInterval(m * 60)) } }
                                 }
                             }
                         }
@@ -358,7 +358,7 @@ struct ShelfWidget: View {
             }
             .frame(height: 52)
             .animation(.spring(response: 0.35, dampingFraction: 0.6), value: targeted)
-            Text(items.isEmpty ? (targeted ? "Отпускай" : "Брось файл") : ShelfView.summary(store?.items.count ?? 0))
+            Text(items.isEmpty ? (targeted ? String(localized: "Отпускай") : String(localized: "Брось файл")) : ShelfView.summary(store?.items.count ?? 0))
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -382,7 +382,7 @@ struct AgentsWidget: View {
         let _ = model.tick
         let tracker = model.agents
         VStack(alignment: .leading, spacing: 6) {
-            WidgetLabel(symbol: "sparkles", title: "Агенты", tint: BuiltinWidget.agents.tint)
+            WidgetLabel(symbol: "sparkles", title: String(localized: "Агенты"), tint: BuiltinWidget.agents.tint)
             Spacer(minLength: 0)
             if let s = tracker?.headline {
                 HStack(spacing: 8) {
@@ -405,9 +405,9 @@ struct AgentsWidget: View {
 
     static func state(_ s: AgentSession) -> String {
         switch s.state {
-        case .working(let tool): tool.map { "работает · \($0)" } ?? "думает…"
-        case .waiting: "ждёт ответа"
-        case .done: "готово"
+        case .working(let tool): tool.map { String(localized: "работает · \($0)") } ?? String(localized: "думает…")
+        case .waiting: String(localized: "ждёт ответа")
+        case .done: String(localized: "готово")
         }
     }
 }
@@ -438,7 +438,7 @@ struct NoteWidget: View {
                     .onAppear { DispatchQueue.main.async { focused = true } }
                     .onExitCommand { model.noteEditing = false }
             } else {
-                Text(text.isEmpty ? "Щёлкни, чтобы написать" : text)
+                Text(text.isEmpty ? String(localized: "Щёлкни, чтобы написать") : text)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.black.opacity(text.isEmpty ? 0.4 : 0.82))
                     .lineSpacing(2)

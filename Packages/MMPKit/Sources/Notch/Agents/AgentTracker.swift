@@ -133,9 +133,9 @@ struct AgentNotice: Equatable {
             s.state = .working(tool: Self.toolTitle(payload["tool_name"] as? String))
         case "PermissionRequest":
             let tool = Self.toolTitle(payload["tool_name"] as? String)
-            s.state = .waiting(tool.map { "Нужно разрешение: \($0)" } ?? "Нужно разрешение")
+            s.state = .waiting(tool.map { String(localized: "Нужно разрешение: \($0)") } ?? String(localized: "Нужно разрешение"))
         case "Notification":
-            let message = payload["message"] as? String ?? "Ждёт ответа"
+            let message = payload["message"] as? String ?? String(localized: "Ждёт ответа")
             // «Ждёт ввода» после окончания — не повод снова дёргать; разрешение — повод.
             if case .done = old, message.localizedCaseInsensitiveContains("waiting for your input") { return }
             s.state = .waiting(Self.translate(message))
@@ -195,10 +195,10 @@ struct AgentNotice: Equatable {
 
     static func toolTitle(_ name: String?) -> String? {
         guard let name else { return nil }
-        let map = ["Bash": "терминал", "Edit": "правка", "Write": "запись файла", "Read": "чтение", "Grep": "поиск",
-                   "Glob": "поиск файлов", "WebFetch": "веб", "WebSearch": "поиск в сети", "Task": "агент",
-                   "Agent": "агент", "MultiEdit": "правка", "NotebookEdit": "ноутбук", "shell": "терминал",
-                   "apply_patch": "правка"]
+        let map = ["Bash": String(localized: "терминал"), "Edit": String(localized: "правка"), "Write": String(localized: "запись файла"), "Read": String(localized: "чтение"), "Grep": String(localized: "поиск"),
+                   "Glob": String(localized: "поиск файлов"), "WebFetch": String(localized: "веб"), "WebSearch": String(localized: "поиск в сети"), "Task": String(localized: "агент"),
+                   "Agent": String(localized: "агент"), "MultiEdit": String(localized: "правка"), "NotebookEdit": String(localized: "ноутбук"), "shell": String(localized: "терминал"),
+                   "apply_patch": String(localized: "правка")]
         if let t = map[name] { return t }
         if name.hasPrefix("mcp__") { return name.split(separator: "__").dropFirst().first.map(String.init) }
         return name
@@ -208,10 +208,11 @@ struct AgentNotice: Equatable {
     static func translate(_ m: String) -> String {
         if m.localizedCaseInsensitiveContains("needs your permission to use") {
             let tool = m.components(separatedBy: "permission to use").last?.trimmingCharacters(in: .whitespaces)
-            return "Нужно разрешение: \(toolTitle(tool) ?? tool ?? "")"
+            let title = toolTitle(tool) ?? tool ?? ""
+            return String(localized: "Нужно разрешение: \(title)")
         }
-        if m.localizedCaseInsensitiveContains("waiting for your input") { return "Ждёт ответа" }
-        if m.localizedCaseInsensitiveContains("needs your attention") { return "Ждёт ответа" }
+        if m.localizedCaseInsensitiveContains("waiting for your input") { return String(localized: "Ждёт ответа") }
+        if m.localizedCaseInsensitiveContains("needs your attention") { return String(localized: "Ждёт ответа") }
         return m
     }
 

@@ -14,10 +14,10 @@ enum BentoSize: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .s: "Маленькая"
-        case .w: "Широкая"
-        case .t: "Высокая"
-        case .l: "Большая — герой"
+        case .s: String(localized: "Маленькая")
+        case .w: String(localized: "Широкая")
+        case .t: String(localized: "widget.size.tall", defaultValue: "Высокая")
+        case .l: String(localized: "Большая — герой")
         }
     }
 }
@@ -66,10 +66,10 @@ private enum BentoTemplate: CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .heroCenter: "Герой в центре"
-        case .heroLeft: "Герой слева"
-        case .wide: "Без героя, широкие"
-        case .small: "Все маленькие"
+        case .heroCenter: String(localized: "Герой в центре")
+        case .heroLeft: String(localized: "Герой слева")
+        case .wide: String(localized: "Без героя, широкие")
+        case .small: String(localized: "Все маленькие")
         }
     }
     var symbol: String {
@@ -241,7 +241,7 @@ struct BentoHome: View {
             HStack(spacing: 3) {
                 Image(systemName: pinned ? "pin.fill" : "sparkle").font(.system(size: 8, weight: .bold))
                     .contentTransition(.symbolEffect(.replace))
-                Text(pinned ? "Закреплён" : "Авто").font(.system(size: 10, weight: .semibold))
+                Text(pinned ? String(localized: "Закреплён") : String(localized: "Авто")).font(.system(size: 10, weight: .semibold))
             }
             .foregroundStyle(pinned ? Palette.textPrimary : Color(hex: 0xFDE68A))
             .padding(.horizontal, 7).frame(height: 18)
@@ -249,7 +249,7 @@ struct BentoHome: View {
             .overlay(Capsule().strokeBorder(Color.black, lineWidth: 1.5))
         }
         .buttonStyle(IslandPressStyle())
-        .help(pinned ? "Вернуть автовыбор героя" : "Закрепить этого героя")
+        .help(pinned ? String(localized: "Вернуть автовыбор героя") : String(localized: "Закрепить этого героя"))
     }
 
     private var emptyState: some View {
@@ -329,7 +329,7 @@ struct BentoHome: View {
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.13)))
                 .opacity(current == nil ? 0.35 : 1)
                 .disabled(current == nil)
-                .help(current == nil ? "Выбери плитку щелчком" : "")
+                .help(current == nil ? String(localized: "Выбери плитку щелчком") : "")
                 .animation(Springs.control, value: current?.size)
                 Button { withAnimation(Springs.island) { model.homeEditing = false } } label: {
                     Text("Готово").font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
@@ -798,7 +798,7 @@ private struct BentoHeroCalendar: View {
             let event = (model.calendar?.events ?? []).first { !$0.allDay && $0.end > now }
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text(now.formatted(.dateTime.weekday(.abbreviated).day().locale(Locale(identifier: "ru_RU"))).uppercased())
+                    Text(now.formatted(.dateTime.weekday(.abbreviated).day().locale(AppLocale.current)).uppercased())
                         .font(.system(size: 11, weight: .bold)).foregroundStyle(tint)
                     Spacer()
                     Image(systemName: "calendar").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
@@ -815,7 +815,7 @@ private struct BentoHeroCalendar: View {
         let live = e.isNow(now)
         let mins = Int((e.start.timeIntervalSince(now) / 60).rounded(.up))
         let left = Int((e.end.timeIntervalSince(now) / 60).rounded(.up))
-        Text(live ? "идёт сейчас · ещё" : (mins < 60 ? "через" : (Calendar.current.isDate(e.start, inSameDayAs: now) ? "сегодня в" : "завтра в")))
+        Text(live ? String(localized: "идёт сейчас · ещё") : (mins < 60 ? String(localized: "через") : (Calendar.current.isDate(e.start, inSameDayAs: now) ? String(localized: "сегодня в") : String(localized: "завтра в"))))
             .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
         if live || mins < 60 {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -859,10 +859,10 @@ private struct BentoHeroCalendar: View {
     private func freeDay(_ now: Date) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(now.formatted(.dateTime.day())).font(.system(size: 64, weight: .semibold, design: .rounded)).foregroundStyle(Palette.textPrimary)
-            Text(now.formatted(.dateTime.weekday(.wide).month(.wide).locale(Locale(identifier: "ru_RU"))))
+            Text(now.formatted(.dateTime.weekday(.wide).month(.wide).locale(AppLocale.current)))
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.textSecondary)
             Spacer(minLength: 6)
-            Text(model.calendar?.access == .denied ? "Нет доступа к календарю" : "Встреч больше нет")
+            Text(model.calendar?.access == .denied ? String(localized: "Нет доступа к календарю") : String(localized: "Встреч больше нет"))
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
         }
     }
@@ -892,7 +892,7 @@ private struct BentoHeroTimer: View {
                             .foregroundStyle(Palette.textPrimary)
                             .contentTransition(.numericText(countsDown: true))
                             .animation(.default, value: ctx.date)
-                        Text(t.mode == .pomodoro ? t.phase.title : (t.state == .finished ? "Время вышло" : "Таймер"))
+                        Text(t.mode == .pomodoro ? t.phase.title : (t.state == .finished ? String(localized: "Время вышло") : String(localized: "Таймер")))
                             .font(.system(size: 10, weight: .semibold)).foregroundStyle(tint).lineLimit(1)
                     }
                 }
@@ -901,11 +901,11 @@ private struct BentoHeroTimer: View {
                 .onTapGesture { active ? t.toggle() : t.start(); Haptics.tap() }
                 HStack(spacing: 6) {
                     if active {
-                        chip(running ? "Пауза" : "Дальше") { t.toggle() }
-                        chip("+1 мин") { t.add(60) }
-                        chip("Стоп") { t.stop() }
+                        chip(running ? String(localized: "timer.pause", defaultValue: "Пауза") : String(localized: "timer.resume", defaultValue: "Дальше")) { t.toggle() }
+                        chip(String(localized: "+1 мин")) { t.add(60) }
+                        chip(String(localized: "Стоп")) { t.stop() }
                     } else {
-                        ForEach([5, 15, 25], id: \.self) { m in chip("\(m) мин") { t.start(TimeInterval(m * 60)) } }
+                        ForEach([5, 15, 25], id: \.self) { m in chip(String(localized: "\(m) мин")) { t.start(TimeInterval(m * 60)) } }
                     }
                 }
             }

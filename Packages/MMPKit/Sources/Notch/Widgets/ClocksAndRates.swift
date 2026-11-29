@@ -14,17 +14,17 @@ enum WorldClocks {
 
     /// Города для выбора: название по-русски и часовой пояс.
     static let cities: [(String, String)] = [
-        ("Москва", "Europe/Moscow"), ("Ташкент", "Asia/Tashkent"), ("Алматы", "Asia/Almaty"), ("Бишкек", "Asia/Bishkek"),
-        ("Душанбе", "Asia/Dushanbe"), ("Баку", "Asia/Baku"), ("Тбилиси", "Asia/Tbilisi"), ("Ереван", "Asia/Yerevan"),
-        ("Киев", "Europe/Kyiv"), ("Минск", "Europe/Minsk"), ("Новосибирск", "Asia/Novosibirsk"), ("Владивосток", "Asia/Vladivostok"),
-        ("Стамбул", "Europe/Istanbul"), ("Лондон", "Europe/London"), ("Париж", "Europe/Paris"), ("Берлин", "Europe/Berlin"),
-        ("Рим", "Europe/Rome"), ("Мадрид", "Europe/Madrid"), ("Амстердам", "Europe/Amsterdam"), ("Варшава", "Europe/Warsaw"),
-        ("Прага", "Europe/Prague"), ("Дубай", "Asia/Dubai"), ("Каир", "Africa/Cairo"), ("Йоханнесбург", "Africa/Johannesburg"),
-        ("Дели", "Asia/Kolkata"), ("Бангкок", "Asia/Bangkok"), ("Сингапур", "Asia/Singapore"), ("Гонконг", "Asia/Hong_Kong"),
-        ("Пекин", "Asia/Shanghai"), ("Сеул", "Asia/Seoul"), ("Токио", "Asia/Tokyo"), ("Сидней", "Australia/Sydney"),
-        ("Нью-Йорк", "America/New_York"), ("Торонто", "America/Toronto"), ("Чикаго", "America/Chicago"),
-        ("Мехико", "America/Mexico_City"), ("Лос-Анджелес", "America/Los_Angeles"), ("Сан-Паулу", "America/Sao_Paulo"),
-        ("Гонолулу", "Pacific/Honolulu"),
+        (String(localized: "Москва"), "Europe/Moscow"), (String(localized: "Ташкент"), "Asia/Tashkent"), (String(localized: "Алматы"), "Asia/Almaty"), (String(localized: "Бишкек"), "Asia/Bishkek"),
+        (String(localized: "Душанбе"), "Asia/Dushanbe"), (String(localized: "Баку"), "Asia/Baku"), (String(localized: "Тбилиси"), "Asia/Tbilisi"), (String(localized: "Ереван"), "Asia/Yerevan"),
+        (String(localized: "Киев"), "Europe/Kyiv"), (String(localized: "Минск"), "Europe/Minsk"), (String(localized: "Новосибирск"), "Asia/Novosibirsk"), (String(localized: "Владивосток"), "Asia/Vladivostok"),
+        (String(localized: "Стамбул"), "Europe/Istanbul"), (String(localized: "Лондон"), "Europe/London"), (String(localized: "Париж"), "Europe/Paris"), (String(localized: "Берлин"), "Europe/Berlin"),
+        (String(localized: "Рим"), "Europe/Rome"), (String(localized: "Мадрид"), "Europe/Madrid"), (String(localized: "Амстердам"), "Europe/Amsterdam"), (String(localized: "Варшава"), "Europe/Warsaw"),
+        (String(localized: "Прага"), "Europe/Prague"), (String(localized: "Дубай"), "Asia/Dubai"), (String(localized: "Каир"), "Africa/Cairo"), (String(localized: "Йоханнесбург"), "Africa/Johannesburg"),
+        (String(localized: "Дели"), "Asia/Kolkata"), (String(localized: "Бангкок"), "Asia/Bangkok"), (String(localized: "Сингапур"), "Asia/Singapore"), (String(localized: "Гонконг"), "Asia/Hong_Kong"),
+        (String(localized: "Пекин"), "Asia/Shanghai"), (String(localized: "Сеул"), "Asia/Seoul"), (String(localized: "Токио"), "Asia/Tokyo"), (String(localized: "Сидней"), "Australia/Sydney"),
+        (String(localized: "Нью-Йорк"), "America/New_York"), (String(localized: "Торонто"), "America/Toronto"), (String(localized: "Чикаго"), "America/Chicago"),
+        (String(localized: "Мехико"), "America/Mexico_City"), (String(localized: "Лос-Анджелес"), "America/Los_Angeles"), (String(localized: "Сан-Паулу"), "America/Sao_Paulo"),
+        (String(localized: "Гонолулу"), "Pacific/Honolulu"),
     ]
 
     static func name(_ tz: String) -> String {
@@ -34,9 +34,9 @@ enum WorldClocks {
     /// Разница с часами этого Mac: «+3 ч», «−8 ч», «+5:30».
     static func offset(_ tz: TimeZone, at d: Date) -> String {
         let s = tz.secondsFromGMT(for: d) - TimeZone.current.secondsFromGMT(for: d)
-        if s == 0 { return "как здесь" }
+        if s == 0 { return String(localized: "как здесь") }
         let h = abs(s) / 3600, m = (abs(s) % 3600) / 60
-        return (s > 0 ? "+" : "−") + (m == 0 ? "\(h) ч" : "\(h):\(String(format: "%02d", m))")
+        return (s > 0 ? "+" : "−") + (m == 0 ? String(localized: "\(h) ч") : "\(h):\(String(format: "%02d", m))")
     }
 }
 
@@ -184,11 +184,16 @@ struct AnalogClock: View {
 
     static func format(_ v: Double) -> String {
         let f = NumberFormatter()
-        f.locale = Locale(identifier: "ru_RU")
+        f.locale = AppLocale.current
         f.numberStyle = .decimal
         f.maximumFractionDigits = v >= 100 ? 0 : (v >= 1 ? 2 : 4)
         f.minimumFractionDigits = v >= 100 ? 0 : 2
         return f.string(from: NSNumber(value: v)) ?? String(v)
+    }
+
+    /// Процент с двумя знаками в формате языка интерфейса: «1,25%» / «1.25%».
+    static func percent(_ p: Double) -> String {
+        p.formatted(.number.precision(.fractionLength(2)).locale(AppLocale.current)) + "%"
     }
 
     /// Флаг страны валюты (у евро — флаг ЕС); у криптовалют флага нет.
@@ -261,7 +266,7 @@ struct RatesWidget: View {
             let up = pct >= 0
             HStack(spacing: 2) {
                 Image(systemName: up ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.system(size: 7))
-                Text(String(format: "%.2f%%", abs(pct)).replacingOccurrences(of: ".", with: ","))
+                Text(RatesService.percent(abs(pct)))
                     .font(.system(size: 10, weight: .semibold).monospacedDigit())
             }
             .foregroundStyle(abs(pct) < 0.005 ? Palette.textSecondary : (up ? Palette.success : Palette.danger))

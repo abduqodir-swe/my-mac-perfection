@@ -147,10 +147,10 @@ final class FinderFix {
             guard let self, pb.changeCount != before,
                   let urls = pb.readObjects(forClasses: [NSURL.self], options: Self.fileOnly) as? [URL], !urls.isEmpty else { return }
             let n = urls.count
-            let count = "\(n) \(ModuleRegistry.plural(n, "объект", "объекта", "объектов"))"
+            let count = String(localized: "\(n) объектов", comment: "plural")
             self.log.info("Скопировано объектов: \(n)")
-            Toasts.shared.show("Скопировано \(count)", symbol: "doc.on.doc", tint: ModuleColor.finder.color,
-                               wings: ToastWings("Скопировано", count))
+            Toasts.shared.show(String(localized: "Скопировано \(n) объектов", comment: "plural"), symbol: "doc.on.doc", tint: ModuleColor.finder.color,
+                               wings: ToastWings(String(localized: "Скопировано"), count))
         }
     }
 
@@ -177,9 +177,9 @@ final class FinderFix {
             if self.tagEnabled { CutTag.mark(self.cutURLs) }
             let n = self.cutURLs.count
             self.log.info("Вырезано объектов: \(n)")
-            let count = "\(n) \(ModuleRegistry.plural(n, "объект", "объекта", "объектов"))"
-            Toasts.shared.show("Вырезано \(count)", symbol: "scissors", tint: ModuleColor.finder.color,
-                               wings: ToastWings("Вырезано", count))
+            let count = String(localized: "\(n) объектов", comment: "plural")
+            Toasts.shared.show(String(localized: "Вырезано \(n) объектов", comment: "plural"), symbol: "scissors", tint: ModuleColor.finder.color,
+                               wings: ToastWings(String(localized: "Вырезано"), count))
         }
     }
 
@@ -252,8 +252,12 @@ final class FinderFix {
         // AX путь не отдаёт (macOS 27.3), папку спросили у Finder; не ответил — рабочий стол.
         let dir = folder ?? FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
         let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd 'в' HH.mm.ss"
-        let base = "Картинка \(df.string(from: Date()))"
+        let now = Date()
+        df.dateFormat = "yyyy-MM-dd"
+        let day = df.string(from: now)
+        df.dateFormat = "HH.mm.ss"
+        let time = df.string(from: now)
+        let base = String(localized: "Картинка \(day) в \(time)")
         var url = dir.appendingPathComponent(base + ".png")
         var n = 2
         while FileManager.default.fileExists(atPath: url.path) {
@@ -262,10 +266,10 @@ final class FinderFix {
         do {
             try png.write(to: url, options: .withoutOverwriting)
             log.info("Картинка из буфера сохранена: \(url.path, privacy: .public)")
-            Toasts.shared.show("Картинка сохранена в «\(dir.lastPathComponent)»", symbol: "photo", tint: ModuleColor.finder.color)
+            Toasts.shared.show(String(localized: "Картинка сохранена в «\(dir.lastPathComponent)»"), symbol: "photo", tint: ModuleColor.finder.color)
         } catch {
             log.error("Картинка не сохранена: \(error.localizedDescription, privacy: .public)")
-            Toasts.shared.show("Не сохранено: нет доступа к папке", symbol: "xmark.octagon.fill", tint: Palette.danger)
+            Toasts.shared.show(String(localized: "Не сохранено: нет доступа к папке"), symbol: "xmark.octagon.fill", tint: Palette.danger)
         }
     }
 
@@ -274,7 +278,7 @@ final class FinderFix {
     func endCut(cancelled reason: String? = nil) {
         if let reason, state.pending {
             log.info("Вырезание отменено: \(reason, privacy: .public)")
-            Toasts.shared.show("Вырезание отменено", symbol: "scissors", tint: ModuleColor.finder.color)
+            Toasts.shared.show(String(localized: "Вырезание отменено"), symbol: "scissors", tint: ModuleColor.finder.color)
         }
         state.pending = false
         state.count = 0
@@ -409,7 +413,9 @@ enum ClipboardImage {
 // MARK: - Метка «Вырезано»: серый тег Finder (xattr _kMDItemUserTags, «имя\nцвет», 1 = серый)
 
 enum CutTag {
-    static let name = "Вырезано"
+    /// Имя тега — на языке интерфейса. Снимаем тег под любым из имён: язык могли сменить, пока файлы ждали вставки.
+    static let name = String(localized: "Вырезано")
+    private static let names = Set([name, "Вырезано", "Cut"])
     private static let xattrName = "com.apple.metadata:_kMDItemUserTags"
 
     static func mark(_ urls: [URL]) {
@@ -426,7 +432,7 @@ enum CutTag {
         }
     }
 
-    private static func isCut(_ t: String) -> Bool { t == name || t.hasPrefix(name + "\n") }
+    private static func isCut(_ t: String) -> Bool { names.contains(t) || names.contains { t.hasPrefix($0 + "\n") } }
 
     private static func read(_ url: URL) -> [String] {
         url.withUnsafeFileSystemRepresentation { path -> [String] in
@@ -463,42 +469,42 @@ struct FinderSection: View {
         let tint = ModuleColor.finder.color
         VStack(alignment: .leading, spacing: Spacing.s) {
             Card {
-                Row("Сейчас вырезано", subtitle: fix.state.pending ? "Вставь в нужную папку: ⌘V. Отменить — удержи ⌘X" : "Ничего") {
+                Row(String(localized: "Сейчас вырезано"), subtitle: fix.state.pending ? String(localized: "Вставь в нужную папку: ⌘V. Отменить — удержи ⌘X") : String(localized: "Ничего")) {
                     EmptyView()
                 } trailing: {
                     if fix.state.pending {
                         HStack(spacing: Spacing.s) {
                             Text("\(fix.state.count)").font(Typo.numeric).foregroundStyle(Palette.textPrimary)
-                            Button("Отменить") { fix.endCut(cancelled: "кнопка в настройках") }.buttonStyle(.secondary)
+                            Button(String(localized: "finder.cut.cancel", defaultValue: "Отменить")) { fix.endCut(cancelled: "кнопка в настройках") }.buttonStyle(.secondary)
                         }
                     }
                 }
-                Row("Помечать вырезанные файлы", subtitle: "Серый тег «Вырезано», снимается при вставке и отмене") {
+                Row(String(localized: "Помечать вырезанные файлы"), subtitle: String(localized: "Серый тег «Вырезано», снимается при вставке и отмене")) {
                     EmptyView()
                 } trailing: {
                     Toggle("", isOn: $tag).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
-                Row("Тост при копировании", subtitle: "«Скопировано N объектов» после ⌘C по файлам") {
+                Row(String(localized: "Тост при копировании"), subtitle: String(localized: "«Скопировано N объектов» после ⌘C по файлам")) {
                     EmptyView()
                 } trailing: {
                     Toggle("", isOn: $copyToast).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
-                Row("Картинка из буфера — файлом", subtitle: "⌘V в папке Finder сохраняет скопированную картинку в PNG") {
+                Row(String(localized: "Картинка из буфера — файлом"), subtitle: String(localized: "⌘V в папке Finder сохраняет скопированную картинку в PNG")) {
                     EmptyView()
                 } trailing: {
                     Toggle("", isOn: $imagePaste).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
-                Row("Переименование по F2", subtitle: "Как Return, когда выделен файл. На клавиатуре MacBook — fn+F2") {
+                Row(String(localized: "Переименование по F2"), subtitle: String(localized: "Как Return, когда выделен файл. На клавиатуре MacBook — fn+F2")) {
                     EmptyView()
                 } trailing: {
                     Toggle("", isOn: $f2).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
             }
             Card {
-                Row("⌘X, затем ⌘V", subtitle: "Finder перемещает файлы сам, ⌘Z возвращает их на место") { KeyHint("⌘X") }
-                Row("Отменить вырезание", subtitle: "Удержи ⌘X секунду. Если после ⌘X скопировать другие файлы, ⌘V вставит их, а вырезание отменится") { KeyHint("⌘X 1 с") }
-                Row("⌘C просто копирует", subtitle: "Вырезание при этом ждёт дальше") { KeyHint("⌘C") }
-                Row("Текст в буфере не мешает", subtitle: "Если после ⌘X скопировать текст, ⌘V в Finder всё равно переместит файлы, а текст вернётся в буфер") { KeyHint("⌘V") }
+                Row(String(localized: "⌘X, затем ⌘V"), subtitle: String(localized: "Finder перемещает файлы сам, ⌘Z возвращает их на место")) { KeyHint("⌘X") }
+                Row(String(localized: "Отменить вырезание"), subtitle: String(localized: "Удержи ⌘X секунду. Если после ⌘X скопировать другие файлы, ⌘V вставит их, а вырезание отменится")) { KeyHint(String(localized: "⌘X 1 с")) }
+                Row(String(localized: "⌘C просто копирует"), subtitle: String(localized: "Вырезание при этом ждёт дальше")) { KeyHint("⌘C") }
+                Row(String(localized: "Текст в буфере не мешает"), subtitle: String(localized: "Если после ⌘X скопировать текст, ⌘V в Finder всё равно переместит файлы, а текст вернётся в буфер")) { KeyHint("⌘V") }
             }
         }
     }

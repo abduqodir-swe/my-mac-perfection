@@ -144,7 +144,7 @@ struct GlanceHome: View {
                     }
                     .transition(.opacity.combined(with: .offset(y: 4)))
                 } else {
-                    Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "ru_RU"))))
+                    Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLocale.current)))
                         .transition(.opacity.combined(with: .offset(y: -4)))
                     if let line = sunLine(day, now: now) {
                         Label { Text(line.text) } icon: { Image(systemName: line.symbol).foregroundStyle(Color(hex: 0xFB923C)) }
@@ -171,8 +171,8 @@ struct GlanceHome: View {
 
     private func sunLine(_ d: GlanceDaylight, now: Date) -> (symbol: String, text: String)? {
         guard let rise = d.rise, let set = d.set else { return nil }
-        if now < rise { return ("sunrise.fill", "восход в " + rise.formatted(date: .omitted, time: .shortened)) }
-        if now < set { return ("sunset.fill", "закат в " + set.formatted(date: .omitted, time: .shortened)) }
+        if now < rise { return ("sunrise.fill", String(localized: "восход в \(rise.formatted(date: .omitted, time: .shortened))")) }
+        if now < set { return ("sunset.fill", String(localized: "закат в \(set.formatted(date: .omitted, time: .shortened))")) }
         return ("moon.stars.fill", Moon.name(Moon.age(now)).lowercased())
     }
 
@@ -284,9 +284,9 @@ struct GlanceHome: View {
                 .contentTransition(.symbolEffect(.replace))
                 .rotationEffect(.degrees(overPin ? -20 : 0))
             VStack(alignment: .leading, spacing: 1) {
-                Text(overPin ? "Отпустите" : "Перетащите строку сюда").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+                Text(overPin ? String(localized: "Отпустите") : String(localized: "Перетащите строку сюда")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textPrimary)
                 Text("она станет главной карточкой").font(.system(size: 11))
-                Text("сейчас: " + (pin?.title ?? "авто · самое важное")).font(.system(size: 11)).lineLimit(1)
+                Text("сейчас: \(pin?.title ?? String(localized: "авто · самое важное"))").font(.system(size: 11)).lineLimit(1)
             }
             .foregroundStyle(Color.white.opacity(0.62))
             Spacer(minLength: 0)
@@ -348,7 +348,7 @@ struct GlanceHome: View {
                 }
             }
             if auto {
-                GlanceChip(symbol: "wand.and.stars", tint: Self.blue, text: "Авто", selected: false) { model.pinHero(nil) }
+                GlanceChip(symbol: "wand.and.stars", tint: Self.blue, text: String(localized: "Авто"), selected: false) { model.pinHero(nil) }
                     .help("Пусть остров выбирает сам")
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
@@ -403,21 +403,21 @@ struct GlanceHome: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.up.arrow.down").font(.system(size: 9, weight: .bold))
-                    Text(smart ? "Умный порядок" : "Мой порядок")
+                    Text(smart ? String(localized: "Умный порядок") : String(localized: "Мой порядок"))
                         .contentTransition(.interpolate)
                 }
                 .font(.system(size: 11, weight: .medium))
                 .contentShape(Rectangle())
             }
             .buttonStyle(GlanceHoverStyle())
-            .help(smart ? "Важное сейчас — наверху" : "Как расставлено в правке")
+            .help(smart ? String(localized: "Важное сейчас — наверху") : String(localized: "Как расставлено в правке"))
             Button {
                 Haptics.tap()
                 withAnimation(Springs.island) { model.homeEditing.toggle() }
             } label: {
                 HStack(spacing: 4) {
                     if !model.homeEditing { Image(systemName: "pencil").font(.system(size: 10, weight: .bold)) }
-                    Text(model.homeEditing ? "Готово" : "Править")
+                    Text(model.homeEditing ? String(localized: "Готово") : String(localized: "Править"))
                 }
                 .font(.system(size: 11, weight: model.homeEditing ? .semibold : .medium))
                 .foregroundStyle(model.homeEditing ? Self.blue : Palette.textSecondary)
@@ -547,7 +547,7 @@ struct GlanceHome: View {
                         Button { add(e.id) } label: { Label(e.title, systemImage: e.symbol) }
                     }
                 } label: {
-                    GlanceDashed(text: "Ещё \(more.count)")
+                    GlanceDashed(text: String(localized: "Ещё \(more.count)"))
                 }
                 .menuStyle(.button).buttonStyle(.plain)
                 .menuIndicator(.hidden)
@@ -958,23 +958,23 @@ private struct GlanceHeroCard: View {
             .frame(width: 54, height: 54)
             .frame(width: 58, height: 58)
             VStack(alignment: .leading, spacing: 2) {
-                Text(t.state == .finished ? "Время вышло" : IslandTimer.format(active ? t.remaining(at: now) : t.duration))
+                Text(t.state == .finished ? String(localized: "Время вышло") : IslandTimer.format(active ? t.remaining(at: now) : t.duration))
                     .font(.system(size: 26, weight: .light).monospacedDigit())
                     .foregroundStyle(Palette.textPrimary)
                     .contentTransition(.numericText(countsDown: true))
                     .animation(.spring(response: 0.4, dampingFraction: 0.85), value: Int(t.remaining(at: now)))
                     .lineLimit(1).minimumScaleFactor(0.6)
-                Text(t.mode == .pomodoro ? "Помодоро · \(t.phase.title.lowercased())" : (running ? "Таймер идёт" : (active ? "Пауза" : "Таймер")))
+                Text(t.mode == .pomodoro ? String(localized: "Помодоро · \(t.phase.title.lowercased())") : (running ? String(localized: "Таймер идёт") : (active ? String(localized: "Пауза") : String(localized: "Таймер"))))
                     .font(.system(size: 11)).foregroundStyle(Palette.textSecondary).lineLimit(1)
                 HStack(spacing: 8) {
                     control(running ? "pause.fill" : "play.fill", 12) { active ? t.toggle() : t.start() }
                     if active {
                         control("arrow.counterclockwise", 11) { t.stop() }
                         Spacer(minLength: 0)
-                        pill("+1 мин") { t.add(60) }
+                        pill(String(localized: "+1 мин")) { t.add(60) }
                     } else {
                         Spacer(minLength: 0)
-                        ForEach([5, 15, 25], id: \.self) { m in pill(m == 25 ? "25 мин" : "\(m)") { t.start(TimeInterval(m * 60)) } }
+                        ForEach([5, 15, 25], id: \.self) { m in pill(m == 25 ? String(localized: "25 мин") : "\(m)") { t.start(TimeInterval(m * 60)) } }
                     }
                 }
             }
@@ -988,7 +988,7 @@ private struct GlanceHeroCard: View {
         let mins = e.start.timeIntervalSince(now) / 60
         return HStack(spacing: 12) {
             VStack(spacing: -2) {
-                Text(e.start.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "ru_RU"))).uppercased())
+                Text(e.start.formatted(.dateTime.weekday(.abbreviated).locale(AppLocale.current)).uppercased())
                     .font(.system(size: 10, weight: .bold)).foregroundStyle(BuiltinWidget.calendar.tint)
                 Text(e.start.formatted(.dateTime.hour().minute()))
                     .font(.system(size: 17, weight: .semibold, design: .rounded).monospacedDigit())

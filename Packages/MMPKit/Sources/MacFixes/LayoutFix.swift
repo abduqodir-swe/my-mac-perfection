@@ -81,7 +81,7 @@ final class LayoutFix {
     enum Trigger: String, CaseIterable, Identifiable {
         case doubleShift, hotkey
         var id: String { rawValue }
-        var title: String { self == .doubleShift ? "Дважды ⇧" : "Своё сочетание" }
+        var title: String { self == .doubleShift ? String(localized: "Дважды ⇧") : String(localized: "Своё сочетание") }
     }
 
     static let enabledKey = ModuleDefaults(moduleID: "macfixes").key("layout.enabled")

@@ -11,25 +11,25 @@ import Observation
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .dark: "Тёмная"
+            case .dark: String(localized: "Тёмная")
             case .nightShift: "Night Shift"
             case .bluetooth: "Bluetooth"
             case .wifi: "Wi-Fi"
-            case .hiddenFiles: "Скрытые"
-            case .desktopIcons: "Стол"
-            case .dockAutohide: "Прятать Dock"
+            case .hiddenFiles: String(localized: "Скрытые")
+            case .desktopIcons: String(localized: "Стол")
+            case .dockAutohide: String(localized: "Прятать Dock")
             }
         }
         /// Полное название — в настройках.
         var longTitle: String {
             switch self {
-            case .dark: "Тёмная тема"
+            case .dark: String(localized: "Тёмная тема")
             case .nightShift: "Night Shift"
             case .bluetooth: "Bluetooth"
             case .wifi: "Wi-Fi"
-            case .hiddenFiles: "Скрытые файлы в Finder"
-            case .desktopIcons: "Значки на рабочем столе"
-            case .dockAutohide: "Автоматически скрывать Dock"
+            case .hiddenFiles: String(localized: "Скрытые файлы в Finder")
+            case .desktopIcons: String(localized: "Значки на рабочем столе")
+            case .dockAutohide: String(localized: "Автоматически скрывать Dock")
             }
         }
         var symbol: String {

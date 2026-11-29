@@ -123,7 +123,7 @@ struct TimerRunning: View {
                     HStack(spacing: Spacing.xs) {
                         IslandButton(symbol: paused ? "play.fill" : "pause.fill", size: 15) { timer.toggle() }
                         Button { pomodoro ? timer.skipPhase() : timer.add(60) } label: {
-                            Text(pomodoro ? "Пропустить" : "+1 мин").font(.system(size: 12, weight: .semibold))
+                            Text(pomodoro ? String(localized: "Пропустить") : String(localized: "+1 мин")).font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(Palette.textPrimary)
                                 .padding(.horizontal, 10).frame(height: 28)
                                 .background(Capsule().fill(Color.white.opacity(0.1)))
@@ -173,11 +173,13 @@ struct TimerFinished: View {
                 .symbolEffect(.wiggle, options: .repeat(.continuous), value: ring)
                 .frame(width: 70)
             VStack(alignment: .leading, spacing: Spacing.s) {
-                Text(ended.map { $0 == .focus ? "Фокус завершён" : "Перерыв окончен" } ?? "Время вышло")
+                Text(ended.map { $0 == .focus ? String(localized: "Фокус завершён") : String(localized: "Перерыв окончен") } ?? String(localized: "Время вышло"))
                     .font(.system(size: 22, weight: .bold)).foregroundStyle(Palette.textPrimary)
                 HStack(spacing: Spacing.s) {
                     if ended != nil {
-                        Button("\(timer.phase == .focus ? "Начать фокус" : "Начать \(timer.phase.title.lowercased())") · \(timer.minutes(timer.phase)) мин") {
+                        Button(timer.phase == .focus
+                               ? String(localized: "Начать фокус · \(timer.minutes(timer.phase)) мин")
+                               : String(localized: "Начать \(timer.phase.title.lowercased()) · \(timer.minutes(timer.phase)) мин")) {
                             timer.startPhase()
                         }
                         .buttonStyle(.primary)
@@ -236,8 +238,8 @@ struct ModeSwitch: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            item(.simple, "Таймер")
-            item(.pomodoro, "Помодоро")
+            item(.simple, String(localized: "Таймер"))
+            item(.pomodoro, String(localized: "Помодоро"))
         }
         .padding(2)
         .background(Capsule().fill(Color.white.opacity(0.06)))

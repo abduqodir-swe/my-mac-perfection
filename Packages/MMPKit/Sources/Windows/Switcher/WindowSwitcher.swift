@@ -10,10 +10,10 @@ enum SwitcherStyle: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .row: "Ряд"
-        case .island: "Остров"
-        case .grid: "Сетка"
-        case .carousel: "Карусель"
+        case .row: String(localized: "Ряд")
+        case .island: String(localized: "Остров")
+        case .grid: String(localized: "Сетка")
+        case .carousel: String(localized: "Карусель")
         }
     }
 }

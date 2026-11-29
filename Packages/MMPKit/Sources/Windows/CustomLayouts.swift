@@ -17,11 +17,11 @@ struct CustomZone: Codable, Hashable, Identifiable {
     }
 
     var title: String {
-        let cs = c0 == c1 ? "столбец \(c0 + 1)" : "столбцы \(c0 + 1)–\(c1 + 1)"
-        let rs = r0 == r1 ? "строка \(r0 + 1)" : "строки \(r0 + 1)–\(r1 + 1)"
-        if r0 == 0, r1 == rows - 1 { return "Сетка \(cols)×\(rows): \(cs)" }
-        if c0 == 0, c1 == cols - 1 { return "Сетка \(cols)×\(rows): \(rs)" }
-        return "Сетка \(cols)×\(rows): \(cs), \(rs)"
+        let cs = c0 == c1 ? String(localized: "столбец \(c0 + 1)") : String(localized: "столбцы \(c0 + 1)–\(c1 + 1)")
+        let rs = r0 == r1 ? String(localized: "строка \(r0 + 1)") : String(localized: "строки \(r0 + 1)–\(r1 + 1)")
+        if r0 == 0, r1 == rows - 1 { return String(localized: "Сетка \(cols)×\(rows): \(cs)") }
+        if c0 == 0, c1 == cols - 1 { return String(localized: "Сетка \(cols)×\(rows): \(rs)") }
+        return String(localized: "Сетка \(cols)×\(rows): \(cs), \(rs)")
     }
 }
 

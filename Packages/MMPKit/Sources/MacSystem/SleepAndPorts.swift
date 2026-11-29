@@ -102,7 +102,7 @@ nonisolated struct ListeningPort: Identifiable, Hashable, Sendable {
             case "n":
                 guard let colon = v.lastIndex(of: ":"), let port = Int(v[v.index(after: colon)...]) else { continue }
                 let addr = String(v[..<colon])
-                let p = ListeningPort(port: port, address: addr == "*" ? "все адреса" : addr, pid: pid, command: cmd)
+                let p = ListeningPort(port: port, address: addr == "*" ? String(localized: "все адреса") : addr, pid: pid, command: cmd)
                 if seen.insert("\(pid):\(port)").inserted { out.append(p) }
             default: break
             }

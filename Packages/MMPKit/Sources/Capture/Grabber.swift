@@ -20,7 +20,7 @@ enum Grabber {
 
     private static func filter(for id: CGDirectDisplayID, in content: SCShareableContent) throws -> (SCContentFilter, SCDisplay) {
         guard let display = content.displays.first(where: { $0.displayID == id }) else {
-            throw Failure(message: "Экран не найден")
+            throw Failure(message: String(localized: "Экран не найден"))
         }
         return (SCContentFilter(display: display, excludingWindows: excludedWindows(in: content)), display)
     }
@@ -74,7 +74,7 @@ enum Grabber {
     /// Края — по пикселям дисплея, иначе ScreenCaptureKit пересчитывает картинку и текст мылится.
     static func region(_ rect: NSRect, on screen: NSScreen) async throws -> CGImage {
         let g = sourceGeometry(for: rect, on: screen)
-        guard g.sourceRect.width > 0, g.sourceRect.height > 0 else { throw Failure(message: "Область вне экрана") }
+        guard g.sourceRect.width > 0, g.sourceRect.height > 0 else { throw Failure(message: String(localized: "Область вне экрана")) }
         let c = try await content()
         let (f, _) = try filter(for: screen.displayID, in: c)
         let cfg = SCStreamConfiguration()
@@ -112,7 +112,7 @@ enum Grabber {
     /// Тень система рисует за рамкой окна, а её размер не узнать: с тенью окно ужималось в свою рамку.
     static func window(_ id: CGWindowID) async throws -> (image: CGImage, scale: CGFloat) {
         let c = try await content()
-        guard let w = c.windows.first(where: { $0.windowID == id }) else { throw Failure(message: "Окно не найдено") }
+        guard let w = c.windows.first(where: { $0.windowID == id }) else { throw Failure(message: String(localized: "Окно не найдено")) }
         let f = SCContentFilter(desktopIndependentWindow: w)
         let px = f.pointPixelScale > 0 ? CGFloat(f.pointPixelScale) : 2
         let size = f.contentRect.isEmpty ? w.frame.size : f.contentRect.size

@@ -12,8 +12,8 @@ final class FocusFollowsMouse {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .raise: "Поднимать окно"
-            case .noRaise: "Не поднимать"
+            case .raise: String(localized: "Поднимать окно")
+            case .noRaise: String(localized: "Не поднимать")
             }
         }
     }

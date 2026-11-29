@@ -101,7 +101,7 @@ enum AudioOutput {
 
         /// Короткое имя для чипа: встроенные динамики — «Динамики Mac».
         var shortName: String {
-            if isBuiltIn { return "Динамики Mac" }
+            if isBuiltIn { return String(localized: "Динамики Mac") }
             return name.count > 20 ? String(name.prefix(19)) + "…" : name
         }
     }

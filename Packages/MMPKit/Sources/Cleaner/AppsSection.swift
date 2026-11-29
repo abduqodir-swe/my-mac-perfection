@@ -7,9 +7,9 @@ import SwiftUI
     enum Sort: String, CaseIterable { case size, name, used
         var title: String {
             switch self {
-            case .size: "По размеру"
-            case .name: "По имени"
-            case .used: "По давности"
+            case .size: String(localized: "По размеру")
+            case .name: String(localized: "По имени")
+            case .used: String(localized: "По давности")
             }
         }
     }
@@ -180,7 +180,7 @@ private struct AppRow: View {
                 Image(nsImage: apps.icon(app)).resizable().frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(app.name).font(Typo.body).lineLimit(1)
-                    Text(app.lastUsed.map { FileScan.relative($0).capitalizedFirst } ?? "Не открывалось")
+                    Text(app.lastUsed.map { FileScan.relative($0).capitalizedFirst } ?? String(localized: "Не открывалось"))
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
@@ -207,7 +207,7 @@ private struct AppCard: View {
                         .reportFrame(app.url.path)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(app.name).font(Typo.panelTitle)
-                        Text([app.version.map { "Версия \($0)" }, app.bundleID, app.appStore ? "App Store" : nil].compactMap { $0 }.joined(separator: " · "))
+                        Text([app.version.map { String(localized: "Версия \($0)") }, app.bundleID, app.appStore ? "App Store" : nil].compactMap { $0 }.joined(separator: " · "))
                             .font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer()
@@ -273,15 +273,15 @@ private struct LeftoverRow: View {
                 .opacity(model.flying.contains { $0.id == item.id } ? 0.3 : 1)
                 .reportFrame(item.id)
                 Spacer(minLength: 6)
-                if !item.exact { badge("По имени", Palette.warning) }
-                if item.needsAdmin { badge("Пароль", Palette.textSecondary) }
+                if !item.exact { badge(String(localized: "По имени"), Palette.warning) }
+                if item.needsAdmin { badge(String(localized: "Пароль"), Palette.textSecondary) }
                 Text(item.locked ? "—" : Bytes.text(item.size)).font(Typo.numeric).frame(width: 70, alignment: .trailing)
             }
             .padding(.horizontal, 8).frame(height: 40)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(item.locked ? "Нужен «Полный доступ к диску»" : item.needsAdmin ? "macOS спросит пароль администратора" : SafePaths.short(item.url.path))
+        .help(item.locked ? String(localized: "Нужен «Полный доступ к диску»") : item.needsAdmin ? String(localized: "macOS спросит пароль администратора") : SafePaths.short(item.url.path))
         .contextMenu {
             Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
         }

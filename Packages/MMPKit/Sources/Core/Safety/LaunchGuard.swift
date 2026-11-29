@@ -44,13 +44,13 @@ public final class LaunchGuard {
 
         if forced {
             safeMode = true
-            safeModeReason = "Безопасный режим включён вручную"
+            safeModeReason = String(localized: "Безопасный режим включён вручную")
         } else if state.crashes >= 2 {
             if let m = state.activating {
                 crashedModule = m
             } else {
                 safeMode = true
-                safeModeReason = "Приложение дважды подряд упало при запуске"
+                safeModeReason = String(localized: "Приложение дважды подряд упало при запуске")
             }
             state.crashes = 0
         }

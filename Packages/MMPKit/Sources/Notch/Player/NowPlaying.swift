@@ -76,7 +76,7 @@ struct NowPlayingInfo: Equatable {
     func start() {
         guard process == nil, state != .checking else { return }
         guard let dir = Self.adapterDir else {
-            state = .unavailable("Адаптер не найден в приложении")
+            state = .unavailable(String(localized: "Адаптер не найден в приложении"))
             return
         }
         wantsRunning = true
@@ -97,7 +97,7 @@ struct NowPlayingInfo: Equatable {
                     self.launchStream(dir)
                 } else {
                     self.log.error("Сейчас играет: проверка адаптера не прошла, код \(result)")
-                    self.state = .unavailable("Источник «Сейчас играет» не отвечает (код \(result))")
+                    self.state = .unavailable(String(localized: "Источник «Сейчас играет» не отвечает (код \(result))"))
                 }
             }
         }
@@ -144,7 +144,7 @@ struct NowPlayingInfo: Equatable {
             state = .running
             log.info("Сейчас играет: поток запущен")
         } catch {
-            state = .unavailable("Не удалось запустить perl: \(error.localizedDescription)")
+            state = .unavailable(String(localized: "Не удалось запустить perl: \(error.localizedDescription)"))
         }
     }
 
@@ -154,7 +154,7 @@ struct NowPlayingInfo: Equatable {
         restarts += 1
         log.error("Сейчас играет: поток завершился с кодом \(code), перезапуск \(self.restarts)")
         guard restarts <= 5 else {
-            state = .unavailable("Поток «Сейчас играет» падает (код \(code))")
+            state = .unavailable(String(localized: "Поток «Сейчас играет» падает (код \(code))"))
             update(nil)
             return
         }

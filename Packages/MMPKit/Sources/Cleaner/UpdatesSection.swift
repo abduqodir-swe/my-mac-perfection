@@ -109,17 +109,17 @@ private let upTint = ModuleColor.cleaner.color
         // Sparkle — по одному: скачать, проверить, закрыть, заменить, открыть снова.
         for u in list where u.source == .sparkle {
             guard let app = u.appURL else { continue }
-            status[u.id] = .working("Готовлю")
+            status[u.id] = .working(String(localized: "Готовлю"))
             do {
                 let new = try await SparkleInstaller.prepare(u) { s in Task { @MainActor in self.status[u.id] = .working(s) } }
                 let running = NSRunningApplication.runningApplications(withBundleIdentifier: u.key)
                 for r in running { r.terminate() }
                 for _ in 0..<40 where running.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(200)) }
-                guard !running.contains(where: { !$0.isTerminated }) else { throw SparkleInstaller.Failure.move("приложение не закрылось") }
-                status[u.id] = .working("Заменяю")
+                guard !running.contains(where: { !$0.isTerminated }) else { throw SparkleInstaller.Failure.move(String(localized: "приложение не закрылось")) }
+                status[u.id] = .working(String(localized: "Заменяю"))
                 _ = try await Task.detached { try SparkleInstaller.replace(app, with: new) }.value
                 if !running.isEmpty { _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: .init()) }
-                status[u.id] = .done("Обновлено до \(u.available)")
+                status[u.id] = .done(String(localized: "Обновлено до \(u.available)"))
                 log("clean: Sparkle \(u.name) обновлено до \(u.available)")
             } catch {
                 status[u.id] = .failed("\(error)")
@@ -131,20 +131,20 @@ private let upTint = ModuleColor.cleaner.color
             for (kind, flag) in [(AppUpdate.Source.brewCask, "--cask"), (.brewFormula, "--formula")] {
                 let names = list.filter { $0.source == kind }
                 guard !names.isEmpty else { continue }
-                for n in names { status[n.id] = .working("Ждёт brew") }
+                for n in names { status[n.id] = .working(String(localized: "Ждёт brew")) }
                 brewLines = ["brew upgrade \(flag)"]
                 let code = await Proc.stream(brew, ["upgrade", flag] + names.map(\.key), env: Brew.env) { l in
                     Task { @MainActor in
                         self.append(l)
                         if l.hasPrefix("==> Upgrading ") || l.hasPrefix("==> Pouring ") {
-                            for n in names where l.contains(n.key) { self.status[n.id] = .working("Обновляю") }
+                            for n in names where l.contains(n.key) { self.status[n.id] = .working(String(localized: "Обновляю")) }
                         }
                     }
                 }
                 // Что осталось устаревшим — не обновилось.
                 let still = Set(await Task.detached { Brew.outdated() }.value.map(\.id))
                 for n in names {
-                    status[n.id] = still.contains(n.id) ? .failed(code == 0 ? "brew не обновил" : "brew: ошибка \(code)") : .done("Обновлено до \(n.available)")
+                    status[n.id] = still.contains(n.id) ? .failed(code == 0 ? String(localized: "brew не обновил") : String(localized: "brew: ошибка \(code)")) : .done(String(localized: "Обновлено до \(n.available)"))
                 }
                 log("clean: brew upgrade \(flag) \(names.count) — код \(code), осталось \(names.filter { still.contains($0.id) }.count)")
             }
@@ -152,7 +152,7 @@ private let upTint = ModuleColor.cleaner.color
         // App Store — открыть страницы, обновляет сам App Store.
         for u in list where u.source == .appStore {
             if let page = u.downloadURL { NSWorkspace.shared.open(page) }
-            status[u.id] = .done("Открыто в App Store")
+            status[u.id] = .done(String(localized: "Открыто в App Store"))
         }
     }
 }
@@ -181,7 +181,7 @@ struct UpdatesSection: View {
                                 .rotationEffect(.degrees(updates.formulasOpen ? 90 : 0))
                             Spacer()
                             let all = updates.formulaItems.allSatisfy { updates.chosen.contains($0.id) }
-                            Button(all ? "Снять все" : "Выбрать все") {
+                            Button(all ? String(localized: "Снять все") : String(localized: "Выбрать все")) {
                                 for f in updates.formulaItems { if all { updates.chosen.remove(f.id) } else { updates.chosen.insert(f.id) } }
                             }
                             .buttonStyle(.plain).font(Typo.caption).foregroundStyle(upTint)
@@ -245,13 +245,13 @@ private struct UpdateRow: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            if let n = item.notesURL { Button(item.source == .appStore ? "Открыть в App Store" : "Что нового") { NSWorkspace.shared.open(n) } }
+            if let n = item.notesURL { Button(item.source == .appStore ? String(localized: "Открыть в App Store") : String(localized: "Что нового")) { NSWorkspace.shared.open(n) } }
         }
     }
 
     private var source: String {
         switch item.source {
-        case .sparkle: "Сайт разработчика"
+        case .sparkle: String(localized: "Сайт разработчика")
         case .appStore: "App Store"
         case .brewCask, .brewFormula: "Homebrew"
         }
@@ -385,8 +385,8 @@ extension Brew {
         }
     }
 
-    func install(_ p: BrewPackage) { Task { await run(["install"] + (p.cask ? ["--cask"] : []) + [p.name], p, verb: "Установлено") } }
-    func remove(_ p: BrewPackage) { Task { await run(["uninstall"] + (p.cask ? ["--cask"] : []) + [p.name], p, verb: "Удалено") } }
+    func install(_ p: BrewPackage) { Task { await run(["install"] + (p.cask ? ["--cask"] : []) + [p.name], p, verb: String(localized: "Установлено")) } }
+    func remove(_ p: BrewPackage) { Task { await run(["uninstall"] + (p.cask ? ["--cask"] : []) + [p.name], p, verb: String(localized: "Удалено")) } }
 
     private func run(_ args: [String], _ p: BrewPackage, verb: String) async {
         guard let brew = Brew.path, busy == nil else { return }
@@ -402,7 +402,8 @@ extension Brew {
         let last = lines.last { $0.lowercased().contains("error") } ?? lines.last
         busy = nil
         lines = []
-        message = code == 0 ? "\(verb): \(p.name)" : "brew: \(last ?? "ошибка \(code)")"
+        let failure = last ?? String(localized: "ошибка \(code)")
+        message = code == 0 ? "\(verb): \(p.name)" : "brew: \(failure)"
         log("clean: brew \(args.joined(separator: " ")) — код \(code)")
         load()
     }
@@ -425,7 +426,7 @@ struct BrewSection: View {
                 .padding(.horizontal, 10).frame(height: 30)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.fill))
                 HStack {
-                    Text(brew.query.count >= 2 ? "Найдено \(brew.results.count)" : "Установлено \(brew.shown.count)")
+                    Text(brew.query.count >= 2 ? String(localized: "Найдено \(brew.results.count)") : String(localized: "Установлено \(brew.shown.count)"))
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                     Spacer()
                     if brew.query.count < 2 {
@@ -469,7 +470,7 @@ private struct BrewRow: View {
                 if let d = item.desc { Text(d).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1) }
             }
             Spacer(minLength: 6)
-            Text(item.cask ? "Программа" : "Формула").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.textSecondary)
+            Text(item.cask ? String(localized: "Программа") : String(localized: "Формула")).font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.textSecondary)
                 .padding(.horizontal, 7).frame(height: 18).background(Capsule().fill(Palette.fill))
             if brew.busy == item.id {
                 ProgressView().controlSize(.small).frame(width: 90)

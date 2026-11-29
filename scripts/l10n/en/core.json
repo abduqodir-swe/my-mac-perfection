@@ -1,0 +1,12 @@
+{
+  "Как в системе": "System default",
+  "Язык": "Language",
+  "Приложение перезапустится": "The app will restart",
+  "Все модули выключены": "All modules are off",
+  "%lld модулей, всё работает": {"en": {"one": "%lld module, all working", "other": "%lld modules, all working"},
+                                 "ru": {"one": "%lld модуль, всё работает", "few": "%lld модуля, всё работает", "many": "%lld модулей, всё работает", "other": "%lld модуля, всё работает"}},
+  "%lld модулей с проблемой": {"en": {"one": "%lld module has a problem", "other": "%lld modules have a problem"},
+                               "ru": {"one": "%lld модуль с проблемой", "few": "%lld модуля с проблемой", "many": "%lld модулей с проблемой", "other": "%lld модуля с проблемой"}},
+  "Спокойно": "Calm", "Живо": "Lively", "Игриво": "Playful",
+  "Оформление": "Appearance", "Движение": "Motion", "Упругость острова и панелей": "How springy the island and panels feel"
+}

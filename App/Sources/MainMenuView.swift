@@ -32,7 +32,7 @@ struct MainMenuView: View {
                 Text(appName).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
                 HStack(spacing: 6) {
                     StatusDot(launchGuard.safeMode ? Palette.warning : (registry.problems.isEmpty ? Palette.success : Palette.warning))
-                    Text(launchGuard.safeMode ? "Безопасный режим" : registry.summary)
+                    Text(launchGuard.safeMode ? String(localized: "Безопасный режим") : registry.summary)
                         .font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
             }
@@ -52,20 +52,20 @@ struct MainMenuView: View {
     @ViewBuilder private var notices: some View {
         if launchGuard.safeMode {
             Notice(symbol: "exclamationmark.triangle.fill", tint: Palette.warning,
-                   text: launchGuard.safeModeReason ?? "Модули не запущены", action: "Выйти") {
+                   text: launchGuard.safeModeReason ?? String(localized: "Модули не запущены"), action: String(localized: "Выйти")) {
                 LaunchGuard.relaunch()
             }
         }
         if hub.state == .suspended {
             Notice(symbol: "hand.raised.fill", tint: Palette.warning,
-                   text: "Перехваты отключены (\(InputHub.panicTitle))", action: "Включить") {
+                   text: String(localized: "Перехваты отключены (\(InputHub.panicTitle))"), action: String(localized: "Включить")) {
                 hub.resume()
                 registry.retryProblems()
             }
         }
         ForEach(Array(registry.disabledByGuard.keys.sorted()), id: \.self) { id in
             Notice(symbol: "exclamationmark.octagon.fill", tint: Palette.danger,
-                   text: "«\(registry.module(id)?.descriptor.name ?? id)» выключен после двух падений", action: nil) {}
+                   text: String(localized: "«\(registry.module(id)?.descriptor.name ?? id)» выключен после двух падений"), action: nil) {}
         }
     }
 
@@ -94,7 +94,7 @@ struct MainMenuView: View {
                 withAnimation(Springs.panel) { modulesOpen.toggle() }
             } label: {
                 HStack(spacing: 6) {
-                    SectionLabel("Модули")
+                    SectionLabel(String(localized: "Модули"))
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.textSecondary)
                         .rotationEffect(.degrees(modulesOpen ? 90 : 0))
                     Spacer()
@@ -170,7 +170,7 @@ struct ModuleRow: View {
         let d = module.descriptor
         let status = registry.status(d.id)
         let on = registry.isEnabled(d.id)
-        Row(d.name, subtitle: on ? (status.reason ?? status.title) : "Выключен") {
+        Row(d.name, subtitle: on ? (status.reason ?? status.title) : String(localized: "Выключен")) {
             IconTile(d.symbol, color: d.color.color, size: 32)
         } trailing: {
             Toggle("", isOn: Binding(get: { registry.isEnabled(d.id) }, set: { registry.setEnabled(d.id, $0) }))

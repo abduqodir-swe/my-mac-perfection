@@ -32,16 +32,16 @@ nonisolated enum NewFileType: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .txt: "Текст"
+        case .txt: String(localized: "Текст")
         case .md: "Markdown"
-        case .rtf: "Форматированный текст (RTF)"
+        case .rtf: String(localized: "Форматированный текст (RTF)")
         case .json: "JSON"
         case .html: "HTML"
-        case .zsh: "Скрипт zsh"
+        case .zsh: String(localized: "Скрипт zsh")
         case .py: "Python"
         case .swift: "Swift"
-        case .csv: "Таблица CSV"
-        case .blank: "Пустой файл без расширения"
+        case .csv: String(localized: "Таблица CSV")
+        case .blank: String(localized: "Пустой файл без расширения")
         }
     }
 
@@ -173,8 +173,8 @@ final class FinderExtras {
     /// Меню типов у курсора; выбрали — файл появляется в открытой папке и сразу переименовывается.
     func newFileMenu(pid: pid_t) {
         let folder = FinderFocus.frontFolder(pid: pid)
-        let menu = NSMenu(title: "Новый файл")
-        let header = NSMenuItem(title: "Новый файл", action: nil, keyEquivalent: "")
+        let menu = NSMenu(title: String(localized: "Новый файл"))
+        let header = NSMenuItem(title: String(localized: "Новый файл"), action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         for t in NewFileType.allCases {
@@ -207,7 +207,7 @@ final class FinderExtras {
             } catch {
                 log.error("Новый файл не создан: \(error.localizedDescription, privacy: .public)")
                 DispatchQueue.main.async {
-                    Toasts.shared.show("Не удалось создать файл", symbol: "exclamationmark.triangle.fill", tint: Palette.danger)
+                    Toasts.shared.show(String(localized: "Не удалось создать файл"), symbol: "exclamationmark.triangle.fill", tint: Palette.danger)
                 }
                 return
             }
@@ -215,8 +215,8 @@ final class FinderExtras {
             // Выделить в Finder и начать переименование: Return в Finder — «переименовать».
             let selected = FinderScript.select(url)
             DispatchQueue.main.async {
-                Toasts.shared.show("Создан «\(url.lastPathComponent)»", symbol: "doc.badge.plus", tint: ModuleColor.finder.color,
-                                   wings: ToastWings("Новый файл", url.pathExtension.isEmpty ? nil : "." + url.pathExtension))
+                Toasts.shared.show(String(localized: "Создан «\(url.lastPathComponent)»"), symbol: "doc.badge.plus", tint: ModuleColor.finder.color,
+                                   wings: ToastWings(String(localized: "Новый файл"), url.pathExtension.isEmpty ? nil : "." + url.pathExtension))
                 guard selected, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { Self.pressReturn(pid: pid) }
             }
@@ -224,7 +224,7 @@ final class FinderExtras {
     }
 
     nonisolated static func uniqueURL(in dir: URL, type: NewFileType) -> URL {
-        let base = "Без названия"
+        let base = String(localized: "Без названия")
         func make(_ n: Int) -> URL {
             let name = n == 1 ? base : "\(base) \(n)"
             return dir.appendingPathComponent(type.ext.map { "\(name).\($0)" } ?? name)
@@ -320,12 +320,12 @@ struct FinderExtrasSection: View {
     var body: some View {
         let tint = ModuleColor.finder.color
         Card {
-            Row("Delete — в корзину", subtitle: "Одна клавиша Delete убирает выделенные файлы в корзину, как ⌘⌫. Вернуть — ⌘Z") {
+            Row(String(localized: "Delete — в корзину"), subtitle: String(localized: "Одна клавиша Delete убирает выделенные файлы в корзину, как ⌘⌫. Вернуть — ⌘Z")) {
                 EmptyView()
             } trailing: {
                 Toggle("", isOn: $delete).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
             }
-            Row("Новый файл в папке", subtitle: "Меню типов у курсора: текст, Markdown, RTF, JSON, HTML, скрипт… Файл сразу переименовывается") {
+            Row(String(localized: "Новый файл в папке"), subtitle: String(localized: "Меню типов у курсора: текст, Markdown, RTF, JSON, HTML, скрипт… Файл сразу переименовывается")) {
                 EmptyView()
             } trailing: {
                 HStack(spacing: Spacing.s) {
@@ -336,7 +336,7 @@ struct FinderExtrasSection: View {
                     Toggle("", isOn: $newFile).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
             }
-            Row("Открыть здесь", subtitle: "Терминал или редактор в открытой папке Finder; выделена одна папка — в ней") {
+            Row(String(localized: "Открыть здесь"), subtitle: String(localized: "Терминал или редактор в открытой папке Finder; выделена одна папка — в ней")) {
                 EmptyView()
             } trailing: {
                 HStack(spacing: Spacing.s) {

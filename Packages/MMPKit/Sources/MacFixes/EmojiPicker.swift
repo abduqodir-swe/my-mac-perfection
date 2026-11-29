@@ -14,6 +14,10 @@ struct EmojiEntry: Identifiable, Equatable {
     let ru: String
     var codes: [String]
     var id: String { emoji }
+    /// Системное название на языке интерфейса (нет такого — на другом).
+    var name: String {
+        AppLanguage.current == .en ? (en.isEmpty ? ru : en) : (ru.isEmpty ? en : ru)
+    }
     /// Имя для подсказки: короткий код или английское название с подчёркиваниями.
     var code: String { codes.first ?? en.replacingOccurrences(of: " ", with: "_") }
 }
@@ -398,7 +402,7 @@ private struct EmojiGrid: View {
                 let e = list[sel]
                 HStack(spacing: 6) {
                     Text(":\(e.code):").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textPrimary)
-                    Text(e.ru.isEmpty ? e.en : e.ru).font(.system(size: 11)).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                    Text(e.name).font(.system(size: 11)).foregroundStyle(Palette.textSecondary).lineLimit(1)
                     Spacer(minLength: 4)
                     Text("\(list.count)").font(.system(size: 10).monospacedDigit()).foregroundStyle(Palette.textSecondary)
                 }
@@ -421,10 +425,10 @@ struct EmojiSection: View {
 
     var body: some View {
         Card {
-            Row("Как пользоваться", subtitle: "Двоеточие в начале слова и две буквы: :огонь, :fire, :смех. Стрелки выбирают, Return или Tab вставляют, Esc закрывает. «:огонь:» сразу вставляет первое. «10:30» и «https:» не трогаются") {
+            Row(String(localized: "Как пользоваться"), subtitle: String(localized: "Двоеточие в начале слова и две буквы: :огонь, :fire, :смех. Стрелки выбирают, Return или Tab вставляют, Esc закрывает. «:огонь:» сразу вставляет первое. «10:30» и «https:» не трогаются")) {
                 EmptyView()
             } trailing: { EmptyView() }
-            Row("Не подсказывать в", subtitle: "Там свои подсказки по «:» или двоеточие — часть команд") {
+            Row(String(localized: "Не подсказывать в"), subtitle: String(localized: "Там свои подсказки по «:» или двоеточие — часть команд")) {
                 EmptyView()
             } trailing: {
                 Menu("Добавить") {
@@ -489,8 +493,7 @@ struct SecureInputBanner: View {
         Group {
             if on {
                 Card {
-                    Row("Клавиатура сейчас скрыта от приложения",
-                        subtitle: "macOS включила «защищённый ввод»\(holder.map { " (держит «\($0)»)" } ?? ""): эмодзи по имени, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля — заблокируй экран (⌃⌘Q) и войди снова") {
+                    Row(String(localized: "Клавиатура сейчас скрыта от приложения"), subtitle: details) {
                         IconTile("lock.shield", color: Palette.warning, size: 28)
                     } trailing: { EmptyView() }
                 }
@@ -500,5 +503,12 @@ struct SecureInputBanner: View {
             on = SecureInput.isOn
             holder = on ? SecureInput.holder : nil
         }
+    }
+
+    private var details: String {
+        if let holder {
+            return String(localized: "macOS включила «защищённый ввод» (держит «\(holder)»): эмодзи по имени, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля — заблокируй экран (⌃⌘Q) и войди снова")
+        }
+        return String(localized: "macOS включила «защищённый ввод»: эмодзи по имени, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля — заблокируй экран (⌃⌘Q) и войди снова")
     }
 }

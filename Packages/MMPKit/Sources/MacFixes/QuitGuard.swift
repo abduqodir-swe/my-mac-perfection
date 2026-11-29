@@ -80,12 +80,14 @@ final class QuitGuard {
         let mode = isQuit ? quitMode : closeMode
         let keyTitle = isQuit ? "⌘Q" : "⌘W"
         // Название приложения не склоняется — берём его в кавычки после глагола.
-        let action = isQuit ? "закрыть «\(app.localizedName ?? "приложение")»" : "закрыть окно"
+        let name = app.localizedName ?? String(localized: "приложение")
+        let holdText = isQuit ? String(localized: "Удерживай, чтобы закрыть «\(name)»") : String(localized: "Удерживай, чтобы закрыть окно")
+        let againText = isQuit ? String(localized: "Нажми ещё раз, чтобы закрыть «\(name)»") : String(localized: "Нажми ещё раз, чтобы закрыть окно")
 
         switch mode {
         case .hold:
             holding = (code, app)
-            hud.showHold(key: keyTitle, text: "Удерживай, чтобы \(action)", icon: app.icon, duration: holdSeconds)
+            hud.showHold(key: keyTitle, text: holdText, icon: app.icon, duration: holdSeconds)
             holdWork?.cancel()
             let work = DispatchWorkItem { [weak self] in
                 guard let self, let h = self.holding, h.key == code else { return }
@@ -103,7 +105,7 @@ final class QuitGuard {
                 DispatchQueue.main.async { self.complete(isQuit: isQuit, app: app) }
             } else {
                 lastPress = (code, app.processIdentifier, Date())
-                hud.showHint(key: keyTitle, text: "Нажми ещё раз, чтобы \(action)", icon: app.icon)
+                hud.showHint(key: keyTitle, text: againText, icon: app.icon)
             }
         }
         return .swallow
@@ -205,7 +207,7 @@ final class QuitGuardHUD {
 
     func release() {
         withAnimation(.easeOut(duration: 0.18)) { model.progress = 0 }
-        model.text = "Держи дольше, чтобы подтвердить"
+        model.text = String(localized: "Держи дольше, чтобы подтвердить")
         model.phase = .released
         scheduleHide(after: 0.9)
     }
@@ -308,12 +310,12 @@ struct QuitGuardSection: View {
     var body: some View {
         let tint = ModuleColor.finder.color
         Card {
-            Row("⌘Q — выход из приложения", subtitle: "Штатный выход: вопросы о сохранении остаются") {
+            Row(String(localized: "⌘Q — выход из приложения"), subtitle: String(localized: "Штатный выход: вопросы о сохранении остаются")) {
                 KeyHint("⌘Q")
             } trailing: {
                 modePicker($qMode)
             }
-            Row("Защищать и ⌘W", subtitle: "Закрытие окна тоже потребует подтверждения") {
+            Row(String(localized: "Защищать и ⌘W"), subtitle: String(localized: "Закрытие окна тоже потребует подтверждения")) {
                 KeyHint("⌘W")
             } trailing: {
                 HStack(spacing: Spacing.s) {
@@ -321,7 +323,7 @@ struct QuitGuardSection: View {
                     Toggle("", isOn: $wOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
             }
-            Row("Сколько держать", subtitle: "Для режима «Удержание»") {
+            Row(String(localized: "Сколько держать"), subtitle: String(localized: "Для режима «Удержание»")) {
                 EmptyView()
             } trailing: {
                 Picker("", selection: $hold) {

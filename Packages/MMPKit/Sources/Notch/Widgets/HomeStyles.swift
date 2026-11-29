@@ -20,12 +20,12 @@ enum HomeStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .bento: "Бенто с героем"
-        case .hero: "Герой момента"
-        case .lock: "Экран блокировки"
-        case .glance: "Сейчас и сводка"
-        case .cards: "Ряд карточек"
-        case .duo: "Плеер и виджет"
+        case .bento: String(localized: "Бенто с героем")
+        case .hero: String(localized: "Герой момента")
+        case .lock: String(localized: "Экран блокировки")
+        case .glance: String(localized: "Сейчас и сводка")
+        case .cards: String(localized: "Ряд карточек")
+        case .duo: String(localized: "Плеер и виджет")
         }
     }
 }
@@ -86,13 +86,13 @@ extension IslandModel {
     private func builtinGlance(_ b: BuiltinWidget, now: Date) -> IslandExtras.Glance {
         switch b {
         case .player:
-            guard let i = player?.info else { return .init(value: "Ничего не играет") }
+            guard let i = player?.info else { return .init(value: String(localized: "Ничего не играет")) }
             let p = i.duration.flatMap { d in i.position(at: now).map { d > 0 ? $0 / d : 0 } }
             return .init(value: i.title, detail: i.artist, progress: p, relevance: i.playing ? 55 : 15)
         case .calendar:
-            if calendar?.access == .denied { return .init(value: "Нет доступа") }
+            if calendar?.access == .denied { return .init(value: String(localized: "Нет доступа")) }
             guard let e = (calendar?.events ?? []).first(where: { !$0.allDay && $0.end > now }) else {
-                return .init(value: "Встреч нет", detail: now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "ru_RU"))))
+                return .init(value: String(localized: "Встреч нет"), detail: now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(AppLocale.current)))
             }
             let mins = e.start.timeIntervalSince(now) / 60
             let rel: Double = e.isNow(now) ? 85 : (mins <= 10 ? 90 : (mins <= 30 ? 70 : 10))
@@ -100,16 +100,16 @@ extension IslandModel {
             let prog: Double? = e.isNow(now) ? now.timeIntervalSince(e.start) / max(span, 1) : (mins <= 60 ? 1 - mins / 60 : nil)
             return .init(value: CalendarWidget.until(e, now: now), detail: e.title, progress: prog, relevance: rel)
         case .timer:
-            guard let t = timer else { return .init(value: "Таймер") }
-            guard t.isActive else { return .init(value: IslandTimer.format(t.duration), detail: "Запустить") }
+            guard let t = timer else { return .init(value: String(localized: "Таймер")) }
+            guard t.isActive else { return .init(value: IslandTimer.format(t.duration), detail: String(localized: "Запустить")) }
             let left = t.remaining(at: now)
             let running: Bool = { if case .running = t.state { return true } else { return false } }()
             let rel: Double = t.state == .finished ? 100 : (running ? (left <= 300 ? 80 : 65) : 40)
-            return .init(value: t.state == .finished ? "Время вышло" : IslandTimer.format(left),
-                         detail: t.mode == .pomodoro ? "Помодоро · \(t.phase.title)" : (running ? "Идёт" : "Пауза"),
+            return .init(value: t.state == .finished ? String(localized: "Время вышло") : IslandTimer.format(left),
+                         detail: t.mode == .pomodoro ? String(localized: "Помодоро · \(t.phase.title)") : (running ? String(localized: "Идёт") : String(localized: "Пауза")),
                          progress: 1 - t.progress(at: now), relevance: rel)
         case .weather:
-            guard let d = hub?.weather.data else { return .init(value: "—", detail: "Погода загружается") }
+            guard let d = hub?.weather.data else { return .init(value: "—", detail: String(localized: "Погода загружается")) }
             let sky = Sky(code: d.code)
             let rainSoon = d.hours.prefix(3).contains { [.rain, .drizzle, .thunder, .snow].contains(Sky(code: $0.code)) }
             let lohi = d.days.first.map { " · ↑\(Int($0.max.rounded()))° ↓\(Int($0.min.rounded()))°" } ?? ""
@@ -117,39 +117,39 @@ extension IslandModel {
                          relevance: rainSoon ? 50 : 20)
         case .sun:
             guard let d = hub?.weather.data, let today = d.days.first else { return .init(value: "—") }
-            if now < today.sunrise { return .init(value: "восход " + today.sunrise.formatted(date: .omitted, time: .shortened), detail: Moon.name(Moon.age(now))) }
+            if now < today.sunrise { return .init(value: String(localized: "восход \(today.sunrise.formatted(date: .omitted, time: .shortened))"), detail: Moon.name(Moon.age(now))) }
             if now < today.sunset {
                 let f = now.timeIntervalSince(today.sunrise) / today.sunset.timeIntervalSince(today.sunrise)
                 let left = today.sunset.timeIntervalSince(now)
-                return .init(value: "закат " + today.sunset.formatted(date: .omitted, time: .shortened),
-                             detail: "до заката " + SunMoonWidget.span(left), progress: f, relevance: left < 1800 ? 45 : 5)
+                return .init(value: String(localized: "закат \(today.sunset.formatted(date: .omitted, time: .shortened))"),
+                             detail: String(localized: "до заката \(SunMoonWidget.span(left))"), progress: f, relevance: left < 1800 ? 45 : 5)
             }
             let next = d.days.dropFirst().first?.sunrise
-            return .init(value: Moon.name(Moon.age(now)), detail: next.map { "восход " + $0.formatted(date: .omitted, time: .shortened) },
+            return .init(value: Moon.name(Moon.age(now)), detail: next.map { String(localized: "восход \($0.formatted(date: .omitted, time: .shortened))") },
                          progress: Moon.illumination(Moon.age(now)))
         case .clocks:
-            guard let z = WorldClocks.zones.first, let tz = TimeZone(identifier: z) else { return .init(value: "Нет городов") }
+            guard let z = WorldClocks.zones.first, let tz = TimeZone(identifier: z) else { return .init(value: String(localized: "Нет городов")) }
             let f = DateFormatter()
             f.timeZone = tz
             f.dateFormat = "HH:mm"
             return .init(value: f.string(from: now), detail: WorldClocks.name(z) + " · " + WorldClocks.offset(tz, at: now), relevance: 5)
         case .rates:
-            guard let r = hub?.rates, let code = RatesService.list.first, let v = r.today[code] else { return .init(value: "—", detail: "Курсы загружаются") }
-            var detail = "1 \(code) в \(RatesService.base)"
+            guard let r = hub?.rates, let code = RatesService.list.first, let v = r.today[code] else { return .init(value: "—", detail: String(localized: "Курсы загружаются")) }
+            var detail = String(localized: "1 \(code) в \(RatesService.base)")
             if let p = r.yesterday[code], p > 0 {
                 let pct = (v - p) / p * 100
-                detail += String(format: " · %@%.2f%%", pct >= 0 ? "▲" : "▼", abs(pct)).replacingOccurrences(of: ".", with: ",")
+                detail += " · " + (pct >= 0 ? "▲" : "▼") + RatesService.percent(abs(pct))
             }
             return .init(value: RatesService.format(v), detail: detail, relevance: 5)
         case .note:
             let text = UserDefaults.standard.string(forKey: "module.notch.note") ?? ""
             let first = text.split(separator: "\n").first.map(String.init) ?? ""
-            return .init(value: first.isEmpty ? "Пусто" : first, detail: text.isEmpty ? "Щёлкни, чтобы написать" : nil, relevance: text.isEmpty ? 0 : 10)
+            return .init(value: first.isEmpty ? String(localized: "Пусто") : first, detail: text.isEmpty ? String(localized: "Щёлкни, чтобы написать") : nil, relevance: text.isEmpty ? 0 : 10)
         case .shelf:
             let n = shelfCount
-            return .init(value: n == 0 ? "Пусто" : ShelfView.summary(n), detail: shelf?.items.last?.name, relevance: n > 0 ? 20 : 0)
+            return .init(value: n == 0 ? String(localized: "Пусто") : ShelfView.summary(n), detail: shelf?.items.last?.name, relevance: n > 0 ? 20 : 0)
         case .agents:
-            guard let s = agents?.headline else { return .init(value: "Отдыхают") }
+            guard let s = agents?.headline else { return .init(value: String(localized: "Отдыхают")) }
             let rel: Double = { switch s.state { case .waiting: 95; case .working: 25; case .done: 0 } }()
             return .init(value: AgentsWidget.state(s), detail: s.name + " · " + s.project, relevance: rel)
         }

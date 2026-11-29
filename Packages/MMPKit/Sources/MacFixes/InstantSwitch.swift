@@ -77,9 +77,9 @@ final class InstantSwitch {
             if s.mods.contains(.maskAlternate) { m += "⌥" }
             if s.mods.contains(.maskShift) { m += "⇧" }
             if s.mods.contains(.maskCommand) { m += "⌘" }
-            t.append(m + (s.code == Key.space ? "Пробел" : "клавиша \(s.code)"))
+            t.append(m + (s.code == Key.space ? String(localized: "Пробел") : String(localized: "клавиша \(s.code)")))
         }
-        return t.isEmpty ? "Клавиша смены языка не найдена в настройках macOS" : t.joined(separator: ", ")
+        return t.isEmpty ? String(localized: "Клавиша смены языка не найдена в настройках macOS") : t.joined(separator: ", ")
     }
 
     // MARK: Перехват

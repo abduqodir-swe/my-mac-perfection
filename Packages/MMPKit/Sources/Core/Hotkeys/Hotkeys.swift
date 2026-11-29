@@ -24,8 +24,8 @@ public struct HotkeyItem: Identifiable {
 public enum Hotkeys {
     /// Хоткеи приложения. Модули добавят свои в следующих фазах.
     public static let app: [HotkeyItem] = [
-        HotkeyItem(.toggleMainMenu, "Главное меню"),
-        HotkeyItem(.openSettings, "Настройки"),
+        HotkeyItem(.toggleMainMenu, String(localized: "Главное меню")),
+        HotkeyItem(.openSettings, String(localized: "Настройки")),
     ]
 
     // MARK: Кто держит сочетание

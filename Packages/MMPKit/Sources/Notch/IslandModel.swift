@@ -42,8 +42,8 @@ enum IslandContent: Equatable {
     case downloaded(URL)
     /// Развёрнутый календарь.
     case calendar
-    /// Напоминание о встрече: строка под вырезом.
-    case event(IslandEvent)
+    /// Предупреждение о встрече: обратный отсчёт в крыльях, по щелчку — карточка.
+    case event(MeetingAlert)
     /// AI-агент ждёт ответа или закончил: строка под вырезом.
     case agent(AgentNotice)
     /// Уведомление macOS: строка под вырезом.
@@ -149,6 +149,10 @@ enum IslandContent: Equatable {
     var tourTab: String?
     /// Нажали кнопку предложения — убрать строку.
     @ObservationIgnored var dismissOffer: (() -> Void)?
+    /// Щелчок по предупреждению о встрече или кнопка карточки.
+    @ObservationIgnored var onMeeting: ((MeetingAction) -> Void)?
+    /// Курсор над полоской «весь день»: горизонтальная прокрутка листает её, а не период.
+    @ObservationIgnored var calendarSideScroll = false
     /// Главный, выбранный щелчком по пузырю (пока он активен).
     var pinned: IslandActivity?
     /// Шаг режима «По очереди».
@@ -285,10 +289,13 @@ enum IslandContent: Equatable {
         case .player, .shelf, .timer:
             return CGSize(width: max(Self.playerWidth, w + 120), height: h + Self.playerBand)
         case .calendar:
-            // Неделя и список встреч дня — календарю нужно чуть больше высоты.
-            // Неделя без единой встречи: под ней одна строка, остров ниже.
-            let emptyWeek = calendar.map { $0.access == .granted && $0.week.isEmpty } ?? false
-            return CGSize(width: max(Self.playerWidth, w + 120), height: h + (emptyWeek ? Self.calendarEmptyBand : Self.calendarBand))
+            // Две колонки: период слева, день справа. Выше только месяц;
+            // период без единой встречи — остров ниже.
+            let granted = calendar?.access == .granted
+            let month = granted && calendar?.mode == .month
+            let empty = granted && (calendar?.periodIsEmpty ?? false)
+            let band = month ? Self.calendarMonthBand : (empty ? Self.calendarEmptyBand : Self.calendarBand)
+            return CGSize(width: max(Self.calendarWidth, w + 200), height: h + band)
         case .chooser:
             let list = activeOrdered
             let cols = min(3, max(list.count, 1)), rows = (list.count + cols - 1) / cols
@@ -315,10 +322,8 @@ enum IslandContent: Equatable {
             let line = [n.subtitle, n.body].compactMap { $0 }.joined(separator: " — ")
             let textW = max(Self.width(n.title + " · " + n.appName, weight: .semibold), min(Self.width(line, weight: .regular), 380))
             return CGSize(width: min(max(textW + 90, w + 200), 500), height: top + Self.noteBand)
-        case .event(let e):
-            let textW = Self.width(e.title, weight: .medium)
-            return CGSize(width: min(max(textW + (e.joinURL == nil ? 120 : 250), w + 220), Self.maxBannerWidth),
-                          height: top + Self.downloadedBand)
+        case .event(let a):
+            return MeetingAlertView.size(a, notch: notch, top: top)
         case .downloaded(let url):
             let textW = Self.width(url.lastPathComponent, weight: .medium)
             return CGSize(width: min(max(textW + 260, w + 220), Self.maxBannerWidth), height: top + Self.downloadedBand)
@@ -373,6 +378,9 @@ enum IslandContent: Equatable {
     static let calendarBand: CGFloat = 200
     /// Календарь на неделе без встреч: заголовок, дни недели и строка «встреч нет».
     static let calendarEmptyBand: CGFloat = 150
+    /// Календарь в виде месяца: шесть недель сетки.
+    static let calendarMonthBand: CGFloat = 240
+    static let calendarWidth: CGFloat = 620
     static let agentSide: CGFloat = 64
     static let noteBand: CGFloat = 56
     static let downloadSide: CGFloat = 64

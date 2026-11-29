@@ -19,7 +19,7 @@ final class IslandWindow {
     private var hideWork: DispatchWorkItem?
 
     /// Окно с запасом под самое большое состояние и тень; анимируется только остров внутри.
-    static let size = NSSize(width: 760, height: 300)
+    static let size = NSSize(width: 760, height: 360)
     /// Уровень над менюбаром (24), но ниже системных баннеров и Пункта управления (фаза 0).
     static let level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
 
@@ -107,6 +107,27 @@ final class IslandWindow {
         }
         hideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    /// Предупреждение о встрече: щелчок раскрывает карточку, кнопки откладывают или закрывают.
+    func meeting(_ action: MeetingAction) {
+        guard case .event(var alert) = model.content else { return }
+        switch action {
+        case .expand:
+            guard !alert.expanded else { return }
+            alert.expanded = true
+            model.content = .event(alert)
+            scheduleHide(after: 30)
+            Haptics.tap()
+        case .snooze:
+            model.calendar?.snooze(alert.events)
+            fallthrough
+        case .dismiss:
+            hideWork?.cancel()
+            let back = model.hovering ? returnToTab : nil
+            returnToTab = nil
+            model.content = back ?? .idle
+        }
     }
 
     private var returnToTab: IslandContent?
@@ -237,14 +258,16 @@ final class IslandWindow {
 
     private func calendarSwipe(_ e: NSEvent) -> Bool {
         guard abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) || weekSwipe != 0 else { return false }
+        // Над полоской «весь день» листается она сама.
+        if model.calendarSideScroll, weekSwipe == 0 { return false }
         if !e.momentumPhase.isEmpty { return true }
         let sign: CGFloat = e.isDirectionInvertedFromDevice ? 1 : -1
         if e.phase.contains(.began) { weekSwipe = 0; weekFired = false }
         weekSwipe += e.scrollingDeltaX * sign
         if !weekFired, abs(weekSwipe) > 50, let cal = model.calendar {
             weekFired = true
-            // Пальцы влево — следующая неделя, вправо — предыдущая.
-            cal.shiftWeek(weekSwipe < 0 ? 1 : -1)
+            // Пальцы влево — следующий период (3 дня, неделя, месяц), вправо — предыдущий.
+            cal.page(weekSwipe < 0 ? 1 : -1)
             Haptics.tap()
         }
         if e.phase.contains(.ended) || e.phase.contains(.cancelled) { weekSwipe = 0; weekFired = false }
@@ -591,6 +614,7 @@ final class IslandController: ToastPresenter, OfferPresenter {
                 w.model.onWidgetsChanged = { [weak self] in self?.refresh(); self?.hub?.refresh() }
                 w.model.liveEnabled = liveEnabled
                 w.model.onTap = { [weak w] in w?.tapped() }
+                w.model.onMeeting = { [weak w] a in w?.meeting(a) }
                 windows[id] = w
             }
         }

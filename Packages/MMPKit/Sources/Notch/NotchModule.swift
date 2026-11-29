@@ -61,10 +61,10 @@ public final class NotchModule: Module {
         let cal = IslandCalendar(log: context.log)
         c.calendar = cal
         calendar = cal
-        // За N минут до встречи — строка под вырезом (поверх развёрнутого острова — тоже, потом вернётся).
-        cal.onReminder = { [weak c] e in
-            guard let w = c?.window() else { return }
-            w.show(.event(e), for: 12)
+        // За N минут до встречи — отсчёт в крыльях (поверх развёрнутого острова — тоже, потом вернётся).
+        cal.onReminder = { [weak c] list in
+            guard let w = c?.window(), !list.isEmpty else { return }
+            w.show(.event(MeetingAlert(events: list, lead: IslandCalendar.lead)), for: 12)
             NSSound(named: "Tink")?.play()
             Haptics.tap()
         }
@@ -282,17 +282,32 @@ public final class NotchModule: Module {
             c.window(for: screen)?.show(.downloaded(URL(fileURLWithPath: String(a.dropFirst(11)))), for: 5)
         case "timer": c.window(for: screen)?.open(.timer)
         case "calendar": calendar?.reload(); c.window(for: screen)?.open(.calendar)
+        case let a where a.hasPrefix("calendar mode "):
+            // calendar mode <three|week|month> — вид календаря
+            if let m = IslandCalendar.Mode(rawValue: String(a.dropFirst(14))) {
+                calendar?.setMode(m)
+                c.window(for: screen)?.open(.calendar)
+            }
         case let a where a.hasPrefix("tab "): c.window(for: screen)?.open(.extra(String(a.dropFirst(4))))
         case "remind": calendar?.debugRemind()
+        case "remind group": calendar?.debugRemind(count: 3)
+        case "remind card":
+            // Сразу раскрытая карточка встречи.
+            if let cal = calendar {
+                c.window(for: screen)?.show(.event(MeetingAlert(events: cal.debugAlertEvents(), lead: IslandCalendar.lead, expanded: true)), for: 30)
+            }
         case let a where a.hasPrefix("testevent "):
-            calendar?.debugAddTestEvent(minutes: Double(a.dropFirst(10)) ?? 7)
+            // testevent <мин> [link] — тестовая встреча; с link — со ссылкой на звонок
+            let p = a.split(separator: " ")
+            calendar?.debugAddTestEvent(minutes: p.count > 1 ? Double(p[1]) ?? 7 : 7, link: p.contains("link"))
         case "testeventdel": calendar?.debugRemoveTestEvent()
         case let a where a.hasPrefix("week "):
+            // week <±n|0> — листать на n периодов текущего вида (3 дня, неделя, месяц); 0 — сегодня
             let v = Int(a.dropFirst(5)) ?? 0
-            if v == 0 { calendar?.goToday() } else { calendar?.shiftWeek(v) }
+            if v == 0 { calendar?.goToday() } else { calendar?.page(v) }
         case let a where a.hasPrefix("day "):
-            // day <0…6> — выбрать день видимой недели
-            if let i = Int(a.dropFirst(4)), let days = calendar?.weekDays, days.indices.contains(i) { calendar?.select(days[i]) }
+            // day <i> — выбрать день сетки: 0…2 (3 дня), 0…6 (неделя), 0…41 (месяц)
+            if let i = Int(a.dropFirst(4)), let days = calendar?.gridDays, days.indices.contains(i) { calendar?.select(days[i]) }
         case let a where a.hasPrefix("agent "):
             // agent <claude|codex> <Event> [tool]
             let p = a.split(separator: " ").map(String.init)
@@ -437,6 +452,8 @@ struct NotchSettings: View {
     @State private var hookError: String?
     @AppStorage(IslandCalendar.reminderKey) private var reminderOn = true
     @AppStorage(IslandCalendar.leadKey) private var lead = 5
+    @AppStorage(IslandCalendar.remindersKey) private var remindersOn = false
+    @AppStorage(IslandCalendar.hideDoneKey) private var hideDone = false
     @AppStorage(IslandPrefs.hoverOpenKey) private var hoverOpen = false
     @AppStorage(IslandPrefs.openDelayKey) private var openDelay = 1.0
     @AppStorage(IslandPrefs.closeDelayKey) private var closeDelay = 1.0
@@ -607,13 +624,30 @@ struct NotchSettings: View {
     }
 
     private var calendarSection: some View {
-        SettingsSection(String(localized: "Календарь")) {
+        let denied = remindersOn && module.calendar?.remindersAccess == .denied
+        return SettingsSection(String(localized: "Календарь")) {
             toggleRow(String(localized: "Напоминать о встречах"), isOn: $reminderOn)
             if reminderOn {
                 stepperRow(String(localized: "Напоминать за"), value: $lead, range: 1...30) { String(localized: "\($0) мин") }
             }
+            Row(String(localized: "Напоминания в календаре"), subtitle: denied ? String(localized: "Нет доступа к Напоминаниям") : nil) {
+                EmptyView()
+            } trailing: {
+                HStack(spacing: Spacing.s) {
+                    if denied {
+                        Button("Открыть настройки") { module.calendar?.openRemindersPrivacy() }.buttonStyle(.secondary)
+                    }
+                    toggle($remindersOn, String(localized: "Напоминания в календаре"))
+                }
+            }
+            if remindersOn {
+                toggleRow(String(localized: "Скрывать выполненные"), isOn: $hideDone)
+            }
         }
         .animation(Springs.control, value: reminderOn)
+        .animation(Springs.control, value: remindersOn)
+        .onChange(of: remindersOn) { _, _ in module.calendar?.remindersSettingChanged() }
+        .onChange(of: hideDone) { _, _ in module.calendar?.hideDoneChanged() }
     }
 
     private var pomodoroSection: some View {

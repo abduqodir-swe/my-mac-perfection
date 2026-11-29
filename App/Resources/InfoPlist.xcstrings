@@ -8,13 +8,13 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чтобы узнать, какая папка открыта в Finder, и сохранить туда картинку из буфера."
+            "value": "Чтобы сохранять картинки из буфера в открытую папку Finder и открывать нужный день в Календаре."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To see which folder is open in Finder and save a picture from the clipboard there."
+            "value": "To save clipboard pictures into the open Finder folder and open the right day in Calendar."
           }
         }
       }
@@ -32,6 +32,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "To show upcoming events in the island and remind you about them."
+          }
+        }
+      }
+    },
+    "NSRemindersFullAccessUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы показывать напоминания в календаре острова."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To show your reminders in the island calendar."
           }
         }
       }

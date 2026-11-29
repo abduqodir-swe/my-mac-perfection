@@ -76,8 +76,9 @@ targets:
         LSUIElement: true
         LSMinimumSystemVersion: "27.0"
         NSHumanReadableCopyright: ""
-        NSAppleEventsUsageDescription: Чтобы узнать, какая папка открыта в Finder, и сохранить туда картинку из буфера.
+        NSAppleEventsUsageDescription: Чтобы сохранять картинки из буфера в открытую папку Finder и открывать нужный день в Календаре.
         NSCalendarsFullAccessUsageDescription: Чтобы показывать ближайшие встречи в острове и напоминать о них.
+        NSRemindersFullAccessUsageDescription: Чтобы показывать напоминания в календаре острова.
         NSBluetoothAlwaysUsageDescription: Чтобы включать и выключать Bluetooth быстрым тумблером и на время сна.
         NSAudioCaptureUsageDescription: Чтобы полоски эквалайзера в острове двигались под настоящую музыку. Звук никуда не записывается.
     settings:

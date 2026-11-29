@@ -25,7 +25,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Чтобы узнать, какая папка открыта в Finder, и сохранить туда картинку из буфера.</string>
+	<string>Чтобы сохранять картинки из буфера в открытую папку Finder и открывать нужный день в Календаре.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Чтобы полоски эквалайзера в острове двигались под настоящую музыку. Звук никуда не записывается.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
@@ -34,5 +34,7 @@
 	<string>Чтобы показывать ближайшие встречи в острове и напоминать о них.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Чтобы показывать напоминания в календаре острова.</string>
 </dict>
 </plist>

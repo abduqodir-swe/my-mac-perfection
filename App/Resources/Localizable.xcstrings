@@ -24,16 +24,6 @@
         }
       }
     },
-    "%@ · %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ · %2$@"
-          }
-        }
-      }
-    },
     "%@ · PID %d": {
       "localizations": {
         "ru": {
@@ -125,6 +115,7 @@
       }
     },
     "%@ · прошла": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -420,6 +411,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld KB/s"
+          }
+        }
+      }
+    },
+    "%lld встреч": {
+      "comment": "plural",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meeting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meetings"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld встречи"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld встреч"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld встреча"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld встречи"
+                }
+              }
+            }
           }
         }
       }
@@ -1156,6 +1200,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "25 min"
+          }
+        }
+      }
+    },
+    "3 дня": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 Days"
           }
         }
       }
@@ -4331,6 +4385,16 @@
         }
       }
     },
+    "Выполнено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as completed"
+          }
+        }
+      }
+    },
     "Вырез": {
       "localizations": {
         "en": {
@@ -5755,6 +5819,16 @@
         }
       }
     },
+    "Завтра": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow"
+          }
+        }
+      }
+    },
     "Загружается…": {
       "localizations": {
         "en": {
@@ -6513,6 +6587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Star"
+          }
+        }
+      }
+    },
+    "Звонок в %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call at %@"
           }
         }
       }
@@ -8401,6 +8485,16 @@
         }
       }
     },
+    "Месяц": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Month"
+          }
+        }
+      }
+    },
     "Мехико": {
       "localizations": {
         "en": {
@@ -9040,6 +9134,16 @@
         }
       }
     },
+    "Напоминания в календаре": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminders in calendar"
+          }
+        }
+      }
+    },
     "Напоминать за": {
       "localizations": {
         "en": {
@@ -9138,6 +9242,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Actual Size"
+          }
+        }
+      }
+    },
+    "Началась": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started"
           }
         }
       }
@@ -9622,6 +9736,16 @@
         }
       }
     },
+    "Неделя": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Week"
+          }
+        }
+      }
+    },
     "Неизвестно, чей это кеш": {
       "localizations": {
         "en": {
@@ -9708,6 +9832,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No access to Calendar"
+          }
+        }
+      }
+    },
+    "Нет доступа к Напоминаниям": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to Reminders"
           }
         }
       }
@@ -11182,6 +11316,16 @@
         }
       }
     },
+    "Отложить на 5 мин": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze 5 Min"
+          }
+        }
+      }
+    },
     "Отмена": {
       "localizations": {
         "en": {
@@ -12576,6 +12720,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Join"
+          }
+        }
+      }
+    },
+    "Подключиться снова": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join Again"
           }
         }
       }
@@ -14865,6 +15019,16 @@
         }
       }
     },
+    "Сейчас": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now"
+          }
+        }
+      }
+    },
     "Сейчас вырезано": {
       "localizations": {
         "en": {
@@ -15440,6 +15604,16 @@
         }
       }
     },
+    "Скрывать выполненные": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide completed"
+          }
+        }
+      }
+    },
     "Скрывать системный баннер": {
       "localizations": {
         "en": {
@@ -15938,6 +16112,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deselect All"
+          }
+        }
+      }
+    },
+    "Снять отметку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as not completed"
           }
         }
       }
@@ -18303,6 +18487,16 @@
         }
       }
     },
+    "Через %lld мин": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %lld min"
+          }
+        }
+      }
+    },
     "Чернильная капля за камерой": {
       "localizations": {
         "en": {
@@ -18929,6 +19123,7 @@
       }
     },
     "весь день": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -19129,6 +19324,7 @@
       }
     },
     "завтра": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -20053,6 +20249,7 @@
       }
     },
     "через %lld ч": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -20063,6 +20260,7 @@
       }
     },
     "через %lld ч %lld мин": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {

@@ -1,0 +1,21 @@
+{
+  "%lld встреч": {
+    "en": {"one": "%lld meeting", "other": "%lld meetings"},
+    "ru": {"one": "%lld встреча", "few": "%lld встречи", "many": "%lld встреч", "other": "%lld встречи"}
+  },
+  "3 дня": "3 Days",
+  "Неделя": "Week",
+  "Месяц": "Month",
+  "Завтра": "Tomorrow",
+  "Звонок в %@": "Call at %@",
+  "Подключиться снова": "Join Again",
+  "Выполнено": "Mark as completed",
+  "Снять отметку": "Mark as not completed",
+  "Сейчас": "Now",
+  "Началась": "Started",
+  "Через %lld мин": "In %lld min",
+  "Отложить на 5 мин": "Snooze 5 Min",
+  "Напоминания в календаре": "Reminders in calendar",
+  "Нет доступа к Напоминаниям": "No access to Reminders",
+  "Скрывать выполненные": "Hide completed"
+}

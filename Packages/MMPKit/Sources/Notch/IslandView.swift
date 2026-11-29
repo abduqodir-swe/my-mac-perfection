@@ -194,8 +194,8 @@ struct IslandContentView: View {
                     .padding(.top, model.bannerTop)
                     .id(model.revision)
                     .transition(.reveal)
-            case .event(let e):
-                EventReminderBanner(event: e, notchHeight: model.bannerTop)
+            case .event(let a):
+                MeetingAlertView(alert: a, model: model)
                     .id(model.revision)
                     .transition(.reveal)
             case .downloaded(let url):

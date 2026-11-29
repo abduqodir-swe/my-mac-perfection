@@ -17,10 +17,19 @@ final class AppWindow {
 
     var isVisible: Bool { window?.isVisible ?? false }
 
+    #if DEBUG
+    /// Отладка: высокое окно, чтобы снять страницу целиком.
+    func debugResize(height: CGFloat) {
+        guard let w = window else { return }
+        var f = w.frame; f.origin.y += f.height - height; f.size.height = height
+        w.setFrame(f, display: true)
+    }
+    #endif
+
     func show() {
         if window == nil {
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.title = title
             w.titlebarAppearsTransparent = true
@@ -32,9 +41,21 @@ final class AppWindow {
                 w.isOpaque = theme != .glass
                 w.backgroundColor = switch theme {
                 case .glass: .clear
-                case .basic: .windowBackgroundColor
+                case .basic, .system: .windowBackgroundColor
                 default: NSColor(Palette.window)
                 }
+                // Системный вид — обычное окно macOS с панелью инструментов и заголовком страницы.
+                let native = theme == .system
+                if native, w.toolbar == nil {
+                    let bar = NSToolbar(identifier: "settings")
+                    bar.displayMode = .iconOnly
+                    w.toolbar = bar
+                } else if !native {
+                    w.toolbar = nil
+                }
+                w.toolbarStyle = native ? .unified : .automatic
+                w.titleVisibility = native ? .visible : .hidden
+                w.titlebarAppearsTransparent = !native
             }
             w.setContentSize(size)
             w.center()

@@ -21,14 +21,14 @@ final class FinderMenuBridge {
     static func itemKey(_ id: String) -> String { d.key("menu.item.\(id)") }
     static let openInKey = d.key("menu.openIn")
     static let openWithKey = d.key("menu.openWith")
-    static let items: [(String, String, String)] = [
-        ("newFile", String(localized: "Новый файл"), String(localized: "Текст, Markdown, JSON, RTF, .gitignore, Word, Excel и свои шаблоны")),
-        ("copyPath", String(localized: "Копировать путь"), String(localized: "Полный, с ~, только имя, для Терминала")),
-        ("cut", String(localized: "Вырезать и вставить"), String(localized: "Вырезать файлы, потом «Вставить сюда» в другой папке")),
-        ("openIn", String(localized: "Открыть в терминале или редакторе"), String(localized: "Открыть папку в выбранных приложениях")),
-        ("openWith", String(localized: "Открыть в приложении"), String(localized: "Выделенные файлы — в приложении из своего списка")),
-        ("hidden", String(localized: "Скрытые файлы"), String(localized: "Показать скрытые файлы; спрятать или показать выделенное")),
-        ("folderIcon", String(localized: "Значок папки"), String(localized: "Цвет, эмодзи или своя картинка; сброс к обычному")),
+    static let items: [(String, String, String?)] = [
+        ("newFile", String(localized: "Новый файл"), nil),
+        ("copyPath", String(localized: "Копировать путь"), nil),
+        ("cut", String(localized: "Вырезать и вставить"), nil),
+        ("openIn", String(localized: "Открыть в терминале или редакторе"), nil),
+        ("openWith", String(localized: "Открыть в приложении"), String(localized: "Свой список приложений для файлов")),
+        ("hidden", String(localized: "Скрытые файлы"), String(localized: "Показать все или спрятать выделенные")),
+        ("folderIcon", String(localized: "Значок папки"), nil),
     ]
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
@@ -167,7 +167,7 @@ final class FinderMenuBridge {
         pushConfig()
         let n = urls.count
         let count = String(localized: "\(n) объектов", comment: "plural")
-        Toasts.shared.show(String(localized: "Вырезано \(n) объектов — «Вставить сюда» в нужной папке", comment: "plural"), symbol: "scissors",
+        Toasts.shared.show(String(localized: "Вырезано \(n) объектов", comment: "plural"), symbol: "scissors",
                            tint: ModuleColor.finder.color, wings: ToastWings(String(localized: "Вырезано"), count))
     }
 
@@ -419,27 +419,31 @@ enum FolderIcon {
 
 struct FinderMenuSection: View {
     let bridge: FinderMenuBridge
+    @AppStorage(FinderMenuBridge.enabledKey) private var menuOn = true
     @State private var on: [String: Bool] = Dictionary(uniqueKeysWithValues: FinderMenuBridge.items.map { ($0.0, FinderMenuBridge.itemOn($0.0)) })
     @State private var openIn = Set(FinderMenuBridge.openIn)
     @State private var openWith = FinderMenuBridge.openWith
     @State private var extensionOn: Bool?
 
     var body: some View {
-        let tint = ModuleColor.finder.color
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            Card {
-                Row(extensionOn == true ? String(localized: "Расширение Finder включено") : String(localized: "Включи расширение Finder"),
-                    subtitle: extensionOn == true ? String(localized: "Пункты уже в правом клике по файлам, папкам и пустому месту")
-                        : String(localized: "Один раз: Системные настройки → Основные → Объекты входа и расширения → «Расширения Finder» → My Mac Perfection")) {
-                    IconTile(extensionOn == true ? "checkmark.seal.fill" : "puzzlepiece.extension", color: extensionOn == true ? Palette.success : Palette.warning, size: 28)
+        SettingsSection(String(localized: "Правый клик в Finder")) {
+            FixToggleRow(accessibility: String(localized: "Правый клик в Finder"), isOn: $menuOn)
+                .onChange(of: menuOn) { _, on in on ? bridge.start() : bridge.stop() }
+            if menuOn {
+                Row(extensionOn == true ? String(localized: "Расширение Finder включено") : String(localized: "Расширение Finder выключено")) {
+                    StatusDot(extensionOn == true ? Palette.success : Palette.warning)
                 } trailing: {
-                    Button("Открыть настройки") {
-                        if let u = URL(string: "x-apple.systempreferences:com.apple.ExtensionsPreferences") { NSWorkspace.shared.open(u) }
+                    HStack(spacing: Spacing.s) {
+                        if extensionOn != true {
+                            InfoButton(String(localized: "В Системных настройках открой «Расширения Finder» и включи My Mac Perfection."))
+                        }
+                        Button("Открыть настройки") {
+                            if let u = URL(string: "x-apple.systempreferences:com.apple.ExtensionsPreferences") { NSWorkspace.shared.open(u) }
+                        }
+                        .buttonStyle(.secondary)
                     }
-                    .buttonStyle(.secondary)
                 }
-            }
-            Card {
+                .onAppear { checkExtension(); bridge.pushConfig() }
                 ForEach(FinderMenuBridge.items, id: \.0) { id, title, sub in
                     Row(title, subtitle: sub) { EmptyView() } trailing: {
                         Toggle("", isOn: Binding(get: { on[id] ?? true }, set: { v in
@@ -447,44 +451,11 @@ struct FinderMenuSection: View {
                             UserDefaults.standard.set(v, forKey: FinderMenuBridge.itemKey(id))
                             bridge.pushConfig()
                         }))
-                        .toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                        .toggleStyle(TintedToggleStyle()).labelsHidden()
                     }
                 }
-            }
-            if on["openIn"] ?? true {
-                Card {
-                    Row(String(localized: "«Открыть в…» показывает"), subtitle: String(localized: "Найденные терминалы и редакторы")) { EmptyView() } trailing: { EmptyView() }
-                    ForEach(OpenHereApp.installed) { a in
-                        Toggle(a.name, isOn: Binding(get: { openIn.contains(a.id) }, set: { v in
-                            if v { openIn.insert(a.id) } else { openIn.remove(a.id) }
-                            FinderMenuBridge.openIn = OpenHereApp.installed.map(\.id).filter(openIn.contains)
-                            bridge.pushConfig()
-                        }))
-                        .padding(.horizontal, Spacing.m)
-                    }
-                }
-            }
-            if on["openWith"] ?? true {
-                Card {
-                    Row(String(localized: "«Открыть в приложении»"), subtitle: String(localized: "Свой список приложений для выделенных файлов")) { EmptyView() } trailing: {
-                        Button("Добавить…") { addApp() }.buttonStyle(.secondary)
-                    }
-                    ForEach(openWith, id: \.self) { id in
-                        HStack {
-                            Text(EmojiSection.name(id)).font(Typo.body).foregroundStyle(Palette.textPrimary)
-                            Spacer()
-                            Button { openWith.removeAll { $0 == id }; FinderMenuBridge.openWith = openWith; bridge.pushConfig() } label: {
-                                Image(systemName: "minus.circle.fill").foregroundStyle(Palette.textSecondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, Spacing.m).padding(.vertical, 2)
-                    }
-                }
-            }
-            if on["newFile"] ?? true {
-                Card {
-                    Row(String(localized: "Свои шаблоны"), subtitle: String(localized: "Положи файл (например, презентацию PowerPoint) в папку — он появится в «Новом файле»")) {
+                if on["newFile"] ?? true {
+                    Row(String(localized: "Свои шаблоны"), subtitle: String(localized: "Файлы из папки появятся в «Новом файле»")) {
                         EmptyView()
                     } trailing: {
                         Button("Открыть папку") { NSWorkspace.shared.open(FinderMenuBridge.templatesFolder); bridge.pushConfig() }
@@ -493,7 +464,37 @@ struct FinderMenuSection: View {
                 }
             }
         }
-        .onAppear { checkExtension(); bridge.pushConfig() }
+        if menuOn, on["openIn"] ?? true {
+            SettingsSection(String(localized: "«Открыть в…»")) {
+                ForEach(OpenHereApp.installed) { a in
+                    Row(a.name) { EmptyView() } trailing: {
+                        Toggle("", isOn: Binding(get: { openIn.contains(a.id) }, set: { v in
+                            if v { openIn.insert(a.id) } else { openIn.remove(a.id) }
+                            FinderMenuBridge.openIn = OpenHereApp.installed.map(\.id).filter(openIn.contains)
+                            bridge.pushConfig()
+                        }))
+                        .toggleStyle(TintedToggleStyle()).labelsHidden()
+                        .accessibilityLabel(a.name)
+                    }
+                }
+            }
+        }
+        if menuOn, on["openWith"] ?? true {
+            SettingsSection(String(localized: "«Открыть в приложении»")) {
+                Row(String(localized: "Приложения в меню")) { EmptyView() } trailing: {
+                    Button("Добавить…") { addApp() }.buttonStyle(.secondary)
+                }
+                ForEach(openWith, id: \.self) { id in
+                    Row(EmojiSection.name(id)) { EmptyView() } trailing: {
+                        Button { openWith.removeAll { $0 == id }; FinderMenuBridge.openWith = openWith; bridge.pushConfig() } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(Palette.textSecondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Убрать")
+                    }
+                }
+            }
+        }
     }
 
     private func addApp() {

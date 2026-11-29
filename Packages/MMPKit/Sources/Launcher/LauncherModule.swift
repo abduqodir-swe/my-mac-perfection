@@ -14,7 +14,7 @@ extension KeyboardShortcuts.Name {
 public final class LauncherModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "launcher", name: String(localized: "Меню приложений"),
-        summary: String(localized: "Все приложения на весь экран — сведением пальцев, как раньше"),
+        summary: String(localized: "Все приложения на весь экран"),
         symbol: "square.grid.3x3.fill", color: .launcher, permissions: [.accessibility])
 
     static let gestureKey = ModuleDefaults(moduleID: "launcher").key("gesture")
@@ -50,7 +50,7 @@ public final class LauncherModule: Module {
         }
         Hotkeys.enable(hotkeys.map(\.name))
         if Self.gestureOn { pinch.start() }
-        guard !Self.gestureOn || pinch.running else { return .limited(String(localized: "Жест не работает — нужен «Универсальный доступ»")) }
+        guard !Self.gestureOn || pinch.running else { return .limited(String(localized: "Для жеста нужен «Универсальный доступ»")) }
         return .running
     }
 
@@ -168,37 +168,37 @@ struct LauncherSettings: View {
     @State private var hidden = 0
 
     var body: some View {
-        let tint = ModuleColor.launcher.color
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Меню приложений"))
-            Card {
-                Row(String(localized: "Вид")) { IconTile("square.grid.3x3", color: tint, size: 24) } trailing: {
+        Group {
+            SettingsSection(String(localized: "Меню")) {
+                Row(String(localized: "Вид")) { EmptyView() } trailing: {
                     Picker("", selection: $style) {
                         ForEach(MenuStyle.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: style) { _, s in model.setStyle(s) }
                 }
-                Row(String(localized: "Сведение 4–5 пальцев"), subtitle: String(localized: "Открывает это меню вместо системного окна приложений; разведение — закрывает")) {
-                    IconTile("hand.pinch", color: tint, size: 24)
-                } trailing: {
-                    Toggle("", isOn: $gestureOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                        .onChange(of: gestureOn) { _, on in gesture(on) }
-                }
-                Row(String(localized: "Сочетание клавиш")) { IconTile("keyboard", color: tint, size: 24) } trailing: {
-                    HotkeyField(.appMenu)
-                }
-                Row(String(localized: "Скрытые приложения"), subtitle: hidden > 0 ? String(localized: "Скрыто: \(hidden)") : String(localized: "Правый щелчок по значку — «Скрыть из меню»")) {
-                    IconTile("eye.slash", color: tint, size: 24)
+                Row(String(localized: "Скрытые приложения"), subtitle: hidden > 0 ? String(localized: "Скрыто: \(hidden)") : String(localized: "Скрыть: правый щелчок по значку")) {
+                    EmptyView()
                 } trailing: {
                     if hidden > 0 { Button("Вернуть все") { model.unhideAll(); hidden = 0 }.buttonStyle(.secondary) }
                 }
-                Row(String(localized: "Раскладка"), subtitle: String(localized: "Вернуть порядок по имени, утилиты — в папке «Другие»")) {
-                    IconTile("arrow.counterclockwise", color: tint, size: 24)
+                Row(String(localized: "Сбросить раскладку"), subtitle: String(localized: "По имени, утилиты в папке «Другие»")) {
+                    EmptyView()
                 } trailing: {
                     Button("Сбросить") { model.resetLayout() }.buttonStyle(.secondary)
                 }
-                Row(String(localized: "Открыть меню")) { IconTile("square.grid.3x3.fill", color: tint, size: 24) } trailing: {
+            }
+            SettingsSection(String(localized: "Открытие")) {
+                Row(String(localized: "Сведение 4–5 пальцев"), subtitle: String(localized: "Вместо системного окна приложений")) {
+                    EmptyView()
+                } trailing: {
+                    Toggle("", isOn: $gestureOn).toggleStyle(TintedToggleStyle()).labelsHidden()
+                        .onChange(of: gestureOn) { _, on in gesture(on) }
+                }
+                Row(String(localized: "Сочетание клавиш")) { EmptyView() } trailing: {
+                    HotkeyField(.appMenu)
+                }
+                Row(String(localized: "Открыть меню")) { EmptyView() } trailing: {
                     Button("Открыть") { open() }.buttonStyle(.secondary)
                 }
             }

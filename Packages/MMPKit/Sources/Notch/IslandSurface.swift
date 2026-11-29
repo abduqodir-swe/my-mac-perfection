@@ -18,17 +18,6 @@ enum IslandSurface: String, CaseIterable, Identifiable {
         }
     }
 
-    var about: String {
-        switch self {
-        case .black: String(localized: "Сливается с вырезом экрана")
-        case .glass: String(localized: "Прозрачное стекло с бликом — сквозь него видны обои")
-        case .frosted: String(localized: "Тёмное матовое стекло, обои еле видны")
-        case .gradient: String(localized: "Переход между двумя своими цветами")
-        case .radial: String(localized: "Свечение из центра острова к краям")
-        case .solid: String(localized: "Любой сплошной цвет")
-        }
-    }
-
     /// Нужны ли свои цвета.
     var usesColors: Bool { self == .gradient || self == .radial || self == .solid }
 

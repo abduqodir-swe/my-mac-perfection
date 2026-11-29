@@ -146,7 +146,7 @@ import Observation
         switch mode {
         case .off: return String(localized: "Выключено")
         case let .timed(until):
-            guard let until else { return String(localized: "Пока не выключите") }
+            guard let until else { return String(localized: "Пока не выключишь") }
             let f = DateFormatter()
             f.dateFormat = "HH:mm"
             return String(localized: "До \(f.string(from: until))")

@@ -155,7 +155,7 @@ struct OfferPanelView: View {
                     .onHover { model.hovering = $0 }
                     .scaleEffect(model.visible ? 1 : 0.92, anchor: .top)
                     .opacity(model.visible ? 1 : 0)
-                    .animation(Springs.panel, value: model.visible)
+                    .animation(model.visible ? Springs.panel : .easeOut(duration: 0.16), value: model.visible)
             }
             Spacer(minLength: 0)
         }

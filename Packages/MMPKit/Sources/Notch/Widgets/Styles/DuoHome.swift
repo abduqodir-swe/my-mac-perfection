@@ -211,7 +211,7 @@ private struct DuoDay: View {
                 if model.calendar?.access == .denied {
                     empty("calendar.badge.exclamationmark", String(localized: "Нет доступа к календарю"), String(localized: "Разреши в настройках «Острова»"))
                 } else if events.isEmpty {
-                    empty("calendar.badge.checkmark", String(localized: "Сегодня нет событий"), String(localized: "Наслаждайтесь свободным временем!"))
+                    empty("calendar.badge.checkmark", String(localized: "Сегодня нет событий"), String(localized: "Свободный день"))
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(events.prefix(3)) { e in row(e) }

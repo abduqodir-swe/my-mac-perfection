@@ -12,7 +12,7 @@ extension KeyboardShortcuts.Name {
 public final class InputModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "input", name: String(localized: "Ввод"),
-        summary: String(localized: "Стуки по корпусу и режим чистки клавиатуры и трекпада"),
+        summary: String(localized: "Стуки по корпусу, режим чистки"),
         symbol: "keyboard", color: .input, permissions: [.accessibility])
 
     let cleaning = CleaningMode()
@@ -46,7 +46,7 @@ public final class InputModule: Module {
     }
 
     public func settingsView() -> AnyView {
-        AnyView(VStack(alignment: .leading, spacing: Spacing.xl) {
+        AnyView(Group {
             KnockSettings(knocks: knocks)
             CleaningSettings(mode: cleaning)
         })

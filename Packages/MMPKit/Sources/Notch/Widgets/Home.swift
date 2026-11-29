@@ -33,7 +33,7 @@ enum HomeOpen: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .home: String(localized: "«Главную» с виджетами")
-        case .homeOrPlayer: String(localized: "«Главную», а при музыке — плеер")
+        case .homeOrPlayer: String(localized: "«Главную» или плеер при музыке")
         case .lastTab: String(localized: "Последнюю вкладку")
         }
     }

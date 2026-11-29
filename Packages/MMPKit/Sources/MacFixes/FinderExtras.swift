@@ -318,38 +318,35 @@ struct FinderExtrasSection: View {
     @State private var apps = OpenHereApp.installed
 
     var body: some View {
-        let tint = ModuleColor.finder.color
-        Card {
-            Row(String(localized: "Delete — в корзину"), subtitle: String(localized: "Одна клавиша Delete убирает выделенные файлы в корзину, как ⌘⌫. Вернуть — ⌘Z")) {
-                EmptyView()
-            } trailing: {
-                Toggle("", isOn: $delete).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-            }
-            Row(String(localized: "Новый файл в папке"), subtitle: String(localized: "Меню типов у курсора: текст, Markdown, RTF, JSON, HTML, скрипт… Файл сразу переименовывается")) {
-                EmptyView()
-            } trailing: {
-                HStack(spacing: Spacing.s) {
-                    Picker("", selection: $newCombo) {
-                        ForEach(FinderCombo.allCases) { Text($0.title("N")).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.menu).labelsHidden().fixedSize().disabled(!newFile)
-                    Toggle("", isOn: $newFile).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+        Row(String(localized: "Удаление клавишей Delete"), subtitle: String(localized: "В Корзину, как ⌘⌫")) {
+            EmptyView()
+        } trailing: {
+            Toggle("", isOn: $delete).toggleStyle(TintedToggleStyle()).labelsHidden()
+        }
+        Row(String(localized: "Новый файл в папке")) {
+            EmptyView()
+        } trailing: {
+            HStack(spacing: Spacing.s) {
+                Picker("", selection: $newCombo) {
+                    ForEach(FinderCombo.allCases) { Text($0.title("N")).tag($0.rawValue) }
                 }
+                .pickerStyle(.menu).labelsHidden().fixedSize().disabled(!newFile)
+                Toggle("", isOn: $newFile).toggleStyle(TintedToggleStyle()).labelsHidden()
             }
-            Row(String(localized: "Открыть здесь"), subtitle: String(localized: "Терминал или редактор в открытой папке Finder; выделена одна папка — в ней")) {
-                EmptyView()
-            } trailing: {
-                HStack(spacing: Spacing.s) {
-                    Picker("", selection: $openApp) {
-                        ForEach(apps) { Text($0.name).tag($0.id) }
-                    }
-                    .pickerStyle(.menu).labelsHidden().fixedSize().disabled(!openHere)
-                    Picker("", selection: $openCombo) {
-                        ForEach(FinderCombo.allCases) { Text($0.title("T")).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.menu).labelsHidden().fixedSize().disabled(!openHere)
-                    Toggle("", isOn: $openHere).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+        }
+        Row(String(localized: "Открыть здесь"), subtitle: String(localized: "Текущая папка в терминале или редакторе")) {
+            EmptyView()
+        } trailing: {
+            HStack(spacing: Spacing.s) {
+                Picker("", selection: $openApp) {
+                    ForEach(apps) { Text($0.name).tag($0.id) }
                 }
+                .pickerStyle(.menu).labelsHidden().fixedSize().disabled(!openHere)
+                Picker("", selection: $openCombo) {
+                    ForEach(FinderCombo.allCases) { Text($0.title("T")).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu).labelsHidden().fixedSize().disabled(!openHere)
+                Toggle("", isOn: $openHere).toggleStyle(TintedToggleStyle()).labelsHidden()
             }
         }
     }

@@ -11,13 +11,14 @@ struct ThemePicker: View {
     @AppStorage(AppTheme.key) private var raw = AppTheme.island.rawValue
 
     var body: some View {
-        HStack(alignment: .top, spacing: Spacing.m) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.m, alignment: .top), count: 3),
+                  spacing: Spacing.m) {
             ForEach(AppTheme.allCases) { theme in
                 let on = raw == theme.rawValue
                 Button { raw = theme.rawValue } label: {
                     VStack(spacing: 6) {
                         ThemeThumb(theme: theme)
-                            .frame(width: 84, height: 56)
+                            .frame(width: 76, height: 50)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
@@ -34,7 +35,6 @@ struct ThemePicker: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .frame(maxWidth: .infinity)
         .padding(.vertical, Spacing.m)
         .animation(.easeOut(duration: 0.15), value: raw)
     }
@@ -49,6 +49,13 @@ private struct ThemeThumb: View {
         case .island: mini(dark: true, basic: false)
         case .light: mini(dark: false, basic: false)
         case .basic: mini(dark: false, basic: true)
+        case .system:
+            // Настоящее окно macOS: полоса панели инструментов над содержимым.
+            VStack(spacing: 0) {
+                Color(hex: 0xE9E9EB).frame(height: 9)
+                    .overlay(alignment: .bottom) { Color.black.opacity(0.08).frame(height: 0.5) }
+                mini(dark: false, basic: true)
+            }
         case .auto:
             ZStack {
                 mini(dark: false, basic: false)
@@ -113,34 +120,19 @@ struct OverviewPage: View {
     @State private var autostart = Autostart.shared
     @AppStorage("app.motion") private var motion = MotionStyle.lively.rawValue
 
-    private var isDev: Bool { Bundle.main.bundleIdentifier?.hasSuffix(".dev") == true }
-    private var bundleID: String { Bundle.main.bundleIdentifier ?? "?" }
-    private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle(String(localized: "Обзор"), registry.summary)
-                .task {
-                    // Пока страница открыта, следим за автозапуском: его могли поменять в Системных настройках.
-                    while !Task.isCancelled {
-                        autostart.refresh()
-                        try? await Task.sleep(for: .seconds(2))
-                    }
-                }
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "Оформление"))
-                Card { ThemePicker() }
-            }
-            Card {
-                Row(String(localized: "Запускать при входе в систему"),
-                    subtitle: autostart.needsApproval ? String(localized: "Нужно подтвердить в Системных настройках → Объекты входа") : autostart.lastError) {
+        SettingsForm(String(localized: "Обзор"), subtitle: registry.summary) {
+            SettingsSection(String(localized: "Оформление")) { ThemePicker() }
+            SettingsSection {
+                Row(String(localized: "Открывать при входе в систему"),
+                    subtitle: autostart.needsApproval ? String(localized: "Подтверди в Системных настройках → Объекты входа") : autostart.lastError) {
                     EmptyView()
                 } trailing: {
                     if autostart.needsApproval {
                         Button("Открыть") { autostart.openLoginItemsSettings() }.buttonStyle(.secondary)
                     } else {
                         Toggle("", isOn: Binding(get: { autostart.isEnabled }, set: { autostart.set($0) }))
-                            .toggleStyle(TintedToggleStyle(tint: Palette.accent)).labelsHidden()
+                            .toggleStyle(TintedToggleStyle()).labelsHidden()
                     }
                 }
                 Row(String(localized: "Язык"), subtitle: String(localized: "Приложение перезапустится")) {
@@ -151,38 +143,30 @@ struct OverviewPage: View {
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
-                Row(String(localized: "Движение"), subtitle: String(localized: "Упругость острова и панелей")) {
+                Row(String(localized: "Анимации")) {
                     EmptyView()
                 } trailing: {
                     Picker("", selection: $motion) {
                         ForEach(MotionStyle.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                     }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 240)
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
-                Row(String(localized: "Знакомство"), subtitle: String(localized: "Остров покажет приветствие и разрешения ещё раз")) {
+                Row(String(localized: "Знакомство")) {
                     EmptyView()
                 } trailing: {
-                    Button("Показать") {
+                    Button("Показать снова") {
                         SettingsWindowController.shared.close()
                         OnboardingWindowController.shared.show()
                     }
                     .buttonStyle(.secondary)
                 }
             }
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "Эта копия"))
-                Card {
-                    Row(isDev ? String(localized: "Dev-сборка") : String(localized: "Стабильная сборка"),
-                        subtitle: String(localized: "\(bundleID) · версия \(version)")) {
-                        StatusDot(isDev ? Palette.warning : Palette.success)
-                    }
-                    Row(String(localized: "Расположение"), subtitle: Bundle.main.bundlePath) {
-                        EmptyView()
-                    } trailing: {
-                        Button("Показать") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
-                            .buttonStyle(.secondary)
-                    }
-                }
+        }
+        .task {
+            // Пока страница открыта, следим за автозапуском: его могли поменять в Системных настройках.
+            while !Task.isCancelled {
+                autostart.refresh()
+                try? await Task.sleep(for: .seconds(2))
             }
         }
     }
@@ -192,24 +176,15 @@ struct OverviewPage: View {
 
 struct PermissionsPage: View {
     let registry: ModuleRegistry
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle(String(localized: "Разрешения"), String(localized: "Проверяются на лету: если отозвать, зависящие модули перейдут в ограниченный режим"))
-            PermissionsCard(registry: registry)
-        }
-    }
-}
-
-/// Карточка разрешений. Главная кнопка одна — у первого невыданного разрешения.
-struct PermissionsCard: View {
-    let registry: ModuleRegistry
     @State private var center = PermissionCenter.shared
 
     var body: some View {
         let firstMissing = Permission.allCases.first { !center.isGranted($0) }
-        Card {
-            ForEach(Permission.allCases) { p in
-                PermissionRow(permission: p, registry: registry, primary: p == firstMissing)
+        SettingsForm(String(localized: "Разрешения")) {
+            SettingsSection {
+                ForEach(Permission.allCases) { p in
+                    PermissionRow(permission: p, primary: p == firstMissing)
+                }
             }
         }
     }
@@ -217,27 +192,20 @@ struct PermissionsCard: View {
 
 struct PermissionRow: View {
     let permission: Permission
-    let registry: ModuleRegistry
     let primary: Bool
     @State private var center = PermissionCenter.shared
 
     var body: some View {
-        let users = registry.modules.filter { $0.descriptor.permissions.contains(permission) }
         Row(permission.title, subtitle: permission.purpose) {
             EmptyView()
         } trailing: {
-            HStack(spacing: Spacing.s) {
-                HStack(spacing: 3) {
-                    ForEach(users, id: \.descriptor.id) { StatusDot($0.descriptor.color.color).help($0.descriptor.name) }
-                }
-                if center.isGranted(permission) {
-                    Label("Выдано", systemImage: "checkmark.circle.fill")
-                        .font(Typo.caption).foregroundStyle(Palette.success)
-                } else if primary {
-                    Button("Выдать") { center.request(permission) }.buttonStyle(.primary)
-                } else {
-                    Button("Выдать") { center.request(permission) }.buttonStyle(.secondary)
-                }
+            if center.isGranted(permission) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.success)
+                    .accessibilityLabel(String(localized: "Выдано"))
+            } else if primary {
+                Button("Выдать") { center.request(permission) }.buttonStyle(.primary)
+            } else {
+                Button("Выдать") { center.request(permission) }.buttonStyle(.secondary)
             }
         }
     }
@@ -249,29 +217,21 @@ struct HotkeysPage: View {
     var registry: ModuleRegistry { AppDelegate.shared.registry }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle(String(localized: "Хоткеи"), String(localized: "Глобальные сочетания. Нажми на поле и введи сочетание"))
-            Card {
+        SettingsForm(String(localized: "Хоткеи")) {
+            SettingsSection {
                 ForEach(Hotkeys.app) { h in
                     Row(h.title) { EmptyView() } trailing: { HotkeyField(h.name) }
                 }
             }
-            ForEach(registry.modules.filter { !$0.hotkeys.isEmpty }, id: \.descriptor.id) { m in
-                VStack(alignment: .leading, spacing: Spacing.xs) {
-                    SectionLabel(m.descriptor.name)
-                    Card {
-                        ForEach(m.hotkeys) { h in
-                            Row(h.title) { IconTile(m.descriptor.symbol, color: m.descriptor.color.color, size: 22) } trailing: {
-                                HotkeyField(h.name)
-                            }
-                        }
+            ForEach(registry.modules.filter { !$0.hotkeys.isEmpty && !$0.descriptor.id.hasPrefix("test.") }, id: \.descriptor.id) { m in
+                SettingsSection(m.descriptor.name) {
+                    ForEach(m.hotkeys) { h in
+                        Row(h.title) { EmptyView() } trailing: { HotkeyField(h.name) }
                     }
                 }
             }
-            Card {
-                Row(String(localized: "Аварийное отключение перехватов"), subtitle: String(localized: "Зашито в приложение, не меняется")) {
-                    EmptyView()
-                } trailing: { KeyHint(InputHub.panicTitle) }
+            SettingsSection(footer: String(localized: "Не меняется и не работает в полях паролей.")) {
+                Row(String(localized: "Отключить все перехваты")) { EmptyView() } trailing: { KeyHint(InputHub.panicTitle) }
             }
         }
     }
@@ -285,88 +245,92 @@ struct DiagnosticsPage: View {
     @State private var hub = InputHub.shared
     @State private var log: [Diagnostics.LogLine] = []
 
+    private var isDev: Bool { Bundle.main.bundleIdentifier?.hasSuffix(".dev") == true }
+    private var bundleID: String { Bundle.main.bundleIdentifier ?? "?" }
+    private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle(String(localized: "Диагностика"), launchGuard.safeMode ? (launchGuard.safeModeReason ?? String(localized: "Безопасный режим")) : nil)
-            modulesCard
-            inputCard
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "Последние ошибки и важные события, 60 минут"))
-                Card {
-                    if log.isEmpty {
-                        Row(String(localized: "Ничего не случилось")) { StatusDot(Palette.success) }
-                    } else {
-                        ForEach(log.suffix(8)) { l in
-                            Row(l.message, subtitle: "\(l.date.formatted(date: .omitted, time: .standard)) · \(l.category) · \(l.level)") {
-                                StatusDot(l.level == String(localized: "ошибка") ? Palette.danger : Palette.warning)
-                            }
+        SettingsForm(String(localized: "Диагностика"),
+                     subtitle: launchGuard.safeMode ? (launchGuard.safeModeReason ?? String(localized: "Безопасный режим")) : nil) {
+            modulesSection
+            inputSection
+            SettingsSection(String(localized: "События за час")) {
+                if log.isEmpty {
+                    Row(String(localized: "Ошибок не было")) { EmptyView() }
+                } else {
+                    ForEach(log.suffix(8)) { l in
+                        Row(l.message, subtitle: "\(l.date.formatted(date: .omitted, time: .standard)) · \(l.category)") {
+                            StatusDot(l.level == String(localized: "ошибка") ? Palette.danger : Palette.warning)
                         }
                     }
                 }
             }
-            HStack {
-                Button("Сохранить отчёт…") { saveReport() }.buttonStyle(.secondary)
-                Spacer()
-                if launchGuard.safeMode {
-                    Button("Выйти из безопасного режима") { LaunchGuard.relaunch() }.buttonStyle(.primary)
-                } else {
-                    Button("Безопасный режим") { LaunchGuard.relaunchInSafeMode() }.buttonStyle(.secondary)
+            SettingsSection(String(localized: "О приложении")) {
+                Row(isDev ? String(localized: "Dev-сборка \(version)") : String(localized: "Версия \(version)"), subtitle: bundleID) {
+                    EmptyView()
+                } trailing: {
+                    Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
+                        .buttonStyle(.secondary)
+                }
+                Row(String(localized: "Отчёт для разработчика")) {
+                    EmptyView()
+                } trailing: {
+                    Button("Сохранить…") { saveReport() }.buttonStyle(.secondary)
+                }
+                Row(String(localized: "Безопасный режим"), subtitle: launchGuard.safeMode ? nil : String(localized: "Запуск без модулей")) {
+                    EmptyView()
+                } trailing: {
+                    if launchGuard.safeMode {
+                        Button("Выйти") { LaunchGuard.relaunch() }.buttonStyle(.primary)
+                    } else {
+                        Button("Перезапустить") { LaunchGuard.relaunchInSafeMode() }.buttonStyle(.secondary)
+                    }
                 }
             }
         }
         .task {
             while !Task.isCancelled {
-                log = Diagnostics.recentLog(minutes: 60, errorsOnly: true)
+                log = Diagnostics.recentLog(minutes: 60, errorsOnly: true).filter { $0.category != "Debug" }
                 try? await Task.sleep(for: .seconds(3))
             }
         }
     }
 
-    private var modulesCard: some View {
+    private var modulesSection: some View {
         let enabled = registry.modules.filter { registry.isEnabled($0.descriptor.id) || registry.disabledByGuard[$0.descriptor.id] != nil }
         let running = enabled.filter { registry.status($0.descriptor.id) == .running }
         let other = enabled.filter { registry.status($0.descriptor.id) != .running }
         let runningNames = running.map(\.descriptor.name).joined(separator: ", ")
-        return VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Модули"))
-            Card {
-                if !running.isEmpty {
-                    // Работающие сворачиваются в одну строку.
-                    Row(String(localized: "Работают: \(runningNames)")) { StatusDot(Palette.success) }
-                }
-                ForEach(other, id: \.descriptor.id) { m in
-                    HStack(spacing: 0) {
-                        IconTile(m.descriptor.symbol, color: m.descriptor.color.color, size: 22).padding(.leading, Spacing.m)
-                        StatusRow(id: m.descriptor.id, status: registry.status(m.descriptor.id), registry: registry)
-                    }
-                }
-                if enabled.isEmpty { Row(String(localized: "Все модули выключены")) { StatusDot(Palette.textSecondary) } }
+        return SettingsSection(String(localized: "Модули")) {
+            if !running.isEmpty {
+                // Работающие сворачиваются в одну строку.
+                Row(String(localized: "Работают: \(runningNames)")) { StatusDot(Palette.success) }
             }
+            ForEach(other, id: \.descriptor.id) { m in
+                StatusRow(id: m.descriptor.id, status: registry.status(m.descriptor.id), registry: registry)
+            }
+            if enabled.isEmpty { Row(String(localized: "Все модули выключены")) { StatusDot(Palette.textSecondary) } }
         }
     }
 
-    private var inputCard: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Перехват ввода"))
-            Card {
-                Row(hubTitle, subtitle: hub.handlerOwners.isEmpty ? String(localized: "Обработчиков нет") : String(localized: "Обработчики: \(handlerNames)")) {
-                    StatusDot(hubColor)
-                } trailing: {
-                    if hub.state == .suspended {
-                        Button("Включить") {
-                            hub.resume()
-                            registry.retryProblems()
-                        }.buttonStyle(.primary)
-                    } else if hub.state == .noPermission {
-                        Button("Выдать разрешение") { PermissionCenter.shared.request(.accessibility) }.buttonStyle(.primary)
-                    }
+    private var inputSection: some View {
+        SettingsSection(String(localized: "Перехват ввода")) {
+            Row(hubTitle, subtitle: hub.handlerOwners.isEmpty ? nil : handlerNames) {
+                StatusDot(hubColor)
+            } trailing: {
+                if hub.state == .suspended {
+                    Button("Включить") {
+                        hub.resume()
+                        registry.retryProblems()
+                    }.buttonStyle(.primary)
+                } else if hub.state == .noPermission {
+                    Button("Выдать разрешение") { PermissionCenter.shared.request(.accessibility) }.buttonStyle(.primary)
                 }
-                Row(String(localized: "Перезапусков после тайм-аута"), subtitle: hub.lastRestart.map { String(localized: "Последний: \($0.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(AppLocale.current)))") }) {
+            }
+            if hub.restarts > 0 {
+                Row(String(localized: "Перезапуски после тайм-аута"), subtitle: hub.lastRestart.map { $0.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(AppLocale.current)) }) {
                     EmptyView()
                 } trailing: { Text("\(hub.restarts)").font(Typo.numeric).foregroundStyle(Palette.textPrimary) }
-                Row(String(localized: "Аварийная комбинация"), subtitle: String(localized: "Разом отключает все перехваты. Не работает в полях паролей (Secure Input)")) {
-                    EmptyView()
-                } trailing: { KeyHint(InputHub.panicTitle) }
             }
         }
     }
@@ -375,7 +339,7 @@ struct DiagnosticsPage: View {
 
     private var hubTitle: String {
         switch hub.state {
-        case .idle: String(localized: "Не нужен: ни один модуль не перехватывает ввод")
+        case .idle: String(localized: "Не используется")
         case .running: String(localized: "Работает")
         case .suspended: String(localized: "Отключён аварийной комбинацией")
         case .noPermission: String(localized: "Нет «Универсального доступа»")
@@ -413,29 +377,32 @@ struct TransferPage: View {
     @State private var transfer = SettingsTransfer.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            PageTitle(String(localized: "Перенос настроек"), String(localized: "Все настройки одним файлом — для нового Mac или на всякий случай"))
-            TransferCard()
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "Автобэкап"))
-                Card {
-                    Row(String(localized: "Папка"), subtitle: transfer.backupFolder?.path ?? String(localized: "Не выбрана — автобэкап выключен")) {
-                        EmptyView()
-                    } trailing: {
-                        Button(transfer.backupFolder == nil ? String(localized: "Выбрать…") : String(localized: "Сменить…")) { chooseFolder() }
-                            .buttonStyle(.secondary)
-                    }
-                    if transfer.backupFolder != nil {
-                        Row(String(localized: "Последний бэкап"),
-                            subtitle: transfer.lastError ?? transfer.lastBackup?.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(AppLocale.current)) ?? String(localized: "Ещё не было")) {
-                            StatusDot(transfer.lastError == nil ? Palette.success : Palette.danger)
-                        } trailing: {
-                            Button("Сохранить сейчас") { transfer.backupNow() }.buttonStyle(.secondary)
-                        }
+        SettingsForm(String(localized: "Перенос настроек")) {
+            SettingsSection(footer: String(localized: "Импорт заменяет текущие настройки.")) {
+                Row(String(localized: "Файл настроек")) {
+                    EmptyView()
+                } trailing: {
+                    HStack(spacing: Spacing.s) {
+                        Button("Импорт…") { Transfer.importFile() }.buttonStyle(.secondary)
+                        Button("Экспорт…") { Transfer.export() }.buttonStyle(.secondary)
                     }
                 }
-                Text("Файл обновляется через несколько секунд после любого изменения настроек.")
-                    .font(Typo.caption).foregroundStyle(Palette.textSecondary).padding(.leading, Spacing.xs)
+            }
+            SettingsSection(String(localized: "Автобэкап"), footer: String(localized: "Файл обновляется сам после каждого изменения.")) {
+                Row(String(localized: "Папка"), subtitle: transfer.backupFolder?.path ?? String(localized: "Не выбрана")) {
+                    EmptyView()
+                } trailing: {
+                    Button(transfer.backupFolder == nil ? String(localized: "Выбрать…") : String(localized: "Сменить…")) { chooseFolder() }
+                        .buttonStyle(.secondary)
+                }
+                if transfer.backupFolder != nil {
+                    Row(String(localized: "Последний бэкап"),
+                        subtitle: transfer.lastError ?? transfer.lastBackup?.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(AppLocale.current)) ?? String(localized: "Ещё не было")) {
+                        EmptyView()
+                    } trailing: {
+                        Button("Сохранить сейчас") { transfer.backupNow() }.buttonStyle(.secondary)
+                    }
+                }
             }
         }
     }
@@ -447,24 +414,6 @@ struct TransferPage: View {
         panel.canCreateDirectories = true
         panel.prompt = String(localized: "Выбрать")
         if panel.runModal() == .OK, let url = panel.url { transfer.backupFolder = url }
-    }
-}
-
-/// Экспорт и импорт — используется и в настройках, и на первом запуске.
-struct TransferCard: View {
-    var body: some View {
-        Card {
-            Row(String(localized: "Экспортировать настройки"), subtitle: String(localized: "Сохранить файл .json")) {
-                EmptyView()
-            } trailing: {
-                Button("Экспорт…") { Transfer.export() }.buttonStyle(.secondary)
-            }
-            Row(String(localized: "Импортировать настройки"), subtitle: String(localized: "Заменит текущие значения теми, что в файле")) {
-                EmptyView()
-            } trailing: {
-                Button("Импорт…") { Transfer.importFile() }.buttonStyle(.secondary)
-            }
-        }
     }
 }
 

@@ -336,14 +336,14 @@ enum CleanSection: Hashable {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
         if !running.isEmpty {
             guard quit else {
-                message = String(localized: "Сначала закройте \(app.name)")
+                message = String(localized: "Сначала закрой \(app.name)")
                 messageIsWarning = true
                 return
             }
             for r in running { r.terminate() }
             for _ in 0..<30 where running.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(200)) }
             if running.contains(where: { !$0.isTerminated }) {
-                message = String(localized: "\(app.name) не закрылось — ничего не удалено")
+                message = String(localized: "\(app.name) не закрылось, ничего не удалено")
                 messageIsWarning = true
                 return
             }
@@ -474,7 +474,7 @@ enum CleanSection: Hashable {
         undoable = journal.undoable
         cleaning = false
         message = outcome.failed.isEmpty ? String(localized: "Возвращено из Корзины: \(Bytes.text(outcome.freed))")
-            : String(localized: "Возвращено \(outcome.moved.count) из \(r.entries.count) — остальное уже не в Корзине")
+            : String(localized: "Возвращено \(outcome.moved.count) из \(r.entries.count), остального нет в Корзине")
         log("clean: отмена — вернули \(outcome.moved.count) из \(r.entries.count)")
         scan()
     }

@@ -211,7 +211,7 @@ struct KeepAwakeRow: View {
                 }
                 Button("Пока занят процессор или сеть") { awake.start(.busy) }
                 Divider()
-                Toggle("Экран тоже не гаснет", isOn: Binding(get: { awake.screen }, set: { awake.screen = $0 }))
+                Toggle("Не гасить экран", isOn: Binding(get: { awake.screen }, set: { awake.screen = $0 }))
                 if awake.active { Divider(); Button("Выключить") { awake.stop() } }
             } label: {
                 Image(systemName: "ellipsis.circle").font(.system(size: 15)).foregroundStyle(Palette.textSecondary)
@@ -370,9 +370,11 @@ struct PortsRow: View {
             HStack(spacing: 10) {
                 IconTile("network", color: ModuleColor.system.color, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Кто занял порт").font(Typo.body)
-                    Text(ports.list.isEmpty ? String(localized: "Список занятых портов") : String(localized: "Занято: \(ports.list.count)"))
-                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    Text("Занятые порты").font(Typo.body)
+                    if !ports.list.isEmpty {
+                        Text(String(localized: "\(ports.list.count) портов", comment: "plural"))
+                            .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    }
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
@@ -408,7 +410,7 @@ struct PortsList: View {
                 if ports.loading && ports.list.isEmpty { ProgressView().controlSize(.small) }
                 else if ports.shown.isEmpty { Text(ports.list.isEmpty ? String(localized: "Никто не слушает") : String(localized: "Не найдено")).font(Typo.caption).foregroundStyle(Palette.textSecondary) }
             }
-            Text("Видно ваши процессы; системные — только с правами администратора").font(.system(size: 10)).foregroundStyle(Palette.textSecondary)
+            Text("Показаны только твои процессы").font(.system(size: 10)).foregroundStyle(Palette.textSecondary)
         }
         .padding(Spacing.m)
     }

@@ -217,7 +217,7 @@ final class RulerSession {
         onLog("ruler: открыта, экранов \(entries.count)")
     }
 
-    private static let hint = String(localized: "Щелчок — оставить замер  ·  протяни — рамка  ·  ⇧ — от точки к точке  ·  ⌘C — копировать  ·  esc — выход")
+    private static let hint = String(localized: "Щелчок: замер  ·  протяни: рамка  ·  ⇧: от точки к точке  ·  ⌘C: копировать  ·  esc: выход")
 
     // MARK: Мышь
 

@@ -9,7 +9,7 @@ import os
 public final class NotchModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "notch", name: String(localized: "Остров"),
-        summary: String(localized: "Остров в челке: подтверждения, HUD, плеер, полка"),
+        summary: String(localized: "Подтверждения, HUD, плеер, полка"),
         symbol: "rectangle.topthird.inset.filled", color: .notch, permissions: [.accessibility])
 
     static let toastsKey = "module.notch.toasts"
@@ -463,145 +463,161 @@ struct NotchSettings: View {
     @AppStorage(IslandPrefs.miniDropKey) private var miniDrop = true
 
     var body: some View {
-        let tint = ModuleColor.notch.color
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            Card {
-                Row(String(localized: "Когда активно несколько процессов"), subtitle: (IslandMulti(rawValue: multi) ?? .bubbles).about) {
-                    IconTile("circle.grid.2x1", color: tint, size: 24)
-                } trailing: {
+        Group {
+            activitiesSection
+            MascotSection(onChange: { module.islandPrefsChanged() })
+            lookSection
+            styleSection
+            widgetsSection
+            openingSection
+            indicatorsSection
+            musicSection
+        }
+        Group {
+            notificationsSection
+            agentsSection
+            calendarSection
+            pomodoroSection
+        }
+    }
+
+    /// Несколько процессов сразу и порядок важности (перетаскиванием; первый активный — в острове).
+    private var activitiesSection: some View {
+        let mode = IslandMulti(rawValue: multi) ?? .bubbles
+        return SettingsSection(String(localized: "Процессы у челки"), footer: String(localized: "Перетаскивание задаёт порядок важности")) {
+            Row(String(localized: "Несколько сразу")) { EmptyView() } trailing: {
+                HStack(spacing: Spacing.s) {
+                    InfoButton(mode.about)
                     Picker("", selection: $multi) {
                         ForEach(IslandMulti.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: multi) { _, _ in module.islandPrefsChanged() }
                 }
-                // Порядок важности — перетаскиванием; первый активный — в острове.
-                List {
-                    ForEach(order) { a in
-                        HStack(spacing: 10) {
-                            Image(systemName: "line.3.horizontal").foregroundStyle(Palette.textSecondary)
-                            IconTile(a.symbol, color: tint, size: 22)
-                            Text(a.title).font(Typo.body)
-                            Spacer()
-                        }
-                        .padding(.vertical, 2)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+            }
+            List {
+                ForEach(order) { a in
+                    HStack(spacing: 10) {
+                        Text(a.title)
+                        Spacer()
+                        Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
                     }
-                    .onMove { from, to in
-                        order.move(fromOffsets: from, toOffset: to)
-                        IslandPrefs.order = order
-                        module.islandPrefsChanged()
-                    }
+                    .padding(.vertical, 2)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .scrollDisabled(true)
-                .frame(height: CGFloat(order.count) * 34 + 8)
-            }
-            MascotSection(onChange: { module.islandPrefsChanged() })
-            lookSection
-            styleSection
-            widgetsSection
-            Card {
-                toggleRow(String(localized: "Открывать при наведении"), String(localized: "Без клика и свайпа: подержи курсор на челке"),
-                          symbol: "cursorarrow.rays", isOn: $hoverOpen)
-                if hoverOpen {
-                    delayRow(String(localized: "Задержка открытия"), symbol: "timer", value: $openDelay, range: 0...2)
+                .onMove { from, to in
+                    order.move(fromOffsets: from, toOffset: to)
+                    IslandPrefs.order = order
+                    module.islandPrefsChanged()
                 }
-                delayRow(String(localized: "Задержка закрытия"), symbol: "arrow.down.right.and.arrow.up.left", value: $closeDelay, range: 0.1...2)
             }
-            .animation(Springs.control, value: hoverOpen)
-            Card {
-                toggleRow(String(localized: "Громкость и яркость"), String(localized: "Свой индикатор вместо системного. С ⌥ — полшага, с ⌥⇧ — четверть шага"),
-                          symbol: "speaker.wave.2", isOn: $keysOn)
-                toggleRow(String(localized: "Зарядка"), String(localized: "Подключение зарядки, полный заряд и низкий заряд (20% и 10%)"),
-                          symbol: "bolt", isOn: $powerOn)
-                toggleRow(String(localized: "Устройство звука"), String(localized: "Подключились наушники или колонка — название и громкость"),
-                          symbol: "headphones", isOn: $deviceOn)
-                toggleRow(String(localized: "Загрузки"), String(localized: "Прогресс скачивания у челки, по окончании — файл можно утащить или положить на полку"),
-                          symbol: "arrow.down.circle", isOn: $downloadsOn)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .frame(height: CGFloat(order.count) * 34 + 8)
+            .modifier(FreeRow())
+        }
+    }
+
+    private var openingSection: some View {
+        SettingsSection(String(localized: "Открытие")) {
+            toggleRow(String(localized: "Открывать при наведении"), isOn: $hoverOpen)
+            if hoverOpen {
+                delayRow(String(localized: "Задержка открытия"), value: $openDelay, range: 0...2)
             }
-            .onChange(of: downloadsOn) { _, on in module.setDownloads(on) }
-            Card {
-                toggleRow(String(localized: "Музыка в покое"), String(localized: "Пока играет музыка, у челки видны обложка и эквалайзер. Клик по острову открывает плеер"),
-                          symbol: "music.note", isOn: $liveOn)
+            delayRow(String(localized: "Задержка закрытия"), value: $closeDelay, range: 0.1...2)
+            Row(String(localized: "Открывать на")) { EmptyView() } trailing: {
+                Picker("", selection: $openTarget) {
+                    ForEach(HomeOpen.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
             }
-            .onChange(of: liveOn) { _, on in module.setLive(on) }
-            Card {
-                toggleRow(String(localized: "Живой эквалайзер"), String(localized: "Полоски пляшут под настоящий звук. macOS спросит разрешение «Запись системного звука»; звук никуда не сохраняется. Выключено — имитация"),
-                          symbol: "waveform", isOn: $liveEQ)
+        }
+        .animation(Springs.control, value: hoverOpen)
+    }
+
+    /// Индикаторы у челки и подтверждения других модулей.
+    private var indicatorsSection: some View {
+        SettingsSection(String(localized: "Индикаторы")) {
+            Row(String(localized: "Громкость и яркость")) { EmptyView() } trailing: {
+                HStack(spacing: Spacing.s) {
+                    InfoButton(String(localized: "Заменяет системный индикатор. С ⌥ шаг вдвое меньше, с ⌥⇧ вчетверо."))
+                    toggle($keysOn, String(localized: "Громкость и яркость"))
+                }
+            }
+            toggleRow(String(localized: "Зарядка"), isOn: $powerOn)
+            toggleRow(String(localized: "Устройство звука"), isOn: $deviceOn)
+            toggleRow(String(localized: "Загрузки"), isOn: $downloadsOn)
+                .onChange(of: downloadsOn) { _, on in module.setDownloads(on) }
+            toggleRow(String(localized: "Подтверждения действий"), isOn: $toastsOn)
+                .onChange(of: toastsOn) { _, on in module.setRoutesToasts(on) }
+            Row(String(localized: "Демонстрация")) { EmptyView() } trailing: {
+                Button("Показать") { module.demo() }.buttonStyle(.secondary)
+            }
+        }
+    }
+
+    private var musicSection: some View {
+        SettingsSection(String(localized: "Музыка")) {
+            toggleRow(String(localized: "Обложка и эквалайзер у челки"), isOn: $liveOn)
+                .onChange(of: liveOn) { _, on in module.setLive(on) }
+            Row(String(localized: "Эквалайзер по звуку")) { EmptyView() } trailing: {
+                HStack(spacing: Spacing.s) {
+                    InfoButton(String(localized: "Полоски следуют за настоящим звуком. macOS попросит разрешение «Запись системного звука», звук никуда не сохраняется."))
+                    toggle($liveEQ, String(localized: "Эквалайзер по звуку"))
+                }
             }
             .onChange(of: liveEQ) { _, _ in module.updateAudioTap() }
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "Уведомления"))
-                Card {
-                    toggleRow(String(localized: "Уведомления в острове"), String(localized: "Сообщения приложений появляются из челки. Читаются через «Универсальный доступ»"),
-                              symbol: "bell.badge", isOn: $notesOn)
-                    if notesOn {
-                        toggleRow(String(localized: "Убирать системный баннер"), String(localized: "Чтобы не было двойного уведомления справа сверху. Уведомление при этом закрывается"),
-                                  symbol: "rectangle.badge.xmark", isOn: $notesDismiss)
-                    }
-                }
-                .animation(Springs.control, value: notesOn)
+        }
+    }
+
+    private var notificationsSection: some View {
+        SettingsSection(String(localized: "Уведомления")) {
+            toggleRow(String(localized: "Уведомления в острове"), isOn: $notesOn)
                 .onChange(of: notesOn) { _, on in module.setNotifications(on) }
+            if notesOn {
+                toggleRow(String(localized: "Скрывать системный баннер"), subtitle: String(localized: "Уведомление при этом закрывается"), isOn: $notesDismiss)
             }
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "AI-агенты"))
-                Card {
-                    toggleRow(String(localized: "Показывать агентов"), String(localized: "Claude Code и Codex у челки: думает, ждёт ответа, готово"),
-                              symbol: "sparkles", isOn: $agentsOn)
-                    if agentsOn {
-                        ForEach(AgentHooks.Agent.allCases, id: \.rawValue) { agent in hookRow(agent) }
-                        toggleRow(String(localized: "Когда ждёт ответа"), String(localized: "Строка под вырезом со звуком: нужно разрешение или вопрос"),
-                                  symbol: "hand.raised", isOn: $agentWait)
-                        toggleRow(String(localized: "Когда закончил"), String(localized: "Короткая строка «закончил» с кнопкой «Открыть»"),
-                                  symbol: "checkmark.circle", isOn: $agentDone)
-                    }
-                }
-                .animation(Springs.control, value: agentsOn)
+        }
+        .animation(Springs.control, value: notesOn)
+    }
+
+    private var agentsSection: some View {
+        SettingsSection(String(localized: "AI-агенты")) {
+            toggleRow(String(localized: "Агенты у челки"), isOn: $agentsOn)
                 .onChange(of: agentsOn) { _, on in module.setAgents(on) }
-                if let hookError {
-                    Text(hookError).font(Typo.caption).foregroundStyle(Palette.danger)
-                }
+            if agentsOn {
+                ForEach(AgentHooks.Agent.allCases, id: \.rawValue) { agent in hookRow(agent) }
+                toggleRow(String(localized: "Сообщать, когда ждёт ответа"), isOn: $agentWait)
+                toggleRow(String(localized: "Сообщать, когда закончил"), isOn: $agentDone)
             }
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "Календарь"))
-                Card {
-                    toggleRow(String(localized: "Напоминать о встречах"), String(localized: "Строка под вырезом перед началом, со ссылкой на звонок, если она есть"),
-                              symbol: "calendar.badge.clock", isOn: $reminderOn)
-                    if reminderOn {
-                        stepperRow(String(localized: "Напоминать за"), symbol: "clock", value: $lead, range: 1...30) { String(localized: "\($0) мин") }
-                    }
-                }
-                .animation(Springs.control, value: reminderOn)
+            if let hookError {
+                Text(hookError).font(Typo.caption).foregroundStyle(Palette.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(FreeRow())
             }
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "Помодоро"))
-                Card {
-                    stepperRow(String(localized: "Фокус"), symbol: "brain.head.profile", value: $focus, range: 5...90) { String(localized: "\($0) мин") }
-                    stepperRow(String(localized: "Короткий перерыв"), symbol: "cup.and.saucer", value: $shortBreak, range: 1...30) { String(localized: "\($0) мин") }
-                    stepperRow(String(localized: "Длинный перерыв"), symbol: "figure.walk", value: $longBreak, range: 5...60) { String(localized: "\($0) мин") }
-                    stepperRow(String(localized: "Длинный перерыв после"), symbol: "repeat", value: $every, range: 2...8) { String(localized: "\($0) фокусов", comment: "plural") }
-                    toggleRow(String(localized: "Следующий этап начинается сам"), String(localized: "Без нажатия «Начать»: фокус → перерыв → фокус"),
-                              symbol: "forward.end", isOn: $autoNext)
-                }
+        }
+        .animation(Springs.control, value: agentsOn)
+    }
+
+    private var calendarSection: some View {
+        SettingsSection(String(localized: "Календарь")) {
+            toggleRow(String(localized: "Напоминать о встречах"), isOn: $reminderOn)
+            if reminderOn {
+                stepperRow(String(localized: "Напоминать за"), value: $lead, range: 1...30) { String(localized: "\($0) мин") }
             }
-            Card {
-                Row(String(localized: "Подтверждения в острове"),
-                    subtitle: String(localized: "«Скопировано», «Вырезано» и другие сообщения появляются из челки, а не тостом")) {
-                    IconTile("text.bubble", color: tint, size: 28)
-                } trailing: {
-                    Toggle("", isOn: $toastsOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                        .accessibilityLabel("Подтверждения в острове")
-                }
-            }
-            .onChange(of: toastsOn) { _, on in module.setRoutesToasts(on) }
-            HStack {
-                Button("Показать остров") { module.demo() }.buttonStyle(.secondary)
-                Text("На внешнем мониторе подтверждения остаются тостом.")
-                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-            }
+        }
+        .animation(Springs.control, value: reminderOn)
+    }
+
+    private var pomodoroSection: some View {
+        SettingsSection(String(localized: "Помодоро")) {
+            stepperRow(String(localized: "Фокус"), value: $focus, range: 5...90) { String(localized: "\($0) мин") }
+            stepperRow(String(localized: "Короткий перерыв"), value: $shortBreak, range: 1...30) { String(localized: "\($0) мин") }
+            stepperRow(String(localized: "Длинный перерыв"), value: $longBreak, range: 5...60) { String(localized: "\($0) мин") }
+            stepperRow(String(localized: "Длинный перерыв после"), value: $every, range: 2...8) { String(localized: "\($0) фокусов", comment: "plural") }
+            toggleRow(String(localized: "Начинать следующий этап сам"), isOn: $autoNext)
         }
     }
 
@@ -609,9 +625,8 @@ struct NotchSettings: View {
         let _ = hooksTick
         let installed = AgentHooks.isInstalled(agent)
         let available = AgentHooks.isAvailable(agent)
-        return Row(agent.title, subtitle: !available ? String(localized: "Не установлен")
-                   : installed ? String(localized: "Подключено") : (agent == .codex ? String(localized: "Codex один раз попросит доверять новым хукам") : String(localized: "Хуки дописываются к существующим"))) {
-            IconTile(agent.symbol, color: agent.tint, size: 28)
+        return Row(agent.title, subtitle: !available ? String(localized: "Не установлен") : installed ? String(localized: "Подключено") : nil) {
+            EmptyView()
         } trailing: {
             if available {
                 let action = {
@@ -623,20 +638,22 @@ struct NotchSettings: View {
                     }
                     hooksTick += 1
                 }
-                if installed {
-                    Button("Отключить", action: action).buttonStyle(.secondary)
-                } else {
-                    Button("Подключить", action: action).buttonStyle(.primary)
+                HStack(spacing: Spacing.s) {
+                    if installed {
+                        Button("Отключить", action: action).buttonStyle(.secondary)
+                    } else {
+                        if agent == .codex {
+                            InfoButton(String(localized: "Codex один раз попросит доверять новым хукам."))
+                        }
+                        Button("Подключить", action: action).buttonStyle(.primary)
+                    }
                 }
             }
         }
     }
 
-    private func stepperRow(_ title: String, symbol: String, value: Binding<Int>, range: ClosedRange<Int>, label: @escaping (Int) -> String) -> some View {
-        let tint = ModuleColor.notch.color
-        return Row(title) {
-            IconTile(symbol, color: tint, size: 28)
-        } trailing: {
+    private func stepperRow(_ title: String, value: Binding<Int>, range: ClosedRange<Int>, label: @escaping (Int) -> String) -> some View {
+        Row(title) { EmptyView() } trailing: {
             HStack(spacing: Spacing.s) {
                 Text(label(value.wrappedValue)).font(Typo.numeric).foregroundStyle(Palette.textSecondary)
                 Stepper("", value: value, in: range).labelsHidden()
@@ -651,13 +668,10 @@ struct NotchSettings: View {
         return String(localized: "\(number) с")
     }
 
-    private func delayRow(_ title: String, symbol: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
-        let tint = ModuleColor.notch.color
-        return Row(title) {
-            IconTile(symbol, color: tint, size: 28)
-        } trailing: {
+    private func delayRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        Row(title) { EmptyView() } trailing: {
             HStack(spacing: Spacing.m) {
-                Slider(value: value, in: range, step: 0.1).tint(tint).frame(width: 180)
+                Slider(value: value, in: range, step: 0.1).frame(width: 180)
                 Text(Self.seconds(value.wrappedValue))
                     .font(Typo.numeric).foregroundStyle(Palette.textSecondary)
                     .frame(width: 44, alignment: .trailing)
@@ -667,52 +681,40 @@ struct NotchSettings: View {
 
     /// Вид острова: заливка, свои цвета, цвет шкал громкости и яркости.
     private var lookSection: some View {
-        let tint = ModuleColor.notch.color
         let current = IslandSurface(rawValue: surface) ?? .black
-        return VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Вид острова"))
-            Card {
-                Row(String(localized: "Заливка"), subtitle: current.about) {
-                    IconTile("paintbrush", color: tint, size: 28)
-                } trailing: {
-                    Picker("", selection: $surface) {
-                        ForEach(IslandSurface.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.menu).labelsHidden().fixedSize()
+        return SettingsSection(String(localized: "Вид острова")) {
+            Row(String(localized: "Заливка")) { EmptyView() } trailing: {
+                Picker("", selection: $surface) {
+                    ForEach(IslandSurface.allCases) { Text($0.title).tag($0.rawValue) }
                 }
-                if current.usesColors {
-                    Row(current == .solid ? String(localized: "Цвет") : String(localized: "Цвета"), subtitle: current == .radial ? String(localized: "Край и свечение в центре") : nil) {
-                        IconTile("paintpalette", color: tint, size: 28)
-                    } trailing: {
-                        HStack(spacing: Spacing.s) {
-                            ColorPicker("", selection: hexBinding($colorA), supportsOpacity: false).labelsHidden()
-                            if current != .solid {
-                                ColorPicker("", selection: hexBinding($colorB), supportsOpacity: false).labelsHidden()
-                            }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
+                .onChange(of: surface) { _, _ in module.islandPrefsChanged() }
+            }
+            if current.usesColors {
+                Row(current == .solid ? String(localized: "Цвет") : String(localized: "Цвета"), subtitle: current == .radial ? String(localized: "Край и центр") : nil) {
+                    EmptyView()
+                } trailing: {
+                    HStack(spacing: Spacing.s) {
+                        ColorPicker("", selection: hexBinding($colorA), supportsOpacity: false).labelsHidden()
+                        if current != .solid {
+                            ColorPicker("", selection: hexBinding($colorB), supportsOpacity: false).labelsHidden()
                         }
                     }
-                }
-                if current != .black {
-                    Row(String(localized: "И у настоящего выреза"), subtitle: String(localized: "На MacBook с челкой остров перестанет сливаться с чёрной вырезкой камеры")) {
-                        IconTile("rectangle.topthird.inset.filled", color: tint, size: 28)
-                    } trailing: {
-                        Toggle("", isOn: $surfaceOnNotch).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                    }
-                }
-                Row(String(localized: "Цвет шкал"), subtitle: String(localized: "Громкость, яркость и другие шкалы в крыльях острова")) {
-                    IconTile("slider.horizontal.below.rectangle", color: tint, size: 28)
-                } trailing: {
-                    Picker("", selection: $hudColor) {
-                        ForEach(HUDColorMode.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    .onChange(of: colorA) { _, _ in module.islandPrefsChanged() }
+                    .onChange(of: colorB) { _, _ in module.islandPrefsChanged() }
                 }
             }
+            if current != .black {
+                toggleRow(String(localized: "Заливка на экране с челкой"), isOn: $surfaceOnNotch)
+                    .onChange(of: surfaceOnNotch) { _, _ in module.islandPrefsChanged() }
+            }
+            Row(String(localized: "Цвет шкал громкости и яркости")) { EmptyView() } trailing: {
+                Picker("", selection: $hudColor) {
+                    ForEach(HUDColorMode.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
+            }
         }
-        .onChange(of: surface) { _, _ in module.islandPrefsChanged() }
-        .onChange(of: colorA) { _, _ in module.islandPrefsChanged() }
-        .onChange(of: colorB) { _, _ in module.islandPrefsChanged() }
-        .onChange(of: surfaceOnNotch) { _, _ in module.islandPrefsChanged() }
     }
 
     /// Цвет ⇄ число 0xRRGGBB в настройках.
@@ -725,163 +727,143 @@ struct NotchSettings: View {
 
     /// Экраны без челки: вырез, парящий или всплывающий остров; как появляется; где стоит.
     private var styleSection: some View {
-        let tint = ModuleColor.notch.color
         let styles = [styleBuiltIn, styleExternal]
-        return VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Экраны без челки"))
-            Card {
-                stylePicker(String(localized: "MacBook без челки"), String(localized: "Встроенный экран без выреза камеры"), symbol: "laptopcomputer", selection: $styleBuiltIn)
-                stylePicker(String(localized: "Внешние мониторы"), String(localized: "Вырез — всегда в менюбаре; парящий — чуть ниже края; всплывающий — только по событию и наведению на верх экрана"),
-                            symbol: "display", selection: $styleExternal)
-                if styles.contains(IslandStyle.popup.rawValue) {
-                    Row(String(localized: "Как появляется"), subtitle: String(localized: "Для всплывающего острова")) {
-                        IconTile("drop", color: tint, size: 28)
-                    } trailing: {
-                        Picker("", selection: $arrival) {
-                            ForEach(IslandArrival.allCases) { Text($0.title).tag($0.rawValue) }
-                        }
-                        .pickerStyle(.menu).labelsHidden().fixedSize()
-                    }
-                }
-                if styles.contains(IslandStyle.popup.rawValue) {
-                    toggleRow(String(localized: "Мини-капля в покое"), String(localized: "Пока играет музыка, идёт таймер или работает агент, под менюбаром висит маленькая капсула"),
-                              symbol: "capsule", isOn: $miniDrop)
-                        .onChange(of: miniDrop) { _, _ in module.islandPrefsChanged() }
-                }
-                if styles.contains(where: { $0 != IslandStyle.notch.rawValue }) {
-                    Row(String(localized: "Где"), subtitle: String(localized: "Для парящего и всплывающего острова")) {
-                        IconTile("arrow.left.and.right", color: tint, size: 28)
-                    } trailing: {
-                        Picker("", selection: $placement) {
-                            ForEach(IslandPlacement.allCases) { Text($0.title).tag($0.rawValue) }
-                        }
-                        .pickerStyle(.menu).labelsHidden().fixedSize()
-                        .onChange(of: placement) { _, _ in module.islandStyleChanged() }
-                    }
-                }
-            }
-            .animation(Springs.control, value: styles)
-        }
-    }
-
-    private func stylePicker(_ title: String, _ subtitle: String, symbol: String, selection: Binding<String>) -> some View {
-        Row(title, subtitle: subtitle) {
-            IconTile(symbol, color: ModuleColor.notch.color, size: 28)
-        } trailing: {
-            Picker("", selection: selection) {
-                ForEach(IslandStyle.allCases) { Text($0.title).tag($0.rawValue) }
-            }
-            .pickerStyle(.menu).labelsHidden().fixedSize()
-            .onChange(of: selection.wrappedValue) { _, _ in module.islandStyleChanged() }
-        }
-    }
-
-    /// Виджеты «Главной»: что открывается, раскладка, город погоды, часы, валюты.
-    private var widgetsSection: some View {
-        let tint = ModuleColor.notch.color
-        return VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Виджеты"))
-            Card {
-                Row(String(localized: "Остров открывается на"), subtitle: String(localized: "Наведением (если включено ниже) и щелчком")) {
-                    IconTile("square.grid.2x2", color: tint, size: 28)
-                } trailing: {
-                    Picker("", selection: $openTarget) {
-                        ForEach(HomeOpen.allCases) { Text($0.title).tag($0.rawValue) }
+        return SettingsSection(String(localized: "Экраны без челки")) {
+            stylePicker(String(localized: "MacBook без челки"), selection: $styleBuiltIn)
+            stylePicker(String(localized: "Внешние мониторы"), selection: $styleExternal,
+                        info: String(localized: "Вырез и парящий остров видны всегда. Всплывающий появляется при событии или наведении на верх экрана."))
+            if styles.contains(IslandStyle.popup.rawValue) {
+                Row(String(localized: "Как появляется")) { EmptyView() } trailing: {
+                    Picker("", selection: $arrival) {
+                        ForEach(IslandArrival.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
-                Row(String(localized: "Вид «Главной»"), subtitle: String(localized: "Набор и порядок виджетов настраиваются прямо в острове — долгим нажатием")) {
-                    IconTile("rectangle.3.group", color: tint, size: 28)
-                } trailing: {
+            }
+            if styles.contains(IslandStyle.popup.rawValue) {
+                toggleRow(String(localized: "Мини-капля в покое"), subtitle: String(localized: "Капсула под строкой меню, пока идёт процесс"), isOn: $miniDrop)
+                    .onChange(of: miniDrop) { _, _ in module.islandPrefsChanged() }
+            }
+            if styles.contains(where: { $0 != IslandStyle.notch.rawValue }) {
+                Row(String(localized: "Положение")) { EmptyView() } trailing: {
+                    Picker("", selection: $placement) {
+                        ForEach(IslandPlacement.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    .onChange(of: placement) { _, _ in module.islandStyleChanged() }
+                }
+            }
+        }
+        .animation(Springs.control, value: styles)
+    }
+
+    private func stylePicker(_ title: String, selection: Binding<String>, info: String? = nil) -> some View {
+        Row(title) { EmptyView() } trailing: {
+            HStack(spacing: Spacing.s) {
+                if let info { InfoButton(info) }
+                Picker("", selection: selection) {
+                    ForEach(IslandStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
+                .onChange(of: selection.wrappedValue) { _, _ in module.islandStyleChanged() }
+            }
+        }
+    }
+
+    /// Виджеты «Главной»: раскладка, город погоды, часы, валюты.
+    @ViewBuilder private var widgetsSection: some View {
+        SettingsSection(String(localized: "Главная")) {
+            Row(String(localized: "Вид «Главной»")) { EmptyView() } trailing: {
+                HStack(spacing: Spacing.s) {
+                    InfoButton(String(localized: "Набор и порядок виджетов меняются в самом острове: нажми и подержи виджет."))
                     Picker("", selection: $homeStyle) {
                         ForEach(HomeStyle.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: homeStyle) { _, _ in module.islandPrefsChanged() }
                 }
-                if homeStyle == HomeStyle.duo.rawValue {
-                    Row(String(localized: "Справа от плеера"), subtitle: String(localized: "Календарь — дата и встречи дня; остальные — карточкой виджета")) {
-                        IconTile("rectangle.righthalf.inset.filled", color: tint, size: 28)
-                    } trailing: {
-                        Picker("", selection: $duoSide) {
-                            ForEach(WidgetEntry.all.filter { $0.id != BuiltinWidget.player.rawValue }) { e in
-                                Label(e.title, systemImage: e.symbol).tag(e.id)
-                            }
+            }
+            if homeStyle == HomeStyle.duo.rawValue {
+                Row(String(localized: "Справа от плеера")) { EmptyView() } trailing: {
+                    Picker("", selection: $duoSide) {
+                        ForEach(WidgetEntry.all.filter { $0.id != BuiltinWidget.player.rawValue }) { e in
+                            Label(e.title, systemImage: e.symbol).tag(e.id)
                         }
-                        .pickerStyle(.menu).labelsHidden().fixedSize()
-                        .onChange(of: duoSide) { _, _ in module.islandPrefsChanged() }
-                    }
-                }
-                Row(String(localized: "Шапка открытого острова"), subtitle: headerStyle == IslandHeaderStyle.icons.rawValue
-                    ? String(localized: "Слева значки вкладок, справа быстрые кнопки модулей, настройки и заряд") : String(localized: "Вкладки с подписями по обе стороны выреза")) {
-                    IconTile("menubar.rectangle", color: tint, size: 28)
-                } trailing: {
-                    Picker("", selection: $headerStyle) {
-                        ForEach(IslandHeaderStyle.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
-                    .onChange(of: headerStyle) { _, _ in module.islandPrefsChanged() }
+                    .onChange(of: duoSide) { _, _ in module.islandPrefsChanged() }
                 }
-                Row(String(localized: "Скорость появления"), subtitle: String(localized: "Как быстро виджеты вылетают, когда остров открывается")) {
-                    IconTile("hare", color: tint, size: 28)
-                } trailing: {
-                    HStack(spacing: Spacing.s) {
-                        Text("Быстро").font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                        Slider(value: $homeAnim, in: 0...1).tint(tint).frame(width: 150)
-                        Text("Медленно").font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                    }
-                }
-                if homeStyle == HomeStyle.cards.rawValue {
-                Row(String(localized: "Раскладка"), subtitle: String(localized: "Набор, порядок и размер — прямо в острове: подержи виджет или нажми ползунки справа внизу")) {
-                    IconTile("rectangle.split.3x1", color: tint, size: 28)
-                } trailing: {
+            }
+            if homeStyle == HomeStyle.cards.rawValue {
+                Row(String(localized: "Раскладка")) { EmptyView() } trailing: {
                     Picker("", selection: $layout) {
                         ForEach(HomeLayout.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: layout) { _, _ in module.islandPrefsChanged() }
                 }
+            }
+            Row(String(localized: "Шапка острова")) { EmptyView() } trailing: {
+                Picker("", selection: $headerStyle) {
+                    ForEach(IslandHeaderStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
+                .onChange(of: headerStyle) { _, _ in module.islandPrefsChanged() }
+            }
+            Row(String(localized: "Скорость появления виджетов")) { EmptyView() } trailing: {
+                HStack(spacing: Spacing.s) {
+                    Text("Быстро").font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    Slider(value: $homeAnim, in: 0...1).frame(width: 150)
+                    Text("Медленно").font(Typo.caption).foregroundStyle(Palette.textSecondary)
                 }
             }
-            Card {
-                Row(String(localized: "Город для погоды"), subtitle: placeName.isEmpty ? String(localized: "По часовому поясу этого Mac") : placeName) {
-                    IconTile("cloud.sun", color: tint, size: 28)
-                } trailing: { EmptyView() }
-                WeatherCityPicker(service: module.hub?.weather) { placeName = $0.name }
-                    .padding(.horizontal, Spacing.m).padding(.bottom, Spacing.m)
+        }
+        SettingsSection(String(localized: "Погода")) {
+            Row(String(localized: "Город"), subtitle: placeName.isEmpty ? String(localized: "По часовому поясу Mac") : placeName) {
+                EmptyView()
+            } trailing: { EmptyView() }
+            WeatherCityPicker(service: module.hub?.weather) { placeName = $0.name }
+                .modifier(FreeRow())
+                .onAppear { placeName = module.hub?.weather.place?.name ?? "" }
+        }
+        SettingsSection(String(localized: "Часы мира")) {
+            ClocksSettings().modifier(FreeRow())
+        }
+        SettingsSection(String(localized: "Курсы валют")) {
+            let regionCurrency = Locale.current.currency?.identifier ?? "USD"
+            Row(String(localized: "Основная валюта")) { EmptyView() } trailing: {
+                TextField(regionCurrency, text: $ratesBase).textFieldStyle(.roundedBorder).frame(width: 70)
+                    .onSubmit { module.hub?.rates.refreshIfStale(force: true) }
             }
-            .onAppear { placeName = module.hub?.weather.place?.name ?? "" }
-            Card {
-                Row(String(localized: "Часы мира"), subtitle: String(localized: "Первый город — в узком виджете, до трёх — в широком")) {
-                    IconTile("globe", color: tint, size: 28)
-                } trailing: { EmptyView() }
-                ClocksSettings().padding(.horizontal, Spacing.m).padding(.bottom, Spacing.m)
-            }
-            Card {
-                let regionCurrency = Locale.current.currency?.identifier ?? "USD"
-                Row(String(localized: "Своя валюта"), subtitle: String(localized: "В ней показываются курсы. Пусто — валюта региона Mac (\(regionCurrency))")) {
-                    IconTile("dollarsign.circle", color: tint, size: 28)
-                } trailing: {
-                    TextField("UZS", text: $ratesBase).textFieldStyle(.roundedBorder).frame(width: 70)
-                        .onSubmit { module.hub?.rates.refreshIfStale(force: true) }
-                }
-                Row(String(localized: "Курсы каких валют"), subtitle: String(localized: "Коды через запятую: USD, EUR, CNY. Первая — в узком виджете")) {
-                    IconTile("list.bullet", color: tint, size: 28)
-                } trailing: {
-                    TextField("USD, EUR", text: $ratesList).textFieldStyle(.roundedBorder).frame(width: 150)
-                        .onSubmit { module.hub?.rates.refreshIfStale(force: true) }
-                }
+            Row(String(localized: "Показывать курсы")) { EmptyView() } trailing: {
+                TextField("USD, EUR", text: $ratesList).textFieldStyle(.roundedBorder).frame(width: 150)
+                    .onSubmit { module.hub?.rates.refreshIfStale(force: true) }
             }
         }
     }
 
-    private func toggleRow(_ title: String, _ subtitle: String, symbol: String, isOn: Binding<Bool>) -> some View {
-        let tint = ModuleColor.notch.color
-        return Row(title, subtitle: subtitle) {
-            IconTile(symbol, color: tint, size: 28)
-        } trailing: {
-            Toggle("", isOn: isOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                .accessibilityLabel(title)
+    private func toggle(_ isOn: Binding<Bool>, _ label: String) -> some View {
+        Toggle("", isOn: isOn).toggleStyle(TintedToggleStyle()).labelsHidden()
+            .accessibilityLabel(label)
+    }
+
+    private func toggleRow(_ title: String, subtitle: String? = nil, isOn: Binding<Bool>) -> some View {
+        Row(title, subtitle: subtitle) { EmptyView() } trailing: {
+            toggle(isOn, title)
+        }
+    }
+}
+
+/// Строка формы со своим содержимым (список, поиск города): в своих темах — отступы как у Row,
+/// в «Системном» отступы даёт форма.
+struct FreeRow: ViewModifier {
+    @Environment(\.themeStyle) private var style
+
+    func body(content: Content) -> some View {
+        if style == .native {
+            content
+        } else {
+            content.padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
         }
     }
 }

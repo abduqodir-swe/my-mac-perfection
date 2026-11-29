@@ -41,11 +41,11 @@ nonisolated enum Rules {
         Dev(path: ".yarn/berry/cache", title: String(localized: "Yarn Berry: кеш пакетов"),
             reason: String(localized: "Yarn скачает пакеты заново при установке"), safety: .safe, bundleID: nil, contents: true),
         Dev(path: ".pnpm-store", title: String(localized: "pnpm: хранилище пакетов"),
-            reason: String(localized: "Проекты продолжат работать; файлы общие с ними — освободится меньше"), safety: .review, bundleID: nil, contents: true),
+            reason: String(localized: "Файлы общие с проектами, освободится меньше"), safety: .review, bundleID: nil, contents: true),
         Dev(path: "Library/Caches/Yarn", title: String(localized: "Yarn: кеш пакетов"),
             reason: String(localized: "Yarn скачает пакеты заново при установке"), safety: .safe, bundleID: nil, contents: false),
         Dev(path: "Library/pnpm/store", title: String(localized: "pnpm: хранилище пакетов"),
-            reason: String(localized: "Проекты продолжат работать; файлы общие с ними — освободится меньше"), safety: .review, bundleID: nil, contents: true),
+            reason: String(localized: "Файлы общие с проектами, освободится меньше"), safety: .review, bundleID: nil, contents: true),
         Dev(path: ".bun/install/cache", title: String(localized: "Bun: кеш пакетов"),
             reason: String(localized: "Bun скачает пакеты заново при установке"), safety: .safe, bundleID: nil, contents: true),
         Dev(path: "Library/Caches/Homebrew", title: String(localized: "Homebrew: скачанные пакеты"),
@@ -145,10 +145,10 @@ nonisolated enum Rules {
                 return CleanItem(category: .caches, title: g.title, reason: why, safety: .review, urls: g.urls, bundleID: id)
             }
             guard let id = g.bundleID, appURL(id) != nil else {
-                return CleanItem(category: .caches, title: g.title, reason: String(localized: "Чей это кеш, не определить — проверь"), safety: .review,
+                return CleanItem(category: .caches, title: g.title, reason: String(localized: "Неизвестно, чей это кеш"), safety: .review,
                                  urls: g.urls, bundleID: g.bundleID)
             }
-            return CleanItem(category: .caches, title: g.title, reason: String(localized: "Кеш приложения — оно создаст его заново"), safety: .safe,
+            return CleanItem(category: .caches, title: g.title, reason: String(localized: "Приложение создаст его заново"), safety: .safe,
                              urls: g.urls, bundleID: id)
         }
     }

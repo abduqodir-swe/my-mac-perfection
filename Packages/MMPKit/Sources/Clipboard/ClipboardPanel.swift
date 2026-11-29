@@ -133,7 +133,7 @@ final class ClipboardPanelController {
             if e.keyCode == 36 || e.keyCode == 76 {
                 store.clear(includingPinned: pending == .all)
                 model.confirmClear = nil
-                Toasts.shared.show(pending == .all ? String(localized: "История очищена полностью") : String(localized: "История очищена, закреплённое осталось"),
+                Toasts.shared.show(pending == .all ? String(localized: "История очищена") : String(localized: "Очищено, кроме закреплённого"),
                                    symbol: "trash", tint: ModuleColor.clipboard.color)
             } else if e.keyCode == 53 { model.confirmClear = nil }
             return true
@@ -342,7 +342,7 @@ struct ClipboardPanelView: View {
     private var empty: some View {
         VStack(spacing: Spacing.s) {
             Image(systemName: model.query.isEmpty ? "doc.on.clipboard" : "magnifyingglass").font(.system(size: 26)).foregroundStyle(Palette.textSecondary)
-            Text(model.query.isEmpty ? String(localized: "История пуста — скопируй что-нибудь") : String(localized: "Ничего не найдено"))
+            Text(model.query.isEmpty ? String(localized: "История пуста") : String(localized: "Ничего не найдено"))
                 .font(Typo.body).foregroundStyle(Palette.textSecondary)
         }
         .frame(maxWidth: .infinity).padding(.top, 120)
@@ -351,7 +351,7 @@ struct ClipboardPanelView: View {
     private func confirm(_ scope: ClipPanelModel.ClearScope) -> some View {
         HStack(spacing: Spacing.s) {
             Image(systemName: "trash").foregroundStyle(Palette.danger)
-            Text(scope == .all ? String(localized: "Очистить всю историю, вместе с закреплённым?") : String(localized: "Очистить историю? Закреплённое останется"))
+            Text(scope == .all ? String(localized: "Очистить всю историю и закреплённое?") : String(localized: "Очистить историю, кроме закреплённого?"))
                 .font(Typo.caption).foregroundStyle(Palette.textPrimary)
             Spacer()
             KeyHint(String(localized: "↩ да")); KeyHint(String(localized: "Esc нет"))

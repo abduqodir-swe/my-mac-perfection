@@ -27,8 +27,8 @@ nonisolated enum SparkleInstaller {
         case noKey, badSignature, download(String), unpack(String), notFound, codeSign(String), move(String)
         var description: String {
             switch self {
-            case .noKey: String(localized: "У приложения нет ключа подписи обновлений — обновите его само")
-            case .badSignature: String(localized: "Подпись обновления не сошлась — файл не от разработчика")
+            case .noKey: String(localized: "Нет ключа подписи, обнови в самом приложении")
+            case .badSignature: String(localized: "Подпись не сошлась, файл не от разработчика")
             case let .download(s): String(localized: "Не скачалось: \(s)")
             case let .unpack(s): String(localized: "Не распаковалось: \(s)")
             case .notFound: String(localized: "В обновлении нет этого приложения")

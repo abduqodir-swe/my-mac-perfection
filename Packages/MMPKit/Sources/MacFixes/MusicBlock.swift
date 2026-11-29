@@ -57,16 +57,6 @@ final class MusicBlock {
         app.forceTerminate()
         blockedCount += 1
         log.info("«Музыка» запущена медиа-клавишей — закрыта")
-        Toasts.shared.show(String(localized: "«Музыка» не открылась: её запустила клавиша Play"), symbol: "music.note", tint: ModuleColor.finder.color)
-    }
-}
-
-struct MusicBlockSection: View {
-    var body: some View {
-        Card {
-            Row(String(localized: "Как работает"), subtitle: String(localized: "Когда ничего не играет, macOS открывает «Музыку» по клавише Play. Модуль сразу её закрывает. Если открыть «Музыку» самому, она работает как обычно.")) {
-                Image(systemName: "playpause.fill").foregroundStyle(Palette.textSecondary).frame(width: 22)
-            }
-        }
+        Toasts.shared.show(String(localized: "«Музыка» не открылась"), symbol: "music.note", tint: ModuleColor.finder.color)
     }
 }

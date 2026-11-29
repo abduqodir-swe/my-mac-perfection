@@ -38,19 +38,19 @@ enum IslandMulti: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .bubbles: String(localized: "Главный в острове, остальные пузырями")
+        case .bubbles: String(localized: "Главный и пузыри")
         case .primary: String(localized: "Только главный")
-        case .choose: String(localized: "Выбрать в списке на острове")
+        case .choose: String(localized: "Выбор из списка")
         case .rotate: String(localized: "По очереди")
         }
     }
 
     var about: String {
         switch self {
-        case .bubbles: String(localized: "Рядом с островом — пузыри остальных, щелчок по пузырю делает его главным")
-        case .primary: String(localized: "В острове только самый важный, остальные ждут своей очереди")
-        case .choose: String(localized: "В острове только главный. Щелчок по острову (или наведение, если остров открывается наведением) — вниз выпадает список процессов, выбираешь главный; щелчок по полоске сверху — открыть остров")
-        case .rotate: String(localized: "Процессы сменяют друг друга каждые 4 секунды")
+        case .bubbles: String(localized: "Остальные процессы видны пузырями рядом с островом. Щелчок по пузырю делает его главным.")
+        case .primary: String(localized: "В острове только самый важный процесс, остальные ждут очереди.")
+        case .choose: String(localized: "Щелчок по острову открывает список процессов, выбери главный. Сам остров открывается щелчком по полоске сверху.")
+        case .rotate: String(localized: "Процессы сменяют друг друга каждые 4 секунды.")
         }
     }
 }

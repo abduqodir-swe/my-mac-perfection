@@ -140,81 +140,89 @@ final class SaverPreviewWindow {
 struct SaverSettings: View {
     @State private var config = SaverConfig.loadInApp()
     @State private var state = SaverInstaller.state
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
-        let tint = ModuleColor.system.color
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Заставка")).padding(.top, Spacing.m)
-            VStack(spacing: Spacing.m) {
-                SaverStage(config: config, still: true)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.panelBorder, lineWidth: 1))
-                    .frame(maxWidth: 520)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
-                    ForEach(SaverStyle.allCases) { s in
-                        let on = config.style == s
-                        Button { config.style = s } label: {
-                            Text(s.title).font(.system(size: 12, weight: on ? .semibold : .medium))
-                                .foregroundStyle(on ? Color.black : Palette.textPrimary)
-                                .frame(maxWidth: .infinity).frame(height: 28)
-                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? tint : Palette.fillStrong))
-                        }
-                        .buttonStyle(.plain)
-                        .help(s.about)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
-                Text(config.style.about).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+        Group {
+            SettingsSection(String(localized: "Заставка")) {
+                preview
+                    .onChange(of: config) { _, c in c.save() }
+                    .onAppear { state = SaverInstaller.state }
+                installRow
             }
-            .padding(Spacing.m)
-            .frame(maxWidth: .infinity)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-            Card {
-                Row(String(localized: "24-часовой формат")) { IconTile("clock", color: tint, size: 24) } trailing: {
-                    Toggle("", isOn: $config.hour24).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+            SettingsSection(String(localized: "Время и цвет")) {
+                Row(String(localized: "24-часовой формат")) { EmptyView() } trailing: {
+                    Toggle("", isOn: $config.hour24).toggleStyle(TintedToggleStyle()).labelsHidden()
                 }
-                Row(String(localized: "Секунды")) { IconTile("timer", color: tint, size: 24) } trailing: {
-                    Toggle("", isOn: $config.seconds).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                Row(String(localized: "Секунды")) { EmptyView() } trailing: {
+                    Toggle("", isOn: $config.seconds).toggleStyle(TintedToggleStyle()).labelsHidden()
                 }
                 if !config.style.isClock {
-                    Row(String(localized: "Часы поверх"), subtitle: String(localized: "Маленькое время в правом нижнем углу")) {
-                        IconTile("clock.badge", color: tint, size: 24)
-                    } trailing: {
-                        Toggle("", isOn: $config.overlayClock).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                    Row(String(localized: "Часы поверх"), subtitle: String(localized: "В правом нижнем углу")) { EmptyView() } trailing: {
+                        Toggle("", isOn: $config.overlayClock).toggleStyle(TintedToggleStyle()).labelsHidden()
                     }
                 }
-                Row(String(localized: "Дата")) { IconTile("calendar", color: tint, size: 24) } trailing: {
-                    Toggle("", isOn: $config.date).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                Row(String(localized: "Дата")) { EmptyView() } trailing: {
+                    Toggle("", isOn: $config.date).toggleStyle(TintedToggleStyle()).labelsHidden()
                 }
-                Row(String(localized: "Цвет")) { IconTile("paintpalette", color: tint, size: 24) } trailing: {
+                Row(String(localized: "Цвет")) { EmptyView() } trailing: {
                     Picker("", selection: $config.accent) {
                         ForEach(SaverAccent.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
             }
-            Card {
-                Row(state == .current ? String(localized: "Заставка установлена") : state == .outdated ? String(localized: "Есть новая версия заставки") : String(localized: "Заставка не установлена"),
-                    subtitle: state == .current ? String(localized: "Выбери «My Mac Perfection» в Системных настройках → Заставка — стиль меняется здесь")
-                        : String(localized: "Поставим её в систему; потом выбери «My Mac Perfection» в Системных настройках → Заставка")) {
-                    StatusDot(state == .current ? Palette.success : Palette.warning)
-                } trailing: {
-                    HStack(spacing: Spacing.s) {
-                        if state != .current {
-                            Button(state == .missing ? String(localized: "Установить") : String(localized: "Обновить")) {
-                                if SaverInstaller.install() { state = SaverInstaller.state; SaverInstaller.openSystemSettings() }
-                            }
-                            .buttonStyle(.primary)
-                        } else {
-                            Button("Настройки заставки") { SaverInstaller.openSystemSettings() }.buttonStyle(.secondary)
-                        }
-                        Button("Во весь экран") { SaverPreviewWindow.shared.show(config) }.buttonStyle(.secondary)
+        }
+    }
+
+    /// Живое превью и выбор стиля одной строкой секции.
+    private var preview: some View {
+        VStack(spacing: Spacing.m) {
+            SaverStage(config: config, still: true)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.panelBorder, lineWidth: 1))
+                .frame(maxWidth: 520)
+            // Выбранный стиль — акцентом: свой в наших темах, системный в «Базовой» и «Системной».
+            let accent = style.systemControls ? Color.accentColor : Palette.accent
+            let onAccent = style.systemControls ? Color.white : Palette.onAccent
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
+                ForEach(SaverStyle.allCases) { s in
+                    let on = config.style == s
+                    Button { config.style = s } label: {
+                        Text(s.title).font(.system(size: 12, weight: on ? .semibold : .medium))
+                            .foregroundStyle(on ? onAccent : Palette.textPrimary)
+                            .frame(maxWidth: .infinity).frame(height: 28)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? accent : Palette.fillStrong))
                     }
+                    .buttonStyle(.plain)
+                    .help(s.about)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
+            Text(config.style.about).font(Typo.caption).foregroundStyle(Palette.textSecondary)
         }
-        .onChange(of: config) { _, c in c.save() }
-        .onAppear { state = SaverInstaller.state }
+        .padding(style == .native ? EdgeInsets(top: Spacing.s, leading: 0, bottom: Spacing.s, trailing: 0)
+                                  : EdgeInsets(top: Spacing.m, leading: Spacing.m, bottom: Spacing.m, trailing: Spacing.m))
+        .frame(maxWidth: .infinity)
+    }
+
+    private var installRow: some View {
+        Row(state == .current ? String(localized: "Заставка установлена") : state == .outdated ? String(localized: "Есть новая версия заставки") : String(localized: "Заставка не установлена"),
+            subtitle: state == .current ? String(localized: "Выбери её в Системных настройках") : nil) {
+            StatusDot(state == .current ? Palette.success : Palette.warning)
+        } trailing: {
+            HStack(spacing: Spacing.s) {
+                if state != .current {
+                    Button(state == .missing ? String(localized: "Установить") : String(localized: "Обновить")) {
+                        if SaverInstaller.install() { state = SaverInstaller.state; SaverInstaller.openSystemSettings() }
+                    }
+                    .buttonStyle(.primary)
+                } else {
+                    Button("Настройки заставки") { SaverInstaller.openSystemSettings() }.buttonStyle(.secondary)
+                }
+                Button("Во весь экран") { SaverPreviewWindow.shared.show(config) }.buttonStyle(.secondary)
+            }
+        }
     }
 }

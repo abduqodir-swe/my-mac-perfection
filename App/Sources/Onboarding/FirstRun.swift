@@ -528,13 +528,13 @@ struct FinaleScene: View {
             Text("Всё готово").font(.system(size: 22, weight: .bold)).foregroundStyle(Palette.textPrimary)
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 10) {
-                tip(keys: String(localized: "Клик по челке"), String(localized: "плеер и полка"))
+                tip(keys: String(localized: "Нажми на вырез"), String(localized: "плеер и полка"))
                 tip(keys: "⇧⌘C", String(localized: "история буфера"))
-                tip(keys: InputHub.panicTitle, String(localized: "снять все перехваты разом"))
+                tip(keys: InputHub.panicTitle, String(localized: "отключить все перехваты"))
             }
             .padding(.top, 18)
             HStack {
-                Button("Перенести настройки с другого Mac") { Transfer.importFile() }
+                Button("Импортировать настройки…") { Transfer.importFile() }
                     .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.accent)
                 Spacer()
                 Button("Поехали") { model.close() }

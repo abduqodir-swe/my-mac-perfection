@@ -17,7 +17,7 @@ extension KeyboardShortcuts.Name {
 public final class CaptureModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "capture", name: String(localized: "Снимки"),
-        summary: String(localized: "Снимки экрана, области и окна, текст и QR с экрана, закрепление поверх окон, линейка"),
+        summary: String(localized: "Снимки, текст и QR, закрепы, линейка"),
         symbol: "camera.viewfinder", color: .capture, permissions: [.screenRecording])
 
     static let styleKey = ModuleDefaults(moduleID: "capture").key("selection")
@@ -193,7 +193,7 @@ public final class CaptureModule: Module {
     func captureArea(text: Bool = false) {
         // Во время снимка с прокруткой его Esc и Return не должны достаться новому выделению.
         guard scroll == nil else {
-            Toasts.shared.show(String(localized: "Сначала закончите снимок с прокруткой"), symbol: "arrow.up.and.down.text.horizontal", tint: Palette.warning)
+            Toasts.shared.show(String(localized: "Закончи снимок с прокруткой"), symbol: "arrow.up.and.down.text.horizontal", tint: Palette.warning)
             return
         }
         guard permitted(), session == nil, let hub else { return }
@@ -222,7 +222,7 @@ public final class CaptureModule: Module {
                 }
                 self.deliver(Shot(image: img, rect: rect, screen: screen, scale: screen.backingScaleFactor))
                 if s?.hitLimit == true {
-                    Toasts.shared.show(String(localized: "Достигнут предел высоты — снимок обрезан"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: screen)
+                    Toasts.shared.show(String(localized: "Снимок обрезан по высоте"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: screen)
                 }
             }
             s.onBroken = { text in
@@ -478,7 +478,7 @@ public final class CaptureModule: Module {
 // MARK: - Настройки
 
 /// Системные сочетания снимков (⌘⇧3, ⌘⇧4): включены — перехватят наши. Та же проверка, что у полей сочетаний,
-/// чтобы плашка и пометки у полей не расходились.
+/// чтобы предупреждение и пометки у полей не расходились.
 enum SystemScreenshotKeys {
     static var enabled: Bool {
         [KeyboardShortcuts.Shortcut(.three, modifiers: [.command, .shift]), .init(.four, modifiers: [.command, .shift])]
@@ -498,76 +498,79 @@ struct CaptureSettings: View {
     @State private var systemOn = SystemScreenshotKeys.enabled
 
     var body: some View {
-        let tint = ModuleColor.capture.color
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            if systemOn { SystemKeysGuide() }
-            if InputHub.shared.state != .running {
-                // Без перехвата клавиш esc и пробел при выделении не работают, автопрокрутка — тоже.
-                HStack(alignment: .top, spacing: Spacing.s) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
-                    Text("Перехват клавиш не работает: при выделении отмена — только правым щелчком, автопрокрутка недоступна. Нужен «Универсальный доступ».")
-                        .font(Typo.caption).foregroundStyle(Palette.textPrimary).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(Spacing.m)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.warning.opacity(0.12)))
-            }
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "Сочетания"))
-                Card {
-                    Row(String(localized: "Снимок экрана")) { IconTile("display", color: tint, size: 24) } trailing: { HotkeyField(.captureFull, refresh: systemOn) }
-                    Row(String(localized: "Область или окно"), subtitle: String(localized: "Пробел — режим окна, щелчок без протяжки — окно под курсором, esc или правый щелчок — отмена")) {
-                        IconTile("viewfinder", color: tint, size: 24)
-                    } trailing: { HotkeyField(.captureArea, refresh: systemOn) }
-                    Row(String(localized: "Текст и QR с экрана"), subtitle: String(localized: "Распознанное сразу в буфере")) {
-                        IconTile("text.viewfinder", color: tint, size: 24)
-                    } trailing: { HotkeyField(.captureText, refresh: systemOn) }
-                    Row(String(localized: "Снимок с прокруткой"), subtitle: String(localized: "Выдели область и прокручивай сам или включи автопрокрутку. Return — готово, esc — отмена")) {
-                        IconTile("arrow.up.and.down.text.horizontal", color: tint, size: 24)
-                    } trailing: { HotkeyField(.captureScroll, refresh: systemOn) }
-                    Row(String(localized: "Линейка"), subtitle: String(localized: "Линии от курсора до краёв. Щелчок — оставить замер, протяжка — рамка по содержимому (с ⌥ — как протянул), с ⇧ — от точки к точке, ⌘C — копировать")) {
-                        IconTile("ruler", color: tint, size: 24)
-                    } trailing: { HotkeyField(.captureRuler, refresh: systemOn) }
-                }
-            }
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionLabel(String(localized: "Снимок"))
-                Card {
-                    Row(String(localized: "Выделение"), subtitle: style == SelectionStyle.frozen.rawValue
-                        ? String(localized: "Экран замирает: видео и меню не убегут, у курсора лупа")
-                        : String(localized: "Экран живой, кадр — в миг отпускания")) {
-                        IconTile("snowflake", color: tint, size: 24)
-                    } trailing: {
-                        Picker("", selection: $style) {
-                            ForEach(SelectionStyle.allCases) { Text($0.title).tag($0.rawValue) }
+        // Без перехвата клавиш esc и пробел при выделении не работают, автопрокрутка — тоже.
+        let inputDown = InputHub.shared.state != .running
+        Group {
+            if systemOn || inputDown {
+                SettingsSection {
+                    if systemOn {
+                        Row(String(localized: "⌘⇧3 и ⌘⇧4 сейчас забирает macOS")) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
+                        } trailing: {
+                            HStack(spacing: Spacing.s) {
+                                InfoButton(String(localized: "Открой Клавиатура → Сочетания клавиш → Снимки экрана и сними галочки у ⌘⇧3 и ⌘⇧4."))
+                                Button("Открыть") { SystemScreenshotKeys.openSettings() }.buttonStyle(.secondary).fixedSize()
+                            }
                         }
-                        .pickerStyle(.menu).labelsHidden().fixedSize()
                     }
-                    Row(String(localized: "Карточка снимка"), subtitle: lifetime == 0 ? String(localized: "Висит в углу, пока не закроешь крестиком или не перетащишь")
-                        : String(localized: "Закрывается сама, пока курсор не на ней")) {
-                        IconTile("rectangle.on.rectangle", color: tint, size: 24)
-                    } trailing: {
-                        Picker("", selection: $lifetime) {
-                            ForEach(ThumbnailCenter.lifetimeChoices, id: \.seconds) { Text($0.title).tag($0.seconds) }
+                    if inputDown {
+                        Row(String(localized: "Перехват клавиш не работает"), subtitle: String(localized: "Нужен «Универсальный доступ»")) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
+                        } trailing: {
+                            InfoButton(String(localized: "При выделении отмена только правым щелчком, автопрокрутка недоступна."))
                         }
-                        .pickerStyle(.menu).labelsHidden().fixedSize()
-                    }
-                    Row(String(localized: "Звук затвора")) { IconTile("speaker.wave.2", color: tint, size: 24) } trailing: {
-                        Toggle("", isOn: $sound).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                            .accessibilityLabel("Звук затвора")
-                    }
-                    Row(String(localized: "Папка для сохранения"), subtitle: CaptureFiles.folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) {
-                        IconTile("folder", color: tint, size: 24)
-                    } trailing: {
-                        Button("Выбрать…") { choose() }.buttonStyle(.secondary)
                     }
                 }
             }
-        }
-        .task {
-            while !Task.isCancelled {
-                withAnimation { systemOn = SystemScreenshotKeys.enabled }
-                try? await Task.sleep(for: .seconds(2))
+            SettingsSection(String(localized: "Сочетания")) {
+                Row(String(localized: "Снимок экрана")) { EmptyView() } trailing: { HotkeyField(.captureFull, refresh: systemOn) }
+                    .task {
+                        while !Task.isCancelled {
+                            withAnimation { systemOn = SystemScreenshotKeys.enabled }
+                            try? await Task.sleep(for: .seconds(2))
+                        }
+                    }
+                Row(String(localized: "Область или окно")) { EmptyView() } trailing: {
+                    HStack(alignment: .top, spacing: Spacing.s) {
+                        InfoButton(String(localized: "Пробел переключает на окна, щелчок без протяжки снимает окно под курсором. Отмена: esc или правый щелчок."))
+                            .padding(.top, 4)
+                        HotkeyField(.captureArea, refresh: systemOn)
+                    }
+                }
+                Row(String(localized: "Текст и QR с экрана"), subtitle: String(localized: "Распознанное сразу в буфере")) { EmptyView() } trailing: {
+                    HotkeyField(.captureText, refresh: systemOn)
+                }
+                Row(String(localized: "Снимок с прокруткой")) { EmptyView() } trailing: { HotkeyField(.captureScroll, refresh: systemOn) }
+                Row(String(localized: "Линейка")) { EmptyView() } trailing: {
+                    HStack(alignment: .top, spacing: Spacing.s) {
+                        InfoButton(String(localized: "Щелчок оставляет замер, протяжка рисует рамку по содержимому, с ⌥ ровно как протянул. С ⇧ замер от точки к точке, ⌘C копирует."))
+                            .padding(.top, 4)
+                        HotkeyField(.captureRuler, refresh: systemOn)
+                    }
+                }
+            }
+            SettingsSection(String(localized: "Снимок")) {
+                Row(String(localized: "Выделение"), subtitle: style == SelectionStyle.frozen.rawValue
+                    ? String(localized: "Видео и меню не убегут, у курсора лупа")
+                    : String(localized: "Кадр в момент отпускания")) { EmptyView() } trailing: {
+                    Picker("", selection: $style) {
+                        ForEach(SelectionStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
+                Row(String(localized: "Карточка снимка"), subtitle: String(localized: "Миниатюра в углу после снимка")) { EmptyView() } trailing: {
+                    Picker("", selection: $lifetime) {
+                        ForEach(ThumbnailCenter.lifetimeChoices, id: \.seconds) { Text($0.title).tag($0.seconds) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
+                Row(String(localized: "Звук затвора")) { EmptyView() } trailing: {
+                    Toggle("", isOn: $sound).toggleStyle(TintedToggleStyle()).labelsHidden()
+                        .accessibilityLabel("Звук затвора")
+                }
+                Row(String(localized: "Папка для сохранения"), subtitle: CaptureFiles.folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) { EmptyView() } trailing: {
+                    Button("Выбрать…") { choose() }.buttonStyle(.secondary)
+                }
             }
         }
     }
@@ -580,35 +583,5 @@ struct CaptureSettings: View {
         panel.directoryURL = CaptureFiles.folder
         panel.prompt = String(localized: "Выбрать")
         if panel.runModal() == .OK, let url = panel.url { folder = url.path }
-    }
-}
-
-/// Пошагово: как выключить системные ⌘⇧3 и ⌘⇧4, чтобы они достались приложению.
-struct SystemKeysGuide: View {
-    var body: some View {
-        HStack(alignment: .top, spacing: Spacing.s) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("⌘⇧3 и ⌘⇧4 сейчас забирает macOS").font(Typo.body).foregroundStyle(Palette.textPrimary)
-                VStack(alignment: .leading, spacing: 3) {
-                    step(1, String(localized: "Открой Системные настройки → Клавиатура"))
-                    step(2, String(localized: "Нажми «Сочетания клавиш…» и выбери «Снимки экрана»"))
-                    step(3, String(localized: "Сними галочки у ⌘⇧3 и ⌘⇧4 — эта плашка исчезнет сама"))
-                }
-                Button("Открыть настройки клавиатуры") { SystemScreenshotKeys.openSettings() }
-                    .buttonStyle(.secondary)
-            }
-        }
-        .padding(Spacing.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.warning.opacity(0.12)))
-    }
-
-    private func step(_ n: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("\(n)").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.onAccent)
-                .frame(width: 16, height: 16).background(Circle().fill(Palette.warning))
-            Text(text).font(Typo.caption).foregroundStyle(Palette.textPrimary)
-        }
     }
 }

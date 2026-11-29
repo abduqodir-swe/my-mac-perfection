@@ -18,7 +18,7 @@ public enum HotkeyConflict: Equatable, Sendable {
     public var text: String {
         switch self {
         case .ours(let t): String(localized: "Уже стоит на «\(t)»")
-        case .system(let t): String(localized: "Системное сочетание macOS: \(t)")
+        case .system(let t): t == String(localized: "сочетание macOS") ? String(localized: "Системное сочетание macOS") : String(localized: "Системное сочетание macOS: \(t)")
         case .menu(let app, let item): String(localized: "Занято в «\(app)»: \(item)")
         case .global: String(localized: "Занято другим приложением")
         }

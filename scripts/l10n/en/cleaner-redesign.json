@@ -1,0 +1,18 @@
+{
+  "Очистка, удаление и обновления приложений": "Cleanup, uninstalling and app updates",
+  "Остров предложит убрать хвосты": "The Island offers to remove leftovers",
+  "Скрыто из поиска": "Hidden from results",
+  "Они не попадут в Корзину: %@.": "They won’t go to the Trash: %@.",
+  "Нет доступа: %@": "No access: %@",
+  "Откроются снова после обновления: %@.": "They’ll reopen after the update: %@.",
+  "Сначала закрой %@": "Quit %@ first",
+  "%@ не закрылось, ничего не удалено": "%@ didn’t quit, nothing was removed",
+  "Возвращено %lld из %lld, остального нет в Корзине": "Restored %lld of %lld, the rest is no longer in the Trash",
+  "%@ · в iCloud, удалится на всех устройствах": "%@ · in iCloud, will be deleted on all devices",
+  "Файлы общие с проектами, освободится меньше": "Files are shared with projects, frees less space",
+  "Приложение создаст его заново": "The app will create it again",
+  "Его среда удалена, запустить нельзя": "Its runtime is gone, it can’t run",
+  "Нет ключа подписи, обнови в самом приложении": "No signing key, update it from the app itself",
+  "Подпись не сошлась, файл не от разработчика": "Signature mismatch, the file isn’t from the developer",
+  "Неизвестно, чей это кеш": "Unknown owner"
+}

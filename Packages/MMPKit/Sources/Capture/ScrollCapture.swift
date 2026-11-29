@@ -11,12 +11,12 @@ enum ScrollHint: Equatable {
 
     var text: String {
         switch self {
-        case .smooth: String(localized: "Плавно спускайтесь вниз")
-        case .slowDown: String(localized: "Чуть замедлите прокрутку")
-        case .slower: String(localized: "Медленнее — вернитесь чуть выше, иначе будет пропуск")
-        case .resumed: String(localized: "Пропуск отмечен — дальше плавнее")
-        case .noMatch: String(localized: "Не сшивается — выделите только ленту, без поля ввода")
-        case .behind: String(localized: "Ниже — это место уже снято")
+        case .smooth: String(localized: "Прокручивай вниз плавно")
+        case .slowDown: String(localized: "Чуть медленнее")
+        case .slower: String(localized: "Слишком быстро, вернись чуть выше")
+        case .resumed: String(localized: "Пропуск отмечен, дальше плавнее")
+        case .noMatch: String(localized: "Не сшивается: выдели только ленту без поля ввода")
+        case .behind: String(localized: "Это место уже снято, прокрути ниже")
         }
     }
 

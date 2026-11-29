@@ -45,6 +45,7 @@
       }
     },
     "%@ · в iCloud — удалится на всех устройствах": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -54,7 +55,18 @@
         }
       }
     },
+    "%@ · в iCloud, удалится на всех устройствах": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · in iCloud, will be deleted on all devices"
+          }
+        }
+      }
+    },
     "%@ · версия %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -243,11 +255,22 @@
       }
     },
     "%@ не закрылось — ничего не удалено": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ didn’t quit — nothing was removed"
+          }
+        }
+      }
+    },
+    "%@ не закрылось, ничего не удалено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ didn’t quit, nothing was removed"
           }
         }
       }
@@ -313,6 +336,7 @@
       }
     },
     "%@. Шкала ниже — как сильно сейчас дрожит Mac; стук должен заходить за черту": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -606,7 +630,18 @@
         }
       }
     },
+    "%lld мс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms"
+          }
+        }
+      }
+    },
     "%lld мс — чтобы фокус не прыгал, когда курсор пролетает мимо": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -662,6 +697,59 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld объекта"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld портов": {
+      "comment": "plural",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld port"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ports"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld порта"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld портов"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld порт"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld порта"
                 }
               }
             }
@@ -1222,6 +1310,7 @@
       }
     },
     "Claude Code и Codex у челки: думает, ждёт ответа, готово": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1242,6 +1331,7 @@
       }
     },
     "Codex один раз попросит доверять новым хукам": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1251,7 +1341,18 @@
         }
       }
     },
+    "Codex один раз попросит доверять новым хукам.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex asks once to trust the new hooks."
+          }
+        }
+      }
+    },
     "Delete — в корзину": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1272,6 +1373,7 @@
       }
     },
     "Dev-мусор и кеши. Всё уходит в Корзину, прошлую очистку можно отменить": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1282,11 +1384,22 @@
       }
     },
     "Dev-сборка": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Dev build"
+          }
+        }
+      }
+    },
+    "Dev-сборка %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dev build %@"
           }
         }
       }
@@ -1302,11 +1415,22 @@
       }
     },
     "Finder перемещает файлы сам, ⌘Z возвращает их на место": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Finder moves the files itself, ⌘Z puts them back"
+          }
+        }
+      }
+    },
+    "Finder, раскладка, эмодзи, ⌘Q и DMG": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder, keyboard layout, emoji, ⌘Q and DMG"
           }
         }
       }
@@ -1422,6 +1546,7 @@
       }
     },
     "Mac заснул — Bluetooth выключен, проснулся — снова включён. Будить Mac Bluetooth-клавиатурой или мышью тогда не выйдет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1441,7 +1566,18 @@
         }
       }
     },
+    "Mac не разбудить Bluetooth-клавиатурой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Bluetooth keyboard won’t wake your Mac"
+          }
+        }
+      }
+    },
     "Mac помнит, какая раскладка была в каждом приложении, и сам включает её, когда к нему возвращаешься": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1468,6 +1604,7 @@
       "localizations": {}
     },
     "Play больше не открывает «Музыку»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1528,9 +1665,6 @@
       }
     },
     "USD, EUR": {
-      "localizations": {}
-    },
-    "UZS": {
       "localizations": {}
     },
     "Xcode пересоберёт их при следующей сборке": {
@@ -1742,6 +1876,7 @@
       }
     },
     "macOS включила «защищённый ввод» (держит «%@»): эмодзи по имени, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля — заблокируй экран (⌃⌘Q) и войди снова": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1752,6 +1887,7 @@
       }
     },
     "macOS включила «защищённый ввод»: эмодзи по имени, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля — заблокируй экран (⌃⌘Q) и войди снова": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1772,6 +1908,7 @@
       }
     },
     "macOS тоже раскладывает окна — из-за этого её белая рамка и двойная анимация. Выключи в Системных настройках: Рабочий стол и Dock → Окна → %@.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1936,6 +2073,7 @@
       }
     },
     "utm_*, fbclid, gclid, si у YouTube и другие — прямо в буфере": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2026,6 +2164,16 @@
         }
       }
     },
+    "«Главную» или плеер при музыке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Home”, or the player when music plays"
+          }
+        }
+      }
+    },
     "«Главную» с виджетами": {
       "localizations": {
         "en": {
@@ -2037,6 +2185,7 @@
       }
     },
     "«Главную», а при музыке — плеер": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2046,7 +2195,18 @@
         }
       }
     },
+    "«Музыка» не открылась": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music didn’t open"
+          }
+        }
+      }
+    },
     "«Музыка» не открылась: её запустила клавиша Play": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2057,6 +2217,7 @@
       }
     },
     "«Музыка» по клавише Play": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2077,6 +2238,7 @@
       }
     },
     "«Не спать» и мониторинг: процессор, память, сеть, батарея": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2096,7 +2258,18 @@
         }
       }
     },
+    "«Открыть в…»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Open In…”"
+          }
+        }
+      }
+    },
     "«Открыть в…» показывает": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2127,6 +2300,7 @@
       }
     },
     "«Скопировано N объектов» после ⌘C по файлам": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2137,6 +2311,7 @@
       }
     },
     "«Скопировано» вверху экрана": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2147,6 +2322,7 @@
       }
     },
     "«Скопировано», «Вырезано» и другие сообщения появляются из челки, а не тостом": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2210,6 +2386,7 @@
       }
     },
     "Аварийная комбинация": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2220,6 +2397,7 @@
       }
     },
     "Аварийное отключение перехватов": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2339,6 +2517,16 @@
         }
       }
     },
+    "Агенты у челки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents at the notch"
+          }
+        }
+      }
+    },
     "Адаптер": {
       "localizations": {
         "en": {
@@ -2379,7 +2567,28 @@
         }
       }
     },
+    "Анимации": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animations"
+          }
+        }
+      }
+    },
+    "Анимация": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animation"
+          }
+        }
+      }
+    },
     "Анимация прилипания": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2450,6 +2659,7 @@
       }
     },
     "Без «Записи экрана» вместо превью окон — иконки приложений.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2480,6 +2690,7 @@
       }
     },
     "Без клика и свайпа: подержи курсор на челке": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2490,6 +2701,7 @@
       }
     },
     "Без нажатия «Начать»: фокус → перерыв → фокус": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2509,6 +2721,16 @@
         }
       }
     },
+    "Без превью окон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No window previews"
+          }
+        }
+      }
+    },
     "Без формата": {
       "localizations": {
         "en": {
@@ -2520,6 +2742,7 @@
       }
     },
     "Безопасно": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2620,6 +2843,7 @@
       }
     },
     "Блик — живой отблеск острова: пилюля тёплого света с козырьком-бликом. Козырёк становится эквалайзером, полосой таймера и загрузки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2630,11 +2854,22 @@
       }
     },
     "Большая — герой": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Large — Hero"
+          }
+        }
+      }
+    },
+    "Большая, герой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large, hero"
           }
         }
       }
@@ -2679,6 +2914,16 @@
         }
       }
     },
+    "Буквы сразу идут на новом языке, не дожидаясь, пока macOS переключится.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letters come out in the new language right away, without waiting for macOS to finish switching."
+          }
+        }
+      }
+    },
     "Бульк": {
       "localizations": {
         "en": {
@@ -2690,6 +2935,7 @@
       }
     },
     "Бульк — живая капля туши острова. Сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2730,6 +2976,7 @@
       }
     },
     "Быстрые тумблеры в главном меню": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2749,7 +2996,28 @@
         }
       }
     },
+    "В Корзину, как ⌘⌫": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as ⌘⌫"
+          }
+        }
+      }
+    },
+    "В Системных настройках открой «Расширения Finder» и включи My Mac Perfection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In System Settings, open Finder Extensions and turn on My Mac Perfection."
+          }
+        }
+      }
+    },
     "В ней показываются курсы. Пусто — валюта региона Mac (%@)": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2770,6 +3038,7 @@
       }
     },
     "В острове только главный. Щелчок по острову (или наведение, если остров открывается наведением) — вниз выпадает список процессов, выбираешь главный; щелчок по полоске сверху — открыть остров": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2779,7 +3048,18 @@
         }
       }
     },
+    "В острове только самый важный процесс, остальные ждут очереди.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the most important activity is in the island; the others wait their turn."
+          }
+        }
+      }
+    },
     "В острове только самый важный, остальные ждут своей очереди": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2789,12 +3069,33 @@
         }
       }
     },
+    "В панели: ⌥⌘⌫ очищает историю, ⇧⌥⌘⌫ вместе с закреплённым.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the panel, ⌥⌘⌫ clears history and ⇧⌥⌘⌫ also clears pinned items."
+          }
+        }
+      }
+    },
     "В панели: ⌥⌘⌫, вместе с закреплённым — ⇧⌥⌘⌫": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "In the panel: ⌥⌘⌫, including pinned: ⇧⌥⌘⌫"
+          }
+        }
+      }
+    },
+    "В правом нижнем углу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the bottom-right corner"
           }
         }
       }
@@ -2819,7 +3120,18 @@
         }
       }
     },
+    "Важное сейчас наверху": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most important on top"
+          }
+        }
+      }
+    },
     "Важное сейчас — наверху": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2850,6 +3162,7 @@
       }
     },
     "Ввод идёт в окно, а оно остаётся позади других": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2900,6 +3213,7 @@
       }
     },
     "Вернуть порядок по имени, утилиты — в папке «Другие»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2999,6 +3313,16 @@
         }
       }
     },
+    "Видео и меню не убегут, у курсора лупа": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videos and menus stay put, magnifier at the pointer"
+          }
+        }
+      }
+    },
     "Виджет": {
       "localizations": {
         "en": {
@@ -3010,6 +3334,7 @@
       }
     },
     "Виджеты": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3030,6 +3355,7 @@
       }
     },
     "Видно ваши процессы; системные — только с правами администратора": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3040,6 +3366,7 @@
       }
     },
     "Висит в углу, пока не закроешь крестиком или не перетащишь": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3060,11 +3387,22 @@
       }
     },
     "Вкладки с подписями по обе стороны выреза": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Labeled tabs on both sides of the notch"
+          }
+        }
+      }
+    },
+    "Включено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
           }
         }
       }
@@ -3090,6 +3428,7 @@
       }
     },
     "Включи расширение Finder": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3130,11 +3469,22 @@
       }
     },
     "Влетает, проскакивает край и пружинит назад": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Flies in, overshoots the edge and springs back"
+          }
+        }
+      }
+    },
+    "Вместо системного окна приложений": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instead of the system Apps window"
           }
         }
       }
@@ -3180,6 +3530,7 @@
       }
     },
     "Возвращено %lld из %lld — остальное уже не в Корзине": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3191,6 +3542,22 @@
           "stringUnit": {
             "state": "new",
             "value": "Возвращено %1$lld из %2$lld — остальное уже не в Корзине"
+          }
+        }
+      }
+    },
+    "Возвращено %lld из %lld, остального нет в Корзине": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored %lld of %lld, the rest is no longer in the Trash"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Возвращено %1$lld из %2$lld, остального нет в Корзине"
           }
         }
       }
@@ -3246,6 +3613,7 @@
       }
     },
     "Врезается в край — по экрану бежит волна": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3256,6 +3624,7 @@
       }
     },
     "Временно не записывать копии": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3271,6 +3640,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Time’s up"
+          }
+        }
+      }
+    },
+    "Время и цвет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time and Color"
+          }
+        }
+      }
+    },
+    "Время удержания": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold time"
           }
         }
       }
@@ -3326,6 +3715,7 @@
       }
     },
     "Все настройки одним файлом — для нового Mac или на всякий случай": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3335,7 +3725,18 @@
         }
       }
     },
+    "Все приложения на весь экран": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All apps, full screen"
+          }
+        }
+      }
+    },
     "Все приложения на весь экран — сведением пальцев, как раньше": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3405,6 +3806,16 @@
         }
       }
     },
+    "Вставка без форматирования": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste without formatting"
+          }
+        }
+      }
+    },
     "Вставлять без форматирования": {
       "localizations": {
         "en": {
@@ -3415,7 +3826,28 @@
         }
       }
     },
+    "Вставлять картинку как файл": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste image as file"
+          }
+        }
+      }
+    },
+    "Вставлять по ↩": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste with ↩"
+          }
+        }
+      }
+    },
     "Вставь в нужную папку: ⌘V. Отменить — удержи ⌘X": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3440,7 +3872,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No meetings"
+            "value": "No events"
           }
         }
       }
@@ -3456,6 +3888,7 @@
       }
     },
     "Встроенный экран без выреза камеры": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3496,11 +3929,22 @@
       }
     },
     "Выбери «My Mac Perfection» в Системных настройках → Заставка — стиль меняется здесь": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Choose “My Mac Perfection” in System Settings → Screen Saver — the style is picked here"
+          }
+        }
+      }
+    },
+    "Выбери её в Системных настройках": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose it in System Settings"
           }
         }
       }
@@ -3535,12 +3979,33 @@
         }
       }
     },
+    "Выбирать автоматически": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose automatically"
+          }
+        }
+      }
+    },
     "Выбирать героя самому": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Choose Hero Automatically"
+          }
+        }
+      }
+    },
+    "Выбираются в Системных настройках": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chosen in System Settings"
           }
         }
       }
@@ -3551,6 +4016,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Select"
+          }
+        }
+      }
+    },
+    "Выбор из списка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick from List"
           }
         }
       }
@@ -3582,6 +4057,7 @@
       }
     },
     "Выбрать в списке на острове": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3662,6 +4138,7 @@
       }
     },
     "Выделенные файлы — в приложении из своего списка": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3672,6 +4149,7 @@
       }
     },
     "Выдели область и прокручивай сам или включи автопрокрутку. Return — готово, esc — отмена": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3702,6 +4180,7 @@
       }
     },
     "Выйти из безопасного режима": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3712,6 +4191,7 @@
       }
     },
     "Выкинул приложение в Корзину сам — остров предложит убрать его хвосты": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3771,6 +4251,16 @@
         }
       }
     },
+    "Выключи в Системных настройках: Рабочий стол и Dock → Окна → %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn it off in System Settings: Desktop & Dock → Windows → %@."
+          }
+        }
+      }
+    },
     "Выключить": {
       "localizations": {
         "en": {
@@ -3801,7 +4291,18 @@
         }
       }
     },
+    "Вырез и парящий остров видны всегда. Всплывающий появляется при событии или наведении на верх экрана.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notch and the floating island are always visible. The pop-up island appears on events or when you hover over the top of the screen."
+          }
+        }
+      }
+    },
     "Вырез — всегда в менюбаре; парящий — чуть ниже края; всплывающий — только по событию и наведению на верх экрана": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3822,6 +4323,7 @@
       }
     },
     "Вырезание при этом ждёт дальше": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3832,6 +4334,7 @@
       }
     },
     "Вырезание файлов по ⌘X и переименование по F2": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3906,6 +4409,7 @@
     },
     "Вырезано %lld объектов — «Вставить сюда» в нужной папке": {
       "comment": "plural",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "variations": {
@@ -3978,6 +4482,7 @@
       }
     },
     "Вырезать файлы, потом «Вставить сюда» в другой папке": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4002,7 +4507,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sound output"
+            "value": "Sound Output"
+          }
+        }
+      }
+    },
+    "Выход по ⌘Q": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit with ⌘Q"
           }
         }
       }
@@ -4017,7 +4532,18 @@
         }
       }
     },
+    "Выход: зажми обе ⌘ на три секунды. Аварийный выход: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To exit, hold both ⌘ keys for three seconds. Emergency exit: %@."
+          }
+        }
+      }
+    },
     "Где": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4048,6 +4574,7 @@
       }
     },
     "Герой выбирается сам. Щёлкни — закрепить этого": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4058,6 +4585,7 @@
       }
     },
     "Герой закреплён. Щёлкни — снова выбирать самому": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4108,6 +4636,7 @@
       }
     },
     "Главный в острове, остальные пузырями": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4117,7 +4646,18 @@
         }
       }
     },
+    "Главный и пузыри": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main and Bubbles"
+          }
+        }
+      }
+    },
     "Глобальные сочетания. Нажми на поле и введи сочетание": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4128,6 +4668,7 @@
       }
     },
     "Глобальный хоткей для текущего буфера": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4178,6 +4719,7 @@
       }
     },
     "Город для погоды": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4288,6 +4830,7 @@
       }
     },
     "Громкость, яркость и другие шкалы в крыльях острова": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4328,6 +4871,7 @@
       }
     },
     "Данные в песочнице видны только с «Полным доступом к диску»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4358,11 +4902,22 @@
       }
     },
     "Два быстрых нажатия ⇧ подряд, без других клавиш": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Two quick presses of ⇧ in a row, no other keys"
+          }
+        }
+      }
+    },
+    "Два глаза в крыле": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two eyes in the wing"
           }
         }
       }
@@ -4388,6 +4943,7 @@
       }
     },
     "Движение": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4398,6 +4954,7 @@
       }
     },
     "Двоеточие в начале слова и две буквы: :огонь, :fire, :смех. Стрелки выбирают, Return или Tab вставляют, Esc закрывает. «:огонь:» сразу вставляет первое. «10:30» и «https:» не трогаются": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4417,6 +4974,16 @@
         }
       }
     },
+    "Действие": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action"
+          }
+        }
+      }
+    },
     "Дели": {
       "localizations": {
         "en": {
@@ -4427,7 +4994,28 @@
         }
       }
     },
+    "Демонстрация": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo"
+          }
+        }
+      }
+    },
+    "Держи дольше": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold longer"
+          }
+        }
+      }
+    },
     "Держи дольше, чтобы подтвердить": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4447,7 +5035,38 @@
         }
       }
     },
+    "Держи ⌘ и нажимай Tab, отпусти на нужном окне. Подсказки клавиш внизу панели.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold ⌘ and press Tab, then release on the window you want. Key hints are at the bottom of the panel."
+          }
+        }
+      }
+    },
+    "Держи ⌥ и нажимай Tab, отпусти на нужном окне. Подсказки клавиш внизу панели.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold ⌥ and press Tab, then release on the window you want. Key hints are at the bottom of the panel."
+          }
+        }
+      }
+    },
+    "Держит «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held by “%@”"
+          }
+        }
+      }
+    },
     "Держишь ⌘, Tab — следующее окно, ⇧Tab — назад, отпустил — окно впереди. Стрелки, W — закрыть окно, Q — выйти, esc — отмена": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4497,6 +5116,16 @@
         }
       }
     },
+    "Длительность по умолчанию": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default duration"
+          }
+        }
+      }
+    },
     "Для автопрокрутки нужен «Универсальный доступ»": {
       "localizations": {
         "en": {
@@ -4508,6 +5137,7 @@
       }
     },
     "Для всплывающего острова": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4517,7 +5147,18 @@
         }
       }
     },
+    "Для жеста нужен «Универсальный доступ»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The gesture needs Accessibility"
+          }
+        }
+      }
+    },
     "Для парящего и всплывающего острова": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4528,6 +5169,7 @@
       }
     },
     "Для режима «Удержание»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4578,6 +5220,7 @@
       }
     },
     "Добавить приложение": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4677,6 +5320,16 @@
         }
       }
     },
+    "Дополнительно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extras"
+          }
+        }
+      }
+    },
     "Доработки Mac": {
       "localizations": {
         "en": {
@@ -4688,6 +5341,7 @@
       }
     },
     "Достигнут предел высоты — снимок обрезан": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4768,11 +5422,22 @@
       }
     },
     "Его среда удалена — запустить его уже нельзя": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Its runtime was deleted — it can’t run anymore"
+          }
+        }
+      }
+    },
+    "Его среда удалена, запустить нельзя": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its runtime is gone, it can’t run"
           }
         }
       }
@@ -4787,7 +5452,18 @@
         }
       }
     },
+    "Если открыть «Музыку» самому, она работает как обычно.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you open Music yourself, it works as usual."
+          }
+        }
+      }
+    },
     "Если после ⌘X скопировать текст, ⌘V в Finder всё равно переместит файлы, а текст вернётся в буфер": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4868,6 +5544,7 @@
       }
     },
     "Жест не работает — нужен «Универсальный доступ»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4888,6 +5565,7 @@
       }
     },
     "Живой эквалайзер": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5087,6 +5765,16 @@
         }
       }
     },
+    "Задержка превью": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview delay"
+          }
+        }
+      }
+    },
     "Задержка фокуса": {
       "localizations": {
         "en": {
@@ -5098,6 +5786,7 @@
       }
     },
     "Зажми обе ⌘ на три секунды. Аварийно — %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5113,6 +5802,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sunset"
+          }
+        }
+      }
+    },
+    "Закончи снимок с прокруткой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish the scrolling capture first"
           }
         }
       }
@@ -5188,6 +5887,7 @@
       }
     },
     "Закрывается сама, пока курсор не на ней": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5198,6 +5898,7 @@
       }
     },
     "Закрыл последнее окно — приложение завершается. Кроме исключений": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5207,7 +5908,18 @@
         }
       }
     },
+    "Закрытие окна по ⌘W": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close window with ⌘W"
+          }
+        }
+      }
+    },
     "Закрытие окна тоже потребует подтверждения": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5297,12 +6009,33 @@
         }
       }
     },
+    "Заливка на экране с челкой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill on screens with a notch"
+          }
+        }
+      }
+    },
     "Заменит текущие значения теми, что в файле": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Replaces current values with the ones in the file"
+          }
+        }
+      }
+    },
+    "Заменяет системный индикатор. С ⌥ шаг вдвое меньше, с ⌥⇧ вчетверо.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the system indicator. Hold ⌥ for half steps, ⌥⇧ for quarter steps."
           }
         }
       }
@@ -5390,11 +6123,22 @@
       }
     },
     "Занято: %lld": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "In use: %lld"
+          }
+        }
+      }
+    },
+    "Занятые порты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ports in Use"
           }
         }
       }
@@ -5429,6 +6173,16 @@
         }
       }
     },
+    "Запуск без модулей": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start without modules"
+          }
+        }
+      }
+    },
     "Запускается": {
       "localizations": {
         "en": {
@@ -5450,6 +6204,7 @@
       }
     },
     "Запускать при входе в систему": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5579,6 +6334,16 @@
         }
       }
     },
+    "Заставка и блокировка тоже не включатся": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen saver and lock won’t start either"
+          }
+        }
+      }
+    },
     "Заставка не установлена": {
       "localizations": {
         "en": {
@@ -5600,6 +6365,7 @@
       }
     },
     "Захват": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5610,6 +6376,7 @@
       }
     },
     "Зашито в приложение, не меняется": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5630,11 +6397,22 @@
       }
     },
     "Защищать и ⌘W": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Protect ⌘W too"
+          }
+        }
+      }
+    },
+    "Защищённый ввод включён": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secure input is on"
           }
         }
       }
@@ -5650,6 +6428,7 @@
       }
     },
     "Звук": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5740,6 +6519,7 @@
       }
     },
     "Зелёная кнопка, клик по Dock, выход после последнего окна": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5770,6 +6550,17 @@
       }
     },
     "Значки в менюбаре": {
+      "extractionState": "stale",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu bar icons"
+          }
+        }
+      }
+    },
+    "Значки в строке меню": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5840,6 +6631,7 @@
       }
     },
     "И не включается заставка, поэтому экран не блокируется. Иначе не засыпает только система, а экран гаснет как обычно": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5850,6 +6642,7 @@
       }
     },
     "И у настоящего выреза": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5930,11 +6723,22 @@
       }
     },
     "Из менеджера буфера, которым ты пользовался раньше: записи, даты и закреплённое. macOS спросит доступ к его данным": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "From the clipboard manager you used before: items, dates and pins. macOS will ask for access to its data"
+          }
+        }
+      }
+    },
+    "Из прежнего менеджера буфера": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From your previous clipboard manager"
           }
         }
       }
@@ -5989,6 +6793,16 @@
         }
       }
     },
+    "Импорт заменяет текущие настройки.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importing replaces your current settings."
+          }
+        }
+      }
+    },
     "Импортировано настроек: %lld": {
       "localizations": {
         "en": {
@@ -6010,11 +6824,22 @@
       }
     },
     "Импортировать настройки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Import settings"
+          }
+        }
+      }
+    },
+    "Импортировать настройки…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Settings…"
           }
         }
       }
@@ -6050,6 +6875,7 @@
       }
     },
     "Иначе ↩ копирует, а ⌥↩ вставляет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6059,12 +6885,33 @@
         }
       }
     },
+    "Иначе ↩ копирует, ⌥↩ вставляет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otherwise ↩ copies, ⌥↩ pastes"
+          }
+        }
+      }
+    },
     "Инвертировать": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Invert"
+          }
+        }
+      }
+    },
+    "Индикаторы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indicators"
           }
         }
       }
@@ -6075,6 +6922,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scan Again"
+          }
+        }
+      }
+    },
+    "Исключения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exceptions"
           }
         }
       }
@@ -6090,11 +6947,22 @@
       }
     },
     "Исправляет неудобства macOS": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Fixes macOS annoyances"
+          }
+        }
+      }
+    },
+    "Исправляет последнее слово или выделенный текст и переключает раскладку. Повторный вызов возвращает как было.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixes the last word or the selected text and switches the layout. Trigger it again to undo."
           }
         }
       }
@@ -6139,7 +7007,18 @@
         }
       }
     },
+    "История очищена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History cleared"
+          }
+        }
+      }
+    },
     "История очищена полностью": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6150,6 +7029,7 @@
       }
     },
     "История очищена, закреплённое осталось": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6159,7 +7039,18 @@
         }
       }
     },
+    "История пуста": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History is empty"
+          }
+        }
+      }
+    },
     "История пуста — скопируй что-нибудь": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6190,6 +7081,7 @@
       }
     },
     "Их больше не показывает поиск: %lld": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6229,6 +7121,16 @@
         }
       }
     },
+    "Кадр в момент отпускания": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured the moment you release"
+          }
+        }
+      }
+    },
     "Каир": {
       "localizations": {
         "en": {
@@ -6240,6 +7142,7 @@
       }
     },
     "Как Return, когда выделен файл. На клавиатуре MacBook — fn+F2": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6250,6 +7153,7 @@
       }
     },
     "Как быстро виджеты вылетают, когда остров открывается": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6280,6 +7184,7 @@
       }
     },
     "Как выйти": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6290,6 +7195,7 @@
       }
     },
     "Как пользоваться": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6310,6 +7216,7 @@
       }
     },
     "Как работает": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6320,6 +7227,7 @@
       }
     },
     "Как раньше — на весь экран": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6340,6 +7248,7 @@
       }
     },
     "Какие копии попадают в историю": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6350,6 +7259,7 @@
       }
     },
     "Какие приложения показывают значки — выбирается в настройках macOS": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6370,6 +7280,7 @@
       }
     },
     "Календарь — дата и встречи дня; остальные — карточкой виджета": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6385,6 +7296,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Drop"
+          }
+        }
+      }
+    },
+    "Капсула под строкой меню, пока идёт процесс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A small capsule below the menu bar during an activity"
           }
         }
       }
@@ -6442,6 +7363,7 @@
       }
     },
     "Картинка из буфера — файлом": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6492,6 +7414,7 @@
       }
     },
     "Карточки цифр перекидываются, как на старых часах": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6512,6 +7435,7 @@
       }
     },
     "Кеш приложения — оно создаст его заново": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6551,7 +7475,18 @@
         }
       }
     },
+    "Клавиатура и трекпад отключены. Для выхода зажми обе ⌘ на три секунды": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard and trackpad are off. Hold both ⌘ keys for three seconds to exit"
+          }
+        }
+      }
+    },
     "Клавиатура и трекпад отключены. Чтобы выйти, зажми обе ⌘ на три секунды.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6562,6 +7497,7 @@
       }
     },
     "Клавиатура сейчас скрыта от приложения": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6571,12 +7507,43 @@
         }
       }
     },
+    "Клавиша Play": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play key"
+          }
+        }
+      }
+    },
+    "Клавиша смены языка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input source key"
+          }
+        }
+      }
+    },
     "Клавиша смены языка не найдена в настройках macOS": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The input source shortcut isn’t set in macOS settings"
+          }
+        }
+      }
+    },
+    "Классический": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic"
           }
         }
       }
@@ -6591,7 +7558,18 @@
         }
       }
     },
+    "Клик по значку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click on icon"
+          }
+        }
+      }
+    },
     "Клик по иконке активного приложения убирает его окна": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6602,6 +7580,7 @@
       }
     },
     "Клик по челке": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6632,6 +7611,7 @@
       }
     },
     "Клякса — чернильная капля в своей лужице. В покое выглядывает из-за камеры одним глазом, на событиях выкатывается в крыло и ловит щупальцем всё, что прилетает": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6642,6 +7622,7 @@
       }
     },
     "Когда активно несколько процессов": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6652,6 +7633,7 @@
       }
     },
     "Когда ждёт ответа": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6662,6 +7644,7 @@
       }
     },
     "Когда закончил": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6672,11 +7655,22 @@
       }
     },
     "Когда ничего не играет, macOS открывает «Музыку» по клавише Play. Модуль сразу её закрывает. Если открыть «Музыку» самому, она работает как обычно.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "When nothing is playing, macOS opens Music on the Play key. The module closes it right away. If you open Music yourself, it works as usual."
+          }
+        }
+      }
+    },
+    "Когда тащишь окно к вырезу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you drag a window to the notch"
           }
         }
       }
@@ -6692,6 +7686,7 @@
       }
     },
     "Коды через запятую: USD, EUR, CNY. Первая — в узком виджете": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6732,6 +7727,7 @@
       }
     },
     "Копии с пометкой «пароль» или «временное» не сохраняются никогда": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6792,6 +7788,7 @@
       }
     },
     "Короткая подпись в острове: «Следующий трек»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6802,6 +7799,7 @@
       }
     },
     "Короткая строка «закончил» с кнопкой «Открыть»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6822,11 +7820,22 @@
       }
     },
     "Край и свечение в центре": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Edge and glow in the center"
+          }
+        }
+      }
+    },
+    "Край и центр": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edge and center"
           }
         }
       }
@@ -6861,7 +7870,18 @@
         }
       }
     },
+    "Крупные тонкие цифры и дата": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large thin digits and the date"
+          }
+        }
+      }
+    },
     "Кто живёт в острове. Реакции на события у всех одни и те же, но каждый показывает их по-своему": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6872,6 +7892,7 @@
       }
     },
     "Кто занял порт": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6902,6 +7923,7 @@
       }
     },
     "Курсы каких валют": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6992,6 +8014,7 @@
       }
     },
     "Линии от курсора до краёв. Щелчок — оставить замер, протяжка — рамка по содержимому (с ⌥ — как протянул), с ⇧ — от точки к точке, ⌘C — копировать": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7021,7 +8044,18 @@
         }
       }
     },
+    "Ловит и лёгкие стуки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catches light knocks too"
+          }
+        }
+      }
+    },
     "Ловит и лёгкие стуки — может сработать от резкого нажатия": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7072,6 +8106,7 @@
       }
     },
     "Любой сплошной цвет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7132,6 +8167,7 @@
       }
     },
     "Маленькое время в правом нижнем углу": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7202,6 +8238,7 @@
       }
     },
     "Медленнее — вернитесь чуть выше, иначе будет пропуск": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7222,6 +8259,7 @@
       }
     },
     "Менеджеры паролей": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7252,6 +8290,7 @@
       }
     },
     "Меню типов у курсора: текст, Markdown, RTF, JSON, HTML, скрипт… Файл сразу переименовывается": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7262,6 +8301,7 @@
       }
     },
     "Менюбар": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7281,6 +8321,16 @@
         }
       }
     },
+    "Мешает прилипание macOS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS tiling gets in the way"
+          }
+        }
+      }
+    },
     "Миг": {
       "localizations": {
         "en": {
@@ -7292,6 +8342,7 @@
       }
     },
     "Миг — живой вырез камеры: два глаза-капли в крыле. Говорит только глазами и знаками, глаза сами становятся эквалайзером и кольцом таймера": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7317,6 +8368,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mini Screen"
+          }
+        }
+      }
+    },
+    "Миниатюра в углу после снимка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thumbnail in the corner after a capture"
           }
         }
       }
@@ -7372,6 +8433,7 @@
       }
     },
     "Можно отдохнуть": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7462,6 +8524,7 @@
       }
     },
     "Музыка в покое": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7512,11 +8575,22 @@
       }
     },
     "На MacBook с челкой остров перестанет сливаться с чёрной вырезкой камеры": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "On a MacBook with a notch, the island stops blending into the black camera cutout"
+          }
+        }
+      }
+    },
+    "На MacBook: fn+F2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a MacBook: fn+F2"
           }
         }
       }
@@ -7532,6 +8606,7 @@
       }
     },
     "На внешнем мониторе подтверждения остаются тостом.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7542,6 +8617,17 @@
       }
     },
     "На паузе · щелчок — продолжить": {
+      "extractionState": "stale",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused · click to resume"
+          }
+        }
+      }
+    },
+    "На паузе · щелчок: продолжить": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7591,12 +8677,33 @@
         }
       }
     },
+    "На экране с курсором": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the screen with the pointer"
+          }
+        }
+      }
+    },
     "На этой macOS недоступно — окно будет подниматься": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Not available on this macOS — the window will be raised"
+          }
+        }
+      }
+    },
+    "На этой macOS окно всё равно поднимется": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This macOS version raises it anyway"
           }
         }
       }
@@ -7621,7 +8728,18 @@
         }
       }
     },
+    "Набери «:» и пару букв: :огонь, :fire. Return или Tab вставляет, Esc закрывает.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type “:” and a couple of letters: :fire, :smile. Return or Tab inserts, Esc closes."
+          }
+        }
+      }
+    },
     "Набери «:» и слово — :огонь, :fire — и выбери эмодзи прямо там, где печатаешь": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7631,7 +8749,18 @@
         }
       }
     },
+    "Набор и порядок виджетов меняются в самом острове: нажми и подержи виджет.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose and arrange widgets in the island itself: press and hold a widget."
+          }
+        }
+      }
+    },
     "Набор и порядок виджетов настраиваются прямо в острове — долгим нажатием": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7642,6 +8771,7 @@
       }
     },
     "Набор, порядок и размер — прямо в острове: подержи виджет или нажми ползунки справа внизу": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7652,6 +8782,7 @@
       }
     },
     "Набрал «ghbdtn» — вызови, и последнее слово станет «привет», а раскладка переключится. Выделил текст — исправится выделенное. Ещё раз — вернётся как было": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7672,6 +8803,7 @@
       }
     },
     "Наведением (если включено ниже) и щелчком": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7682,6 +8814,7 @@
       }
     },
     "Навёл на иконку — над ней окна приложения. Щелчок — окно впереди, крестик — закрыть": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7692,6 +8825,7 @@
       }
     },
     "Нажал смену языка — сразу печатай: буквы идут на новом языке, не дожидаясь, пока macOS доиграет переключение": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7702,6 +8836,7 @@
       }
     },
     "Нажми «Сочетания клавиш…» и выбери «Снимки экрана»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7731,7 +8866,18 @@
         }
       }
     },
+    "Нажми на вырез": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click the notch"
+          }
+        }
+      }
+    },
     "Найденные терминалы и редакторы": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7802,6 +8948,7 @@
       }
     },
     "Например, перед копированием пароля": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7812,6 +8959,7 @@
       }
     },
     "Наслаждайтесь свободным временем!": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7917,6 +9065,16 @@
         }
       }
     },
+    "Начинать следующий этап сам": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start the next phase automatically"
+          }
+        }
+      }
+    },
     "Не беспокоить": {
       "localizations": {
         "en": {
@@ -7927,12 +9085,33 @@
         }
       }
     },
+    "Не выбрана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not chosen"
+          }
+        }
+      }
+    },
     "Не выбрана — автобэкап выключен": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Not chosen — auto backup is off"
+          }
+        }
+      }
+    },
+    "Не гасить экран": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep display on"
           }
         }
       }
@@ -7977,6 +9156,36 @@
         }
       }
     },
+    "Не используется": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not in use"
+          }
+        }
+      }
+    },
+    "Не меняется и не работает в полях паролей.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t be changed. Doesn’t work in password fields."
+          }
+        }
+      }
+    },
+    "Не найдена в настройках macOS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not found in macOS settings"
+          }
+        }
+      }
+    },
     "Не найдено": {
       "localizations": {
         "en": {
@@ -7998,6 +9207,7 @@
       }
     },
     "Не нужен: ни один модуль не перехватывает ввод": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8013,6 +9223,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Never opened"
+          }
+        }
+      }
+    },
+    "Не открывать «Музыку»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t open Music"
           }
         }
       }
@@ -8078,6 +9298,7 @@
       }
     },
     "Не сохранено: нет доступа к папке": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8117,12 +9338,33 @@
         }
       }
     },
+    "Не спать, мониторинг, заставка, порты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake, monitoring, screen saver, ports"
+          }
+        }
+      }
+    },
     "Не сшивается — выделите только ленту, без поля ввода": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Can't stitch — select only the feed, without the input field"
+          }
+        }
+      }
+    },
+    "Не сшивается: выдели только ленту без поля ввода": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t stitch: select only the feed, without the input field"
           }
         }
       }
@@ -8257,12 +9499,32 @@
         }
       }
     },
+    "Неизвестно, чей это кеш": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown owner"
+          }
+        }
+      }
+    },
     "Неон": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Neon"
+          }
+        }
+      }
+    },
+    "Несколько сразу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several at once"
           }
         }
       }
@@ -8347,7 +9609,18 @@
         }
       }
     },
+    "Нет доступа к папке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to folder"
+          }
+        }
+      }
+    },
     "Нет доступа к папке — выберите другую в настройках": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8357,12 +9630,43 @@
         }
       }
     },
+    "Нет доступа к папке, выбери другую": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to the folder, choose another"
+          }
+        }
+      }
+    },
+    "Нет доступа: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access: %@"
+          }
+        }
+      }
+    },
     "Нет доступа: %@. Разреши в «Конфиденциальность → Файлы и папки»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No access: %@. Allow it in “Privacy & Security → Files & Folders”"
+          }
+        }
+      }
+    },
+    "Нет ключа подписи, обнови в самом приложении": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No signing key, update it from the app itself"
           }
         }
       }
@@ -8468,6 +9772,7 @@
       }
     },
     "Ниже — это место уже снято": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8548,6 +9853,7 @@
       }
     },
     "Ничего не случилось": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8598,6 +9904,7 @@
       }
     },
     "Новые копии не записываются": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8628,6 +9935,7 @@
       }
     },
     "Новый файл, путь, вырезать, «Открыть в…», скрытые файлы, значок папки — прямо в меню Finder": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8678,6 +9986,7 @@
       }
     },
     "Нужно подтвердить в Системных настройках → Объекты входа": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8747,6 +10056,16 @@
         }
       }
     },
+    "О приложении": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About"
+          }
+        }
+      }
+    },
     "Обзор": {
       "localizations": {
         "en": {
@@ -8783,6 +10102,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cover"
+          }
+        }
+      }
+    },
+    "Обложка и эквалайзер у челки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artwork and equalizer at the notch"
           }
         }
       }
@@ -8848,6 +10177,7 @@
       }
     },
     "Обработчики: %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8858,6 +10188,7 @@
       }
     },
     "Обработчиков нет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8873,6 +10204,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The disk image was ejected before the install finished. Open the .dmg again."
+          }
+        }
+      }
+    },
+    "Образ отключится после установки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The disk image ejects after installing"
           }
         }
       }
@@ -8898,6 +10239,7 @@
       }
     },
     "Образ отмонтируется сам, когда всё будет готово": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8968,6 +10310,7 @@
       }
     },
     "Огромные тонкие цифры и дата, медленно дышит фон": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8978,6 +10321,7 @@
       }
     },
     "Один раз: Системные настройки → Основные → Объекты входа и расширения → «Расширения Finder» → My Mac Perfection": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8988,6 +10332,7 @@
       }
     },
     "Одна клавиша Delete убирает выделенные файлы в корзину, как ⌘⌫. Вернуть — ⌘Z": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9028,6 +10373,7 @@
       }
     },
     "Окно выходит поверх остальных": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9058,6 +10404,7 @@
       }
     },
     "Окно под курсором становится активным без щелчка, когда курсор на нём задержался": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9067,7 +10414,18 @@
         }
       }
     },
+    "Окно под курсором становится активным без щелчка, когда курсор на нём задержался.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window under the pointer becomes active without a click once the pointer rests on it."
+          }
+        }
+      }
+    },
     "Окно сразу встаёт на место": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9093,6 +10451,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rounded"
+          }
+        }
+      }
+    },
+    "Она станет героем": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It becomes the hero"
+          }
+        }
+      }
+    },
+    "Они не попадут в Корзину: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They won’t go to the Trash: %@."
           }
         }
       }
@@ -9127,7 +10505,18 @@
         }
       }
     },
+    "Основная валюта": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base currency"
+          }
+        }
+      }
+    },
     "Основное": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9177,7 +10566,18 @@
         }
       }
     },
+    "Остальные процессы видны пузырями рядом с островом. Щелчок по пузырю делает его главным.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other activities show as bubbles next to the island. Click a bubble to make it the main one."
+          }
+        }
+      }
+    },
     "Остальные режимы — в карточке «Система» в главном меню": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9198,6 +10598,7 @@
       }
     },
     "Остров в челке: подтверждения, HUD, плеер, полка": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9208,6 +10609,7 @@
       }
     },
     "Остров открывается на": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9218,6 +10620,7 @@
       }
     },
     "Остров по центру, маскот спит, время в крыле": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9228,11 +10631,32 @@
       }
     },
     "Остров покажет приветствие и разрешения ещё раз": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The island will show the welcome and permissions again"
+          }
+        }
+      }
+    },
+    "Остров предложит убрать хвосты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Island offers to remove leftovers"
+          }
+        }
+      }
+    },
+    "Остров со спящим маскотом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The island with a sleeping mascot"
           }
         }
       }
@@ -9297,6 +10721,16 @@
         }
       }
     },
+    "Отключить все перехваты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off all key interception"
+          }
+        }
+      }
+    },
     "Отключён аварийной комбинацией": {
       "localizations": {
         "en": {
@@ -9317,7 +10751,28 @@
         }
       }
     },
+    "Открой .dmg, и приложение встанет в «Программы» в один клик. Перед установкой проверяются подпись и Gatekeeper.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a .dmg and install the app to Applications in one click. The signature and Gatekeeper are checked first."
+          }
+        }
+      }
+    },
+    "Открой Клавиатура → Сочетания клавиш → Снимки экрана и сними галочки у ⌘⇧3 и ⌘⇧4.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Keyboard → Keyboard Shortcuts → Screenshots and uncheck ⌘⇧3 and ⌘⇧4."
+          }
+        }
+      }
+    },
     "Открой Системные настройки → Клавиатура": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9327,7 +10782,18 @@
         }
       }
     },
+    "Откроются снова после обновления: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They’ll reopen after the update: %@."
+          }
+        }
+      }
+    },
     "Открывает это меню вместо системного окна приложений; разведение — закрывает": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9337,12 +10803,43 @@
         }
       }
     },
+    "Открывается по ⌥Tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens with ⌥Tab"
+          }
+        }
+      }
+    },
     "Открывается по ⌥Tab, системный ⌘Tab как был": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Opens with ⌥Tab, the system ⌘Tab stays as it was"
+          }
+        }
+      }
+    },
+    "Открывать на": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open to"
+          }
+        }
+      }
+    },
+    "Открывать при входе в систему": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open at login"
           }
         }
       }
@@ -9358,11 +10855,22 @@
       }
     },
     "Открыл образ — приложение в «Программах» в один клик": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Opened a disk image? The app goes to Applications in one click"
+          }
+        }
+      }
+    },
+    "Открытие": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening"
           }
         }
       }
@@ -9388,6 +10896,7 @@
       }
     },
     "Открыть Системные настройки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9482,12 +10991,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open System Settings"
+            "value": "Open Settings"
           }
         }
       }
     },
     "Открыть настройки клавиатуры": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9508,6 +11018,7 @@
       }
     },
     "Открыть папку в выбранных приложениях": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9538,6 +11049,7 @@
       }
     },
     "Откуда скопирован текст": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9568,6 +11080,7 @@
       }
     },
     "Отменить вырезание": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9597,7 +11110,18 @@
         }
       }
     },
+    "Отпусти": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release"
+          }
+        }
+      }
+    },
     "Отпусти — станет героем": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9608,6 +11132,7 @@
       }
     },
     "Отпустите": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9618,6 +11143,7 @@
       }
     },
     "Оттягивается с дрожью, выстреливает и отскакивает от края": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9628,6 +11154,7 @@
       }
     },
     "Отходит назад, резко разгоняется и щёлкает о край": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9643,6 +11170,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Report %@.txt"
+          }
+        }
+      }
+    },
+    "Отчёт для разработчика": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report for the developer"
           }
         }
       }
@@ -9717,7 +11254,18 @@
         }
       }
     },
+    "Очистить всю историю и закреплённое?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all history and pinned items?"
+          }
+        }
+      }
+    },
     "Очистить всю историю, вместе с закреплённым?": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9737,7 +11285,18 @@
         }
       }
     },
+    "Очистить историю, кроме закреплённого?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history except pinned items?"
+          }
+        }
+      }
+    },
     "Очистить историю? Закреплённое останется": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9768,11 +11327,22 @@
       }
     },
     "Очистка места: dev-мусор, кеши — только в Корзину, с отменой": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Free up space: dev junk and caches — only to the Trash, with undo"
+          }
+        }
+      }
+    },
+    "Очистка, удаление и обновления приложений": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup, uninstalling and app updates"
           }
         }
       }
@@ -9787,12 +11357,32 @@
         }
       }
     },
+    "Очищено, кроме закреплённого": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleared, pinned kept"
+          }
+        }
+      }
+    },
     "Ошибка": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Error"
+          }
+        }
+      }
+    },
+    "Ошибок не было": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No errors"
           }
         }
       }
@@ -9914,11 +11504,22 @@
       }
     },
     "Папка недоступна — диск отключён?": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Folder unavailable — is the disk disconnected?"
+          }
+        }
+      }
+    },
+    "Папка недоступна, диск отключён": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder unavailable, disk disconnected"
           }
         }
       }
@@ -9929,6 +11530,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Paris"
+          }
+        }
+      }
+    },
+    "Пароли и временные копии не сохраняются": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords and temporary copies are never saved"
           }
         }
       }
@@ -9983,6 +11594,16 @@
         }
       }
     },
+    "Пауза записи": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause recording"
+          }
+        }
+      }
+    },
     "Пекин": {
       "localizations": {
         "en": {
@@ -10014,6 +11635,7 @@
       }
     },
     "Первый город — в узком виджете, до трёх — в широком": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10033,12 +11655,33 @@
         }
       }
     },
-    "Перезапусков после тайм-аута": {
+    "Перезапуски после тайм-аута": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Restarts after timeout"
+          }
+        }
+      }
+    },
+    "Перезапусков после тайм-аута": {
+      "extractionState": "stale",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restarts after timeout"
+          }
+        }
+      }
+    },
+    "Перезапустить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart"
           }
         }
       }
@@ -10073,6 +11716,16 @@
         }
       }
     },
+    "Перекидные карточки цифр": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flip cards with digits"
+          }
+        }
+      }
+    },
     "Переключатель окон": {
       "localizations": {
         "en": {
@@ -10083,7 +11736,18 @@
         }
       }
     },
+    "Переключи раскладку в любом приложении": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch the layout in any app"
+          }
+        }
+      }
+    },
     "Переключи раскладку в любом приложении — она запомнится за ним": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10240,6 +11904,7 @@
       }
     },
     "Перенести настройки с другого Mac": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10299,12 +11964,43 @@
         }
       }
     },
+    "Перетаскивание задаёт порядок важности": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to set the priority order"
+          }
+        }
+      }
+    },
+    "Перетащи пилюлю сюда": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag a pill here"
+          }
+        }
+      }
+    },
     "Перетащи пилюлю сюда — закрепить героем": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Drag a pill here to pin it as the hero"
+          }
+        }
+      }
+    },
+    "Перетащи строку сюда": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag a row here"
           }
         }
       }
@@ -10320,6 +12016,7 @@
       }
     },
     "Перетащите строку сюда": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10339,7 +12036,18 @@
         }
       }
     },
+    "Перехват клавиш не работает": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key interception is off"
+          }
+        }
+      }
+    },
     "Перехват клавиш не работает: при выделении отмена — только правым щелчком, автопрокрутка недоступна. Нужен «Универсальный доступ».": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10410,6 +12118,7 @@
       }
     },
     "Перехваты отключены (%@)": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10420,6 +12129,7 @@
       }
     },
     "Переход между двумя своими цветами": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10439,6 +12149,16 @@
         }
       }
     },
+    "Пилюля тёплого света": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pill of warm light"
+          }
+        }
+      }
+    },
     "Питание": {
       "localizations": {
         "en": {
@@ -10450,6 +12170,7 @@
       }
     },
     "Плавающие цветные пятна и время поверх": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10460,6 +12181,7 @@
       }
     },
     "Плавно спускайтесь вниз": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10490,6 +12212,7 @@
       }
     },
     "Плитка «Не спать» включает": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10519,6 +12242,16 @@
         }
       }
     },
+    "По важности": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Priority"
+          }
+        }
+      }
+    },
     "По давности": {
       "localizations": {
         "en": {
@@ -10535,6 +12268,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "By Name"
+          }
+        }
+      }
+    },
+    "По имени, утилиты в папке «Другие»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By name, utilities in “Other”"
           }
         }
       }
@@ -10560,6 +12303,7 @@
       }
     },
     "По умолчанию для ↩; ⌥⇧↩ — всегда без форматирования": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10579,7 +12323,18 @@
         }
       }
     },
+    "По часовому поясу Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From this Mac’s time zone"
+          }
+        }
+      }
+    },
     "По часовому поясу этого Mac": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10595,6 +12350,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fit width"
+          }
+        }
+      }
+    },
+    "Повторное нажатие возвращает прежний размер. С ⌥ кнопка работает как в macOS.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click again to restore the previous size. With ⌥, the button works as in macOS."
+          }
+        }
+      }
+    },
+    "Повторное нажатие половины меняет ширину: ½, ⅔, ⅓.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pressing a half again changes the width: ½, ⅔, ⅓."
           }
         }
       }
@@ -10630,6 +12405,7 @@
       }
     },
     "Подключение зарядки, полный заряд и низкий заряд (20% и 10%)": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10650,6 +12426,7 @@
       }
     },
     "Подключились наушники или колонка — название и громкость": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10689,6 +12466,16 @@
         }
       }
     },
+    "Подпись в острове": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caption in the island"
+          }
+        }
+      }
+    },
     "Подпись кода не та: %@": {
       "localizations": {
         "en": {
@@ -10699,7 +12486,18 @@
         }
       }
     },
+    "Подпись не сошлась, файл не от разработчика": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signature mismatch, the file isn’t from the developer"
+          }
+        }
+      }
+    },
     "Подпись обновления не сошлась — файл не от разработчика": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10710,6 +12508,7 @@
       }
     },
     "Подпись приложения и Gatekeeper. Если что-то не так — предупреждение, решаешь ты": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10729,12 +12528,53 @@
         }
       }
     },
+    "Подробнее": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More info"
+          }
+        }
+      }
+    },
+    "Подтверди в Системных настройках → Объекты входа": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm in System Settings → Login Items"
+          }
+        }
+      }
+    },
     "Подтверждения в острове": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Confirmations in the island"
+          }
+        }
+      }
+    },
+    "Подтверждения действий": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action confirmations"
+          }
+        }
+      }
+    },
+    "Подтверждения, HUD, плеер, полка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmations, HUD, player, shelf"
           }
         }
       }
@@ -10810,6 +12650,7 @@
       }
     },
     "Пока играет музыка, идёт таймер или работает агент, под менюбаром висит маленькая капсула": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10820,6 +12661,7 @@
       }
     },
     "Пока играет музыка, у челки видны обложка и эквалайзер. Клик по острову открывает плеер": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10830,11 +12672,22 @@
       }
     },
     "Пока не выключите": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Until turned off"
+          }
+        }
+      }
+    },
+    "Пока не выключишь": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Until you turn it off"
           }
         }
       }
@@ -10845,6 +12698,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Until I Turn It Off"
+          }
+        }
+      }
+    },
+    "Пока он включён, эмодзи, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля, заблокируй экран клавишами ⌃⌘Q и войди снова.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While it’s on, emoji, Finder fixes and ⌘Q protection can’t see key presses. If you’re not in a password field, lock the screen with ⌃⌘Q and log in again."
           }
         }
       }
@@ -10879,6 +12742,16 @@
         }
       }
     },
+    "Показаны только твои процессы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only your processes are shown"
+          }
+        }
+      }
+    },
     "Показать": {
       "localizations": {
         "en": {
@@ -10899,7 +12772,18 @@
         }
       }
     },
+    "Показать все или спрятать выделенные": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all or hide selected"
+          }
+        }
+      }
+    },
     "Показать остров": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10910,6 +12794,7 @@
       }
     },
     "Показать скрытые файлы; спрятать или показать выделенное": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10919,7 +12804,28 @@
         }
       }
     },
+    "Показать снова": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Again"
+          }
+        }
+      }
+    },
+    "Показывать «Скопировано»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show “Copied”"
+          }
+        }
+      }
+    },
     "Показывать агентов": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10935,6 +12841,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Events from Calendar"
+          }
+        }
+      }
+    },
+    "Показывать курсы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show rates for"
           }
         }
       }
@@ -10990,6 +12906,7 @@
       }
     },
     "Полный текст или картинка выбранной записи": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11000,6 +12917,7 @@
       }
     },
     "Полный, с ~, только имя, для Терминала": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11020,6 +12938,7 @@
       }
     },
     "Половины, четверти, трети, центр, соседний монитор. Повторное нажатие половины: ½ → ⅔ → ⅓": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11029,7 +12948,18 @@
         }
       }
     },
+    "Положение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position"
+          }
+        }
+      }
+    },
     "Положи файл (например, презентацию PowerPoint) в папку — он появится в «Новом файле»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11040,6 +12970,7 @@
       }
     },
     "Полоски пляшут под настоящий звук. macOS спросит разрешение «Запись системного звука»; звук никуда не сохраняется. Выключено — имитация": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11049,7 +12980,28 @@
         }
       }
     },
+    "Полоски следуют за настоящим звуком. macOS попросит разрешение «Запись системного звука», звук никуда не сохраняется.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bars follow the actual audio. macOS asks for System Audio Recording permission; audio is never saved."
+          }
+        }
+      }
+    },
+    "Полёт сквозь звёзды": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A flight through the stars"
+          }
+        }
+      }
+    },
     "Полёт сквозь звёзды, на скорости они растягиваются в штрихи": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11110,6 +13062,7 @@
       }
     },
     "Порядок в ленте — это важность: выше — важнее": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11120,11 +13073,22 @@
       }
     },
     "После установки .dmg больше не нужен": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "After installing, the .dmg isn’t needed anymore"
+          }
+        }
+      }
+    },
+    "После ⌘C по файлам": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After ⌘C on files"
           }
         }
       }
@@ -11140,6 +13104,7 @@
       }
     },
     "Последние ошибки и важные события, 60 минут": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11160,6 +13125,7 @@
       }
     },
     "Последний: %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11190,6 +13156,7 @@
       }
     },
     "Поставим её в систему; потом выбери «My Mac Perfection» в Системных настройках → Заставка": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11220,6 +13187,7 @@
       }
     },
     "Постучи по корпусу или столу рядом — Mac почувствует датчиком движения": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11245,6 +13213,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Streams"
+          }
+        }
+      }
+    },
+    "Появляются на карте раскладок": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shown on the layout map"
           }
         }
       }
@@ -11340,6 +13318,7 @@
       }
     },
     "Правый щелчок по значку — «Скрыть из меню»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11369,7 +13348,18 @@
         }
       }
     },
+    "Превью окон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window previews"
+          }
+        }
+      }
+    },
     "Превью через": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11399,6 +13389,26 @@
         }
       }
     },
+    "При выделении отмена только правым щелчком, автопрокрутка недоступна.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While selecting, only a right-click cancels, and auto-scroll is unavailable."
+          }
+        }
+      }
+    },
+    "При наведении на значок": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you hover over an icon"
+          }
+        }
+      }
+    },
     "При событиях": {
       "localizations": {
         "en": {
@@ -11410,6 +13420,7 @@
       }
     },
     "При событиях — в покое прячется за камерой и выглядывает одним глазом, остров почти по вырезу": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11425,6 +13436,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edge snapping"
+          }
+        }
+      }
+    },
+    "Прилипание, раскладки, переключатель окон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snapping, layouts, window switcher"
           }
         }
       }
@@ -11459,12 +13480,32 @@
         }
       }
     },
+    "Приложение создаст его заново": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app will create it again"
+          }
+        }
+      }
+    },
     "Приложения": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Apps"
+          }
+        }
+      }
+    },
+    "Приложения в меню": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps in the menu"
           }
         }
       }
@@ -11489,7 +13530,18 @@
         }
       }
     },
+    "Пробел переключает на окна, щелчок без протяжки снимает окно под курсором. Отмена: esc или правый щелчок.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space switches to windows, a click without dragging captures the window under the pointer. Cancel with esc or a right-click."
+          }
+        }
+      }
+    },
     "Пробел — режим окна, щелчок без протяжки — окно под курсором, esc или правый щелчок — отмена": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11520,6 +13572,7 @@
       }
     },
     "Проверка перед установкой": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11554,7 +13607,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Checking the signature"
+            "value": "Checking signature"
           }
         }
       }
@@ -11570,6 +13623,7 @@
       }
     },
     "Проверяются на лету: если отозвать, зависящие модули перейдут в ограниченный режим": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11600,6 +13654,7 @@
       }
     },
     "Прогресс скачивания у челки, по окончании — файл можно утащить или положить на полку": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11630,6 +13685,7 @@
       }
     },
     "Проекты продолжат работать; файлы общие с ними — освободится меньше": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11640,6 +13696,7 @@
       }
     },
     "Прозрачное стекло с бликом — сквозь него видны обои": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11649,12 +13706,33 @@
         }
       }
     },
+    "Прокручивай вниз плавно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scroll down smoothly"
+          }
+        }
+      }
+    },
     "Пропуск отмечен — дальше плавнее": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Gap marked — go smoother from here"
+          }
+        }
+      }
+    },
+    "Пропуск отмечен, дальше плавнее": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gap marked, go smoother"
           }
         }
       }
@@ -11710,11 +13788,32 @@
       }
     },
     "Процессы сменяют друг друга каждые 4 секунды": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Activities take turns every 4 seconds"
+          }
+        }
+      }
+    },
+    "Процессы сменяют друг друга каждые 4 секунды.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activities take turns every 4 seconds."
+          }
+        }
+      }
+    },
+    "Процессы у челки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activities at the Notch"
           }
         }
       }
@@ -11760,6 +13859,7 @@
       }
     },
     "Пункты уже в правом клике по файлам, папкам и пустому месту": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11790,6 +13890,7 @@
       }
     },
     "Пусть остров выбирает сам": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11869,6 +13970,16 @@
         }
       }
     },
+    "Работает в любом приложении": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works in any app"
+          }
+        }
+      }
+    },
     "Работают: %@": {
       "localizations": {
         "en": {
@@ -11926,11 +14037,22 @@
       }
     },
     "Разворачивает окно на весь экран без отдельного стола. Ещё раз — прежний размер. С ⌥ — как в macOS": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Maximizes the window without a separate Space. Click again — previous size. With ⌥ — like in macOS"
+          }
+        }
+      }
+    },
+    "Разворачивать без отдельного стола": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom without a new Space"
           }
         }
       }
@@ -11946,6 +14068,7 @@
       }
     },
     "Разом отключает все перехваты. Не работает в полях паролей (Secure Input)": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11996,6 +14119,7 @@
       }
     },
     "Разрешить запись экрана": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12086,6 +14210,7 @@
       }
     },
     "Расположение": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12121,6 +14246,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finder extension is on"
+          }
+        }
+      }
+    },
+    "Расширение Finder выключено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder extension is off"
           }
         }
       }
@@ -12236,6 +14371,7 @@
       }
     },
     "Рядом с островом — пузыри остальных, щелчок по пузырю делает его главным": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12246,6 +14382,7 @@
       }
     },
     "С какой стороны выреза живёт маскот. Обложка, время и проценты переезжают в крыло напротив": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12306,6 +14443,7 @@
       }
     },
     "Самый важный из них станет героем": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12341,6 +14479,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset Crop"
+          }
+        }
+      }
+    },
+    "Сбросить раскладку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset layout"
           }
         }
       }
@@ -12395,7 +14543,18 @@
         }
       }
     },
+    "Светящиеся ленты из центра экрана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glowing ribbons from the center of the screen"
+          }
+        }
+      }
+    },
     "Светящиеся трубки цифр, изредка мерцают": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12406,6 +14565,7 @@
       }
     },
     "Свечение из центра острова к краям": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12446,6 +14606,7 @@
       }
     },
     "Свой индикатор вместо системного. С ⌥ — полшага, с ⌥⇧ — четверть шага": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12456,11 +14617,22 @@
       }
     },
     "Свой список приложений для выделенных файлов": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Your own list of apps for selected files"
+          }
+        }
+      }
+    },
+    "Свой список приложений для файлов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own list of apps for files"
           }
         }
       }
@@ -12486,6 +14658,7 @@
       }
     },
     "Своя валюта": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12586,6 +14759,17 @@
       }
     },
     "Сейчас играет · щелчок — пауза": {
+      "extractionState": "stale",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now playing · click to pause"
+          }
+        }
+      }
+    },
+    "Сейчас играет · щелчок: пауза": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12641,7 +14825,18 @@
         }
       }
     },
+    "Серый тег «Вырезано»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gray “Cut” tag"
+          }
+        }
+      }
+    },
     "Серый тег «Вырезано», снимается при вставке и отмене": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12780,6 +14975,7 @@
       }
     },
     "Симуляторы и их среды удаляются не в Корзину — вернуть их будет нельзя. %@.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12849,6 +15045,16 @@
         }
       }
     },
+    "Системное сочетание macOS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS system shortcut"
+          }
+        }
+      }
+    },
     "Системное сочетание macOS: %@": {
       "localizations": {
         "en": {
@@ -12859,7 +15065,18 @@
         }
       }
     },
+    "Системный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        }
+      }
+    },
     "Системный ⌘Tab вернётся, если перехват клавиш отключится": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12940,6 +15157,7 @@
       }
     },
     "Сколько держать": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13063,11 +15281,22 @@
       }
     },
     "Скорость появления": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Animation speed"
+          }
+        }
+      }
+    },
+    "Скорость появления виджетов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget animation speed"
           }
         }
       }
@@ -13078,6 +15307,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "zsh Script"
+          }
+        }
+      }
+    },
+    "Скрывать системный баннер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the system banner"
+          }
+        }
+      }
+    },
+    "Скрыто из поиска": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden from results"
           }
         }
       }
@@ -13113,6 +15362,7 @@
       }
     },
     "Скрытые строки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13162,6 +15412,16 @@
         }
       }
     },
+    "Скрыть: правый щелчок по значку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To hide, right-click an icon"
+          }
+        }
+      }
+    },
     "Слева": {
       "localizations": {
         "en": {
@@ -13173,6 +15433,7 @@
       }
     },
     "Слева значки вкладок, справа быстрые кнопки модулей, настройки и заряд": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13203,11 +15464,22 @@
       }
     },
     "Следующая копия не попадёт в историю": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The next copy won’t go into history"
+          }
+        }
+      }
+    },
+    "Следующая копия не сохранится": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next copy won’t be saved"
           }
         }
       }
@@ -13223,6 +15495,7 @@
       }
     },
     "Следующий этап начинается сам": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13233,11 +15506,22 @@
       }
     },
     "Сливается с вырезом экрана": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Blends into the screen's notch"
+          }
+        }
+      }
+    },
+    "Слишком быстро, вернись чуть выше": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too fast, go back up a little"
           }
         }
       }
@@ -13253,6 +15537,7 @@
       }
     },
     "Случайное нажатие не закрывает приложение": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13283,6 +15568,7 @@
       }
     },
     "Сначала закончите снимок с прокруткой": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13302,7 +15588,18 @@
         }
       }
     },
+    "Сначала закрой %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit %@ first"
+          }
+        }
+      }
+    },
     "Сначала закройте %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13333,6 +15630,7 @@
       }
     },
     "Сними галочки у ⌘⇧3 и ⌘⇧4 — эта плашка исчезнет сама": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13374,11 +15672,22 @@
       }
     },
     "Снимки экрана, области и окна, текст и QR с экрана, закрепление поверх окон, линейка": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Screenshots of the screen, an area or a window, text and QR codes from the screen, pinning above windows, ruler"
+          }
+        }
+      }
+    },
+    "Снимки, текст и QR, закрепы, линейка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshots, text and QR, pins, ruler"
           }
         }
       }
@@ -13419,6 +15728,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Capture area or window"
+          }
+        }
+      }
+    },
+    "Снимок обрезан по высоте": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture cut at maximum height"
           }
         }
       }
@@ -13494,6 +15813,16 @@
         }
       }
     },
+    "События за час": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last hour"
+          }
+        }
+      }
+    },
     "Создан «%@»": {
       "localizations": {
         "en": {
@@ -13534,7 +15863,38 @@
         }
       }
     },
+    "Сообщать о копировании": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm copying"
+          }
+        }
+      }
+    },
+    "Сообщать, когда ждёт ответа": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify when waiting for a reply"
+          }
+        }
+      }
+    },
+    "Сообщать, когда закончил": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify when finished"
+          }
+        }
+      }
+    },
     "Сообщения приложений появляются из челки. Читаются через «Универсальный доступ»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13585,6 +15945,7 @@
       }
     },
     "Сохранить отчёт…": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13605,11 +15966,22 @@
       }
     },
     "Сохранить файл .json": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Save a .json file"
+          }
+        }
+      }
+    },
+    "Сохранить…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save…"
           }
         }
       }
@@ -13655,6 +16027,7 @@
       }
     },
     "Сочетание ниже": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13675,6 +16048,7 @@
       }
     },
     "Список занятых портов": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13855,6 +16229,7 @@
       }
     },
     "Стабильная сборка": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13934,7 +16309,18 @@
         }
       }
     },
+    "Столбцы символов стекают вниз": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Columns of symbols trickle down"
+          }
+        }
+      }
+    },
     "Столбцы символов стекают вниз, ведущий символ светится": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13975,6 +16361,7 @@
       }
     },
     "Страховка, если что-то пошло не так": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14005,6 +16392,7 @@
       }
     },
     "Стремительный рывок, за окном тают следы": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14015,6 +16403,7 @@
       }
     },
     "Строгий циферблат, секундная стрелка плывёт": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14024,7 +16413,18 @@
         }
       }
     },
+    "Строка меню": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu Bar"
+          }
+        }
+      }
+    },
     "Строка под вырезом перед началом, со ссылкой на звонок, если она есть": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14035,6 +16435,7 @@
       }
     },
     "Строка под вырезом со звуком: нужно разрешение или вопрос": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14075,11 +16476,22 @@
       }
     },
     "Стуки по корпусу и режим чистки клавиатуры и трекпада": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Knocks on the case and Cleaning Mode for the keyboard and trackpad"
+          }
+        }
+      }
+    },
+    "Стуки по корпусу, режим чистки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Knocks on the case, Cleaning Mode"
           }
         }
       }
@@ -14175,6 +16587,7 @@
       }
     },
     "Там свои подсказки по «:» или двоеточие — часть команд": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14194,7 +16607,18 @@
         }
       }
     },
+    "Тащи окно к краю и отпусти: углы дают четверти, верх весь экран. С ⌥ окно не прилипает.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag a window to an edge and release: corners give quarters, the top fills the screen. Hold ⌥ to skip snapping."
+          }
+        }
+      }
+    },
     "Тащишь окно к краю — проступает зона, отпустил — окно примагничивается. Углы — четверти, верх — весь экран, вырез — карта раскладок. С ⌥ — не прилипает": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14225,6 +16649,7 @@
       }
     },
     "Текст в буфере не мешает": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14308,6 +16733,7 @@
       }
     },
     "Текст, Markdown, JSON, RTF, .gitignore, Word, Excel и свои шаблоны": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14317,7 +16743,18 @@
         }
       }
     },
+    "Текущая папка в терминале или редакторе": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current folder in a terminal or editor"
+          }
+        }
+      }
+    },
     "Терминал или редактор в открытой папке Finder; выделена одна папка — в ней": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14338,6 +16775,7 @@
       }
     },
     "Тихо — без прыжков и капель под островом. «Уменьшить движение» в macOS оставляет только глаза и цвет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14387,7 +16825,28 @@
         }
       }
     },
+    "Только из списка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only listed"
+          }
+        }
+      }
+    },
+    "Только сильный стук": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only firm knocks"
+          }
+        }
+      }
+    },
     "Только сильный стук — не реагирует на клавиши и стол": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14438,6 +16897,7 @@
       }
     },
     "Тост при копировании": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14517,6 +16977,16 @@
         }
       }
     },
+    "Тумблеры в главном меню": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main Menu Toggles"
+          }
+        }
+      }
+    },
     "Тёмная": {
       "localizations": {
         "en": {
@@ -14538,6 +17008,7 @@
       }
     },
     "Тёмное матовое стекло, обои еле видны": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14558,11 +17029,22 @@
       }
     },
     "У приложения нет ключа подписи обновлений — обновите его само": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The app has no update signing key — update it from the app itself"
+          }
+        }
+      }
+    },
+    "Убирает окна активного приложения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puts away the active app’s windows"
           }
         }
       }
@@ -14578,6 +17060,7 @@
       }
     },
     "Убирать системный баннер": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14603,6 +17086,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moved to the Trash: %@"
+          }
+        }
+      }
+    },
+    "Убрать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "Убрать из исключений": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from exceptions"
           }
         }
       }
@@ -14687,6 +17190,16 @@
         }
       }
     },
+    "Уведомление при этом закрывается": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This also closes the notification"
+          }
+        }
+      }
+    },
     "Уведомления": {
       "localizations": {
         "en": {
@@ -14718,11 +17231,22 @@
       }
     },
     "Углы и центр — на экране, где сейчас курсор": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Corners and center are on the screen with the pointer"
+          }
+        }
+      }
+    },
+    "Удаление клавишей Delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete key moves to Trash"
           }
         }
       }
@@ -14814,6 +17338,7 @@
       }
     },
     "Удержи ⌘X секунду. Если после ⌘X скопировать другие файлы, ⌘V вставит их, а вырезание отменится": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14844,6 +17369,7 @@
       }
     },
     "Удобства": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14914,6 +17440,7 @@
       }
     },
     "Умный порядок": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14934,6 +17461,7 @@
       }
     },
     "Упругость острова и панелей": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15093,6 +17621,16 @@
         }
       }
     },
+    "Файл настроек": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings file"
+          }
+        }
+      }
+    },
     "Файл не похож на экспорт настроек: %@": {
       "localizations": {
         "en": {
@@ -15103,7 +17641,18 @@
         }
       }
     },
+    "Файл обновляется сам после каждого изменения.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file updates after every change."
+          }
+        }
+      }
+    },
     "Файл обновляется через несколько секунд после любого изменения настроек.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15129,6 +17678,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files"
+          }
+        }
+      }
+    },
+    "Файлы из папки появятся в «Новом файле»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files in the folder appear in New File"
+          }
+        }
+      }
+    },
+    "Файлы общие с проектами, освободится меньше": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files are shared with projects, frees less space"
           }
         }
       }
@@ -15284,6 +17853,7 @@
       }
     },
     "Хоткей": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15304,6 +17874,7 @@
       }
     },
     "Хуки дописываются к существующим": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15334,6 +17905,7 @@
       }
     },
     "Цвет шкал": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15343,7 +17915,18 @@
         }
       }
     },
+    "Цвет шкал громкости и яркости": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume and brightness bar color"
+          }
+        }
+      }
+    },
     "Цвет, эмодзи или своя картинка; сброс к обычному": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15373,7 +17956,18 @@
         }
       }
     },
+    "Цветные пятна и время": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color blobs and the time"
+          }
+        }
+      }
+    },
     "Цветные светящиеся ленты вьются из центра экрана": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15403,12 +17997,43 @@
         }
       }
     },
+    "Циферблат со стрелками": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A dial with hands"
+          }
+        }
+      }
+    },
+    "Цифры в неоновых трубках": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digits in neon tubes"
+          }
+        }
+      }
+    },
     "Цифры из точек — каждую минуту рассыпаются и собираются": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Digits made of dots — they scatter and regroup every minute"
+          }
+        }
+      }
+    },
+    "Цифры из точек, раз в минуту рассыпаются": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dot digits that scatter every minute"
           }
         }
       }
@@ -15473,7 +18098,18 @@
         }
       }
     },
+    "Часы, минуты и секунды на орбитах": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hours, minutes and seconds in orbit"
+          }
+        }
+      }
+    },
     "Часы, минуты и секунды — планеты на орбитах": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15484,6 +18120,7 @@
       }
     },
     "Чей это кеш, не определить — проверь": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15494,11 +18131,22 @@
       }
     },
     "Чем меняешь язык": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "How you switch language"
+          }
+        }
+      }
+    },
+    "Чернильная капля за камерой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An ink drop behind the camera"
           }
         }
       }
@@ -15534,6 +18182,7 @@
       }
     },
     "Чипами над списком, ⌘ + буква": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15574,6 +18223,7 @@
       }
     },
     "Чтобы заменить их новой версией: %@. После обновления откроются снова.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15584,6 +18234,7 @@
       }
     },
     "Чтобы не было двойного уведомления справа сверху. Уведомление при этом закрывается": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15604,11 +18255,32 @@
       }
     },
     "Чуть замедлите прокрутку": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Scroll a little slower"
+          }
+        }
+      }
+    },
+    "Чуть медленнее": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A bit slower"
+          }
+        }
+      }
+    },
+    "Чёрная капля с глазами": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A black drop with eyes"
           }
         }
       }
@@ -15643,7 +18315,18 @@
         }
       }
     },
+    "Шапка острова": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Island header"
+          }
+        }
+      }
+    },
     "Шапка открытого острова": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15674,6 +18357,7 @@
       }
     },
     "Штатный выход: вопросы о сохранении остаются": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15683,7 +18367,28 @@
         }
       }
     },
+    "Щелчок оставляет замер, протяжка рисует рамку по содержимому, с ⌥ ровно как протянул. С ⇧ замер от точки к точке, ⌘C копирует.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to keep a measurement, drag to frame the content, with ⌥ exactly as dragged. ⇧ measures point to point, ⌘C copies."
+          }
+        }
+      }
+    },
+    "Щелчок по острову открывает список процессов, выбери главный. Сам остров открывается щелчком по полоске сверху.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click the island to open the list of activities and pick the main one. Click the strip at the top to open the island itself."
+          }
+        }
+      }
+    },
     "Щелчок — запустить таймер на %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15694,6 +18399,7 @@
       }
     },
     "Щелчок — оставить замер  ·  протяни — рамка  ·  ⇧ — от точки к точке  ·  ⌘C — копировать  ·  esc — выход": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15704,6 +18410,7 @@
       }
     },
     "Щелчок — пауза": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15714,6 +18421,47 @@
       }
     },
     "Щелчок — продолжить": {
+      "extractionState": "stale",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to resume"
+          }
+        }
+      }
+    },
+    "Щелчок: замер  ·  протяни: рамка  ·  ⇧: от точки к точке  ·  ⌘C: копировать  ·  esc: выход": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click: measure  ·  drag: frame  ·  ⇧: point to point  ·  ⌘C: copy  ·  esc: exit"
+          }
+        }
+      }
+    },
+    "Щелчок: запустить таймер на %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to start a %@ timer"
+          }
+        }
+      }
+    },
+    "Щелчок: пауза": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to pause"
+          }
+        }
+      }
+    },
+    "Щелчок: продолжить": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15729,6 +18477,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click to write"
+          }
+        }
+      }
+    },
+    "Эквалайзер по звуку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equalizer follows audio"
           }
         }
       }
@@ -15764,6 +18522,7 @@
       }
     },
     "Экран живой, кадр — в миг отпускания": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15774,6 +18533,7 @@
       }
     },
     "Экран замирает: видео и меню не убегут, у курсора лупа": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15824,6 +18584,7 @@
       }
     },
     "Экран тоже не гаснет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15844,6 +18605,7 @@
       }
     },
     "Экспортировать настройки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15874,11 +18636,22 @@
       }
     },
     "Эта копия": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "This copy"
+          }
+        }
+      }
+    },
+    "Это место уже снято, прокрути ниже": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already captured, scroll further down"
           }
         }
       }
@@ -16453,6 +19226,16 @@
         }
       }
     },
+    "отключить все перехваты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "turn off all key interception"
+          }
+        }
+      }
+    },
     "отмена": {
       "localizations": {
         "en": {
@@ -16867,6 +19650,7 @@
       }
     },
     "снять все перехваты разом": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17142,6 +19926,17 @@
       }
     },
     "щелчок — подключиться": {
+      "extractionState": "stale",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "click to join"
+          }
+        }
+      }
+    },
+    "щелчок: подключиться": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17182,6 +19977,7 @@
       }
     },
     "↩ сразу вставляет": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17195,6 +19991,7 @@
       "localizations": {}
     },
     "⌘ + ⌘  3 с": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17205,6 +20002,7 @@
       }
     },
     "⌘C просто копирует": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17215,6 +20013,7 @@
       }
     },
     "⌘Q — выход из приложения": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17225,6 +20024,7 @@
       }
     },
     "⌘V в папке Finder сохраняет скопированную картинку в PNG": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17234,7 +20034,18 @@
         }
       }
     },
+    "⌘V сохраняет картинку из буфера в PNG": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘V saves the copied image as PNG"
+          }
+        }
+      }
+    },
     "⌘X 1 с": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17244,7 +20055,18 @@
         }
       }
     },
+    "⌘X вырезает файлы, ⌘V перемещает их. Удержи ⌘X секунду, и вырезание отменится.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘X cuts files, ⌘V moves them. Hold ⌘X for a second to cancel the cut."
+          }
+        }
+      }
+    },
     "⌘X, затем ⌘V": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {

@@ -120,8 +120,6 @@ import SwiftUI
     }
 }
 
-private let appsTint = ModuleColor.cleaner.color
-
 struct AppsSection: View {
     @Bindable var model: CleanerModel
 
@@ -218,7 +216,7 @@ private struct AppCard: View {
                 if apps.leftovers.contains(where: \.locked) {
                     HStack(spacing: Spacing.s) {
                         Image(systemName: "lock.fill").foregroundStyle(Palette.warning)
-                        Text("Данные в песочнице видны только с «Полным доступом к диску»").font(Typo.caption).lineLimit(2)
+                        Text("Нужен «Полный доступ к диску»").font(Typo.caption).lineLimit(2)
                         Spacer()
                         Button("Разрешить") { PermissionCenter.shared.request(.fullDiskAccess) }.buttonStyle(.secondary)
                     }
@@ -263,7 +261,7 @@ private struct LeftoverRow: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: item.locked ? "lock.fill" : on ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 14)).foregroundStyle(item.locked ? Palette.textSecondary : on ? appsTint : Palette.textSecondary)
+                    .font(.system(size: 14)).foregroundStyle(item.locked ? Palette.textSecondary : on ? Palette.accent : Palette.textSecondary)
                     .frame(width: 16)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.url.lastPathComponent).font(Typo.body).lineLimit(1).truncationMode(.middle)

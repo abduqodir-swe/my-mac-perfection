@@ -142,7 +142,7 @@ struct HeroHome: View {
             .animation(.easeInOut(duration: 0.8), value: tint)
         }
         .buttonStyle(IslandPressStyle())
-        .help(on ? String(localized: "Герой закреплён. Щёлкни — снова выбирать самому") : String(localized: "Герой выбирается сам. Щёлкни — закрепить этого"))
+        .help(on ? String(localized: "Вернуть автовыбор героя") : String(localized: "Закрепить этого героя"))
         .animation(Springs.control, value: on)
     }
 
@@ -297,7 +297,6 @@ struct HeroHome: View {
             VStack(spacing: 6) {
                 Image(systemName: "plus.square.dashed").font(.system(size: 24, weight: .medium))
                 Text("Добавь виджеты").font(Typo.body)
-                Text("Самый важный из них станет героем").font(.system(size: 11)).foregroundStyle(Palette.textSecondary.opacity(0.8))
             }
             .foregroundStyle(Palette.textSecondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -312,9 +311,9 @@ struct HeroHome: View {
             Image(systemName: dropArmed ? "pin.fill" : "pin")
                 .font(.system(size: 20, weight: .semibold)).foregroundStyle(Palette.textPrimary)
                 .contentTransition(.symbolEffect(.replace))
-            Text(dropArmed ? String(localized: "Отпусти — станет героем") : String(localized: "Перетащи пилюлю сюда — закрепить героем"))
+            Text(dropArmed ? String(localized: "Отпусти") : String(localized: "Перетащи пилюлю сюда"))
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.textPrimary)
-            Text("Порядок в ленте — это важность: выше — важнее")
+            Text("Она станет героем")
                 .font(.system(size: 11)).foregroundStyle(Palette.textSecondary)
         }
         .multilineTextAlignment(.center)
@@ -369,7 +368,7 @@ struct HeroHome: View {
         .onLongPressGesture(minimumDuration: 0.45) { startEditing() }
         .contextMenu {
             Button("Изменить виджеты") { startEditing() }
-            if pinned { Button("Выбирать героя самому") { pin(nil, dir: 0) } }
+            if pinned { Button("Вернуть автовыбор героя") { pin(nil, dir: 0) } }
         }
     }
 
@@ -587,7 +586,6 @@ private struct HeroHomePill: View {
             Image(systemName: g.symbol)
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(g.tint)
                 .frame(width: 24, height: 24)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(g.tint.opacity(0.2)))
             Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.textPrimary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if editing {
@@ -800,7 +798,7 @@ private struct HeroHomePane: View {
             switch t.state {
             case .running(let end): return String(localized: "Закончится в \(end.formatted(date: .omitted, time: .shortened))")
             case .paused: return String(localized: "Стоит на паузе")
-            case .finished: return String(localized: "Можно отдохнуть")
+            case .finished: return String(localized: "Готово")
             case .idle: return String(localized: "Готов к старту")
             }
         case .weather?:

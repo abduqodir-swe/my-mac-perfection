@@ -2,8 +2,6 @@ import AppKit
 import Core
 import SwiftUI
 
-private let upTint = ModuleColor.cleaner.color
-
 /// Раздел «Обновления»: приложения (Sparkle, App Store, программы Homebrew) и формулы Homebrew.
 @Observable final class UpdatesModel {
     enum Status: Equatable {
@@ -184,7 +182,7 @@ struct UpdatesSection: View {
                             Button(all ? String(localized: "Снять все") : String(localized: "Выбрать все")) {
                                 for f in updates.formulaItems { if all { updates.chosen.remove(f.id) } else { updates.chosen.insert(f.id) } }
                             }
-                            .buttonStyle(.plain).font(Typo.caption).foregroundStyle(upTint)
+                            .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.accent)
                         }
                         .foregroundStyle(Palette.textSecondary).padding(.top, 10).contentShape(Rectangle())
                     }
@@ -206,7 +204,7 @@ struct UpdatesSection: View {
             Button("Закрыть и обновить") { updates.answer(true) }
             Button("Отмена", role: .cancel) { updates.answer(false) }
         } message: {
-            Text("Чтобы заменить их новой версией: \((updates.askQuit ?? []).joined(separator: ", ")). После обновления откроются снова.")
+            Text("Откроются снова после обновления: \((updates.askQuit ?? []).joined(separator: ", ")).")
         }
     }
 }
@@ -223,12 +221,13 @@ private struct UpdateRow: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 14))
-                    .foregroundStyle(on ? upTint : Palette.textSecondary).frame(width: 16)
+                    .foregroundStyle(on ? Palette.accent : Palette.textSecondary).frame(width: 16)
                 Group {
                     if let app = item.appURL {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable()
                     } else {
-                        IconTile(item.source == .brewFormula ? "terminal" : "shippingbox", color: upTint, size: 26)
+                        Image(systemName: item.source == .brewFormula ? "terminal" : "shippingbox")
+                            .font(.system(size: 15)).foregroundStyle(Palette.textSecondary)
                     }
                 }
                 .frame(width: 26, height: 26)
@@ -260,7 +259,7 @@ private struct UpdateRow: View {
     @ViewBuilder private func statusLine(_ st: UpdatesModel.Status?) -> some View {
         switch st {
         case let .working(s)?:
-            HStack(spacing: 5) { ProgressView().controlSize(.mini); Text(s) }.font(Typo.caption).foregroundStyle(upTint)
+            HStack(spacing: 5) { ProgressView().controlSize(.mini); Text(s) }.font(Typo.caption).foregroundStyle(Palette.textSecondary)
         case let .done(s)?:
             Label(s, systemImage: "checkmark.circle.fill").font(Typo.caption).foregroundStyle(Palette.success)
         case let .failed(s)?:
@@ -460,7 +459,6 @@ private struct BrewRow: View {
     var body: some View {
         let installed = brew.isInstalled(item)
         HStack(spacing: 10) {
-            IconTile(item.cask ? "shippingbox" : "terminal", color: upTint, size: 26)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(item.name).font(Typo.body).lineLimit(1)

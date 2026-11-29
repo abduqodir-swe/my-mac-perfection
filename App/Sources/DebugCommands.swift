@@ -49,6 +49,8 @@ enum DebugCommands {
             default: .overview
             }
             SettingsWindowController.shared.show(page)
+        case "settingsheight":
+            SettingsWindowController.shared.debugResize(height: CGFloat(Double(arg) ?? 520))
         case "theme":
             // theme island|light|auto|basic|glass — оформление окна настроек и главного меню
             if let t = AppTheme(rawValue: arg) { UserDefaults.standard.set(t.rawValue, forKey: AppTheme.key) }

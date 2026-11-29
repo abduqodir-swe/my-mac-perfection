@@ -8,7 +8,7 @@ import os
 public final class SystemModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "system", name: String(localized: "Система"),
-        summary: String(localized: "«Не спать» и мониторинг: процессор, память, сеть, батарея"),
+        summary: String(localized: "Не спать, мониторинг, заставка, порты"),
         symbol: "gauge.with.dots.needle.67percent", color: .system)
 
     let metrics = Metrics()
@@ -124,55 +124,42 @@ struct SystemSettings: View {
     @State private var shown = Set(QuickToggles.shown)
 
     var body: some View {
-        let tint = ModuleColor.system.color
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Не спать"))
-            Card {
-                Row(String(localized: "Плитка «Не спать» включает"), subtitle: String(localized: "Остальные режимы — в карточке «Система» в главном меню")) {
-                    IconTile("cup.and.saucer.fill", color: tint, size: 24)
-                } trailing: {
+        Group {
+            SettingsSection(String(localized: "Не спать")) {
+                Row(String(localized: "Длительность по умолчанию")) { EmptyView() } trailing: {
                     Picker("", selection: $minutes) {
                         ForEach(KeepAwake.durations, id: \.1) { title, m in Text(m == 0 ? String(localized: "Пока не выключу") : String(localized: "На \(title)")).tag(m) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
-                Row(String(localized: "Экран тоже не гаснет"), subtitle: String(localized: "И не включается заставка, поэтому экран не блокируется. Иначе не засыпает только система, а экран гаснет как обычно")) {
-                    IconTile("display", color: tint, size: 24)
-                } trailing: {
+                Row(String(localized: "Не гасить экран"), subtitle: String(localized: "Заставка и блокировка тоже не включатся")) { EmptyView() } trailing: {
                     Toggle("", isOn: Binding(get: { awake.screen }, set: { awake.screen = $0 }))
-                        .toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                        .toggleStyle(TintedToggleStyle()).labelsHidden()
                 }
             }
             SaverSettings()
-            SectionLabel(String(localized: "Сон")).padding(.top, Spacing.m)
-            Card {
-                Row(String(localized: "Выключать Bluetooth во сне"), subtitle: String(localized: "Mac заснул — Bluetooth выключен, проснулся — снова включён. Будить Mac Bluetooth-клавиатурой или мышью тогда не выйдет")) {
-                    IconTile("moon.zzz", color: tint, size: 24)
-                } trailing: {
-                    Toggle("", isOn: $btSleep).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+            SettingsSection(String(localized: "Сон")) {
+                Row(String(localized: "Выключать Bluetooth во сне"), subtitle: String(localized: "Mac не разбудить Bluetooth-клавиатурой")) { EmptyView() } trailing: {
+                    Toggle("", isOn: $btSleep).toggleStyle(TintedToggleStyle()).labelsHidden()
                         .onChange(of: btSleep) { _, on in if on { Task { await BluetoothAccess.request() } } }
                 }
             }
-            SectionLabel(String(localized: "Менюбар")).padding(.top, Spacing.m)
-            Card {
-                Row(String(localized: "Значки в менюбаре"), subtitle: String(localized: "Какие приложения показывают значки — выбирается в настройках macOS")) {
-                    IconTile("menubar.rectangle", color: tint, size: 24)
-                } trailing: {
+            SettingsSection(String(localized: "Строка меню")) {
+                Row(String(localized: "Значки в строке меню"), subtitle: String(localized: "Выбираются в Системных настройках")) { EmptyView() } trailing: {
                     Button("Открыть") {
                         if let u = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension") { NSWorkspace.shared.open(u) }
                     }
                     .buttonStyle(.secondary)
                 }
             }
-            SectionLabel(String(localized: "Быстрые тумблеры в главном меню")).padding(.top, Spacing.m)
-            Card {
+            SettingsSection(String(localized: "Тумблеры в главном меню")) {
                 ForEach(QuickToggles.Kind.allCases) { k in
-                    Row(k.longTitle) { IconTile(k.symbol, color: tint, size: 24) } trailing: {
+                    Row(k.longTitle) { EmptyView() } trailing: {
                         Toggle("", isOn: Binding(get: { shown.contains(k) }, set: { on in
                             if on { shown.insert(k) } else { shown.remove(k) }
                             QuickToggles.shown = QuickToggles.Kind.allCases.filter { shown.contains($0) }
                         }))
-                        .toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                        .toggleStyle(TintedToggleStyle()).labelsHidden()
                     }
                 }
             }

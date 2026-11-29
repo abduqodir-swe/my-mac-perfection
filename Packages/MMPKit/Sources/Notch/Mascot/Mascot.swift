@@ -37,10 +37,10 @@ enum MascotKind: String, CaseIterable {
 
     var about: String {
         switch self {
-        case .bulk: String(localized: "Бульк — живая капля туши острова. Сам работает индикатором: глаза-эквалайзер, кольцо таймера, уровень загрузки")
-        case .blik: String(localized: "Блик — живой отблеск острова: пилюля тёплого света с козырьком-бликом. Козырёк становится эквалайзером, полосой таймера и загрузки")
-        case .mig: String(localized: "Миг — живой вырез камеры: два глаза-капли в крыле. Говорит только глазами и знаками, глаза сами становятся эквалайзером и кольцом таймера")
-        case .klyaksa: String(localized: "Клякса — чернильная капля в своей лужице. В покое выглядывает из-за камеры одним глазом, на событиях выкатывается в крыло и ловит щупальцем всё, что прилетает")
+        case .bulk: String(localized: "Чёрная капля с глазами")
+        case .blik: String(localized: "Пилюля тёплого света")
+        case .mig: String(localized: "Два глаза в крыле")
+        case .klyaksa: String(localized: "Чернильная капля за камерой")
         }
     }
 
@@ -590,62 +590,49 @@ struct MascotSection: View {
     @AppStorage(MascotPrefs.klyaksaWingKey) private var klyaksaWing = "events"
 
     var body: some View {
-        let tint = ModuleColor.notch.color
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Маскот"))
-            Card {
-                let who = MascotKind(rawValue: kind) ?? .bulk
-                Row(String(localized: "Маскот в острове"), subtitle: who.about) {
-                    IconTile(who.symbol, color: tint, size: 28)
-                } trailing: {
-                    Toggle("", isOn: $enabled).toggleStyle(.switch).labelsHidden()
+        let who = MascotKind(rawValue: kind) ?? .bulk
+        SettingsSection(String(localized: "Маскот")) {
+            Row(String(localized: "Маскот в острове")) { EmptyView() } trailing: {
+                Toggle("", isOn: $enabled).toggleStyle(TintedToggleStyle()).labelsHidden()
+                    .accessibilityLabel(String(localized: "Маскот в острове"))
+                    .onChange(of: enabled) { _, _ in onChange() }
+            }
+            if enabled {
+                Row(String(localized: "Персонаж"), subtitle: who.about) { EmptyView() } trailing: {
+                    Picker("", selection: $kind) {
+                        ForEach(MascotKind.allCases, id: \.self) { k in
+                            Label(k.title, systemImage: k.symbol).tag(k.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    .onChange(of: kind) { _, _ in onChange() }
                 }
-                if enabled {
-                    Row(String(localized: "Персонаж"), subtitle: String(localized: "Кто живёт в острове. Реакции на события у всех одни и те же, но каждый показывает их по-своему")) {
-                        IconTile("person.crop.circle", color: tint, size: 28)
-                    } trailing: {
-                        Picker("", selection: $kind) {
-                            ForEach(MascotKind.allCases, id: \.self) { k in
-                                Label(k.title, systemImage: k.symbol).tag(k.rawValue)
-                            }
-                        }
-                        .pickerStyle(.menu).labelsHidden().fixedSize()
-                    }
-                    if who == .klyaksa {
-                        Row(String(localized: "Клякса в крыле"), subtitle: String(localized: "При событиях — в покое прячется за камерой и выглядывает одним глазом, остров почти по вырезу")) {
-                            IconTile("eye", color: tint, size: 28)
-                        } trailing: {
-                            Picker("", selection: $klyaksaWing) {
-                                Text("Всегда").tag("always"); Text("При событиях").tag("events")
-                            }
-                            .pickerStyle(.segmented).labelsHidden().fixedSize()
-                        }
-                    }
-                    Row(String(localized: "Сторона"), subtitle: String(localized: "С какой стороны выреза живёт маскот. Обложка, время и проценты переезжают в крыло напротив")) {
-                        IconTile("arrow.left.and.right", color: tint, size: 28)
-                    } trailing: {
-                        Picker("", selection: $side) {
-                            Text("Слева").tag("left"); Text("Справа").tag("right")
+                if who == .klyaksa {
+                    Row(String(localized: "Клякса в крыле")) { EmptyView() } trailing: {
+                        Picker("", selection: $klyaksaWing) {
+                            Text("Всегда").tag("always"); Text("При событиях").tag("events")
                         }
                         .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        .onChange(of: klyaksaWing) { _, _ in onChange() }
                     }
-                    Row(String(localized: "Реакции"), subtitle: String(localized: "Тихо — без прыжков и капель под островом. «Уменьшить движение» в macOS оставляет только глаза и цвет")) {
-                        IconTile("waveform.path", color: tint, size: 28)
-                    } trailing: {
-                        Picker("", selection: $level) {
-                            Text("Тихо").tag(0); Text("Обычно").tag(1); Text("Живо").tag(2)
-                        }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                Row(String(localized: "Сторона")) { EmptyView() } trailing: {
+                    Picker("", selection: $side) {
+                        Text("Слева").tag("left"); Text("Справа").tag("right")
                     }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .onChange(of: side) { _, _ in onChange() }
+                }
+                Row(String(localized: "Реакции")) { EmptyView() } trailing: {
+                    Picker("", selection: $level) {
+                        Text("Тихо").tag(0); Text("Обычно").tag(1); Text("Живо").tag(2)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .onChange(of: level) { _, _ in onChange() }
                 }
             }
-            .animation(Springs.control, value: enabled)
-            .onChange(of: enabled) { _, _ in onChange() }
-            .onChange(of: level) { _, _ in onChange() }
-            .onChange(of: side) { _, _ in onChange() }
-            .onChange(of: kind) { _, _ in onChange() }
-            .onChange(of: klyaksaWing) { _, _ in onChange() }
         }
+        .animation(Springs.control, value: enabled)
     }
 }
 

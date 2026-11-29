@@ -9,7 +9,7 @@ import os
 public final class MacFixesModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "macfixes", name: String(localized: "Доработки Mac"),
-        summary: String(localized: "Исправляет неудобства macOS"),
+        summary: String(localized: "Finder, раскладка, эмодзи, ⌘Q и DMG"),
         symbol: "wrench.and.screwdriver", color: .finder, permissions: [.accessibility])
 
     let finder = FinderFix()
@@ -145,28 +145,24 @@ public final class MacFixesModule: Module {
     }
 }
 
-/// Раздел настроек: заголовок с тумблером и содержимое под ним.
-struct FixSection<Content: View>: View {
+/// Первая строка раздела: тумблер самого исправления. Подробности — в ⓘ, а не подписью.
+struct FixToggleRow: View {
     let title: String
-    let summary: String
-    let symbol: String
+    let accessibility: String
+    let info: String?
     @Binding var isOn: Bool
-    @ViewBuilder let content: Content
+
+    init(_ title: String = String(localized: "Включено"), accessibility: String, info: String? = nil, isOn: Binding<Bool>) {
+        self.title = title; self.accessibility = accessibility; self.info = info; _isOn = isOn
+    }
 
     var body: some View {
-        let tint = ModuleColor.finder.color
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(spacing: Spacing.m) {
-                IconTile(symbol, color: tint, size: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
-                    Text(summary).font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                }
-                Spacer()
-                Toggle("", isOn: $isOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                    .accessibilityLabel(title)
+        Row(title) { EmptyView() } trailing: {
+            HStack(spacing: Spacing.s) {
+                if let info { InfoButton(info) }
+                Toggle("", isOn: $isOn).toggleStyle(TintedToggleStyle()).labelsHidden()
+                    .accessibilityLabel(accessibility)
             }
-            if isOn { content }
         }
     }
 }
@@ -178,61 +174,62 @@ struct MacFixesSettings: View {
     @AppStorage(MusicBlock.enabledKey) private var musicOn = true
     @AppStorage(DMGInstaller.enabledKey) private var dmgOn = true
     @AppStorage(EmojiPicker.enabledKey) private var emojiOn = true
-    @AppStorage(FinderMenuBridge.enabledKey) private var menuOn = true
     @AppStorage(LayoutFix.enabledKey) private var layoutOn = true
     @AppStorage(AppLayouts.enabledKey) private var appLayoutOn = true
     @AppStorage(InstantSwitch.enabledKey) private var instantOn = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xl) {
+        Group {
             SecureInputBanner()
-            FixSection(title: "Finder", summary: String(localized: "Вырезание файлов по ⌘X и переименование по F2"),
-                       symbol: "folder", isOn: $finderOn) {
-                FinderSection(fix: module.finder)
-                FinderExtrasSection()
+            SettingsSection("Finder") {
+                FixToggleRow(accessibility: "Finder", isOn: $finderOn)
+                    .onChange(of: finderOn) { _, on in if !on { module.finder.reset() } }
+                if finderOn {
+                    FinderSection(fix: module.finder)
+                    FinderExtrasSection()
+                }
             }
-            .onChange(of: finderOn) { _, on in if !on { module.finder.reset() } }
-            FixSection(title: String(localized: "Правый клик в Finder"), summary: String(localized: "Новый файл, путь, вырезать, «Открыть в…», скрытые файлы, значок папки — прямо в меню Finder"),
-                       symbol: "contextualmenu.and.cursorarrow", isOn: $menuOn) {
-                FinderMenuSection(bridge: module.finderMenu)
+            FinderMenuSection(bridge: module.finderMenu)
+            SettingsSection(String(localized: "Эмодзи по имени")) {
+                FixToggleRow(accessibility: String(localized: "Эмодзи по имени"),
+                             info: String(localized: "Набери «:» и пару букв: :огонь, :fire. Return или Tab вставляет, Esc закрывает."), isOn: $emojiOn)
+                    .onChange(of: emojiOn) { _, on in on ? module.emoji.start() : module.emoji.stop() }
+                if emojiOn { EmojiSection() }
             }
-            .onChange(of: menuOn) { _, on in on ? module.finderMenu.start() : module.finderMenu.stop() }
-            FixSection(title: String(localized: "Эмодзи по имени"), summary: String(localized: "Набери «:» и слово — :огонь, :fire — и выбери эмодзи прямо там, где печатаешь"),
-                       symbol: "face.smiling", isOn: $emojiOn) {
-                EmojiSection()
+            SettingsSection(String(localized: "Исправить раскладку")) {
+                FixToggleRow(accessibility: String(localized: "Исправить раскладку"),
+                             info: String(localized: "Исправляет последнее слово или выделенный текст и переключает раскладку. Повторный вызов возвращает как было."), isOn: $layoutOn)
+                    .onChange(of: layoutOn) { _, on in on ? module.layoutFix.start() : module.layoutFix.stop() }
+                if layoutOn { LayoutFixSection() }
             }
-            .onChange(of: emojiOn) { _, on in on ? module.emoji.start() : module.emoji.stop() }
-            FixSection(title: String(localized: "Исправить раскладку"), summary: String(localized: "Набрал «ghbdtn» — вызови, и последнее слово станет «привет», а раскладка переключится. Выделил текст — исправится выделенное. Ещё раз — вернётся как было"),
-                       symbol: "character.textbox", isOn: $layoutOn) {
-                LayoutFixSection()
-            }
-            .onChange(of: layoutOn) { _, on in on ? module.layoutFix.start() : module.layoutFix.stop() }
-            FixSection(title: String(localized: "Мгновенная смена языка"), summary: String(localized: "Нажал смену языка — сразу печатай: буквы идут на новом языке, не дожидаясь, пока macOS доиграет переключение"),
-                       symbol: "bolt.horizontal", isOn: $instantOn) {
-                Card {
-                    Row(String(localized: "Чем меняешь язык"), subtitle: InstantSwitch.triggersTitle) {
-                        IconTile("globe", color: ModuleColor.finder.color, size: 24)
+            SettingsSection(String(localized: "Мгновенная смена языка")) {
+                FixToggleRow(accessibility: String(localized: "Мгновенная смена языка"),
+                             info: String(localized: "Буквы сразу идут на новом языке, не дожидаясь, пока macOS переключится."), isOn: $instantOn)
+                    .onChange(of: instantOn) { _, on in on ? module.instantSwitch.start() : module.instantSwitch.stop() }
+                if instantOn {
+                    Row(String(localized: "Клавиша смены языка")) { EmptyView() } trailing: {
+                        Text(InstantSwitch.triggersTitle).foregroundStyle(.secondary)
                     }
                 }
             }
-            .onChange(of: instantOn) { _, on in on ? module.instantSwitch.start() : module.instantSwitch.stop() }
-            FixSection(title: String(localized: "Раскладка для каждого приложения"), summary: String(localized: "Mac помнит, какая раскладка была в каждом приложении, и сам включает её, когда к нему возвращаешься"),
-                       symbol: "keyboard.badge.ellipsis", isOn: $appLayoutOn) {
-                AppLayoutsSection(layouts: module.appLayouts)
+            SettingsSection(String(localized: "Раскладка для каждого приложения")) {
+                FixToggleRow(accessibility: String(localized: "Раскладка для каждого приложения"), isOn: $appLayoutOn)
+                    .onChange(of: appLayoutOn) { _, on in on ? module.appLayouts.start() : module.appLayouts.stop() }
+                if appLayoutOn { AppLayoutsSection(layouts: module.appLayouts) }
             }
-            .onChange(of: appLayoutOn) { _, on in on ? module.appLayouts.start() : module.appLayouts.stop() }
-            FixSection(title: String(localized: "Защита от ⌘Q и ⌘W"), summary: String(localized: "Случайное нажатие не закрывает приложение"),
-                       symbol: "hand.raised", isOn: $quitOn) {
-                QuitGuardSection()
+            SettingsSection(String(localized: "Защита от ⌘Q и ⌘W")) {
+                FixToggleRow(accessibility: String(localized: "Защита от ⌘Q и ⌘W"), isOn: $quitOn)
+                    .onChange(of: quitOn) { _, on in if !on { module.quitGuard.reset() } }
+                if quitOn { QuitGuardSection() }
             }
-            .onChange(of: quitOn) { _, on in if !on { module.quitGuard.reset() } }
-            FixSection(title: String(localized: "«Музыка» по клавише Play"), summary: String(localized: "Play больше не открывает «Музыку»"),
-                       symbol: "music.note", isOn: $musicOn) {
-                MusicBlockSection()
+            SettingsSection(String(localized: "Клавиша Play")) {
+                FixToggleRow(String(localized: "Не открывать «Музыку»"), accessibility: String(localized: "Не открывать «Музыку»"),
+                             info: String(localized: "Если открыть «Музыку» самому, она работает как обычно."), isOn: $musicOn)
             }
-            FixSection(title: String(localized: "Установка из DMG"), summary: String(localized: "Открыл образ — приложение в «Программах» в один клик"),
-                       symbol: "externaldrive.badge.plus", isOn: $dmgOn) {
-                DMGSection()
+            SettingsSection(String(localized: "Установка из DMG")) {
+                FixToggleRow(accessibility: String(localized: "Установка из DMG"),
+                             info: String(localized: "Открой .dmg, и приложение встанет в «Программы» в один клик. Перед установкой проверяются подпись и Gatekeeper."), isOn: $dmgOn)
+                if dmgOn { DMGSection() }
             }
         }
     }
@@ -243,23 +240,17 @@ struct LayoutFixSection: View {
     @AppStorage(LayoutFix.triggerKey) private var trigger = LayoutFix.Trigger.doubleShift.rawValue
 
     var body: some View {
-        let tint = ModuleColor.finder.color
-        Card {
-            Row(String(localized: "Как вызвать"), subtitle: trigger == LayoutFix.Trigger.doubleShift.rawValue
-                ? String(localized: "Два быстрых нажатия ⇧ подряд, без других клавиш") : String(localized: "Сочетание ниже")) {
-                IconTile("shift", color: tint, size: 24)
-            } trailing: {
-                Picker("", selection: $trigger) {
-                    ForEach(LayoutFix.Trigger.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                .pickerStyle(.menu).labelsHidden().fixedSize()
+        Row(String(localized: "Как вызвать")) { EmptyView() } trailing: {
+            Picker("", selection: $trigger) {
+                ForEach(LayoutFix.Trigger.allCases) { Text($0.title).tag($0.rawValue) }
             }
-            if trigger == LayoutFix.Trigger.hotkey.rawValue {
-                Row(String(localized: "Сочетание")) { IconTile("command", color: tint, size: 24) } trailing: { HotkeyField(.fixLayout) }
-            }
-            Row(String(localized: "Раскладки"), subtitle: KeyLayout.enabled.map(\.name).joined(separator: " ↔ ")) {
-                IconTile("globe", color: tint, size: 24)
-            }
+            .pickerStyle(.menu).labelsHidden().fixedSize()
+        }
+        if trigger == LayoutFix.Trigger.hotkey.rawValue {
+            Row(String(localized: "Сочетание")) { EmptyView() } trailing: { HotkeyField(.fixLayout) }
+        }
+        Row(String(localized: "Раскладки")) { EmptyView() } trailing: {
+            Text(KeyLayout.enabled.map(\.name).joined(separator: " ↔ ")).foregroundStyle(.secondary)
         }
     }
 }
@@ -269,33 +260,28 @@ struct AppLayoutsSection: View {
     let layouts: AppLayouts
 
     var body: some View {
-        let tint = ModuleColor.finder.color
         let all = KeyLayout.enabled
         let apps = layouts.map.keys.sorted { Self.name($0) < Self.name($1) }
-        Card {
-            if apps.isEmpty {
-                Row(String(localized: "Пока пусто"), subtitle: String(localized: "Переключи раскладку в любом приложении — она запомнится за ним")) {
-                    IconTile("keyboard", color: tint, size: 24)
-                }
-            }
-            ForEach(apps, id: \.self) { bundle in
-                Row(Self.name(bundle)) {
-                    Self.icon(bundle).resizable().frame(width: 24, height: 24)
-                } trailing: {
-                    HStack(spacing: Spacing.s) {
-                        Picker("", selection: Binding(get: { layouts.map[bundle] ?? "" },
-                                                      set: { layouts.set(bundle, layout: $0) })) {
-                            ForEach(all, id: \.id) { Text($0.name).tag($0.id) }
-                        }
-                        .pickerStyle(.menu).labelsHidden().fixedSize()
-                        Button {
-                            layouts.set(bundle, layout: nil)
-                        } label: {
-                            Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
-                        }
-                        .buttonStyle(.secondary)
-                        .help("Забыть")
+        if apps.isEmpty {
+            Row(String(localized: "Пока пусто"), subtitle: String(localized: "Переключи раскладку в любом приложении"))
+        }
+        ForEach(apps, id: \.self) { bundle in
+            Row(Self.name(bundle)) {
+                Self.icon(bundle).resizable().frame(width: 24, height: 24)
+            } trailing: {
+                HStack(spacing: Spacing.s) {
+                    Picker("", selection: Binding(get: { layouts.map[bundle] ?? "" },
+                                                  set: { layouts.set(bundle, layout: $0) })) {
+                        ForEach(all, id: \.id) { Text($0.name).tag($0.id) }
                     }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    Button {
+                        layouts.set(bundle, layout: nil)
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                    }
+                    .buttonStyle(.secondary)
+                    .help("Забыть")
                 }
             }
         }

@@ -424,32 +424,25 @@ struct EmojiSection: View {
     @State private var excluded = EmojiPicker.excluded
 
     var body: some View {
-        Card {
-            Row(String(localized: "Как пользоваться"), subtitle: String(localized: "Двоеточие в начале слова и две буквы: :огонь, :fire, :смех. Стрелки выбирают, Return или Tab вставляют, Esc закрывает. «:огонь:» сразу вставляет первое. «10:30» и «https:» не трогаются")) {
-                EmptyView()
-            } trailing: { EmptyView() }
-            Row(String(localized: "Не подсказывать в"), subtitle: String(localized: "Там свои подсказки по «:» или двоеточие — часть команд")) {
-                EmptyView()
-            } trailing: {
-                Menu("Добавить") {
-                    ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !excluded.contains($0.bundleIdentifier ?? "") }, id: \.processIdentifier) { app in
-                        Button(app.localizedName ?? app.bundleIdentifier ?? "") {
-                            if let id = app.bundleIdentifier { excluded.append(id); EmojiPicker.excluded = excluded }
-                        }
+        Row(String(localized: "Не подсказывать в")) {
+            EmptyView()
+        } trailing: {
+            Menu("Добавить") {
+                ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !excluded.contains($0.bundleIdentifier ?? "") }, id: \.processIdentifier) { app in
+                    Button(app.localizedName ?? app.bundleIdentifier ?? "") {
+                        if let id = app.bundleIdentifier { excluded.append(id); EmojiPicker.excluded = excluded }
                     }
                 }
-                .menuStyle(.button).fixedSize()
             }
-            ForEach(excluded, id: \.self) { id in
-                HStack {
-                    Text(Self.name(id)).font(Typo.body).foregroundStyle(Palette.textPrimary)
-                    Spacer()
-                    Button { excluded.removeAll { $0 == id }; EmojiPicker.excluded = excluded } label: {
-                        Image(systemName: "minus.circle.fill").foregroundStyle(Palette.textSecondary)
-                    }
-                    .buttonStyle(.plain)
+            .menuStyle(.button).fixedSize()
+        }
+        ForEach(excluded, id: \.self) { id in
+            Row(Self.name(id)) { EmptyView() } trailing: {
+                Button { excluded.removeAll { $0 == id }; EmojiPicker.excluded = excluded } label: {
+                    Image(systemName: "minus.circle.fill").foregroundStyle(Palette.textSecondary)
                 }
-                .padding(.horizontal, Spacing.m).padding(.vertical, 2)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Убрать")
             }
         }
     }
@@ -492,10 +485,12 @@ struct SecureInputBanner: View {
     var body: some View {
         Group {
             if on {
-                Card {
-                    Row(String(localized: "Клавиатура сейчас скрыта от приложения"), subtitle: details) {
-                        IconTile("lock.shield", color: Palette.warning, size: 28)
-                    } trailing: { EmptyView() }
+                SettingsSection {
+                    Row(String(localized: "Защищённый ввод включён"), subtitle: holder.map { String(localized: "Держит «\($0)»") }) {
+                        StatusDot(Palette.warning)
+                    } trailing: {
+                        InfoButton(String(localized: "Пока он включён, эмодзи, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля, заблокируй экран клавишами ⌃⌘Q и войди снова."))
+                    }
                 }
             }
         }
@@ -503,12 +498,5 @@ struct SecureInputBanner: View {
             on = SecureInput.isOn
             holder = on ? SecureInput.holder : nil
         }
-    }
-
-    private var details: String {
-        if let holder {
-            return String(localized: "macOS включила «защищённый ввод» (держит «\(holder)»): эмодзи по имени, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля — заблокируй экран (⌃⌘Q) и войди снова")
-        }
-        return String(localized: "macOS включила «защищённый ввод»: эмодзи по имени, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля — заблокируй экран (⌃⌘Q) и войди снова")
     }
 }

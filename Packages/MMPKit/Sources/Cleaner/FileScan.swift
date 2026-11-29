@@ -121,7 +121,7 @@ nonisolated enum FileScan {
     /// «~/Downloads · открывался 8 месяцев назад»; в iCloud — предупреждение.
     static func describe(_ f: Found) -> String {
         let folder = SafePaths.short(f.url.deletingLastPathComponent().path)
-        if f.ubiquitous { return String(localized: "\(folder) · в iCloud — удалится на всех устройствах") }
+        if f.ubiquitous { return String(localized: "\(folder) · в iCloud, удалится на всех устройствах") }
         if f.isVM { return String(localized: "\(folder) · виртуальная машина") }
         guard let a = f.accessed else { return folder }
         return String(localized: "\(folder) · открывался \(relative(a))")

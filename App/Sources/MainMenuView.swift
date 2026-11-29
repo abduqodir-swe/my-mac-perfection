@@ -25,28 +25,19 @@ struct MainMenuView: View {
 
     private var appName: String { Bundle.main.infoDictionary?["CFBundleName"] as? String ?? "My Mac Perfection" }
 
+    /// Шапка: имя и строка состояния. Точка появляется, только когда что-то не так.
     private var header: some View {
-        HStack(spacing: Spacing.m) {
-            IconTile("rectangle.topthird.inset.filled", color: Palette.accent, size: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(appName).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
-                HStack(spacing: 6) {
-                    StatusDot(launchGuard.safeMode ? Palette.warning : (registry.problems.isEmpty ? Palette.success : Palette.warning))
-                    Text(launchGuard.safeMode ? String(localized: "Безопасный режим") : registry.summary)
-                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
-                }
+        let problem = launchGuard.safeMode || !registry.problems.isEmpty
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(appName).font(Typo.panelTitle).foregroundStyle(Palette.textPrimary)
+            HStack(spacing: 6) {
+                if problem { StatusDot(Palette.warning) }
+                Text(launchGuard.safeMode ? String(localized: "Безопасный режим") : registry.summary)
+                    .font(Typo.caption).foregroundStyle(Palette.textSecondary)
             }
-            Spacer()
-            Button {
-                FloatingPanelController.current?.close()
-                SettingsWindowController.shared.show()
-            } label: {
-                Image(systemName: "gearshape").font(.system(size: 14, weight: .semibold))
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.secondary)
-            .help("Настройки")
         }
+        .padding(.horizontal, Spacing.xs)
+        .padding(.top, 2)
     }
 
     @ViewBuilder private var notices: some View {
@@ -58,7 +49,7 @@ struct MainMenuView: View {
         }
         if hub.state == .suspended {
             Notice(symbol: "hand.raised.fill", tint: Palette.warning,
-                   text: String(localized: "Перехваты отключены (\(InputHub.panicTitle))"), action: String(localized: "Включить")) {
+                   text: String(localized: "Перехваты отключены"), action: String(localized: "Включить")) {
                 hub.resume()
                 registry.retryProblems()
             }
@@ -106,12 +97,12 @@ struct MainMenuView: View {
                 // Не выше ~6 строк: дальше прокрутка, чтобы меню не вылезало за экран.
                 ScrollView {
                     Card {
-                        ForEach(registry.modules, id: \.descriptor.id) { m in
+                        ForEach(registry.modules.filter { !$0.descriptor.id.hasPrefix("test.") }, id: \.descriptor.id) { m in
                             ModuleRow(module: m, registry: registry)
                         }
                     }
                 }
-                .frame(height: min(CGFloat(registry.modules.count) * 54 + 4, 330))
+                .frame(height: min(CGFloat(registry.modules.filter { !$0.descriptor.id.hasPrefix("test.") }.count) * 46 + 4, 330))
                 .transition(.opacity)
             }
         }
@@ -119,11 +110,12 @@ struct MainMenuView: View {
 
     private var footer: some View {
         HStack {
-            Button("Настройки") {
+            Button("Настройки…") {
                 FloatingPanelController.current?.close()
                 SettingsWindowController.shared.show()
             }
             .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+            .keyboardShortcut(",", modifiers: .command)
             if let s = KeyboardShortcuts.getShortcut(for: .openSettings) { KeyHint(s.description) }
             Spacer()
             Button("Выйти") { NSApp.terminate(nil) }
@@ -146,19 +138,31 @@ struct QuickTile: View {
             FloatingPanelController.current?.close()
             action.run()
         } label: {
-            VStack(spacing: 6) {
-                IconTile(action.symbol, color: action.color.color, size: 32)
+            VStack(spacing: 7) {
+                Image(systemName: action.symbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(action.color.color)
+                    .frame(height: 22)
                 Text(action.title).font(Typo.caption).foregroundStyle(Palette.textPrimary).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, Spacing.s + 2)
+            .padding(.vertical, Spacing.s + 4)
             .background(hover ? Palette.fillStrong : Palette.fill, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScale())
         .onHover { hover = $0 }
-        .animation(Springs.control, value: hover)
+        .animation(.easeOut(duration: 0.12), value: hover)
         .accessibilityLabel(action.title)
+    }
+}
+
+/// Нажатие слегка сжимает плитку — отклик в момент касания, без задержки.
+struct PressScale: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -170,11 +174,12 @@ struct ModuleRow: View {
         let d = module.descriptor
         let status = registry.status(d.id)
         let on = registry.isEnabled(d.id)
-        Row(d.name, subtitle: on ? (status.reason ?? status.title) : String(localized: "Выключен")) {
-            IconTile(d.symbol, color: d.color.color, size: 32)
+        // Подпись — только у выключенного или проблемного модуля.
+        Row(d.name, subtitle: on ? status.reason : String(localized: "Выключен")) {
+            IconTile(d.symbol, color: d.color.color, size: 26)
         } trailing: {
             Toggle("", isOn: Binding(get: { registry.isEnabled(d.id) }, set: { registry.setEnabled(d.id, $0) }))
-                .toggleStyle(TintedToggleStyle(tint: d.color.color))
+                .toggleStyle(TintedToggleStyle())
                 .labelsHidden()
                 .accessibilityLabel(d.name)
         }

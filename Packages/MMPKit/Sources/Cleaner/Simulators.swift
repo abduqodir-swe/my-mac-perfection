@@ -60,7 +60,7 @@ nonisolated enum Simulators {
                 guard !available || size >= 50 * 1_000_000 else { continue }
                 let reason: String
                 if !available {
-                    reason = String(localized: "Его среда удалена — запустить его уже нельзя")
+                    reason = String(localized: "Его среда удалена, запустить нельзя")
                 } else if let used = date(d.lastUsedAt ?? d.lastBootedAt) {
                     reason = String(localized: "Запускался \(FileScan.relative(used)) · удалится насовсем")
                 } else {

@@ -238,9 +238,9 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         }
         var about: String {
             switch self {
-            case .light: String(localized: "Только сильный стук — не реагирует на клавиши и стол")
+            case .light: String(localized: "Только сильный стук")
             case .medium: String(localized: "Уверенный стук по корпусу или столу")
-            case .high: String(localized: "Ловит и лёгкие стуки — может сработать от резкого нажатия")
+            case .high: String(localized: "Ловит и лёгкие стуки")
             }
         }
         /// Порог, g. Замер на MacBook Air M4: стук по корпусу 0,65–0,97 g, эхо 0,08–0,13 g, фон и печать до 0,07 g;
@@ -389,48 +389,42 @@ struct KnockSettings: View {
     @State private var picks: [Int: String] = [:]
 
     var body: some View {
-        let tint = ModuleColor.input.color
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Стуки по корпусу"))
-            Card {
-                Row(String(localized: "Стуки по корпусу"), subtitle: Knocks.available
-                    ? String(localized: "Постучи по корпусу или столу рядом — Mac почувствует датчиком движения")
-                    : String(localized: "На этом Mac датчика движения нет")) {
-                    IconTile("hand.tap", color: tint, size: 24)
-                } trailing: {
-                    Toggle("", isOn: $on).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                        .disabled(!Knocks.available)
+        SettingsSection(String(localized: "Стуки по корпусу")) {
+            Row(String(localized: "Включено"), subtitle: Knocks.available ? nil : String(localized: "На этом Mac датчика движения нет")) {
+                EmptyView()
+            } trailing: {
+                Toggle("", isOn: $on).toggleStyle(TintedToggleStyle()).labelsHidden()
+                    .disabled(!Knocks.available)
+            }
+            if on {
+                ForEach(1...3, id: \.self) { n in
+                    Row(Knocks.word(n)) {
+                        EmptyView()
+                    } trailing: {
+                        Picker("", selection: Binding(
+                            get: { picks[n] ?? UserDefaults.standard.string(forKey: Knocks.actionKey(n)) ?? Knocks.defaults[n] ?? "" },
+                            set: { picks[n] = $0; UserDefaults.standard.set($0, forKey: Knocks.actionKey(n)) })) {
+                            Text("Ничего").tag("")
+                            ForEach(Knocks.actions) { a in Label(a.title, systemImage: a.symbol).tag(a.id) }
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                    }
                 }
-                if on {
-                    ForEach(1...3, id: \.self) { n in
-                        Row(Knocks.word(n)) {
-                            IconTile(n == 1 ? "1.circle" : n == 2 ? "2.circle" : "3.circle", color: tint, size: 24)
-                        } trailing: {
-                            Picker("", selection: Binding(
-                                get: { picks[n] ?? UserDefaults.standard.string(forKey: Knocks.actionKey(n)) ?? Knocks.defaults[n] ?? "" },
-                                set: { picks[n] = $0; UserDefaults.standard.set($0, forKey: Knocks.actionKey(n)) })) {
-                                Text("Ничего").tag("")
-                                ForEach(Knocks.actions) { a in Label(a.title, systemImage: a.symbol).tag(a.id) }
-                            }
-                            .pickerStyle(.menu).labelsHidden().fixedSize()
-                        }
+                Row(String(localized: "Чувствительность"), subtitle: level.about) {
+                    EmptyView()
+                } trailing: {
+                    Picker("", selection: $level) {
+                        ForEach(Knocks.Level.allCases) { Text($0.title).tag($0) }
                     }
-                    Row(String(localized: "Чувствительность"), subtitle: String(localized: "\(level.about). Шкала ниже — как сильно сейчас дрожит Mac; стук должен заходить за черту")) {
-                        IconTile("waveform.path", color: tint, size: 24)
-                    } trailing: {
-                        Picker("", selection: $level) {
-                            ForEach(Knocks.Level.allCases) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
-                        .onChange(of: level) { _, l in knocks.setLevel(l) }
-                    }
-                    KnockMeter(knocks: knocks, threshold: level.threshold, tint: tint)
-                        .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
-                    Row(String(localized: "Показывать, что сработало"), subtitle: String(localized: "Короткая подпись в острове: «Следующий трек»")) {
-                        IconTile("text.bubble", color: tint, size: 24)
-                    } trailing: {
-                        Toggle("", isOn: $toast).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .onChange(of: level) { _, l in knocks.setLevel(l) }
+                }
+                KnockMeter(knocks: knocks, threshold: level.threshold, tint: Palette.accent)
+                    .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
+                Row(String(localized: "Показывать, что сработало"), subtitle: String(localized: "Подпись в острове")) {
+                    EmptyView()
+                } trailing: {
+                    Toggle("", isOn: $toast).toggleStyle(TintedToggleStyle()).labelsHidden()
                 }
             }
         }
@@ -459,7 +453,7 @@ struct KnockMeter: View {
                 }
             }
             .frame(height: 8)
-            Text(fresh ? "\(Knocks.word(knocks.lastGesture!.count))!" : String(localized: "Постучи"))
+            Text(fresh ? Knocks.word(knocks.lastGesture!.count) : String(localized: "Постучи"))
                 .font(Typo.caption.weight(.semibold))
                 .foregroundStyle(fresh ? tint : Palette.textSecondary)
                 .frame(width: 90, alignment: .trailing)

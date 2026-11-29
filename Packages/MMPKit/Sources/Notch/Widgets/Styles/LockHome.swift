@@ -520,19 +520,19 @@ struct LockHome: View {
         switch hover {
         case "inline.music":
             guard let i = model.player?.info else { return nil }
-            return i.playing ? String(localized: "Сейчас играет · щелчок — пауза") : String(localized: "На паузе · щелчок — продолжить")
+            return i.playing ? String(localized: "Сейчас играет · щелчок: пауза") : String(localized: "На паузе · щелчок: продолжить")
         case "inline.weather":
             return model.glance(BuiltinWidget.weather.rawValue, now: now)?.glance.detail
         case "time":
             guard current == .focus, let t = model.timer else { return nil }
-            if !t.isActive { return String(localized: "Щелчок — запустить таймер на \(IslandTimer.format(t.duration))") }
-            if case .running = t.state { return String(localized: "Щелчок — пауза") }
-            return String(localized: "Щелчок — продолжить")
+            if !t.isActive { return String(localized: "Щелчок: запустить таймер на \(IslandTimer.format(t.duration))") }
+            if case .running = t.state { return String(localized: "Щелчок: пауза") }
+            return String(localized: "Щелчок: продолжить")
         default:
             guard let g = model.glance(hover, now: now) else { return nil }
             var parts = [g.glance.value]
             if let d = g.glance.detail, !d.isEmpty { parts.append(d) } else { parts.insert(g.title, at: 0) }
-            if hover == BuiltinWidget.calendar.rawValue, joinable(now) != nil { parts.append(String(localized: "щелчок — подключиться")) }
+            if hover == BuiltinWidget.calendar.rawValue, joinable(now) != nil { parts.append(String(localized: "щелчок: подключиться")) }
             return parts.joined(separator: " · ")
         }
     }

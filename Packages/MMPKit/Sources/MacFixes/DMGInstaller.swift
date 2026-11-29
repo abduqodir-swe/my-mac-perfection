@@ -489,7 +489,7 @@ struct DMGCardView: View {
             }
             return [job.version.isEmpty ? nil : String(localized: "Версия \(job.version)"), job.trashImage ? String(localized: "образ уйдёт в Корзину") : nil]
                 .compactMap { $0 }.joined(separator: " · ")
-        case .working: return String(localized: "Образ отмонтируется сам, когда всё будет готово")
+        case .working: return String(localized: "Образ отключится после установки")
         case .warning(let problem): return String(localized: "\(problem) Устанавливай, только если доверяешь источнику.")
         case .done: return job.trashImage ? String(localized: "Образ отмонтирован и убран в Корзину") : String(localized: "Образ отмонтирован")
         case .failed(let message): return message
@@ -529,15 +529,10 @@ struct DMGCardView: View {
 struct DMGSection: View {
     @AppStorage(DMGInstaller.trashKey) private var trash = true
     var body: some View {
-        Card {
-            Row(String(localized: "Убирать образ в Корзину"), subtitle: String(localized: "После установки .dmg больше не нужен")) {
-                EmptyView()
-            } trailing: {
-                Toggle("", isOn: $trash).toggleStyle(TintedToggleStyle(tint: ModuleColor.finder.color)).labelsHidden()
-            }
-            Row(String(localized: "Проверка перед установкой"), subtitle: String(localized: "Подпись приложения и Gatekeeper. Если что-то не так — предупреждение, решаешь ты")) {
-                Image(systemName: "checkmark.shield").foregroundStyle(Palette.textSecondary).frame(width: 22)
-            }
+        Row(String(localized: "Убирать образ в Корзину")) {
+            EmptyView()
+        } trailing: {
+            Toggle("", isOn: $trash).toggleStyle(TintedToggleStyle()).labelsHidden()
         }
     }
 }

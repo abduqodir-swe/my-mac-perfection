@@ -9,7 +9,7 @@ enum MenuStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .classic: String(localized: "Как раньше — на весь экран")
+        case .classic: String(localized: "Классический")
         case .glass: String(localized: "Стеклянная панель")
         case .recent: String(localized: "Сетка и недавние")
         }

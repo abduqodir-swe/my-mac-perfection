@@ -53,8 +53,6 @@ final class CleanerWindow: NSObject, NSWindowDelegate {
     }
 }
 
-private let cleanTint = ModuleColor.cleaner.color
-
 /// Цвета разделов на полосе диска.
 extension CleanCategory {
     var color: Color {
@@ -144,7 +142,7 @@ private struct Sidebar: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 18)
-                    .foregroundStyle(on ? cleanTint : Palette.textSecondary)
+                    .foregroundStyle(on ? Palette.accent : Palette.textSecondary)
                 Text(title).font(Typo.body).lineLimit(1)
                 Spacer(minLength: 4)
                 if busy && size == 0 {
@@ -288,19 +286,18 @@ private struct Overview: View {
                     withAnimation(Springs.control) { model.section = .category(c) }
                 } label: {
                     HStack(spacing: 12) {
-                        IconTile(c.symbol, color: c.color, size: 30).reportFrame("cat:" + c.rawValue)
+                        Circle().fill(c.color).frame(width: 8, height: 8).reportFrame("cat:" + c.rawValue)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.title).font(Typo.body)
-                            Text(list.isEmpty ? (model.isScanning(c) ? String(localized: "Ищу…")
-                                    : (c == .large || c == .duplicates) && model.filesState == .idle ? String(localized: "Ещё не искали") : String(localized: "Ничего не найдено"))
-                                 : String(localized: "Выбрано \(Bytes.text(model.selectedTotal(list))) из \(Bytes.text(model.total(list)))"))
-                                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                            if let note = note(c, list) {
+                                Text(note).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                            }
                         }
                         Spacer()
-                        Text(Bytes.text(model.total(list))).font(Typo.numeric).contentTransition(.numericText())
+                        Text(list.isEmpty ? "—" : Bytes.text(model.total(list))).font(Typo.numeric).contentTransition(.numericText())
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
                     }
-                    .padding(.horizontal, Spacing.m).frame(height: 56)
+                    .padding(.horizontal, Spacing.m).frame(height: 52)
                     .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
                     .contentShape(Rectangle())
                 }
@@ -308,6 +305,16 @@ private struct Overview: View {
             }
             Spacer()
         }
+    }
+
+    /// Подпись под разделом: идёт поиск, ещё не искали или выбрано не всё. Иначе ничего.
+    private func note(_ c: CleanCategory, _ list: [CleanItem]) -> String? {
+        if model.isScanning(c) { return String(localized: "Ищу…") }
+        if list.isEmpty {
+            return (c == .large || c == .duplicates) && model.filesState == .idle ? String(localized: "Ещё не искали") : nil
+        }
+        let picked = model.selectedTotal(list), total = model.total(list)
+        return picked < total ? String(localized: "Выбрано \(Bytes.text(picked)) из \(Bytes.text(total))") : nil
     }
 }
 
@@ -336,7 +343,7 @@ private struct ItemList: View {
                     }
                     Spacer()
                     Button(all ? String(localized: "Снять всё") : String(localized: "Выбрать всё")) { model.setAll(list, on: !all) }
-                        .buttonStyle(.plain).font(Typo.caption).foregroundStyle(cleanTint)
+                        .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.accent)
                 }
             }
             ScrollView {
@@ -368,7 +375,7 @@ private struct ItemRow: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: on ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 15)).foregroundStyle(on ? cleanTint : Palette.textSecondary)
+                    .font(.system(size: 15)).foregroundStyle(on ? Palette.accent : Palette.textSecondary)
                 RowIcon(item: item, icon: label.icon)
                     .opacity(model.flying.contains { $0.id == item.id } ? 0 : 1)
                     .reportFrame(item.id)
@@ -378,7 +385,7 @@ private struct ItemRow: View {
                 }
                 .help(item.urls.map { SafePaths.short($0.path) }.prefix(12).joined(separator: "\n"))
                 Spacer(minLength: 8)
-                SafetyBadge(safety: item.safety)
+                if item.safety != .safe { ReviewBadge() }
                 Text(Bytes.text(item.size)).font(Typo.numeric).frame(width: 76, alignment: .trailing)
             }
             .padding(.horizontal, 10).frame(height: 46)
@@ -401,15 +408,13 @@ private struct ItemRow: View {
     }
 }
 
-private struct SafetyBadge: View {
-    let safety: Safety
-
+/// Метка только у того, что стоит проверить; безопасное идёт без метки.
+private struct ReviewBadge: View {
     var body: some View {
-        let (text, color): (String, Color) = safety == .safe ? (String(localized: "Безопасно"), Palette.success) : (String(localized: "Проверь"), Palette.warning)
-        Text(text).font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(color)
+        Text("Проверь").font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Palette.warning)
             .padding(.horizontal, 8).frame(height: 20)
-            .background(Capsule().fill(color.opacity(0.15)))
+            .background(Capsule().fill(Palette.warning.opacity(0.15)))
     }
 }
 
@@ -439,7 +444,7 @@ private struct BottomBar: View {
                 }
                 Image(systemName: model.landed > 0 ? "trash.fill" : "trash")
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(model.flying.isEmpty ? Palette.textSecondary : cleanTint)
+                    .foregroundStyle(model.flying.isEmpty ? Palette.textSecondary : Palette.accent)
                     .symbolEffect(.bounce.down, value: model.landed)
                     .frame(width: 26, height: 26)
                     .reportFrame("trash")
@@ -498,21 +503,21 @@ private struct BottomBar: View {
             Button("Удалить", role: .destructive) { model.confirmPermanent() }
             Button("Отмена", role: .cancel) { model.askPermanent = nil }
         } message: {
-            Text("Симуляторы и их среды удаляются не в Корзину — вернуть их будет нельзя. \((model.askPermanent ?? []).joined(separator: ", ")).")
+            Text("Они не попадут в Корзину: \((model.askPermanent ?? []).joined(separator: ", ")).")
         }
     }
 }
 
-/// Главная кнопка цветом модуля.
+/// Главная кнопка окна: акцентный цвет, как у остальных кнопок.
 private struct CleanButtonStyle: ButtonStyle {
     let enabled: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(enabled ? Color(hex: 0x06210F) : Palette.textSecondary)
+            .foregroundStyle(enabled ? Palette.onAccent : Palette.textSecondary)
             .padding(.horizontal, 16).frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: Radius.button, style: .continuous).fill(enabled ? cleanTint : Palette.fillStrong))
+            .background(RoundedRectangle(cornerRadius: Radius.button, style: .continuous).fill(enabled ? Palette.accent : Palette.fillStrong))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Springs.control, value: configuration.isPressed)
     }
@@ -527,7 +532,7 @@ private struct FreedCounter: View {
         // Не «освобождено»: место вернётся, когда Корзину очистят.
         Text("Убрано в Корзину \(Bytes.text(shown))")
             .font(.system(size: 13, weight: .semibold).monospacedDigit())
-            .foregroundStyle(cleanTint)
+            .foregroundStyle(Palette.textPrimary)
             .contentTransition(.numericText(value: Double(shown)))
             .task {
                 let steps = 24
@@ -541,7 +546,8 @@ private struct FreedCounter: View {
     }
 }
 
-/// Значок строки: приложения — его иконка, иначе плитка раздела.
+/// Значок строки: иконка приложения; у больших файлов и дубликатов — значок файла из Finder;
+/// иначе простой символ без плитки.
 private struct RowIcon: View {
     let item: CleanItem
     let icon: NSImage?
@@ -549,13 +555,18 @@ private struct RowIcon: View {
     var body: some View {
         if let icon {
             Image(nsImage: icon).resizable().frame(width: 24, height: 24)
-        } else if case .simDevice = item.action {
-            IconTile("iphone", color: item.category.color, size: 24)
-        } else if case .simRuntime = item.action {
-            IconTile("square.stack.3d.up", color: item.category.color, size: 24)
+        } else if item.category == .large || item.category == .duplicates, let url = item.urls.first {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 24, height: 24)
         } else {
-            IconTile(item.category.symbol, color: item.category.color, size: 24)
+            Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Palette.textSecondary)
+                .frame(width: 24, height: 24)
         }
+    }
+
+    private var symbol: String {
+        if case .simDevice = item.action { return "iphone" }
+        if case .simRuntime = item.action { return "square.stack.3d.up" }
+        return item.category.symbol
     }
 }
 
@@ -630,10 +641,10 @@ private struct DeniedNote: View {
     var body: some View {
         HStack(spacing: Spacing.s) {
             Image(systemName: "lock.fill").foregroundStyle(Palette.warning)
-            Text("Нет доступа: \(folders.joined(separator: ", ")). Разреши в «Конфиденциальность → Файлы и папки»")
+            Text("Нет доступа: \(folders.joined(separator: ", "))")
                 .font(Typo.caption).lineLimit(2)
             Spacer()
-            Button("Открыть") {
+            Button("Разрешить") {
                 if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
                     NSWorkspace.shared.open(u)
                 }

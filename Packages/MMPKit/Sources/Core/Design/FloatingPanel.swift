@@ -193,15 +193,16 @@ private struct PanelSurface<Content: View>: View {
     @Environment(\.themeStyle) private var style
 
     var body: some View {
-        let radius = style == .basic ? 14 : Radius.panel
+        let radius = style.systemControls ? 14 : Radius.panel
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         surface(shape)
             .overlay(shape.strokeBorder(contrast == .increased ? Color.primary.opacity(0.3)
-                                        : (style == .basic ? Color.primary.opacity(0.1) : Palette.panelBorder), lineWidth: 1))
+                                        : (style.systemControls ? Color.primary.opacity(0.1) : Palette.panelBorder), lineWidth: 1))
             .shadow(color: .black.opacity(scheme == .dark ? 0.55 : 0.25), radius: 30, y: 24)
             .scaleEffect(state.visible ? 1 : 0.94, anchor: state.growFrom)
             .opacity(state.visible ? 1 : 0)
-            .animation(Springs.panel, value: state.visible)
+            // Закрытие быстрее открытия: система отвечает, пользователь уже ушёл дальше.
+            .animation(state.visible ? Springs.panel : .easeOut(duration: 0.14), value: state.visible)
             .environment(\.panelVisible, state.visible)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                 // Следующим проходом: AppKit должен успеть пересчитать fittingSize.
@@ -211,7 +212,7 @@ private struct PanelSurface<Content: View>: View {
 
     @ViewBuilder private func surface(_ shape: RoundedRectangle) -> some View {
         if reduceTransparency {
-            content.background(shape.fill(style == .basic ? Color(nsColor: .windowBackgroundColor) : Palette.panelSolid))
+            content.background(shape.fill(style.systemControls ? Color(nsColor: .windowBackgroundColor) : Palette.panelSolid))
         } else {
             switch style {
             case .island:
@@ -219,7 +220,7 @@ private struct PanelSurface<Content: View>: View {
                     ZStack { VisualEffect(material: scheme == .dark ? .hudWindow : .popover); shape.fill(Palette.panel) }
                         .clipShape(shape)
                 }
-            case .basic:
+            case .basic, .native:
                 content.background { VisualEffect(material: .menu).clipShape(shape) }
             case .glass:
                 content.glassEffect(.regular, in: shape)

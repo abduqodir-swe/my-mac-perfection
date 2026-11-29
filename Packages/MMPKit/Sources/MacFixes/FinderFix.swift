@@ -269,7 +269,7 @@ final class FinderFix {
             Toasts.shared.show(String(localized: "Картинка сохранена в «\(dir.lastPathComponent)»"), symbol: "photo", tint: ModuleColor.finder.color)
         } catch {
             log.error("Картинка не сохранена: \(error.localizedDescription, privacy: .public)")
-            Toasts.shared.show(String(localized: "Не сохранено: нет доступа к папке"), symbol: "xmark.octagon.fill", tint: Palette.danger)
+            Toasts.shared.show(String(localized: "Нет доступа к папке"), symbol: "xmark.octagon.fill", tint: Palette.danger)
         }
     }
 
@@ -466,46 +466,38 @@ struct FinderSection: View {
     @AppStorage(FinderFix.imagePasteKey) private var imagePaste = true
 
     var body: some View {
-        let tint = ModuleColor.finder.color
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            Card {
-                Row(String(localized: "Сейчас вырезано"), subtitle: fix.state.pending ? String(localized: "Вставь в нужную папку: ⌘V. Отменить — удержи ⌘X") : String(localized: "Ничего")) {
-                    EmptyView()
-                } trailing: {
-                    if fix.state.pending {
-                        HStack(spacing: Spacing.s) {
-                            Text("\(fix.state.count)").font(Typo.numeric).foregroundStyle(Palette.textPrimary)
-                            Button(String(localized: "finder.cut.cancel", defaultValue: "Отменить")) { fix.endCut(cancelled: "кнопка в настройках") }.buttonStyle(.secondary)
-                        }
-                    }
-                }
-                Row(String(localized: "Помечать вырезанные файлы"), subtitle: String(localized: "Серый тег «Вырезано», снимается при вставке и отмене")) {
-                    EmptyView()
-                } trailing: {
-                    Toggle("", isOn: $tag).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                }
-                Row(String(localized: "Тост при копировании"), subtitle: String(localized: "«Скопировано N объектов» после ⌘C по файлам")) {
-                    EmptyView()
-                } trailing: {
-                    Toggle("", isOn: $copyToast).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                }
-                Row(String(localized: "Картинка из буфера — файлом"), subtitle: String(localized: "⌘V в папке Finder сохраняет скопированную картинку в PNG")) {
-                    EmptyView()
-                } trailing: {
-                    Toggle("", isOn: $imagePaste).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                }
-                Row(String(localized: "Переименование по F2"), subtitle: String(localized: "Как Return, когда выделен файл. На клавиатуре MacBook — fn+F2")) {
-                    EmptyView()
-                } trailing: {
-                    Toggle("", isOn: $f2).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+        if fix.state.pending {
+            Row(String(localized: "Сейчас вырезано")) {
+                EmptyView()
+            } trailing: {
+                HStack(spacing: Spacing.s) {
+                    Text(String(localized: "\(fix.state.count) объектов", comment: "plural")).foregroundStyle(.secondary)
+                    Button(String(localized: "finder.cut.cancel", defaultValue: "Отменить")) { fix.endCut(cancelled: "кнопка в настройках") }.buttonStyle(.secondary)
                 }
             }
-            Card {
-                Row(String(localized: "⌘X, затем ⌘V"), subtitle: String(localized: "Finder перемещает файлы сам, ⌘Z возвращает их на место")) { KeyHint("⌘X") }
-                Row(String(localized: "Отменить вырезание"), subtitle: String(localized: "Удержи ⌘X секунду. Если после ⌘X скопировать другие файлы, ⌘V вставит их, а вырезание отменится")) { KeyHint(String(localized: "⌘X 1 с")) }
-                Row(String(localized: "⌘C просто копирует"), subtitle: String(localized: "Вырезание при этом ждёт дальше")) { KeyHint("⌘C") }
-                Row(String(localized: "Текст в буфере не мешает"), subtitle: String(localized: "Если после ⌘X скопировать текст, ⌘V в Finder всё равно переместит файлы, а текст вернётся в буфер")) { KeyHint("⌘V") }
+        }
+        Row(String(localized: "Помечать вырезанные файлы"), subtitle: String(localized: "Серый тег «Вырезано»")) {
+            EmptyView()
+        } trailing: {
+            HStack(spacing: Spacing.s) {
+                InfoButton(String(localized: "⌘X вырезает файлы, ⌘V перемещает их. Удержи ⌘X секунду, и вырезание отменится."))
+                Toggle("", isOn: $tag).toggleStyle(TintedToggleStyle()).labelsHidden()
             }
+        }
+        Row(String(localized: "Сообщать о копировании"), subtitle: String(localized: "После ⌘C по файлам")) {
+            EmptyView()
+        } trailing: {
+            Toggle("", isOn: $copyToast).toggleStyle(TintedToggleStyle()).labelsHidden()
+        }
+        Row(String(localized: "Вставлять картинку как файл"), subtitle: String(localized: "⌘V сохраняет картинку из буфера в PNG")) {
+            EmptyView()
+        } trailing: {
+            Toggle("", isOn: $imagePaste).toggleStyle(TintedToggleStyle()).labelsHidden()
+        }
+        Row(String(localized: "Переименование по F2"), subtitle: String(localized: "На MacBook: fn+F2")) {
+            EmptyView()
+        } trailing: {
+            Toggle("", isOn: $f2).toggleStyle(TintedToggleStyle()).labelsHidden()
         }
     }
 }

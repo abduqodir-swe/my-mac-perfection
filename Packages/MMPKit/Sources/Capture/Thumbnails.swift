@@ -625,7 +625,7 @@ enum CaptureFiles {
         // Папка на отключённом диске: создать её не выйдет, а ошибка была бы про права.
         let parts = dir.standardizedFileURL.pathComponents
         if parts.count > 2, parts[1] == "Volumes", !fm.fileExists(atPath: "/Volumes/\(parts[2])") {
-            throw SaveError(message: String(localized: "Папка недоступна — диск отключён?"))
+            throw SaveError(message: String(localized: "Папка недоступна, диск отключён"))
         }
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -659,9 +659,9 @@ enum CaptureFiles {
         let denied = [CocoaError.Code.fileWriteNoPermission.rawValue, CocoaError.Code.fileWriteVolumeReadOnly.rawValue]
         if let c = cocoa, full.contains(c) { return String(localized: "Нет места на диске") }
         if let p = posix, [ENOSPC, EDQUOT].contains(Int32(truncatingIfNeeded: p)) { return String(localized: "Нет места на диске") }
-        if let c = cocoa, denied.contains(c) { return String(localized: "Нет доступа к папке — выберите другую в настройках") }
+        if let c = cocoa, denied.contains(c) { return String(localized: "Нет доступа к папке, выбери другую") }
         if let p = posix, [EACCES, EPERM, EROFS].contains(Int32(truncatingIfNeeded: p)) {
-            return String(localized: "Нет доступа к папке — выберите другую в настройках")
+            return String(localized: "Нет доступа к папке, выбери другую")
         }
         return String(localized: "Не удалось сохранить")
     }

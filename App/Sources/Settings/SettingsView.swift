@@ -15,6 +15,9 @@ final class SettingsWindowController {
     }
 
     func close() { window.close() }
+    #if DEBUG
+    func debugResize(height: CGFloat) { window.debugResize(height: height) }
+    #endif
 }
 
 enum SettingsPage: Hashable {
@@ -32,28 +35,71 @@ struct SettingsView: View {
     @Bindable var nav: SettingsNavigation
     @Environment(\.themeStyle) private var style
 
+    /// Модули в боковой панели: тестовые живут только в диагностике.
+    private var modules: [any Module] { registry.modules.filter { !$0.descriptor.id.hasPrefix("test.") } }
+
     var body: some View {
+        if style == .native { native } else { own }
+    }
+
+    // MARK: Системный вид
+
+    private var native: some View {
+        NavigationSplitView {
+            List(selection: Binding(get: { Optional(nav.page) }, set: { if let p = $0 { nav.page = p } })) {
+                Section {
+                    nativeItem(.overview, String(localized: "Обзор"), "gearshape", .gray)
+                    nativeItem(.permissions, String(localized: "Разрешения"), "hand.raised.fill", .blue)
+                    nativeItem(.hotkeys, String(localized: "Хоткеи"), "command", .gray)
+                    nativeItem(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right", .gray)
+                    nativeItem(.diagnostics, String(localized: "Диагностика"), "stethoscope", .gray)
+                }
+                Section(String(localized: "Модули")) {
+                    ForEach(modules, id: \.descriptor.id) { m in
+                        nativeItem(.module(m.descriptor.id), m.descriptor.name, m.descriptor.symbol, m.descriptor.color.color,
+                                   problem: problem(m.descriptor.id))
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(220)
+        } detail: {
+            content
+        }
+        .frame(minWidth: 780, minHeight: 520)
+    }
+
+    private func nativeItem(_ page: SettingsPage, _ title: String, _ symbol: String, _ color: Color,
+                            problem: Color? = nil) -> some View {
+        Label {
+            HStack {
+                Text(title)
+                if let problem { Spacer(); StatusDot(problem) }
+            }
+        } icon: {
+            IconTile(symbol, color: color, size: 20)
+        }
+        .tag(page)
+    }
+
+    // MARK: Свои темы
+
+    private var own: some View {
         HStack(spacing: 0) {
             switch style {
-            case .island:
-                sidebar.frame(width: 200).background(Palette.sidebar)
-                Rectangle().fill(Palette.panelBorder).frame(width: 1)
             case .basic:
-                sidebar.frame(width: 210).background(BehindWindowMaterial(.sidebar).ignoresSafeArea())
+                sidebar.frame(width: 220).background(BehindWindowMaterial(.sidebar).ignoresSafeArea())
                 Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
             case .glass:
                 // Боковая панель — отдельная стеклянная плашка над размытыми обоями.
-                sidebar.frame(width: 200)
+                sidebar.frame(width: 220)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .padding(8)
+            default:
+                sidebar.frame(width: 220).background(Palette.sidebar)
+                Rectangle().fill(Palette.panelBorder).frame(width: 1)
             }
-            ScrollView {
-                content
-                    .padding(.horizontal, Spacing.xxl)
-                    .padding(.top, 44)
-                    .padding(.bottom, Spacing.xxl)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 780, minHeight: 520)
         .background {
@@ -64,34 +110,50 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Spacer().frame(height: 40)
-            SectionLabel(String(localized: "Основное")).padding(.horizontal, Spacing.s).padding(.bottom, 2)
-            item(.overview, String(localized: "Обзор"), "square.grid.2x2", Palette.accent)
-            item(.permissions, String(localized: "Разрешения"), "lock.shield", Palette.accent)
-            item(.hotkeys, String(localized: "Хоткеи"), "command", Palette.accent)
-            item(.diagnostics, String(localized: "Диагностика"), "stethoscope", Palette.accent)
-            item(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right", Palette.accent)
-            SectionLabel(String(localized: "Модули")).padding(.horizontal, Spacing.s).padding(.top, Spacing.m).padding(.bottom, 2)
-            ForEach(registry.modules, id: \.descriptor.id) { m in
+            Spacer().frame(height: 44)
+            item(.overview, String(localized: "Обзор"), "square.grid.2x2")
+            item(.permissions, String(localized: "Разрешения"), "lock.shield")
+            item(.hotkeys, String(localized: "Хоткеи"), "command")
+            item(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right")
+            item(.diagnostics, String(localized: "Диагностика"), "stethoscope")
+            SectionLabel(String(localized: "Модули")).padding(.horizontal, Spacing.s).padding(.top, Spacing.l).padding(.bottom, 4)
+            ForEach(modules, id: \.descriptor.id) { m in
                 item(.module(m.descriptor.id), m.descriptor.name, m.descriptor.symbol, m.descriptor.color.color,
-                     dot: registry.isEnabled(m.descriptor.id) ? registry.status(m.descriptor.id).dotColor : nil)
+                     dimmed: !registry.isEnabled(m.descriptor.id), problem: problem(m.descriptor.id))
             }
             Spacer()
         }
         .padding(.horizontal, Spacing.s)
     }
 
-    private func item(_ page: SettingsPage, _ title: String, _ symbol: String, _ color: Color, dot: Color? = nil) -> some View {
+    /// Точка у модуля — только когда что-то не так: включён, но не работает в полную силу.
+    private func problem(_ id: String) -> Color? {
+        guard registry.isEnabled(id) || registry.disabledByGuard[id] != nil else { return nil }
+        if registry.disabledByGuard[id] != nil { return Palette.danger }
+        let st = registry.status(id)
+        return st == .running || st == .starting ? nil : st.dotColor
+    }
+
+    private func item(_ page: SettingsPage, _ title: String, _ symbol: String, _ color: Color? = nil,
+                      dimmed: Bool = false, problem: Color? = nil) -> some View {
         let selected = nav.page == page
         let basic = style == .basic
         return Button { nav.page = page } label: {
             HStack(spacing: Spacing.s) {
-                IconTile(symbol, color: color, size: basic ? 20 : 22)
+                if let color {
+                    IconTile(symbol, color: color, size: basic ? 20 : 22)
+                } else {
+                    // Общие страницы — простой значок, без цветной плитки.
+                    Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(basic ? Color.secondary : Palette.textSecondary)
+                        .frame(width: basic ? 20 : 22)
+                }
                 Text(title).font(basic ? .system(size: 13) : Typo.body)
                     .foregroundStyle(basic ? (selected ? Color.white : Color.primary) : Palette.textPrimary)
+                    .opacity(dimmed && !selected ? 0.5 : 1)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                if let dot { StatusDot(dot) }
+                if let problem { StatusDot(problem) }
             }
             .padding(.horizontal, Spacing.s)
             .frame(height: basic ? 28 : 30)
@@ -115,24 +177,8 @@ struct SettingsView: View {
         case .diagnostics: DiagnosticsPage(registry: registry, launchGuard: launchGuard)
         case .transfer: TransferPage()
         case .module(let id):
-            if let m = registry.module(id) { ModulePage(module: m, registry: registry) }
+            if let m = registry.module(id) { ModulePage(module: m, registry: registry).id(id) }
         }
-    }
-}
-
-/// Заголовок страницы настроек.
-struct PageTitle: View {
-    let title: String
-    let subtitle: String?
-    init(_ title: String, _ subtitle: String? = nil) { self.title = title; self.subtitle = subtitle }
-    @Environment(\.themeStyle) private var style
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(style == .basic ? .system(size: 17, weight: .bold) : Typo.windowTitle)
-                .foregroundStyle(Palette.textPrimary)
-            if let subtitle { Text(subtitle).font(Typo.caption).foregroundStyle(Palette.textSecondary) }
-        }
-        .padding(.bottom, Spacing.s)
     }
 }
 
@@ -145,32 +191,34 @@ struct ModulePage: View {
 
     var body: some View {
         let d = module.descriptor
-        let status = registry.status(d.id)
-        VStack(alignment: .leading, spacing: Spacing.l) {
+        SettingsForm(d.name) {
             HStack(spacing: Spacing.m) {
-                IconTile(d.symbol, color: d.color.color, size: 46)
+                IconTile(d.symbol, color: d.color.color, size: style == .native ? 36 : 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(d.name).font(style == .basic ? .system(size: 17, weight: .bold) : Typo.windowTitle)
-                        .foregroundStyle(style == .basic ? Palette.textPrimary : d.color.color)
-                    Text(d.summary).font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                    Text(d.name).font(style == .native ? .title3.weight(.semibold) : Typo.windowTitle)
+                        .foregroundStyle(style == .native ? Color.primary : Palette.textPrimary)
+                    Text(d.summary).font(style == .native ? .callout : Typo.caption)
+                        .foregroundStyle(style == .native ? Color.secondary : Palette.textSecondary)
                 }
                 Spacer()
                 Toggle("", isOn: Binding(get: { registry.isEnabled(d.id) }, set: { registry.setEnabled(d.id, $0) }))
-                    .toggleStyle(TintedToggleStyle(tint: d.color.color)).labelsHidden()
+                    .toggleStyle(TintedToggleStyle()).labelsHidden()
+                    .accessibilityLabel(d.name)
             }
-            if registry.isEnabled(d.id) || registry.disabledByGuard[d.id] != nil {
-                Card { StatusRow(id: d.id, status: status, registry: registry) }
-            }
-            if !d.permissions.isEmpty {
-                VStack(alignment: .leading, spacing: Spacing.xs) {
-                    SectionLabel(String(localized: "Разрешения"))
-                    Card {
-                        ForEach(d.permissions) { p in PermissionRow(permission: p, registry: registry, primary: false) }
-                    }
-                }
+        } content: {
+            if needsAttention(d.id) {
+                SettingsSection { StatusRow(id: d.id, status: registry.status(d.id), registry: registry) }
             }
             module.settingsView()
         }
+    }
+
+    /// Состояние показываем, только когда что-то не так. «Работает» не требует отдельной карточки.
+    private func needsAttention(_ id: String) -> Bool {
+        if registry.disabledByGuard[id] != nil { return true }
+        guard registry.isEnabled(id) else { return false }
+        let st = registry.status(id)
+        return st != .running && st != .starting
     }
 }
 

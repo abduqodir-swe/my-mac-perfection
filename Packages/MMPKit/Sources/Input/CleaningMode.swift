@@ -319,7 +319,7 @@ struct CleaningOverlay: View {
             IconTile("sparkles", color: tint, size: 46)
             VStack(spacing: Spacing.xs) {
                 Text("Режим чистки").font(Typo.windowTitle).foregroundStyle(Palette.textPrimary)
-                Text("Клавиатура и трекпад отключены. Чтобы выйти, зажми обе ⌘ на три секунды.")
+                Text("Клавиатура и трекпад отключены. Для выхода зажми обе ⌘ на три секунды")
                     .font(Typo.body).foregroundStyle(Palette.textSecondary).multilineTextAlignment(.center)
             }
             HStack(spacing: Spacing.m) {
@@ -367,29 +367,25 @@ struct CleaningSettings: View {
     @AppStorage(CleaningMode.timeoutKey) private var timeout = 120
 
     var body: some View {
-        let tint = ModuleColor.input.color
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Режим чистки"))
-            Card {
-                Row(String(localized: "Протереть клавиатуру и трекпад"), subtitle: String(localized: "Экран станет чёрным, ввод отключится")) {
-                    IconTile("sparkles", color: tint, size: 32)
-                } trailing: {
+        SettingsSection(String(localized: "Режим чистки")) {
+            Row(String(localized: "Протереть клавиатуру и трекпад"), subtitle: String(localized: "Экран станет чёрным, ввод отключится")) {
+                EmptyView()
+            } trailing: {
+                HStack(spacing: Spacing.s) {
+                    InfoButton(String(localized: "Выход: зажми обе ⌘ на три секунды. Аварийный выход: \(InputHub.panicTitle)."))
                     Button(String(localized: "cleaning.start", defaultValue: "Начать")) { mode.start() }.buttonStyle(.primary)
                 }
-                Row(String(localized: "Хоткей")) { EmptyView() } trailing: { KeyboardShortcuts.Recorder(for: .startCleaning) { _ in Hotkeys.settle([.startCleaning]) } }
-                Row(String(localized: "Авторазблокировка"), subtitle: String(localized: "Страховка, если что-то пошло не так")) {
-                    EmptyView()
-                } trailing: {
-                    Picker("", selection: $timeout) {
-                        Text("1 мин").tag(60)
-                        Text("2 мин").tag(120)
-                        Text("5 мин").tag(300)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+            }
+            Row(String(localized: "Сочетание клавиш")) { EmptyView() } trailing: { KeyboardShortcuts.Recorder(for: .startCleaning) { _ in Hotkeys.settle([.startCleaning]) } }
+            Row(String(localized: "Авторазблокировка")) {
+                EmptyView()
+            } trailing: {
+                Picker("", selection: $timeout) {
+                    Text("1 мин").tag(60)
+                    Text("2 мин").tag(120)
+                    Text("5 мин").tag(300)
                 }
-                Row(String(localized: "Как выйти"), subtitle: String(localized: "Зажми обе ⌘ на три секунды. Аварийно — \(InputHub.panicTitle)")) {
-                    EmptyView()
-                } trailing: { KeyHint(String(localized: "⌘ + ⌘  3 с")) }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
             }
         }
     }

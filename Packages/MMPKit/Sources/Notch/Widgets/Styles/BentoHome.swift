@@ -17,7 +17,7 @@ enum BentoSize: String, CaseIterable, Identifiable {
         case .s: String(localized: "Маленькая")
         case .w: String(localized: "Широкая")
         case .t: String(localized: "widget.size.tall", defaultValue: "Высокая")
-        case .l: String(localized: "Большая — герой")
+        case .l: String(localized: "Большая, герой")
         }
     }
 }

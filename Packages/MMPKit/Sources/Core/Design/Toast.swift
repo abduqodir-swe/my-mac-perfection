@@ -97,9 +97,10 @@ struct ToastView: View {
             .background(Palette.panelSolid, in: Capsule())
             .overlay(Capsule().strokeBorder(Palette.panelBorder))
             .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
-            .scaleEffect(model.visible ? 1 : 0.9, anchor: .top)
+            .scaleEffect(model.visible ? 1 : 0.95, anchor: .top)
+            .blur(radius: model.visible ? 0 : 3)
             .opacity(model.visible ? 1 : 0)
-            .animation(Springs.panel, value: model.visible)
+            .animation(model.visible ? Springs.panel : .easeOut(duration: 0.16), value: model.visible)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

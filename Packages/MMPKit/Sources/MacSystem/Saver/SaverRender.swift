@@ -32,19 +32,19 @@ enum SaverStyle: String, CaseIterable, Codable, Identifiable {
 
     var about: String {
         switch self {
-        case .flip: String(localized: "Карточки цифр перекидываются, как на старых часах")
-        case .neon: String(localized: "Светящиеся трубки цифр, изредка мерцают")
-        case .minimal: String(localized: "Огромные тонкие цифры и дата, медленно дышит фон")
+        case .flip: String(localized: "Перекидные карточки цифр")
+        case .neon: String(localized: "Цифры в неоновых трубках")
+        case .minimal: String(localized: "Крупные тонкие цифры и дата")
         case .words: String(localized: "Горят слова: «десять минут пятого»")
-        case .analog: String(localized: "Строгий циферблат, секундная стрелка плывёт")
-        case .island: String(localized: "Остров по центру, маскот спит, время в крыле")
-        case .particles: String(localized: "Цифры из точек — каждую минуту рассыпаются и собираются")
+        case .analog: String(localized: "Циферблат со стрелками")
+        case .island: String(localized: "Остров со спящим маскотом")
+        case .particles: String(localized: "Цифры из точек, раз в минуту рассыпаются")
         case .led: String(localized: "Точечное табло, как на вокзале")
-        case .aura: String(localized: "Плавающие цветные пятна и время поверх")
-        case .orbit: String(localized: "Часы, минуты и секунды — планеты на орбитах")
-        case .stars: String(localized: "Полёт сквозь звёзды, на скорости они растягиваются в штрихи")
-        case .rain: String(localized: "Столбцы символов стекают вниз, ведущий символ светится")
-        case .flurry: String(localized: "Цветные светящиеся ленты вьются из центра экрана")
+        case .aura: String(localized: "Цветные пятна и время")
+        case .orbit: String(localized: "Часы, минуты и секунды на орбитах")
+        case .stars: String(localized: "Полёт сквозь звёзды")
+        case .rain: String(localized: "Столбцы символов стекают вниз")
+        case .flurry: String(localized: "Светящиеся ленты из центра экрана")
         }
     }
 

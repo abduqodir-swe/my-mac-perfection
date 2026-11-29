@@ -15,7 +15,7 @@ public struct IconTile: View {
     }
 
     public var body: some View {
-        if style == .basic {
+        if style.systemControls {
             // Как в Системных настройках: сплошной цветной квадрат и белый значок.
             RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
                 .fill(color.gradient)
@@ -44,10 +44,11 @@ public struct IconTile: View {
     }
 }
 
-/// Тумблер 36 × 22, включённый закрашен цветом модуля.
+/// Тумблер 36 × 22, включённый закрашен акцентом. Цвет модуля живёт только в его значке,
+/// поэтому `tint` больше не используется (параметр оставлен для совместимости вызовов).
 public struct TintedToggleStyle: ToggleStyle {
     let tint: Color
-    public init(tint: Color) { self.tint = tint }
+    public init(tint: Color = Palette.accent) { self.tint = Palette.accent }
 
     public func makeBody(configuration: Configuration) -> some View {
         ThemedToggle(configuration: configuration, tint: tint)
@@ -60,7 +61,7 @@ private struct ThemedToggle: View {
     @Environment(\.themeStyle) private var style
 
     var body: some View {
-        if style == .basic {
+        if style.systemControls {
             // Родной тумблер macOS с системным акцентом.
             Toggle(isOn: configuration.$isOn) { configuration.label }
                 .toggleStyle(.switch)
@@ -95,11 +96,20 @@ public struct Card<Content: View>: View {
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     public var body: some View {
+        if style == .native {
+            // Внутри SettingsForm это настоящая секция формы macOS.
+            Section { content }
+        } else {
+            own
+        }
+    }
+
+    @ViewBuilder private var own: some View {
         let stack = VStack(spacing: 0) {
             Group(subviews: content) { subviews in
                 ForEach(Array(subviews.enumerated()), id: \.offset) { i, sub in
                     if i > 0 {
-                        if style == .basic {
+                        if style.systemControls {
                             // Разделитель с отступом слева, как в Системных настройках.
                             Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1).padding(.horizontal, 10)
                         } else {
@@ -113,7 +123,7 @@ public struct Card<Content: View>: View {
         switch style {
         case .island:
             stack.background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        case .basic:
+        case .basic, .native:
             let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
             stack.background(Color.primary.opacity(0.035), in: shape)
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
@@ -140,8 +150,28 @@ public struct Row<Leading: View, Trailing: View>: View {
     @Environment(\.themeStyle) private var style
 
     public var body: some View {
+        if style == .native {
+            // Строка формы macOS: форма сама даёт отступы и разделители.
+            HStack(spacing: Spacing.s) {
+                leading
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: Spacing.s)
+                trailing
+            }
+        } else {
+            own
+        }
+    }
+
+    private var own: some View {
         let basic = style == .basic
-        HStack(spacing: Spacing.m) {
+        return HStack(spacing: Spacing.m) {
             leading
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(basic ? .system(size: 13) : Typo.body)
@@ -235,7 +265,7 @@ private struct StyledButton<Own: View>: View {
     @Environment(\.themeStyle) private var style
 
     var body: some View {
-        if style == .basic { NativeButton(configuration: configuration, kind: kind) } else { own }
+        if style.systemControls { NativeButton(configuration: configuration, kind: kind) } else { own }
     }
 }
 
@@ -300,7 +330,7 @@ public struct SectionLabel: View {
     @Environment(\.themeStyle) private var style
     public init(_ text: String) { self.text = text }
     public var body: some View {
-        if style == .basic {
+        if style.systemControls {
             // Заголовки групп в Системных настройках — жирные, основного цвета.
             Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary)
                 .padding(.leading, Spacing.xs).padding(.top, 2)

@@ -8,7 +8,7 @@ import os
 public final class CleanerModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "cleaner", name: String(localized: "Приложения"),
-        summary: String(localized: "Очистка места: dev-мусор, кеши — только в Корзину, с отменой"),
+        summary: String(localized: "Очистка, удаление и обновления приложений"),
         symbol: "bubbles.and.sparkles", color: .cleaner)
 
     private var log = Logger(subsystem: "cleaner", category: "cleaner")
@@ -508,27 +508,24 @@ struct CleanerSettings: View {
     @State private var hidden = CleanerModel.excluded.count
 
     var body: some View {
-        let tint = ModuleColor.cleaner.color
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Очистка"))
-            Card {
-                Row(String(localized: "Очистка места"), subtitle: String(localized: "Dev-мусор и кеши. Всё уходит в Корзину, прошлую очистку можно отменить")) {
-                    IconTile("bubbles.and.sparkles", color: tint, size: 24)
+        SettingsSection(String(localized: "Очистка")) {
+            Row(String(localized: "Очистка места")) {
+                EmptyView()
+            } trailing: {
+                Button("Открыть") { open() }.buttonStyle(.secondary)
+            }
+            Row(String(localized: "Дочищать удалённые приложения"), subtitle: String(localized: "Остров предложит убрать хвосты")) {
+                EmptyView()
+            } trailing: {
+                Toggle("", isOn: $watching).toggleStyle(TintedToggleStyle()).labelsHidden()
+                    .onChange(of: watching) { _, on in watch(on) }
+            }
+            if hidden > 0 {
+                Row(String(localized: "Скрыто из поиска")) {
+                    EmptyView()
                 } trailing: {
-                    Button("Открыть") { open() }.buttonStyle(.secondary)
-                }
-                Row(String(localized: "Дочищать удалённые приложения"), subtitle: String(localized: "Выкинул приложение в Корзину сам — остров предложит убрать его хвосты")) {
-                    IconTile("trash", color: tint, size: 24)
-                } trailing: {
-                    Toggle("", isOn: $watching).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                        .onChange(of: watching) { _, on in watch(on) }
-                }
-                if hidden > 0 {
-                    Row(String(localized: "Скрытые строки"), subtitle: String(localized: "Их больше не показывает поиск: \(hidden)")) {
-                        IconTile("eye.slash", color: tint, size: 24)
-                    } trailing: {
-                        Button("Вернуть все") { CleanerModel.excluded = []; hidden = 0 }.buttonStyle(.secondary)
-                    }
+                    Text(verbatim: "\(hidden)").monospacedDigit().foregroundStyle(.secondary)
+                    Button("Вернуть все") { CleanerModel.excluded = []; hidden = 0 }.buttonStyle(.secondary)
                 }
             }
         }

@@ -284,7 +284,7 @@ struct GlanceHome: View {
                 .contentTransition(.symbolEffect(.replace))
                 .rotationEffect(.degrees(overPin ? -20 : 0))
             VStack(alignment: .leading, spacing: 1) {
-                Text(overPin ? String(localized: "Отпустите") : String(localized: "Перетащите строку сюда")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textPrimary)
+                Text(overPin ? String(localized: "Отпусти") : String(localized: "Перетащи строку сюда")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textPrimary)
                 Text("она станет главной карточкой").font(.system(size: 11))
                 Text("сейчас: \(pin?.title ?? String(localized: "авто · самое важное"))").font(.system(size: 11)).lineLimit(1)
             }
@@ -297,7 +297,7 @@ struct GlanceHome: View {
                         .background(Capsule().fill(Color.white))
                 }
                 .buttonStyle(IslandPressStyle())
-                .help("Пусть остров выбирает сам")
+                .help("Выбирать автоматически")
             }
         }
         .padding(.horizontal, 16)
@@ -349,7 +349,7 @@ struct GlanceHome: View {
             }
             if auto {
                 GlanceChip(symbol: "wand.and.stars", tint: Self.blue, text: String(localized: "Авто"), selected: false) { model.pinHero(nil) }
-                    .help("Пусть остров выбирает сам")
+                    .help("Выбирать автоматически")
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
@@ -403,14 +403,14 @@ struct GlanceHome: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.up.arrow.down").font(.system(size: 9, weight: .bold))
-                    Text(smart ? String(localized: "Умный порядок") : String(localized: "Мой порядок"))
+                    Text(smart ? String(localized: "По важности") : String(localized: "Мой порядок"))
                         .contentTransition(.interpolate)
                 }
                 .font(.system(size: 11, weight: .medium))
                 .contentShape(Rectangle())
             }
             .buttonStyle(GlanceHoverStyle())
-            .help(smart ? String(localized: "Важное сейчас — наверху") : String(localized: "Как расставлено в правке"))
+            .help(smart ? String(localized: "Важное сейчас наверху") : String(localized: "Как расставлено в правке"))
             Button {
                 Haptics.tap()
                 withAnimation(Springs.island) { model.homeEditing.toggle() }
@@ -802,7 +802,6 @@ private struct GlanceIcon: View {
                         .scaleEffect(1 + 0.7 * t)
                 }
             }
-            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.opacity(0.2))
             Image(systemName: symbol).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(tint)
         }
         .frame(width: 20, height: 20)

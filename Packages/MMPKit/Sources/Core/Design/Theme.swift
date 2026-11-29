@@ -14,6 +14,8 @@ public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
     case basic
     /// Liquid Glass: сквозь окно видны обои, карточки стеклянные.
     case glass
+    /// Настоящий вид macOS: родные боковая панель, формы и элементы управления, светлый или тёмный по системе.
+    case system
 
     public static let key = "app.theme"
     public static var current: AppTheme { AppTheme(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .island }
@@ -27,6 +29,7 @@ public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
         case .auto: String(localized: "Авто")
         case .basic: String(localized: "Базовая")
         case .glass: String(localized: "Стекло")
+        case .system: String(localized: "Системный")
         }
     }
 
@@ -35,6 +38,7 @@ public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
         case .island, .light, .auto: .island
         case .basic: .basic
         case .glass: .glass
+        case .system: .native
         }
     }
 
@@ -44,7 +48,7 @@ public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .island: NSAppearance(named: .darkAqua)
         case .light: NSAppearance(named: .aqua)
-        case .auto, .basic, .glass: NSAppearance(named: Self.systemIsDark ? .darkAqua : .aqua)
+        case .auto, .basic, .glass, .system: NSAppearance(named: Self.systemIsDark ? .darkAqua : .aqua)
         }
     }
 
@@ -53,8 +57,12 @@ public enum AppTheme: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Как рисуются компоненты: свои «Остров», родные macOS или стеклянные.
-public enum ThemeStyle: Sendable { case island, basic, glass }
+/// Как рисуются компоненты: свои «Остров», похожие на macOS, стеклянные или настоящие системные.
+public enum ThemeStyle: Sendable {
+    case island, basic, glass, native
+    /// Элементы управления — системные (родные тумблеры, кнопки, плитки значков как в Системных настройках).
+    public var systemControls: Bool { self == .basic || self == .native }
+}
 
 extension EnvironmentValues {
     /// Стиль компонентов. По умолчанию — «Остров»; окно настроек и главное меню ставят его из темы.
@@ -70,7 +78,11 @@ public struct ThemedRoot<Content: View>: View {
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     public var body: some View {
-        content.environment(\.themeStyle, (AppTheme(rawValue: raw) ?? .island).style)
+        let style = (AppTheme(rawValue: raw) ?? .island).style
+        // Свои темы: один акцент на всех элементах (сегменты, галочки, ползунки) — как у тумблеров.
+        // Системные темы оставляют акцент macOS.
+        content.environment(\.themeStyle, style)
+            .tint(style.systemControls ? nil : Palette.accent)
     }
 }
 

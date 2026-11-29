@@ -207,7 +207,7 @@ final class QuitGuardHUD {
 
     func release() {
         withAnimation(.easeOut(duration: 0.18)) { model.progress = 0 }
-        model.text = String(localized: "Держи дольше, чтобы подтвердить")
+        model.text = String(localized: "Держи дольше")
         model.phase = .released
         scheduleHide(after: 0.9)
     }
@@ -308,31 +308,28 @@ struct QuitGuardSection: View {
     @AppStorage(QuitGuard.holdKey) private var hold = 0.8
 
     var body: some View {
-        let tint = ModuleColor.finder.color
-        Card {
-            Row(String(localized: "⌘Q — выход из приложения"), subtitle: String(localized: "Штатный выход: вопросы о сохранении остаются")) {
-                KeyHint("⌘Q")
-            } trailing: {
-                modePicker($qMode)
+        Row(String(localized: "Выход по ⌘Q")) {
+            EmptyView()
+        } trailing: {
+            modePicker($qMode)
+        }
+        Row(String(localized: "Закрытие окна по ⌘W")) {
+            EmptyView()
+        } trailing: {
+            HStack(spacing: Spacing.s) {
+                if wOn { modePicker($wMode) }
+                Toggle("", isOn: $wOn).toggleStyle(TintedToggleStyle()).labelsHidden()
             }
-            Row(String(localized: "Защищать и ⌘W"), subtitle: String(localized: "Закрытие окна тоже потребует подтверждения")) {
-                KeyHint("⌘W")
-            } trailing: {
-                HStack(spacing: Spacing.s) {
-                    if wOn { modePicker($wMode) }
-                    Toggle("", isOn: $wOn).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
-                }
+        }
+        Row(String(localized: "Время удержания")) {
+            EmptyView()
+        } trailing: {
+            Picker("", selection: $hold) {
+                Text("0,5 с").tag(0.5)
+                Text("0,8 с").tag(0.8)
+                Text("1,2 с").tag(1.2)
             }
-            Row(String(localized: "Сколько держать"), subtitle: String(localized: "Для режима «Удержание»")) {
-                EmptyView()
-            } trailing: {
-                Picker("", selection: $hold) {
-                    Text("0,5 с").tag(0.5)
-                    Text("0,8 с").tag(0.8)
-                    Text("1,2 с").tag(1.2)
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 180)
-            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 180)
         }
     }
 

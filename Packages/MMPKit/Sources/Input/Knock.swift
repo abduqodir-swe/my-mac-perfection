@@ -118,6 +118,9 @@ nonisolated final class MotionSensor: @unchecked Sendable {
 /// Пока печатают, жмут трекпад или сам Mac даёт отдачу трекпадом — стуки не считаются: корпус тоже дрожит.
 nonisolated final class KnockDetector: @unchecked Sendable {
     private var ema: (Double, Double, Double)?
+    /// Очень медленный фон (~3 с): если быстрый фон от него ушёл — Mac наклоняют, берут или ставят.
+    private var slow: (Double, Double, Double)?
+    private var movedUntil = 0.0
     private var lastTap = 0.0
     private var taps = 0
     private var firstTap = 0.0
@@ -170,6 +173,12 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         let a = 0.02
         let e = (base.0 + (s.x - base.0) * a, base.1 + (s.y - base.1) * a, base.2 + (s.z - base.2) * a)
         ema = e
+        let sb = slow ?? e
+        let sl = (sb.0 + (e.0 - sb.0) * 0.003, sb.1 + (e.1 - sb.1) * 0.003, sb.2 + (e.2 - sb.2) * 0.003)
+        slow = sl
+        // Наклон сдвинулся больше чем на 0,04 g — Mac двигают: 1,5 с стуки не считаем (поставили на стол — тоже удар).
+        let tilt = ((e.0 - sl.0) * (e.0 - sl.0) + (e.1 - sl.1) * (e.1 - sl.1) + (e.2 - sl.2) * (e.2 - sl.2)).squareRoot()
+        if tilt > 0.04 { movedUntil = t + 1.5 }
         let d = ((s.x - e.0) * (s.x - e.0) + (s.y - e.1) * (s.y - e.1) + (s.z - e.2) * (s.z - e.2)).squareRoot()
         peak = max(peak, d)
         if t - lastPublish > 0.05 {
@@ -178,7 +187,7 @@ nonisolated final class KnockDetector: @unchecked Sendable {
             lastPublish = t
         }
         lock.lock()
-        let quiet = t < quietUntil
+        let quiet = t < quietUntil || t < movedUntil
         ring[ringPos] = (t, s.x, s.y, s.z, quiet)
         ringPos += 1
         if ringPos == ring.count { ringPos = 0; ringFull = true }
@@ -214,7 +223,36 @@ nonisolated final class KnockDetector: @unchecked Sendable {
 /// Что делать на 1, 2 и 3 стука. Действия — музыка и быстрые действия модулей («Не спать», «Снимок»…).
 @Observable final class Knocks {
     static let enabledKey = "module.input.knock.enabled"
-    static let sensitivityKey = "module.input.knock.sensitivity"
+    static let levelKey = "module.input.knock.level"
+
+    /// Чувствительность распознавания: насколько сильным должен быть стук.
+    enum Level: String, CaseIterable, Identifiable {
+        case light, medium, high
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .light: "Лёгкая"
+            case .medium: "Средняя"
+            case .high: "Высокая"
+            }
+        }
+        var about: String {
+            switch self {
+            case .light: "Только сильный стук — не реагирует на клавиши и стол"
+            case .medium: "Уверенный стук по корпусу или столу"
+            case .high: "Ловит и лёгкие стуки — может сработать от резкого нажатия"
+            }
+        }
+        /// Порог, g. Замер на MacBook Air M4: стук по корпусу 0,65–0,97 g, эхо 0,08–0,13 g, фон и печать до 0,07 g;
+        /// прогон записи даёт ровно «1, 2, 3» при пороге 0,08–0,5 g.
+        var threshold: Double {
+            switch self {
+            case .light: 0.5
+            case .medium: 0.3
+            case .high: 0.15
+            }
+        }
+    }
     static let toastKey = "module.input.knock.toast"
     static func actionKey(_ n: Int) -> String { "module.input.knock.action\(n)" }
     static let defaults: [Int: String] = [1: "media.playPause", 2: "media.next", 3: "system.awake"]
@@ -233,19 +271,15 @@ nonisolated final class KnockDetector: @unchecked Sendable {
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
     static var available: Bool { MotionSensor.available }
 
-    /// Чувствительность 0…1 → порог: 0 — только сильный стук (0,40 g), 1 — лёгкий (0,07 g).
-    /// Замер на MacBook Air M4: стук по корпусу 0,65–0,97 g, эхо 0,08–0,13 g, фон и печать до 0,07 g.
-    /// Прогон записи: при пороге 0,08–0,5 g распознаётся ровно «1, 2, 3»; при 0,05 g уже ловится фон.
-    static func threshold(_ sensitivity: Double) -> Double { 0.40 - 0.33 * min(max(sensitivity, 0), 1) }
-    /// По умолчанию порог 0,15 g.
-    static var sensitivity: Double { UserDefaults.standard.object(forKey: sensitivityKey) as? Double ?? 0.758 }
+    /// По умолчанию — средняя: на высокой ловились резкие нажатия клавиш и Mac, поставленный на стол.
+    static var level: Level { Level(rawValue: UserDefaults.standard.string(forKey: levelKey) ?? "") ?? .medium }
 
     func configure(log: Logger) { self.log = log }
 
     func start() {
         guard !running, Self.available else { return }
         running = true
-        detector.threshold = Self.threshold(Self.sensitivity)
+        detector.threshold = Self.level.threshold
         detector.onGesture = { [weak self] n in DispatchQueue.main.async { self?.gesture(n) } }
         detector.onLevel = { [weak self] l in DispatchQueue.main.async { self?.level = l } }
         let spikeLog = log
@@ -255,9 +289,11 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         sensor.onSample = { s, t in det.feed(s, at: t) }
         sensor.start()
         // Печать, щелчки и отдача трекпада тоже трясут корпус — на это время стуки не считаем.
-        let quietEvents: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown, .pressure]
+        // flagsChanged — Shift, ⌘, ⌥, Fn: их нажатия тоже стучат по корпусу, а keyDown они не дают.
+        let quietEvents: NSEvent.EventTypeMask = [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp,
+                                                  .rightMouseDown, .otherMouseDown, .pressure]
         if let m = NSEvent.addGlobalMonitorForEvents(matching: quietEvents, handler: { e in
-            det.quiet(for: e.type == .keyDown ? 0.35 : 0.3)
+            det.quiet(for: e.type == .keyDown || e.type == .flagsChanged ? 0.35 : 0.3)
         }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: quietEvents, handler: { e in
             det.quiet(for: 0.3); return e
@@ -282,9 +318,9 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         level = 0
     }
 
-    func setSensitivity(_ s: Double) {
-        UserDefaults.standard.set(s, forKey: Self.sensitivityKey)
-        detector.threshold = Self.threshold(s)
+    func setLevel(_ l: Level) {
+        UserDefaults.standard.set(l.rawValue, forKey: Self.levelKey)
+        detector.threshold = l.threshold
     }
 
     func debugGesture(_ n: Int) { gesture(n) }
@@ -348,7 +384,7 @@ struct KnockSettings: View {
     let knocks: Knocks
     @AppStorage(Knocks.enabledKey) private var on = false
     @AppStorage(Knocks.toastKey) private var toast = true
-    @State private var sensitivity = Knocks.sensitivity
+    @State private var level = Knocks.level
     @State private var picks: [Int: String] = [:]
 
     var body: some View {
@@ -378,13 +414,16 @@ struct KnockSettings: View {
                             .pickerStyle(.menu).labelsHidden().fixedSize()
                         }
                     }
-                    Row("Чувствительность", subtitle: "Шкала ниже — как сильно сейчас дрожит Mac; стук должен заходить за черту") {
+                    Row("Чувствительность", subtitle: level.about + ". Шкала ниже — как сильно сейчас дрожит Mac; стук должен заходить за черту") {
                         IconTile("waveform.path", color: tint, size: 24)
                     } trailing: {
-                        Slider(value: $sensitivity, in: 0...1).frame(width: 160)
-                            .onChange(of: sensitivity) { _, s in knocks.setSensitivity(s) }
+                        Picker("", selection: $level) {
+                            ForEach(Knocks.Level.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        .onChange(of: level) { _, l in knocks.setLevel(l) }
                     }
-                    KnockMeter(knocks: knocks, threshold: Knocks.threshold(sensitivity), tint: tint)
+                    KnockMeter(knocks: knocks, threshold: level.threshold, tint: tint)
                         .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
                     Row("Показывать, что сработало", subtitle: "Короткая подпись в острове: «Два стука — Следующий трек»") {
                         IconTile("text.bubble", color: tint, size: 24)
@@ -405,7 +444,7 @@ struct KnockMeter: View {
     let tint: Color
 
     var body: some View {
-        let scale = 0.5
+        let scale = 0.8
         let fresh = knocks.lastGesture.map { Date().timeIntervalSince($0.at) < 1.5 } ?? false
         HStack(spacing: Spacing.m) {
             GeometryReader { g in

@@ -163,19 +163,10 @@ struct FirstRunModule: Identifiable {
             let h = max(f.maxY - screen.visibleFrame.maxY, 24)
             notchRect = NSRect(x: f.midX - 90, y: f.maxY - h, width: 180, height: h)
         }
-        let order = ["notch", "clipboard", "macfixes", "input"]
-        let ready = order.compactMap { id in registry.modules.first { $0.descriptor.id == id } }.map {
-            FirstRunModule(id: $0.descriptor.id, name: $0.descriptor.name, symbol: $0.descriptor.symbol,
-                           color: $0.descriptor.color.color, ready: true, permissions: $0.descriptor.permissions)
+        // Все модули приложения, в порядке боковой панели настроек (тестовые — нет).
+        modules = registry.modules.map(\.descriptor).filter { !$0.id.hasPrefix("test.") }.map {
+            FirstRunModule(id: $0.id, name: $0.name, symbol: $0.symbol, color: $0.color.color, ready: true, permissions: $0.permissions)
         }
-        let future: [FirstRunModule] = [
-            .init(id: "windows", name: String(localized: "Окна"), symbol: "macwindow.on.rectangle", color: ModuleColor.windows.color, ready: false, permissions: []),
-            .init(id: "capture", name: String(localized: "Захват"), symbol: "camera.viewfinder", color: ModuleColor.capture.color, ready: false, permissions: []),
-            .init(id: "cleaner", name: String(localized: "Приложения"), symbol: "app.badge.checkmark", color: ModuleColor.cleaner.color, ready: false, permissions: []),
-            .init(id: "sound", name: String(localized: "Звук"), symbol: "speaker.wave.2", color: Color(hex: 0x7DD3FC), ready: false, permissions: []),
-            .init(id: "system", name: String(localized: "Система"), symbol: "gauge.with.dots.needle.50percent", color: ModuleColor.system.color, ready: false, permissions: []),
-        ]
-        modules = ready + future
         granted = Set(Permission.allCases.filter { PermissionCenter.shared.isGranted($0) })
         scene = .notch
         lit = 0
@@ -239,7 +230,7 @@ struct FirstRunModule: Identifiable {
         let w = notch.width, h = notch.height
         switch scene {
         case .notch, .closing: return CGSize(width: w - 2, height: h - 1)
-        case .greeting: return CGSize(width: 620, height: h + 236)
+        case .greeting: return CGSize(width: 680, height: h + 244)
         case .permissions: return CGSize(width: 620, height: h + 112 + CGFloat(permissions.count) * 58)
         case .waiting(let p):
             let text = String(localized: "Жду «\(p.title)»") as NSString
@@ -380,7 +371,7 @@ struct ModuleStrip: View {
     let tile: CGFloat
 
     var body: some View {
-        HStack(alignment: .top, spacing: tile < 40 ? 10 : 14) {
+        HStack(alignment: .top, spacing: tile < 40 ? 10 : 2) {
             ForEach(Array(model.modules.enumerated()), id: \.element.id) { i, m in
                 ModuleLamp(module: m, lit: i < model.lit, flashing: model.flashing.contains(m.id), size: tile,
                            showName: tile >= 40)
@@ -412,7 +403,9 @@ struct ModuleLamp: View {
             .shadow(color: on ? module.color.opacity(pulse || flashing ? 0.85 : 0) : .clear, radius: flashing ? 18 : 12)
             .scaleEffect(pulse || flashing ? 1.14 : 1)
             if showName {
-                Text(module.name).font(.system(size: 12, weight: .medium)).lineLimit(1).fixedSize()
+                // Девять модулей в строку: под плиткой колонка фиксированной ширины, длинное имя — в две строки.
+                Text(module.name).font(.system(size: 11, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.8).frame(width: size + 26).fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary.opacity(lit ? 0.7 : 0.3))
             }
         }

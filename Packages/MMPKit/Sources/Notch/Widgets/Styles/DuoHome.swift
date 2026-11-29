@@ -62,6 +62,7 @@ struct DuoHome: View {
         (size(m).width - 2 * pad - CGFloat(count - 1) * gap) / CGFloat(count)
     }
 
+    static let rowSpace = "duoRow"
     @State private var jiggle = false
     @State private var dragID: String?
     @State private var dragStart = 0
@@ -82,6 +83,7 @@ struct DuoHome: View {
                     slot(i, id: id, ids: ids, size: CGSize(width: w, height: h), editing: editing)
                 }
             }
+            .coordinateSpace(.named(Self.rowSpace))
             if editing {
                 DuoEditBar(model: model, ids: ids)
                     .transition(.opacity.combined(with: .offset(y: 8)))
@@ -143,7 +145,9 @@ struct DuoHome: View {
         .scaleEffect(dragging ? 1.04 : 1)
         .shadow(color: .black.opacity(dragging ? 0.6 : 0), radius: 12, y: 6)
         .zIndex(dragging ? 1 : 0)
-        .gesture(DragGesture(minimumDistance: 4)
+        // Координаты — всего ряда, а не слота: слот сам едет под пальцем и меняется местами,
+        // в своих координатах он бы «убегал» от жеста, и соседи менялись бы туда-обратно без конца.
+        .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.rowSpace))
             .onChanged { v in drag(id, v.translation.width, step: step) }
             .onEnded { _ in withAnimation(Springs.island) { dragID = nil; dragX = 0 } },
             including: editing ? .all : .subviews)
@@ -178,9 +182,10 @@ struct DuoHome: View {
         guard var cur = ids.firstIndex(of: id) else { return }
         if dragID != id { dragID = id; dragStart = cur }
         var local = dx - CGFloat(cur - dragStart) * step
-        if local > step / 2, cur + 1 < ids.count {
+        let half = step * 0.55
+        if local > half, cur + 1 < ids.count {
             ids.swapAt(cur, cur + 1); cur += 1; local -= step
-        } else if local < -step / 2, cur > 0 {
+        } else if local < -half, cur > 0 {
             ids.swapAt(cur, cur - 1); cur -= 1; local += step
         } else {
             dragX = local

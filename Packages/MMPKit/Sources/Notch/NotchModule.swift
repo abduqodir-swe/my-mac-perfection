@@ -445,6 +445,8 @@ struct NotchSettings: View {
     @AppStorage(IslandPrefs.openTargetKey) private var openTarget = HomeOpen.home.rawValue
     @AppStorage(IslandPrefs.layoutKey) private var layout = HomeLayout.mixed.rawValue
     @AppStorage(IslandPrefs.homeStyleKey) private var homeStyle = HomeStyle.bento.rawValue
+    @AppStorage(DuoHome.sideKey) private var duoSide = BuiltinWidget.calendar.rawValue
+    @AppStorage(IslandHeaderStyle.key) private var headerStyle = IslandHeaderStyle.labels.rawValue
     @AppStorage(HomeAnim.key) private var homeAnim = 0.3
     @AppStorage(RatesService.baseKey) private var ratesBase = ""
     @AppStorage(RatesService.listKey) private var ratesList = ""
@@ -789,6 +791,29 @@ struct NotchSettings: View {
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: homeStyle) { _, _ in module.islandPrefsChanged() }
+                }
+                if homeStyle == HomeStyle.duo.rawValue {
+                    Row("Справа от плеера", subtitle: "Календарь — дата и встречи дня; остальные — карточкой виджета") {
+                        IconTile("rectangle.righthalf.inset.filled", color: tint, size: 28)
+                    } trailing: {
+                        Picker("", selection: $duoSide) {
+                            ForEach(WidgetEntry.all.filter { $0.id != BuiltinWidget.player.rawValue }) { e in
+                                Label(e.title, systemImage: e.symbol).tag(e.id)
+                            }
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                        .onChange(of: duoSide) { _, _ in module.islandPrefsChanged() }
+                    }
+                }
+                Row("Шапка открытого острова", subtitle: headerStyle == IslandHeaderStyle.icons.rawValue
+                    ? "Слева значки вкладок, справа быстрые кнопки модулей, настройки и заряд" : "Вкладки с подписями по обе стороны выреза") {
+                    IconTile("menubar.rectangle", color: tint, size: 28)
+                } trailing: {
+                    Picker("", selection: $headerStyle) {
+                        ForEach(IslandHeaderStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    .onChange(of: headerStyle) { _, _ in module.islandPrefsChanged() }
                 }
                 Row("Скорость появления", subtitle: "Как быстро виджеты вылетают, когда остров открывается") {
                     IconTile("hare", color: tint, size: 28)

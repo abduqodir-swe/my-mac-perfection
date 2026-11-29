@@ -14,6 +14,8 @@ enum HomeStyle: String, CaseIterable, Identifiable {
     case glance
     /// Ряд карточек (прежний вид).
     case cards
+    /// Широкий: слева большой плеер, справа один виджет на выбор.
+    case duo
 
     var id: String { rawValue }
     var title: String {
@@ -23,6 +25,7 @@ enum HomeStyle: String, CaseIterable, Identifiable {
         case .lock: "Экран блокировки"
         case .glance: "Сейчас и сводка"
         case .cards: "Ряд карточек"
+        case .duo: "Плеер и виджет"
         }
     }
 }
@@ -61,6 +64,7 @@ extension IslandModel {
         case .lock: LockHome.size(self)
         case .glance: GlanceHome.size(self)
         case .cards: CGSize(width: max(Self.homeWidth, notch.width + 160), height: notch.height + homeBand)
+        case .duo: DuoHome.size(self)
         }
     }
 
@@ -207,6 +211,7 @@ struct HomeView: View {
             case .lock: LockHome(model: model)
             case .glance: GlanceHome(model: model)
             case .cards: CardsHome(model: model)
+            case .duo: DuoHome(model: model)
             }
         }
         .id(IslandPrefs.homeStyle)

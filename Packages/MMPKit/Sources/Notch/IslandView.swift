@@ -36,7 +36,9 @@ struct IslandRootView: View {
                     .padding(.horizontal, ear)
                 // В правке «Главной» полоса у выреза отдаётся под её панель.
                 if expanded, !(model.content == .home && model.homeEditing) {
-                    IslandTabs(model: model)
+                    Group {
+                        if IslandHeaderStyle.current == .icons { IslandIconHeader(model: model) } else { IslandTabs(model: model) }
+                    }
                         .padding(.horizontal, ear + Spacing.s)
                         .transition(.reveal)
                 }

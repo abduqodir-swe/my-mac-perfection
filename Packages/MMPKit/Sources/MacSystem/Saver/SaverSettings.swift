@@ -159,6 +159,13 @@ struct SaverSettings: View {
                 Row("Секунды") { IconTile("timer", color: tint, size: 24) } trailing: {
                     Toggle("", isOn: $config.seconds).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }
+                if !config.style.isClock {
+                    Row("Часы поверх", subtitle: "Маленькое время в правом нижнем углу") {
+                        IconTile("clock.badge", color: tint, size: 24)
+                    } trailing: {
+                        Toggle("", isOn: $config.overlayClock).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
+                    }
+                }
                 Row("Дата") { IconTile("calendar", color: tint, size: 24) } trailing: {
                     Toggle("", isOn: $config.date).toggleStyle(TintedToggleStyle(tint: tint)).labelsHidden()
                 }

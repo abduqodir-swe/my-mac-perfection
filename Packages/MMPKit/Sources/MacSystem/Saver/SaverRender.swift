@@ -1,12 +1,15 @@
 import Foundation
 import SwiftUI
 
-// Заставка: 10 стилей часов. Этот файл собирается дважды — в модуле «Система» (превью в настройках)
+// Заставка: 10 стилей часов и 3 классические заставки (звёзды, цифровой дождь, светящиеся потоки). Этот файл собирается дважды — в модуле «Система» (превью в настройках)
 // и в самой заставке (.saver), поэтому в нём только SwiftUI и Foundation, без Core.
 
 enum SaverStyle: String, CaseIterable, Codable, Identifiable {
-    case flip, neon, minimal, words, analog, island, particles, led, aura, orbit
+    case flip, neon, minimal, words, analog, island, particles, led, aura, orbit, stars, rain, flurry
     var id: String { rawValue }
+
+    /// Сами часы; остальные — картинка, время по желанию маленьким в углу.
+    var isClock: Bool { ![.stars, .rain, .flurry].contains(self) }
 
     var title: String {
         switch self {
@@ -20,6 +23,9 @@ enum SaverStyle: String, CaseIterable, Codable, Identifiable {
         case .led: "Табло"
         case .aura: "Аура"
         case .orbit: "Орбиты"
+        case .stars: "Звёзды"
+        case .rain: "Цифровой дождь"
+        case .flurry: "Потоки"
         }
     }
 
@@ -35,6 +41,9 @@ enum SaverStyle: String, CaseIterable, Codable, Identifiable {
         case .led: "Точечное табло, как на вокзале"
         case .aura: "Плавающие цветные пятна и время поверх"
         case .orbit: "Часы, минуты и секунды — планеты на орбитах"
+        case .stars: "Полёт сквозь звёзды, на скорости они растягиваются в штрихи"
+        case .rain: "Столбцы символов стекают вниз, ведущий символ светится"
+        case .flurry: "Цветные светящиеся ленты вьются из центра экрана"
         }
     }
 
@@ -49,6 +58,9 @@ enum SaverStyle: String, CaseIterable, Codable, Identifiable {
         case .led: Color(red: 1, green: 0.69, blue: 0.13)
         case .aura: .white
         case .orbit: Color(red: 1, green: 0.69, blue: 0.13)
+        case .stars: .white
+        case .rain: Color(red: 0.2, green: 0.95, blue: 0.45)
+        case .flurry: .white
         }
     }
 }
@@ -88,6 +100,21 @@ struct SaverConfig: Codable, Equatable {
     var seconds = false
     var date = true
     var accent: SaverAccent = .auto
+    /// У заставок без часов — маленькое время в углу.
+    var overlayClock = true
+
+    init() {}
+
+    /// Чтение с умолчаниями: файл от старой версии (без новых полей) не должен сбрасывать выбор.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        style = (try? c.decodeIfPresent(SaverStyle.self, forKey: .style)) ?? .flip
+        hour24 = (try? c.decodeIfPresent(Bool.self, forKey: .hour24)) ?? true
+        seconds = (try? c.decodeIfPresent(Bool.self, forKey: .seconds)) ?? false
+        date = (try? c.decodeIfPresent(Bool.self, forKey: .date)) ?? true
+        accent = (try? c.decodeIfPresent(SaverAccent.self, forKey: .accent)) ?? .auto
+        overlayClock = (try? c.decodeIfPresent(Bool.self, forKey: .overlayClock)) ?? true
+    }
 
     static var url: URL {
         // В песочнице NSHomeDirectory — контейнер, а нужна настоящая домашняя папка.
@@ -174,6 +201,139 @@ enum SaverRender {
         case .led: led(cfg, &g, size, clock)
         case .aura: aura(cfg, &g, size, clock)
         case .orbit: orbit(cfg, &g, size, clock)
+        case .stars: stars(cfg, &g, size, clock)
+        case .rain: rain(cfg, &g, size, clock)
+        case .flurry: flurry(cfg, &g, size, clock)
+        }
+        if !cfg.style.isClock, cfg.overlayClock { cornerClock(cfg, &g, size, clock) }
+    }
+
+    /// Маленькие часы в правом нижнем углу поверх картинки.
+    private static func cornerClock(_ cfg: SaverConfig, _ g: inout GraphicsContext, _ size: CGSize, _ c: Clock) {
+        let u = min(size.width, size.height * 1.7)
+        var s = c.hm
+        if cfg.seconds { s += String(format: ":%02d", c.s) }
+        if let ap = c.ampm { s += " " + ap }
+        let x = size.width - u * 0.035, y = size.height - u * 0.035
+        text(&g, s, .system(size: u * 0.034, weight: .light).monospacedDigit(), .white.opacity(0.75),
+             at: CGPoint(x: x, y: y - (cfg.date ? u * 0.024 : 0)), anchor: .bottomTrailing)
+        if cfg.date {
+            text(&g, c.dateText, .system(size: u * 0.014), .white.opacity(0.5), at: CGPoint(x: x, y: y), anchor: .bottomTrailing)
+        }
+    }
+
+    // MARK: Звёзды
+
+    private static func stars(_ cfg: SaverConfig, _ g: inout GraphicsContext, _ size: CGSize, _ c: Clock) {
+        let cx = size.width / 2, cy = size.height / 2
+        let scale = max(size.width, size.height) * 0.55
+        let color = cfg.accent.color ?? .white
+        let n = 520
+        var paths: [Path] = Array(repeating: Path(), count: 4)
+        for i in 0..<n {
+            let x = rnd(i, 1) * 2 - 1, y = rnd(i, 2) * 2 - 1
+            let speed = 0.16 + 0.1 * rnd(i, 3)
+            // Глубина от 1 (далеко) к 0 (у глаз) и снова издалека.
+            let z = 1 - (rnd(i, 4) + c.t * speed).truncatingRemainder(dividingBy: 1)
+            let zPrev = min(z + speed * 0.06, 1)
+            // Совсем далёкие сбиваются в кашу у центра — их не рисуем.
+            guard z > 0.02, z < 0.85 else { continue }
+            let p = CGPoint(x: cx + x / z * scale * 0.1, y: cy + y / z * scale * 0.1)
+            let q = CGPoint(x: cx + x / zPrev * scale * 0.1, y: cy + y / zPrev * scale * 0.1)
+            guard p.x > -50, p.x < size.width + 50, p.y > -50, p.y < size.height + 50 else { continue }
+            var line = Path()
+            line.move(to: q)
+            line.addLine(to: p)
+            // Четыре слоя яркости — меньше вызовов отрисовки.
+            let layer = min(3, Int((1 - z) * 4))
+            paths[layer].addPath(line)
+        }
+        let base = max(1, size.height / 900)
+        for (i, path) in paths.enumerated() {
+            let k = Double(i + 1) / 4
+            g.stroke(path, with: .color(color.opacity(0.25 + 0.75 * k)), style: StrokeStyle(lineWidth: base * (0.6 + 1.8 * k), lineCap: .round))
+        }
+    }
+
+    // MARK: Цифровой дождь
+
+    private static let rainGlyphs: [String] = (0..<56).map { i in
+        i < 46 ? String(UnicodeScalar(0xFF66 + i)!) : String(i - 46)
+    }
+
+    private static func rain(_ cfg: SaverConfig, _ g: inout GraphicsContext, _ size: CGSize, _ c: Clock) {
+        let fs = max(12, size.height / 38)
+        let cols = Int(size.width / fs) + 1
+        let rows = Int(size.height / fs) + 1
+        let color = cfg.tint
+        let font = Font.system(size: fs * 0.9, weight: .medium, design: .monospaced)
+        // Символы — один раз на кадр, дальше только рисуются.
+        let glyphs = rainGlyphs.map { g.resolve(Text($0).font(font).foregroundColor(color)) }
+        let heads = rainGlyphs.map { g.resolve(Text($0).font(font).foregroundColor(Color(red: 0.85, green: 1, blue: 0.9))) }
+        var headDots = Path()
+        for col in 0..<cols {
+            let len = 10 + Int(rnd(col, 7) * 22)
+            let speed = 6 + rnd(col, 8) * 12
+            let cycle = Double(rows + len + Int(rnd(col, 9) * 20))
+            let head = Int((rnd(col, 10) * cycle + c.t * speed).truncatingRemainder(dividingBy: cycle))
+            let x = (CGFloat(col) + 0.5) * fs
+            for k in 0...len {
+                let row = head - k
+                guard row >= 0, row < rows else { continue }
+                // Символ иногда меняется на месте.
+                let tick = Int(c.t * (0.6 + rnd(col, row) * 3))
+                let gi = Int(rnd(col * 131 + row, tick) * Double(rainGlyphs.count)) % rainGlyphs.count
+                let p = CGPoint(x: x, y: (CGFloat(row) + 0.5) * fs)
+                if k == 0 {
+                    g.draw(heads[gi], at: p)
+                    headDots.addEllipse(in: CGRect(x: p.x - fs * 0.5, y: p.y - fs * 0.5, width: fs, height: fs))
+                } else {
+                    var layer = g
+                    layer.opacity = max(0.06, 1 - Double(k) / Double(len)) * 0.9
+                    layer.draw(glyphs[gi], at: p)
+                }
+            }
+        }
+        g.drawLayer { l in
+            l.addFilter(.blur(radius: fs * 0.6))
+            l.fill(headDots, with: .color(color.opacity(0.35)))
+        }
+    }
+
+    // MARK: Светящиеся потоки
+
+    private static func flurry(_ cfg: SaverConfig, _ g: inout GraphicsContext, _ size: CGSize, _ c: Clock) {
+        let cx = size.width / 2, cy = size.height / 2
+        let R = min(size.width, size.height) * 0.5
+        let streams = 5
+        let samples = 90
+        g.drawLayer { l in
+            l.blendMode = .plusLighter
+            l.addFilter(.blur(radius: R * 0.035))
+            for s in 0..<streams {
+                let sd = Double(s)
+                let baseHue = (c.t * 0.03 + sd / Double(streams)).truncatingRemainder(dividingBy: 1)
+                for k in 0..<samples {
+                    // Точка ленты — где был источник k шагов назад; старые точки дальше от центра и шире.
+                    let age = Double(k) / Double(samples)
+                    let tau = c.t - age * 2.2
+                    let theta = tau * (0.9 + 0.25 * sd) + sd * 1.3 + sin(tau * 0.37 + sd) * 2.2
+                    let r = R * (0.06 + 1.5 * age) * (0.6 + 0.4 * sin(tau * 0.23 + sd * 2))
+                    let wob = R * 0.08 * sin(tau * 3.1 + sd + age * 9)
+                    let p = CGPoint(x: cx + cos(theta) * r * 1.3 + wob, y: cy + sin(theta * 1.15) * r * 0.8 + wob * 0.6)
+                    let rad = R * (0.015 + 0.13 * age)
+                    let hue = (baseHue + age * 0.12).truncatingRemainder(dividingBy: 1)
+                    let col: Color = cfg.accent.color ?? Color(hue: hue, saturation: 0.85, brightness: 1)
+                    l.fill(Path(ellipseIn: CGRect(x: p.x - rad, y: p.y - rad, width: rad * 2, height: rad * 2)),
+                           with: .color(col.opacity(0.2 * pow(1 - age, 1.3) + 0.015)))
+                }
+            }
+        }
+        // Яркое ядро в центре, откуда выходят ленты.
+        g.drawLayer { l in
+            l.addFilter(.blur(radius: R * 0.04))
+            l.fill(Path(ellipseIn: CGRect(x: cx - R * 0.04, y: cy - R * 0.04, width: R * 0.08, height: R * 0.08)),
+                   with: .color(.white.opacity(0.35)))
         }
     }
 

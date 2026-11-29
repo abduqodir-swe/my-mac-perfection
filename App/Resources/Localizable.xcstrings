@@ -9198,6 +9198,16 @@
         }
       }
     },
+    "Не больше четырёх": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Four at most"
+          }
+        }
+      }
+    },
     "Не выбрана": {
       "localizations": {
         "en": {

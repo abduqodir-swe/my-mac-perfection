@@ -63,5 +63,6 @@
   "Виджет %lld": "Widget %lld",
   "Заменить": "Replace",
   "Добавить виджет": "Add Widget",
-  "Убрать этот виджет": "Remove This Widget"
+  "Убрать этот виджет": "Remove This Widget",
+  "Не больше четырёх": "Four at most"
 }

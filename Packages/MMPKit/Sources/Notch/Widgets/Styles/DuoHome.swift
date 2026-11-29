@@ -18,14 +18,18 @@ struct DuoHome: View {
     static let slotsKey = "module.notch.duo.slots"
     static let counts = 2...4
 
+    /// Панель правки под рядом: «Добавить» и «Готово».
+    static let editBar: CGFloat = 40
+
     static func size(_ m: IslandModel) -> CGSize {
-        CGSize(width: min(max(width, m.notch.width + 360), 780), height: m.notch.height + band)
+        CGSize(width: min(max(width, m.notch.width + 360), 780), height: m.notch.height + band + (m.homeEditing ? editBar : 0))
     }
 
     /// Виджеты по слотам слева направо.
     static var slots: [String] {
         if let raw = UserDefaults.standard.string(forKey: slotsKey) {
-            let ids = raw.split(separator: ",").map(String.init).filter { !$0.isEmpty }
+            var seen = Set<String>()
+            let ids = raw.split(separator: ",").map(String.init).filter { !$0.isEmpty && seen.insert($0).inserted }
             if counts.contains(ids.count) { return ids }
         }
         let side = UserDefaults.standard.string(forKey: sideKey) ?? BuiltinWidget.calendar.rawValue
@@ -58,26 +62,192 @@ struct DuoHome: View {
         (size(m).width - 2 * pad - CGFloat(count - 1) * gap) / CGFloat(count)
     }
 
+    @State private var jiggle = false
+    @State private var dragID: String?
+    @State private var dragStart = 0
+    @State private var dragX: CGFloat = 0
+
     var body: some View {
         let _ = model.tick
         let size = Self.size(model)
         let ids = Self.slots
         let w = Self.slotWidth(model, count: ids.count)
         let h = Self.band - 30
-        // Виджеты стоят прямо на чёрном острове, без подложек и рамок.
-        let boxed = false
-        // Между слотами — тонкий разделитель в середине зазора; ширина слотов не меняется.
-        HStack(alignment: .top, spacing: (Self.gap - 1) / 2) {
-            ForEach(Array(ids.enumerated()), id: \.offset) { i, id in
-                if i > 0 { DuoDivider(height: h) }
-                DuoSlot(model: model, index: i, id: id, count: ids.count, boxed: boxed, size: CGSize(width: w, height: h))
-                    .frame(width: w, height: h, alignment: .topLeading)
+        let editing = model.homeEditing
+        VStack(spacing: 10) {
+            // Между слотами — тонкий разделитель в середине зазора; ширина слотов не меняется.
+            HStack(alignment: .top, spacing: (Self.gap - 1) / 2) {
+                ForEach(Array(ids.enumerated()), id: \.element) { i, id in
+                    if i > 0 { DuoDivider(height: h).opacity(editing ? 0 : 1) }
+                    slot(i, id: id, ids: ids, size: CGSize(width: w, height: h), editing: editing)
+                }
+            }
+            if editing {
+                DuoEditBar(model: model, ids: ids)
+                    .transition(.opacity.combined(with: .offset(y: 8)))
             }
         }
         .padding(.horizontal, Self.pad)
         .padding(.top, model.notch.height + 14)
         .frame(width: size.width, height: size.height, alignment: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onChange(of: editing, initial: true) { _, on in
+            jiggle = false
+            if on { withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true)) { jiggle = true } }
+        }
+        .animation(Springs.island, value: editing)
+    }
+
+    /// Слот: в обычном режиме — живой виджет; в правке — покачивается, «−» убирает, «⇄» меняет, тянется вбок.
+    private func slot(_ i: Int, id: String, ids: [String], size: CGSize, editing: Bool) -> some View {
+        let dragging = dragID == id
+        let step = size.width + Self.gap
+        return ZStack {
+            DuoSlot(model: model, index: i, id: id, count: ids.count, boxed: false, size: size)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .allowsHitTesting(!editing)
+            if editing {
+                // В правке слот целиком ловит перетаскивание, а кнопки виджета не нажимаются.
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.white.opacity(dragging ? 0.08 : 0.04))
+                    .contentShape(Rectangle())
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .rotationEffect(.degrees(editing && !dragging ? (jiggle ? 0.7 : -0.7) * (i.isMultiple(of: 2) ? 1 : -1) : 0))
+        .overlay(alignment: .topLeading) {
+            if editing, ids.count > Self.counts.lowerBound {
+                Button { remove(id) } label: { DuoEditBadge(symbol: "minus") }
+                    .buttonStyle(IslandPressStyle())
+                    .offset(x: -6, y: -6)
+                    .help(String(localized: "Убрать этот виджет"))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if editing {
+                Menu {
+                    ForEach(WidgetEntry.all) { e in
+                        Button { replace(i, with: e.id) } label: {
+                            if e.id == id { Label(e.title, systemImage: "checkmark") } else { Label(e.title, systemImage: e.symbol) }
+                        }
+                    }
+                } label: { DuoEditBadge(symbol: "arrow.left.arrow.right") }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .offset(x: 6, y: 6)
+                .help(String(localized: "Заменить"))
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .offset(x: dragging ? dragX : 0)
+        .scaleEffect(dragging ? 1.04 : 1)
+        .shadow(color: .black.opacity(dragging ? 0.6 : 0), radius: 12, y: 6)
+        .zIndex(dragging ? 1 : 0)
+        .gesture(DragGesture(minimumDistance: 4)
+            .onChanged { v in drag(id, v.translation.width, step: step) }
+            .onEnded { _ in withAnimation(Springs.island) { dragID = nil; dragX = 0 } },
+            including: editing ? .all : .subviews)
+        .onLongPressGesture(minimumDuration: 0.5) {
+            guard !editing else { return }
+            Haptics.tap()
+            withAnimation(Springs.island) { model.homeEditing = true }
+        }
+    }
+
+    // MARK: Правка
+
+    private func remove(_ id: String) {
+        Haptics.tap()
+        withAnimation(Springs.island) {
+            DuoHome.setSlots(DuoHome.slots.filter { $0 != id })
+            model.tick += 1
+        }
+    }
+
+    private func replace(_ i: Int, with id: String) {
+        Haptics.tap()
+        withAnimation(Springs.island) {
+            DuoHome.replace(i, with: id)
+            model.tick += 1
+        }
+    }
+
+    /// Слот тянут вбок: прошёл половину соседа — меняются местами, сосед отъезжает пружиной.
+    private func drag(_ id: String, _ dx: CGFloat, step: CGFloat) {
+        var ids = DuoHome.slots
+        guard var cur = ids.firstIndex(of: id) else { return }
+        if dragID != id { dragID = id; dragStart = cur }
+        var local = dx - CGFloat(cur - dragStart) * step
+        if local > step / 2, cur + 1 < ids.count {
+            ids.swapAt(cur, cur + 1); cur += 1; local -= step
+        } else if local < -step / 2, cur > 0 {
+            ids.swapAt(cur, cur - 1); cur -= 1; local += step
+        } else {
+            dragX = local
+            return
+        }
+        Haptics.tap()
+        dragX = local
+        withAnimation(Springs.control) {
+            DuoHome.setSlots(ids)
+            model.tick += 1
+        }
+    }
+}
+
+/// Круглая белая кнопка правки («−», «⇄»).
+private struct DuoEditBadge: View {
+    let symbol: String
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 9, weight: .black)).foregroundStyle(.black)
+            .frame(width: 20, height: 20).background(Circle().fill(Color.white))
+            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+    }
+}
+
+/// Панель правки под рядом: добавить виджет и «Готово».
+private struct DuoEditBar: View {
+    let model: IslandModel
+    let ids: [String]
+
+    var body: some View {
+        let rest = WidgetEntry.all.filter { !ids.contains($0.id) }
+        let full = ids.count >= DuoHome.counts.upperBound
+        HStack(spacing: 10) {
+            Menu {
+                ForEach(rest) { e in
+                    Button { add(e.id) } label: { Label(e.title, systemImage: e.symbol) }
+                }
+            } label: {
+                Label("Добавить", systemImage: "plus").font(.system(size: 12, weight: .semibold))
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .foregroundStyle(full ? Palette.textSecondary : Palette.textPrimary)
+            .padding(.horizontal, 12).frame(height: 26)
+            .background(Capsule().fill(Color.white.opacity(0.12)))
+            .disabled(full || rest.isEmpty)
+            .fixedSize()
+            if full {
+                Text("Не больше четырёх").font(.system(size: 11)).foregroundStyle(Palette.textSecondary)
+            }
+            Spacer()
+            Button { withAnimation(Springs.island) { model.homeEditing = false } } label: {
+                Text("Готово").font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+                    .padding(.horizontal, 14).frame(height: 26)
+                    .background(Capsule().fill(Color.white))
+            }
+            .buttonStyle(IslandPressStyle())
+            .keyboardShortcut(.defaultAction)
+        }
+        .frame(height: 30)
+    }
+
+    private func add(_ id: String) {
+        Haptics.tap()
+        withAnimation(Springs.island) {
+            DuoHome.setSlots(ids + [id])
+            model.tick += 1
+        }
     }
 }
 
@@ -110,6 +280,7 @@ private struct DuoSlot: View {
         content
             .contentShape(Rectangle())
             .contextMenu {
+                Button(String(localized: "Изменить виджеты")) { withAnimation(Springs.island) { model.homeEditing = true } }
                 Menu(String(localized: "Заменить")) {
                     ForEach(WidgetEntry.all) { e in
                         Button { change { DuoHome.replace(index, with: e.id) } } label: {

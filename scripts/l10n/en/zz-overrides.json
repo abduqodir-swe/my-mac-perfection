@@ -64,5 +64,13 @@
   "Заменить": "Replace",
   "Добавить виджет": "Add Widget",
   "Убрать этот виджет": "Remove This Widget",
-  "Не больше четырёх": "Four at most"
+  "Не больше четырёх": "Four at most",
+  "%lld-й": "#%lld",
+  "Без звука": "Mute",
+  "Выбери тумблеры": "Choose toggles",
+  "Выключить микрофон": "Mute microphone",
+  "Выключить звук": "Mute sound",
+  "До восьми, в порядке включения. Выбрать можно и правым щелчком по виджету.": "Up to eight, in the order you turn them on. You can also right-click the widget.",
+  "Микрофон": "Microphone",
+  "Тумблеры в острове": "Toggles in the island"
 }

@@ -22,8 +22,8 @@ enum SystemWidgets {
             AnyView(AwakeWidget(awake: awake, size: $0))
         })
         x.addWidget(.init(id: "system.toggles", symbol: "switch.2", title: String(localized: "Тумблеры"), tint: tint,
-                          glance: { .init(value: QuickToggles.shown.prefix(4).map { (toggles.state[$0] ?? false) ? "●" : "○" }.joined(separator: " "),
-                                          detail: QuickToggles.shown.prefix(4).map(\.title).joined(separator: ", ")) }, glanceTab: "system") {
+                          glance: { .init(value: QuickToggles.island.prefix(4).map { (toggles.state[$0] ?? false) ? "●" : "○" }.joined(separator: " "),
+                                          detail: QuickToggles.island.prefix(4).map(\.title).joined(separator: ", ")) }, glanceTab: "system") {
             AnyView(TogglesWidget(toggles: toggles, size: $0))
         })
     }
@@ -220,35 +220,64 @@ private struct AwakeWidget: View {
     }
 }
 
-/// Тумблеры: в узком — четыре квадратом, в широком — в ряд.
+/// Тумблеры острова: свой набор до восьми. Узкий виджет — сетка 2 или 3 в ряд (до шести), широкий — по 4 в ряд
+/// с подписями. Правый щелчок — выбрать тумблеры.
 private struct TogglesWidget: View {
     let toggles: QuickToggles
     let size: CGSize
+    @State private var version = 0
 
     var body: some View {
-        let kinds = Array(QuickToggles.shown.prefix(4))
-        let cols = size.width > 200 ? 4 : 2
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: 6) {
-            ForEach(kinds) { k in
-                let on = toggles.state[k] ?? false
-                Button { toggles.toggle(k); Haptics.tap() } label: {
-                    VStack(spacing: 3) {
-                        ZStack {
-                            Circle().fill(on ? Color.white : Color.white.opacity(0.1)).frame(width: 34, height: 34)
-                            if toggles.busy == k {
-                                ProgressView().controlSize(.mini)
-                            } else {
-                                Image(systemName: k.symbol).font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(on ? Color.black.opacity(0.85) : Palette.textPrimary)
+        let _ = version
+        let all = QuickToggles.island
+        let wide = size.width > 200
+        let kinds = Array(all.prefix(wide ? 8 : 6))
+        let cols = wide ? 4 : (kinds.count > 4 ? 3 : 2)
+        let circle: CGFloat = wide || kinds.count <= 4 ? 34 : 30
+        Group {
+            if kinds.isEmpty {
+                Label("Выбери тумблеры", systemImage: "switch.2")
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.textSecondary)
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: wide ? 8 : 6) {
+                    ForEach(kinds) { k in
+                        let on = toggles.state[k] ?? false
+                        Button { toggles.toggle(k); Haptics.tap() } label: {
+                            VStack(spacing: 3) {
+                                ZStack {
+                                    Circle().fill(on ? Color.white : Color.white.opacity(0.1)).frame(width: circle, height: circle)
+                                    if toggles.busy == k {
+                                        ProgressView().controlSize(.mini)
+                                    } else {
+                                        Image(systemName: k.symbol).font(.system(size: circle * 0.38, weight: .semibold))
+                                            .foregroundStyle(on ? Color.black.opacity(0.85) : Palette.textPrimary)
+                                    }
+                                }
+                                if wide {
+                                    Text(k.title).font(.system(size: 9, weight: .medium)).foregroundStyle(Palette.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
+                                }
                             }
                         }
-                        if cols == 4 {
-                            Text(k.title).font(.system(size: 9, weight: .medium)).foregroundStyle(Palette.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
-                        }
+                        .buttonStyle(PressScaleStyle())
+                        .help(k.title)
                     }
                 }
-                .buttonStyle(PressScaleStyle())
-                .help(k.title)
+            }
+        }
+        .contentShape(Rectangle())
+        .contextMenu {
+            Section(String(localized: "Тумблеры в острове")) {
+                ForEach(QuickToggles.Kind.allCases) { k in
+                    let on = all.contains(k)
+                    Button {
+                        QuickToggles.toggleInIsland(k)
+                        version += 1
+                        toggles.refresh()
+                    } label: {
+                        if on { Label(k.longTitle, systemImage: "checkmark") } else { Text(k.longTitle) }
+                    }
+                    .disabled(!on && all.count >= QuickToggles.islandLimit)
+                }
             }
         }
         .padding(10)

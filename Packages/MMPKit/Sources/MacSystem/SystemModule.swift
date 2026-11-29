@@ -13,7 +13,11 @@ public final class SystemModule: Module {
 
     let metrics = Metrics()
     lazy var awake = KeepAwake(metrics: metrics)
-    let toggles = QuickToggles()
+    lazy var toggles: QuickToggles = {
+        let t = QuickToggles()
+        t.awake = awake
+        return t
+    }()
     let ports = Ports()
     let btSleep = BluetoothSleep()
     private var log = Logger(subsystem: "system", category: "system")
@@ -65,6 +69,14 @@ public final class SystemModule: Module {
     public func debug(_ arg: String, log: Logger) {
         let p = arg.split(separator: " ").map(String.init)
         switch p.first {
+        case "islandtoggles":
+            // islandtoggles dark,wifi,mute,… | reset — набор тумблеров виджета острова
+            if p.count > 1, p[1] != "reset" {
+                QuickToggles.island = p[1].split(separator: ",").compactMap { QuickToggles.Kind(rawValue: String($0)) }
+            } else {
+                UserDefaults.standard.removeObject(forKey: QuickToggles.islandKey)
+            }
+            toggles.refresh()
         case "sample":
             metrics.retain()
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [m = metrics] in
@@ -122,6 +134,7 @@ struct SystemSettings: View {
     @AppStorage(KeepAwake.defaultKey) private var minutes = 60
     @AppStorage(BluetoothSleep.key) private var btSleep = false
     @State private var shown = Set(QuickToggles.shown)
+    @State private var island = QuickToggles.island
 
     var body: some View {
         Group {
@@ -160,6 +173,20 @@ struct SystemSettings: View {
                             QuickToggles.shown = QuickToggles.Kind.allCases.filter { shown.contains($0) }
                         }))
                         .toggleStyle(TintedToggleStyle()).labelsHidden()
+                    }
+                }
+            }
+            SettingsSection(String(localized: "Тумблеры в острове"),
+                            footer: String(localized: "До восьми, в порядке включения. Выбрать можно и правым щелчком по виджету.")) {
+                ForEach(QuickToggles.Kind.allCases) { k in
+                    let on = island.contains(k)
+                    Row(k.longTitle, subtitle: on ? String(localized: "\((island.firstIndex(of: k) ?? 0) + 1)-й") : nil) { EmptyView() } trailing: {
+                        Toggle("", isOn: Binding(get: { on }, set: { _ in
+                            QuickToggles.toggleInIsland(k)
+                            island = QuickToggles.island
+                        }))
+                        .toggleStyle(TintedToggleStyle()).labelsHidden()
+                        .disabled(!on && island.count >= QuickToggles.islandLimit)
                     }
                 }
             }

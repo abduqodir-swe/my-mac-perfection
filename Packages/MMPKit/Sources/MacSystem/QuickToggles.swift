@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import CoreWLAN
 import Core
 import Observation
@@ -7,7 +8,7 @@ import Observation
 /// Состояние читается при каждом открытии меню (могли переключить в системе).
 @Observable final class QuickToggles {
     enum Kind: String, CaseIterable, Identifiable {
-        case dark, nightShift, bluetooth, wifi, hiddenFiles, desktopIcons, dockAutohide
+        case dark, nightShift, bluetooth, wifi, hiddenFiles, desktopIcons, dockAutohide, keepAwake, mute, mic
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -18,6 +19,9 @@ import Observation
             case .hiddenFiles: String(localized: "Скрытые")
             case .desktopIcons: String(localized: "Стол")
             case .dockAutohide: String(localized: "Прятать Dock")
+            case .keepAwake: String(localized: "Не спать")
+            case .mute: String(localized: "Без звука")
+            case .mic: String(localized: "Микрофон")
             }
         }
         /// Полное название — в настройках.
@@ -30,6 +34,9 @@ import Observation
             case .hiddenFiles: String(localized: "Скрытые файлы в Finder")
             case .desktopIcons: String(localized: "Значки на рабочем столе")
             case .dockAutohide: String(localized: "Автоматически скрывать Dock")
+            case .keepAwake: String(localized: "Не спать")
+            case .mute: String(localized: "Выключить звук")
+            case .mic: String(localized: "Выключить микрофон")
             }
         }
         var symbol: String {
@@ -41,18 +48,43 @@ import Observation
             case .hiddenFiles: "eye"
             case .desktopIcons: "menubar.dock.rectangle"
             case .dockAutohide: "dock.arrow.down.rectangle"
+            case .keepAwake: "cup.and.saucer.fill"
+            case .mute: "speaker.slash.fill"
+            case .mic: "mic.slash.fill"
             }
         }
     }
 
     static let shownKey = ModuleDefaults(moduleID: "system").key("toggles")
+    /// Тумблеры главного меню. Без сохранённого выбора — прежние семь (новые добавляются вручную).
     static var shown: [Kind] {
         get {
-            guard let raw = UserDefaults.standard.stringArray(forKey: shownKey) else { return Kind.allCases }
+            guard let raw = UserDefaults.standard.stringArray(forKey: shownKey) else { return Array(Kind.allCases.prefix(7)) }
             return raw.compactMap(Kind.init(rawValue:))
         }
         set { UserDefaults.standard.set(newValue.map(\.rawValue), forKey: shownKey) }
     }
+
+    /// Тумблеры виджета острова — свой список и порядок, до восьми.
+    static let islandKey = ModuleDefaults(moduleID: "system").key("toggles.island")
+    static let islandLimit = 8
+    static var island: [Kind] {
+        get {
+            guard let raw = UserDefaults.standard.stringArray(forKey: islandKey) else { return Array(shown.prefix(4)) }
+            return Array(raw.compactMap(Kind.init(rawValue:)).prefix(islandLimit))
+        }
+        set { UserDefaults.standard.set(Array(newValue.prefix(islandLimit)).map(\.rawValue), forKey: islandKey) }
+    }
+
+    /// Включить или убрать тумблер в острове (новый — в конец).
+    static func toggleInIsland(_ k: Kind) {
+        var list = island
+        if let i = list.firstIndex(of: k) { list.remove(at: i) } else if list.count < islandLimit { list.append(k) }
+        island = list
+    }
+
+    /// «Не спать» живёт в модуле «Система»; тумблер только переключает его.
+    @ObservationIgnored weak var awake: KeepAwake?
 
     private(set) var state: [Kind: Bool] = [:]
     private(set) var busy: Kind?
@@ -68,6 +100,9 @@ import Observation
         s[.dockAutohide] = Self.bool("autohide", "com.apple.dock") ?? false
         // Bluetooth — только если доступ уже дали: без него системная функция обрывает программу.
         if BluetoothPower.allowed { s[.bluetooth] = BluetoothPower.isOn }
+        s[.keepAwake] = awake?.active ?? false
+        s[.mute] = AudioMute.isMuted(input: false)
+        s[.mic] = AudioMute.isMuted(input: true)
         state = s
     }
 
@@ -76,6 +111,12 @@ import Observation
         let on = !(state[k] ?? false)
         busy = k
         state[k] = on
+        if k == .keepAwake {
+            awake?.toggle()
+            busy = nil
+            refresh()
+            return
+        }
         Task {
             let ok = await Self.apply(k, on)
             busy = nil
@@ -96,6 +137,12 @@ import Observation
             return await BluetoothPower.set(on)
         case .wifi:
             do { try CWWiFiClient.shared().interface()?.setPower(on); return true } catch { return false }
+        case .mute:
+            return AudioMute.set(on, input: false)
+        case .mic:
+            return AudioMute.set(on, input: true)
+        case .keepAwake:
+            return true
         case .hiddenFiles, .desktopIcons:
             let key = k == .hiddenFiles ? "AppleShowAllFiles" : "CreateDesktop"
             return await Task.detached {
@@ -201,5 +248,41 @@ final class BluetoothAccess: NSObject, CBCentralManagerDelegate {
             done?.resume()
             done = nil
         }
+    }
+}
+
+/// Выключение звука и микрофона: свойство «mute» устройства по умолчанию (CoreAudio).
+enum AudioMute {
+    private static func device(input: Bool) -> AudioDeviceID {
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var addr = AudioObjectPropertyAddress(
+            mSelector: input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id)
+        return id
+    }
+
+    private static func address(input: Bool) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
+                                   mScope: input ? kAudioDevicePropertyScopeInput : kAudioDevicePropertyScopeOutput,
+                                   mElement: kAudioObjectPropertyElementMain)
+    }
+
+    static func isMuted(input: Bool) -> Bool {
+        let dev = device(input: input)
+        var addr = address(input: input)
+        guard AudioObjectHasProperty(dev, &addr) else { return false }
+        var v = UInt32(0)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &v) == noErr && v != 0
+    }
+
+    static func set(_ on: Bool, input: Bool) -> Bool {
+        let dev = device(input: input)
+        var addr = address(input: input)
+        guard AudioObjectHasProperty(dev, &addr) else { return false }
+        var v = UInt32(on ? 1 : 0)
+        return AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &v) == noErr
     }
 }

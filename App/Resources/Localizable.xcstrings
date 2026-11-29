@@ -1025,6 +1025,16 @@
         }
       }
     },
+    "%lld-й": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#%lld"
+          }
+        }
+      }
+    },
     "%lld/%lld": {
       "localizations": {
         "ru": {
@@ -2759,6 +2769,16 @@
         }
       }
     },
+    "Без звука": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute"
+          }
+        }
+      }
+    },
     "Без клика и свайпа: подержи курсор на челке": {
       "extractionState": "stale",
       "localizations": {
@@ -4083,6 +4103,16 @@
         }
       }
     },
+    "Выбери тумблеры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose toggles"
+          }
+        }
+      }
+    },
     "Выбирать автоматически": {
       "localizations": {
         "en": {
@@ -4380,7 +4410,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mute"
+            "value": "Mute sound"
+          }
+        }
+      }
+    },
+    "Выключить микрофон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mute microphone"
           }
         }
       }
@@ -5319,6 +5359,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Until %@"
+          }
+        }
+      }
+    },
+    "До восьми, в порядке включения. Выбрать можно и правым щелчком по виджету.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to eight, in the order you turn them on. You can also right-click the widget."
           }
         }
       }
@@ -8532,6 +8582,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blink is the living camera notch: two droplet eyes in the wing. It talks only with its eyes and signs, and the eyes themselves become the equalizer and the timer ring"
+          }
+        }
+      }
+    },
+    "Микрофон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone"
           }
         }
       }
@@ -17297,6 +17357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Main Menu Toggles"
+          }
+        }
+      }
+    },
+    "Тумблеры в острове": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggles in the island"
           }
         }
       }

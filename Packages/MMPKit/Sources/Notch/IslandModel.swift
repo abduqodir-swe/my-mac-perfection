@@ -229,6 +229,14 @@ enum IslandContent: Equatable {
 
     /// Сколько файлов на полке — счётчик в покое.
     var shelfCount: Int { shelf?.items.count ?? 0 }
+
+    /// Микрофон выключен — в покое у левого края маленький красный значок. Самый неважный, но виден всегда:
+    /// процессы не вытесняет (остров чуть шире), а с маскотом не нужен — у того рот на молнии.
+    var micMarker: Bool { MicState.shared.muted && geometry.hasNotch && !mascotOn }
+    /// Вид крыльев «Микрофон выключен / включён»: повтор обновляет их на месте.
+    static let micKind = "mic"
+    /// Место под значок микрофона с каждой стороны, когда рядом процесс.
+    static let micSide: CGFloat = 18
     /// Клик по острову.
     @ObservationIgnored var onTap: (() -> Void)?
 
@@ -273,11 +281,12 @@ enum IslandContent: Equatable {
             if !geometry.hasNotch { return CGSize(width: w, height: 0) }
             // Размер — по главному процессу (порядок важности и режим — в настройках).
             if let p = primary {
-                let strip = stripWidth(p)
+                let strip = stripWidth(p) + (micMarker ? 2 * Self.micSide : 0)
                 return CGSize(width: strip + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
             // Бульк живёт в правом крыле: остров в покое чуть шире выреза.
             if mascotOn { return CGSize(width: w + 2 * mascotIdleSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0)) }
+            if micMarker { return CGSize(width: w + 2 * Self.badgeSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0)) }
             return hovering ? CGSize(width: w + 18, height: h + 4) : CGSize(width: w - 2, height: h - 1)
         case .wings(let wings):
             return CGSize(width: w + 2 * Self.side(for: wings), height: h + 4)
@@ -333,7 +342,7 @@ enum IslandContent: Equatable {
     /// Радиус нижних углов.
     var bottomRadius: CGFloat {
         switch content {
-        case .idle: ((agentLive || timerLive || downloadLive || live != nil || shelfCount > 0 || mascotOn) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
+        case .idle: ((agentLive || timerLive || downloadLive || live != nil || shelfCount > 0 || mascotOn || micMarker) ? 12 : (hovering ? 14 : 10)) + 10 * min(pull, 1.2)
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: Radius.islandWings
         case .player, .shelf, .timer, .calendar, .extra, .home, .widget: Radius.islandExpanded
         case .chooser: 22
@@ -344,7 +353,7 @@ enum IslandContent: Equatable {
     var earRadius: CGFloat {
         if geometry.detached { return 0 }
         return switch content {
-        case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0 || mascotOn) ? 6 : 0, 8 * min(pull, 1))
+        case .idle: max((hovering || agentLive || timerLive || downloadLive || live != nil || shelfCount > 0 || mascotOn || micMarker) ? 6 : 0, 8 * min(pull, 1))
         case .wings, .banner, .downloaded, .event, .agent, .notification, .offer: 7
         case .player, .shelf, .timer, .calendar, .extra, .home, .widget: 14
         case .chooser: 10

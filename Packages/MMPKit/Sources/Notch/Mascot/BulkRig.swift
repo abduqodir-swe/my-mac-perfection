@@ -76,6 +76,8 @@ struct BulkPose {
     var lid: CGFloat = 0
     var lidTilt: CGFloat = 0
     var mouth: BulkMouth = .none
+    /// Рот на молнии (микрофон выключен): 0 — обычный рот, 1 — застёгнут, между — бегунок в пути.
+    var zip: CGFloat = 0
     var blush: CGFloat = 0
     var podL: CGFloat = 0
     var podR: CGFloat = 0
@@ -385,6 +387,58 @@ enum BulkGeometry {
     }
 }
 
+// MARK: - Молния
+
+/// Рот на молнии (микрофон выключен) — общий для всех маскотов: шов, поперёк него риски-зубчики
+/// и бегунок с язычком. Застёгнуто то, что позади бегунка; на 1 бегунок стоит у правого конца.
+enum MicZipper {
+    struct Paths { var seam: Path; var teeth: Path; var tab: Path }
+
+    /// Шов от `x0` до `x1` на высоте `y`, прогиб `bend` (плюс — вниз), риски по `tooth` в обе стороны,
+    /// бегунок размером `tab` на доле `z` пути.
+    static func paths(x0: CGFloat, x1: CGFloat, y: CGFloat, bend: CGFloat, tooth: CGFloat, teeth n: Int, tab: CGFloat, z: CGFloat) -> Paths {
+        let a = CGPoint(x: x0, y: y), c = CGPoint(x: (x0 + x1) / 2, y: y + 2 * bend), b = CGPoint(x: x1, y: y)
+        func lerp(_ p: CGPoint, _ q: CGPoint, _ t: CGFloat) -> CGPoint { CGPoint(x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t) }
+        func pt(_ t: CGFloat) -> CGPoint { lerp(lerp(a, c, t), lerp(c, b, t), t) }
+        func normal(_ t: CGFloat) -> CGPoint {
+            let d = CGPoint(x: 2 * (1 - t) * (c.x - a.x) + 2 * t * (b.x - c.x), y: 2 * (1 - t) * (c.y - a.y) + 2 * t * (b.y - c.y))
+            let l = max(0.0001, hypot(d.x, d.y))
+            // Повёрнутая касательная: при шве слева направо смотрит вниз.
+            return CGPoint(x: -d.y / l * (x1 >= x0 ? 1 : -1), y: d.x / l * (x1 >= x0 ? 1 : -1))
+        }
+        let zz = max(0, min(1, z))
+        var seam = Path()
+        seam.move(to: a)
+        seam.addQuadCurve(to: pt(zz), control: lerp(a, c, zz))
+        var teeth = Path()
+        for i in 0..<n {
+            let t = (CGFloat(i) + 0.6) / CGFloat(n)
+            guard t < zz - 0.04 else { continue }
+            let p = pt(t), q = normal(t)
+            teeth.move(to: CGPoint(x: p.x - q.x * tooth, y: p.y - q.y * tooth))
+            teeth.addLine(to: CGPoint(x: p.x + q.x * tooth, y: p.y + q.y * tooth))
+        }
+        // Бегунок на шве и язычок под ним.
+        let h = pt(zz), q = normal(zz)
+        var tabP = Path(roundedRect: CGRect(x: h.x - tab * 0.6, y: h.y - tab * 0.8, width: tab * 1.2, height: tab * 1.6), cornerRadius: tab * 0.35)
+        let pull = CGPoint(x: h.x + q.x * tab * 1.55, y: h.y + q.y * tab * 1.55)
+        tabP.addPath(Path(roundedRect: CGRect(x: pull.x - tab * 0.42, y: pull.y - tab * 0.7, width: tab * 0.84, height: tab * 1.4), cornerRadius: tab * 0.42))
+        return Paths(seam: seam, teeth: teeth, tab: tabP)
+    }
+
+    /// Рисует молнию цветом линии персонажа; при `z` около нуля — ничего (рот обычный).
+    static func draw(_ ctx: GraphicsContext, x0: CGFloat, x1: CGFloat, y: CGFloat, bend: CGFloat = 0, line: CGFloat,
+                     tooth: CGFloat, tab: CGFloat, teeth n: Int = 4, z: CGFloat, color: Color) {
+        guard z > 0.001 else { return }
+        let p = paths(x0: x0, x1: x1, y: y, bend: bend, tooth: tooth, teeth: n, tab: tab, z: z)
+        var c = ctx
+        c.opacity *= Double(min(1, z / 0.08))
+        c.stroke(p.seam, with: .color(color), style: StrokeStyle(lineWidth: line, lineCap: .round))
+        c.stroke(p.teeth, with: .color(color), style: StrokeStyle(lineWidth: line * 0.75, lineCap: .round))
+        c.fill(p.tab, with: .color(color))
+    }
+}
+
 // MARK: - Рисование
 
 enum BulkPainter {
@@ -498,8 +552,12 @@ enum BulkPainter {
             paintEyes(&core, halo: false)
         }
 
-        // Рот (с 32 pt).
-        if lod >= 1, let (mp, mf) = BulkGeometry.mouth(p.mouth, mx: sh * 0.9, my: ry * 0.44 + p.lookY * ry * 0.05, mw: rx * 0.19) {
+        // Рот на молнии — на любом размере (в крыле обычного рта не видно, а молнию видно).
+        if p.zip > 0.001 {
+            let mx = sh * 0.9, my = ry * 0.55 + p.lookY * ry * 0.05, hw = rx * 0.32
+            MicZipper.draw(sil, x0: mx - hw, x1: mx + hw, y: my, bend: ry * 0.03, line: max(0.75, rx * 0.065),
+                           tooth: max(0.7, ry * 0.09), tab: max(0.8, rx * 0.075), z: p.zip, color: p.accent.core.opacity(0.92))
+        } else if lod >= 1, let (mp, mf) = BulkGeometry.mouth(p.mouth, mx: sh * 0.9, my: ry * 0.44 + p.lookY * ry * 0.05, mw: rx * 0.19) {
             let mc = p.accent.core.opacity(0.9)
             if mf { sil.fill(mp, with: .color(mc)) }
             sil.stroke(mp, with: .color(mc), style: StrokeStyle(lineWidth: max(0.8, rx * 0.065), lineCap: .round, lineJoin: .round))

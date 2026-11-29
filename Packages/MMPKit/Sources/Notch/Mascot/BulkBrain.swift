@@ -7,7 +7,7 @@ import SwiftUI
 enum BulkMood: String, CaseIterable, Identifiable {
     case idle, hover, music, pause, next, timer, breakTime, timeUp, meet, think, wait, agentDone,
          download, downloadDone, drag, shelf, charge, low20, low, full, awake, notif, nod, volume, pods,
-         night, wake, away, error
+         night, wake, away, error, micOff
 
     var id: String { rawValue }
 
@@ -42,6 +42,7 @@ enum BulkMood: String, CaseIterable, Identifiable {
         case .wake: String(localized: "Пробуждение")
         case .away: String(localized: "Долго без дела")
         case .error: String(localized: "Ошибка")
+        case .micOff: String(localized: "Микрофон выключен")
         }
     }
 
@@ -51,13 +52,13 @@ enum BulkMood: String, CaseIterable, Identifiable {
         (String(localized: "Музыка и время"), [.music, .pause, .next, .volume, .pods, .timer, .breakTime, .timeUp, .meet]),
         (String(localized: "ИИ-агент"), [.think, .wait, .agentDone]),
         (String(localized: "Файлы"), [.download, .downloadDone, .drag, .shelf, .nod]),
-        (String(localized: "Система"), [.charge, .low20, .low, .full, .awake, .notif, .error]),
+        (String(localized: "Система"), [.charge, .low20, .low, .full, .awake, .micOff, .notif, .error]),
     ]
 
     /// Сколько длится реакция; nil — фоновое состояние.
     var duration: Double? {
         switch self {
-        case .idle, .music, .timer, .think, .wait, .download, .night, .away: nil
+        case .idle, .music, .timer, .think, .wait, .download, .night, .away, .micOff: nil
         case .hover: 1.6
         case .pause: 1.4
         case .next: 1.0
@@ -107,6 +108,8 @@ struct BulkSnapshot: Equatable {
     var hovering = false
     /// Крыло напротив маскота свободно (там нет обложки, цифр, значка).
     var sideFree = true
+    /// Микрофон выключен тумблером «Система → Микрофон»: рот застёгнут на молнию.
+    var micMuted = false
 
     /// Какое событие случилось между двумя снимками — одно на любого маскота.
     static func event(from old: BulkSnapshot, to snap: BulkSnapshot, idle: Bool) -> BulkMood? {
@@ -120,6 +123,57 @@ struct BulkSnapshot: Equatable {
         if snap.awake, !old.awake { return .awake }
         if snap.hovering, !old.hovering, snap.place == .wing, idle { return .hover }
         return nil
+    }
+}
+
+/// Молния вместо рта, пока микрофон выключен: 0 — обычный рот, 1 — застёгнуто.
+/// Бегунок едет по рту за 0,4 с; «Уменьшить движение» — сразу. Не зависит от состояния маскота:
+/// смена реакции молнию не трогает.
+struct MicZip {
+    private(set) var value: CGFloat = 0
+    private var from: CGFloat = 0
+    private var to: CGFloat = 0
+    private var t0: Double = 0
+    /// Первый снимок острова: молния встаёт на место без анимации.
+    private var seen = false
+    static let length: Double = 0.4
+
+    /// Застёгнута (или застёгивается).
+    var on: Bool { to > 0.5 }
+    /// Бегунок ещё едет — нужны частые кадры.
+    var moving: Bool { value != to }
+
+    /// Застегнуть или расстегнуть; true — если пошла анимация застёгивания (за ней — кивок).
+    @discardableResult
+    mutating func set(_ on: Bool, at T: Double, animated: Bool) -> Bool {
+        let goal: CGFloat = on ? 1 : 0
+        let first = !seen
+        seen = true
+        guard goal != to else { return false }
+        from = value; to = goal; t0 = T
+        if !animated || first { value = goal; from = goal; return false }
+        return on
+    }
+
+    /// Снимок острова: молния по флагу микрофона.
+    @discardableResult
+    mutating func follow(_ snap: BulkSnapshot, at T: Double, calm: Bool) -> Bool {
+        set(snap.micMuted, at: T, animated: !calm)
+    }
+
+    /// Превью «Микрофон выключен»: застегнуть с нуля. Остальные превью — без молнии.
+    @discardableResult
+    mutating func preview(_ m: BulkMood, at T: Double, calm: Bool) -> Bool {
+        seen = true
+        set(false, at: T, animated: false)
+        return m == .micOff ? set(true, at: T, animated: !calm) : false
+    }
+
+    mutating func step(_ T: Double) {
+        guard value != to else { return }
+        let u = min(1, max(0, (T - t0) / Self.length))
+        let e = u < 0.5 ? 2 * u * u : 1 - pow(-2 * u + 2, 2) / 2
+        value = u >= 1 ? to : from + (to - from) * CGFloat(e)
     }
 }
 
@@ -200,6 +254,8 @@ protocol MascotBrain: AnyObject {
     @ObservationIgnored private var shake = false
     @ObservationIgnored private var stamp: Double = 0
     @ObservationIgnored private var flags: [String: Double] = [:]
+    /// Молния на рту (микрофон выключен).
+    @ObservationIgnored private(set) var zip = MicZip()
 
     /// Расстояние от центра бусины в крыле до нижнего края острова, pt.
     @ObservationIgnored var edge: CGFloat = 16
@@ -275,9 +331,17 @@ protocol MascotBrain: AnyObject {
         lastSnap = snap
         if snap.place != place { setPlace(snap.place) }
         base = snap.base == .idle && away ? .away : snap.base
-        if let e = BulkSnapshot.event(from: old, to: snap, idle: mood == .idle) { react(e) }
+        if zip.follow(snap, at: T, calm: calm) { zipNod() }
+        if let e = BulkSnapshot.event(from: old, to: snap, idle: mood == .idle || mood == .micOff) { react(e) }
         if reactionEnd == nil, mood != base { enter(base) }
         active = true
+    }
+
+    /// Застегнул рот — довольный кивок (бегунок доехал).
+    private func zipNod() {
+        guard !calm else { return }
+        atG(MicZip.length + 0.02) { b in b.kick(\.y, 26); b.S.ly.t = 0.45 }
+        atG(MicZip.length + 0.36) { b in b.S.ly.t = b.mood == .micOff ? 0.15 : 0 }
     }
 
     /// Короткая реакция; фон вернётся сам.
@@ -293,6 +357,7 @@ protocol MascotBrain: AnyObject {
         manual = m
         setPlace(.wing)
         enter(m)
+        if zip.preview(m, at: T, calm: calm) { zipNod() }
         active = true
     }
 
@@ -596,6 +661,10 @@ protocol MascotBrain: AnyObject {
             // Долго без дела: тает шире и ниже, веки тяжелеют.
             toBead()
             S.sy.t = 0.78; S.sx.t = 1.18; S.y.t = 1.5; S.lid.t = 0.42; S.lt.t = -4; S.glow.t = 0.35; openBase = 0.85
+        case .micOff:
+            // Микрофон выключен: рот на молнии, веки чуть опущены, ореол спокойный.
+            toBead()
+            S.lid.t = 0.3; S.lt.t = 0; S.glow.t = 0.45; S.ly.t = 0.15; openBase = 0.92
         case .error:
             toBead()
             eye = .x; accent = .coral; S.glow.t = 0.95; kick(\.sy, -3.5)
@@ -619,6 +688,7 @@ protocol MascotBrain: AnyObject {
         tt += dt
         jx = 0; jt = 0
         runQueue()
+        zip.step(T)
         // Реакция кончилась — назад в фон.
         if let end = reactionEnd, T >= end {
             reactionEnd = nil
@@ -651,7 +721,7 @@ protocol MascotBrain: AnyObject {
         ambient()
         let springsSettled = Rig.all.allSatisfy { S[keyPath: $0].settled }
         let busy = reactionEnd != nil || !queue.isEmpty || !springsSettled || eq || orbit != nil || shake
-            || fx.hasLoops || fx.hasShots || mood == .wait || mouse != nil || S.level.t > 0
+            || fx.hasLoops || fx.hasShots || mood == .wait || mouse != nil || S.level.t > 0 || zip.moving
         // Меняем частоту кадров не посреди отрисовки.
         if active != busy { DispatchQueue.main.async { [weak self] in if self?.active != busy { self?.active = busy } } }
     }
@@ -854,6 +924,7 @@ protocol MascotBrain: AnyObject {
         p.glow = S.glow.v
         p.lid = S.lid.v; p.lidTilt = S.lt.v
         p.mouth = mouth
+        p.zip = zip.value
         p.blush = S.blush.v
         p.podL = S.pL.v; p.podR = S.pR.v; p.angL = S.aL.v; p.angR = S.aR.v
         let px = BulkPose.height * s * pixelScale

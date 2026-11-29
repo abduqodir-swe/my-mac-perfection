@@ -479,6 +479,8 @@ final class IslandController: ToastPresenter, OfferPresenter {
     private var dragBase = NSPasteboard(name: .drag).changeCount
     private var dragging = false
     private var rotateTimer: Timer?
+    /// Последнее переключение микрофона, которое уже показали крыльями.
+    private var micShownAt: Date?
 
     init(log: Logger) { self.log = log }
 
@@ -502,6 +504,9 @@ final class IslandController: ToastPresenter, OfferPresenter {
         shelf?.onChange = { [weak self] in self?.refresh() }
         calendar?.onChange = { [weak self] in self?.refresh() }
         agents?.onChange = { [weak self] in self?.refresh() }
+        // Микрофон: на запуске подтверждение не показываем, дальше — на каждое переключение.
+        micShownAt = MicState.shared.changedAt
+        watchMic()
         // «По очереди»: каждые 4 с — следующий процесс (только в покое и если их несколько).
         rotateTimer?.invalidate()
         let rt = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
@@ -570,6 +575,31 @@ final class IslandController: ToastPresenter, OfferPresenter {
         }) { monitors.append(l) }
         Toasts.shared.presenter = self
         Offers.shared.presenter = self
+    }
+
+    /// Тумблер «Система → Микрофон»: значок в покое, маскот с молнией и крылья-подтверждение.
+    private func watchMic() {
+        withObservationTracking {
+            _ = MicState.shared.muted
+            _ = MicState.shared.changedAt
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.micChanged()
+                self.watchMic()
+            }
+        }
+    }
+
+    private func micChanged() {
+        refresh()
+        let m = MicState.shared
+        guard let at = m.changedAt, at != micShownAt else { return }
+        micShownAt = at
+        let wings = m.muted
+            ? Wings(symbol: "mic.slash.fill", tint: Palette.danger, leading: String(localized: "Микрофон выключен"), trailing: nil, kind: IslandModel.micKind)
+            : Wings(symbol: "mic.fill", tint: Palette.textPrimary, leading: String(localized: "Микрофон включён"), trailing: nil, kind: IslandModel.micKind)
+        show(.wings(wings), for: 1.5)
     }
 
     func stop() {

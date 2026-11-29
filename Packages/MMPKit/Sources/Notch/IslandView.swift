@@ -101,6 +101,7 @@ struct IslandRootView: View {
         .animation(Springs.island, value: model.live?.trackKey)
         .animation(Springs.island, value: model.timerLive)
         .animation(Springs.island, value: model.downloadLive)
+        .animation(Springs.island, value: model.micMarker)
         .environment(\.colorScheme, .dark)
     }
 }
@@ -117,26 +118,31 @@ struct IslandContentView: View {
                 // С Бульком правое крыло — он сам; «что» и цифры — слева.
                 if model.primary != nil { MascotLeftWing(model: model).transition(.reveal) }
             case .idle:
-                switch model.primary {
-                case .agentWaiting?, .agentLive?:
-                    if let agents = model.agents {
-                        AgentLiveView(tracker: agents, notch: model.notch).transition(.reveal)
+                Group {
+                    switch model.primary {
+                    case .agentWaiting?, .agentLive?:
+                        if let agents = model.agents {
+                            AgentLiveView(tracker: agents, notch: model.notch).transition(.reveal)
+                        }
+                    case .timer?:
+                        if let timer = model.timer { TimerLiveView(timer: timer, notch: model.notch).transition(.reveal) }
+                    case .download?:
+                        if let downloads = model.downloads { DownloadLiveView(watcher: downloads, notch: model.notch).transition(.reveal) }
+                    case .music?:
+                        if let live = model.live { LiveMusicView(info: live, notch: model.notch, nudge: model.nudge).transition(.reveal) }
+                    case .extra?:
+                        if let extra = model.extraLive {
+                            ExtraLiveView(live: extra, notch: model.notch, side: IslandModel.liveSide + 4).transition(.reveal)
+                        }
+                    case .shelf?:
+                        ShelfBadgeView(count: model.shelfCount, notch: model.notch).transition(.reveal)
+                    case nil:
+                        EmptyView()
                     }
-                case .timer?:
-                    if let timer = model.timer { TimerLiveView(timer: timer, notch: model.notch).transition(.reveal) }
-                case .download?:
-                    if let downloads = model.downloads { DownloadLiveView(watcher: downloads, notch: model.notch).transition(.reveal) }
-                case .music?:
-                    if let live = model.live { LiveMusicView(info: live, notch: model.notch, nudge: model.nudge).transition(.reveal) }
-                case .extra?:
-                    if let extra = model.extraLive {
-                        ExtraLiveView(live: extra, notch: model.notch, side: IslandModel.liveSide + 4).transition(.reveal)
-                    }
-                case .shelf?:
-                    ShelfBadgeView(count: model.shelfCount, notch: model.notch).transition(.reveal)
-                case nil:
-                    EmptyView()
                 }
+                // Значок микрофона у левого края — процесс отодвигается внутрь, а не вытесняется.
+                .padding(.horizontal, model.micMarker && model.primary != nil ? IslandModel.micSide : 0)
+                if model.micMarker { MicMarkerView(model: model).transition(.reveal) }
             case .wings(let wings):
                 let _ = ArtworkAccent.update(model.player?.info)
                 WingsView(wings: wings, notch: model.notch, side: IslandModel.side(for: wings),
@@ -423,6 +429,24 @@ struct ExtraLiveView: View {
                 .frame(width: side)
         }
         .frame(height: notch.height)
+    }
+}
+
+/// Микрофон выключен: маленький красный значок у левого края острова в покое, без подписи.
+struct MicMarkerView: View {
+    let model: IslandModel
+
+    var body: some View {
+        let side = model.primary == nil ? IslandModel.badgeSide : IslandModel.micSide
+        HStack(spacing: 0) {
+            Image(systemName: "mic.slash.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Palette.danger)
+                .frame(width: side)
+            Spacer(minLength: 0)
+        }
+        .frame(height: model.notch.height)
+        .accessibilityLabel(String(localized: "Микрофон выключен"))
     }
 }
 

@@ -90,6 +90,8 @@ struct KRig {
     var glow: CGFloat = 1
     var props: [KProp] = []
     var noBlink = false
+    /// Рот на молнии (микрофон выключен): 0 — обычный рот, 1 — застёгнут.
+    var zip: CGFloat = 0
     var ix: CGFloat = 0, iy: CGFloat = 0, isx: CGFloat = 0, isy: CGFloat = 0, ir: CGFloat = 0
 }
 
@@ -404,8 +406,12 @@ enum KPainter {
                        with: .color(.white.opacity(0.92)))
             }
         }
-        // Рот — тонкая светящаяся линия; на 20pt не рисуется.
-        if !small, let (m, filled) = KGeo.mouth(r.mouth, KGeo.mouth.x * sq + r.lx * 0.7, KGeo.mouth.y + r.ly * 0.5, r.mo) {
+        // Молния вместо рта — и на 20 pt: в крыле она и есть знак «микрофон выключен».
+        if r.zip > 0.001 {
+            let mx = KGeo.mouth.x * sq + r.lx * 0.7, my = KGeo.mouth.y + r.ly * 0.5, hw: CGFloat = small ? 7.5 : 5.2
+            MicZipper.draw(b, x0: mx - hw, x1: mx + hw, y: my, bend: 0.5, line: small ? 2.6 : 1.7, tooth: small ? 2.3 : 1.6,
+                           tab: small ? 2.5 : 1.8, z: r.zip, color: c(mint, 0.92))
+        } else if !small, let (m, filled) = KGeo.mouth(r.mouth, KGeo.mouth.x * sq + r.lx * 0.7, KGeo.mouth.y + r.ly * 0.5, r.mo) {
             if filled { b.fill(m, with: .color(c(mint, 0.92))) } else {
                 b.stroke(m, with: .color(c(mint, 0.92)), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
             }

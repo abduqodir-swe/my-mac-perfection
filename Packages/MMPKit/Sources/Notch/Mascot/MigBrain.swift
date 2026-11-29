@@ -107,6 +107,8 @@ import SwiftUI
     @ObservationIgnored private var actIdx = 0
     @ObservationIgnored private var lastDive: Double = -1000
     @ObservationIgnored private var flags: [String: Double] = [:]
+    /// Молния под глазами (микрофон выключен) и когда кивнуть, застегнув её.
+    @ObservationIgnored private var zip = MicZip()
 
     @ObservationIgnored var edge: CGFloat = 16
     /// Центр острова (под камерой) относительно дома, pt; слева — тоже в «правой» системе, зеркалит холст.
@@ -261,9 +263,16 @@ import SwiftUI
         lastSnap = snap
         if snap.place != place { setPlace(snap.place) }
         base = snap.base == .idle && away ? .away : snap.base
-        if let e = BulkSnapshot.event(from: old, to: snap, idle: mood == .idle) { react(e) }
+        if zip.follow(snap, at: T, calm: calm) { zipNod() }
+        if let e = BulkSnapshot.event(from: old, to: snap, idle: mood == .idle || mood == .micOff) { react(e) }
         if reactionEnd == nil, mood != base { enter(base) }
         interval = 1.0 / 60
+    }
+
+    /// Застегнул молнию — один короткий кивок глазами.
+    private func zipNod() {
+        guard !calm else { return }
+        atG(MicZip.length + 0.02) { $0.nod0 = $0.T }
     }
 
     func react(_ m: BulkMood) {
@@ -276,6 +285,7 @@ import SwiftUI
         manual = m
         setPlace(.wing)
         enter(m)
+        if zip.preview(m, at: T, calm: calm) { zipNod() }
         interval = 1.0 / 60
     }
 
@@ -307,7 +317,7 @@ import SwiftUI
 
     static func duration(_ m: BulkMood) -> Double? {
         switch m {
-        case .idle, .music, .timer, .think, .wait, .download, .night, .away: nil
+        case .idle, .music, .timer, .think, .wait, .download, .night, .away, .micOff: nil
         case .hover: 1.8
         case .pause: 1.2
         case .next: 1.6
@@ -519,6 +529,9 @@ import SwiftUI
             at(2.6) { $0.gazeT = CGPoint(x: -2.2, y: 0) }
             at(3.1) { $0.gazeT = CGPoint(x: 2.2, y: 0) }
             at(3.6) { b in b.gazeT = nil; b.smile(0.9) }
+        case .micOff:
+            // Микрофон выключен: под глазами молния, веки чуть опущены, моргает реже.
+            lids(0.3, tilt: 0.04); blinkMul = 1.4
         case .error:
             // Вздрагивает «нет-нет», красные домики; потом цвет уходит, виноватый взгляд вниз.
             tone(.err, rate: 14); lids(0.36, tilt: -0.42); S.L.rot.to(-6); S.R.rot.to(6); sh0 = T
@@ -538,6 +551,7 @@ import SwiftUI
         T += dt
         tt += dt
         runQueue()
+        zip.step(T)
         if let end = reactionEnd, T >= end {
             reactionEnd = nil
             if let m = manual { if Self.duration(m) != nil { enter(m) } } else { enter(base) }
@@ -560,7 +574,7 @@ import SwiftUI
         let colorDone = abs(col.r - colT.r) + abs(col.g - colT.g) + abs(col.b - colT.b) < 0.004
         let quick = reactionEnd != nil || !queue.isEmpty || !settled || !particles.isEmpty || fileAt != nil || !colorDone
             || !blinks.isEmpty || T > nextBlink - 0.4 || T > nextKnock - 0.4 || T > nextZ - 0.4
-            || (mood == .idle && T > nextAct - 0.4) || mood == .music || T - sh0 < 1.3 || T - kn < 0.6 || T - nod0 < 0.7
+            || (mood == .idle && T > nextAct - 0.4) || mood == .music || T - sh0 < 1.3 || T - kn < 0.6 || T - nod0 < 0.7 || zip.moving
         let gentle = mood == .think && !calm
         let want = quick ? 1.0 / 60 : gentle ? 1.0 / 30 : 0.25
         if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
@@ -623,7 +637,7 @@ import SwiftUI
             }
             let x = T - kn, k = (bump(x, 0.22) + bump(x - 0.25, 0.22)) * a
             O.dy = [1.2 * k, 1.2 * k]; O.hs = [1 + 0.06 * k, 1 + 0.06 * k]
-        case .notif, .nod:
+        case .notif, .nod, .micOff:
             let x = T - nod0
             if x >= 0, x < 0.65 {
                 let y = 2.2 * CGFloat(sin(x / 0.65 * .pi * 2) * exp(-x / 0.32)) * a
@@ -778,6 +792,7 @@ import SwiftUI
         f.ringAlpha = S.ringA.v
         f.mouthW = S.mw.v; f.mouthC = S.mc.v; f.mouthO = S.mo.v; f.mouthA = S.mA.v
         f.phones = S.ph.v
+        f.zip = zip.value
         f.arm = BlikGeometry.clamp(S.arm.v, 0, 1.1)
         f.armTarget = Self.shelfDrop
         if place == .shelf { f.mouthAt = CGPoint(x: 0, y: 15) }

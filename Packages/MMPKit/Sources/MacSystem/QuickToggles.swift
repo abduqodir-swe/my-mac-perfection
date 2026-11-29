@@ -102,7 +102,7 @@ import Observation
         if BluetoothPower.allowed { s[.bluetooth] = BluetoothPower.isOn }
         s[.keepAwake] = awake?.active ?? false
         s[.mute] = AudioMute.isMuted(input: false)
-        s[.mic] = AudioMute.isMuted(input: true)
+        s[.mic] = MicGuard.shared.isOff
         state = s
     }
 
@@ -140,7 +140,7 @@ import Observation
         case .mute:
             return AudioMute.set(on, input: false)
         case .mic:
-            return AudioMute.set(on, input: true)
+            return await MainActor.run { MicGuard.shared.set(off: on) }
         case .keepAwake:
             return true
         case .hiddenFiles, .desktopIcons:

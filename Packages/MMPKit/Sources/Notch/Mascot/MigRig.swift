@@ -51,6 +51,8 @@ struct MigFrame {
     /// Глаза сидят в капле-подбородке (оба крыла заняты событием).
     var inChin = false
     var phones: CGFloat = 0
+    /// Молния под глазами (микрофон выключен): 0 — нет, 1 — застёгнута.
+    var zip: CGFloat = 0
     /// Капли-ручки (0 — спрятаны, 1 — дотянулись до цели) и цель.
     var arm: CGFloat = 0
     var armTarget = CGPoint.zero
@@ -297,6 +299,17 @@ enum MigPainter {
             paintEyes(&glow)
         }
         w.drawLayer { crisp in paintEyes(&crisp) }
+
+        // Молния под глазами — у Мига нет рта, молния и есть знак «микрофон выключен».
+        if f.zip > 0.001, f.eyes.count == 2 {
+            let l = f.eyes[0], r = f.eyes[1]
+            // Глаза разошлись по разным крыльям — молния под своим (правым) глазом.
+            let near = abs(r.x - l.x) < 30
+            let cx = near ? (l.x + r.x) / 2 : r.x
+            let bottom = near ? max(l.y + l.h / 2, r.y + r.h / 2) : r.y + r.h / 2
+            let hw = min(5.6, max(4, (near ? abs(r.x - l.x) : 14) * 0.4))
+            MicZipper.draw(w, x0: cx - hw, x1: cx + hw, y: bottom + 2.8, bend: 0.3, line: 1.3, tooth: 1.25, tab: 1.35, z: f.zip, color: col)
+        }
 
         // Наушники: дужка над глазами и чашечки по бокам.
         if f.phones > 0.01, f.eyes.count == 2 {

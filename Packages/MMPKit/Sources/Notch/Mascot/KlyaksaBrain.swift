@@ -93,6 +93,9 @@ import SwiftUI
     @ObservationIgnored private var side: CGFloat = 16
     @ObservationIgnored private var sideV: CGFloat = 0
     @ObservationIgnored private(set) var frameNow = KFrame()
+    /// Молния на рту (микрофон выключен) и когда кивнуть, застегнув её.
+    @ObservationIgnored private var zip = MicZip()
+    @ObservationIgnored private var zipNodAt: Double = -100
 
     init() {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -109,7 +112,8 @@ import SwiftUI
         lastSnap = snap
         if snap.place != place { setPlace(snap.place) }
         base = baseMood(snap)
-        let quiet = cur.m == .idle && reactionEnd == nil
+        if zip.follow(snap, at: T, calm: calm) { zipNodAt = T + MicZip.length }
+        let quiet = (cur.m == .idle || cur.m == .micOff) && reactionEnd == nil
         if let e = BulkSnapshot.event(from: old, to: snap, idle: quiet), e != .timeUp { react(e) }
         // Наведение держится, пока курсор над островом.
         if cur.m == .hover, !snap.hovering, T - cur.t0 > 0.5 { finishReaction() }
@@ -140,6 +144,7 @@ import SwiftUI
         cool = [:]
         settledOnce = []
         setPlace(.wing)
+        if zip.preview(m, at: T, calm: calm) { zipNodAt = T + MicZip.length }
         if Self.duration(m) == nil {
             base = m
             reactionEnd = nil
@@ -187,7 +192,7 @@ import SwiftUI
 
     static func duration(_ m: BulkMood) -> Double? {
         switch m {
-        case .idle, .music, .timer, .think, .wait, .download, .night, .away, .timeUp: nil
+        case .idle, .music, .timer, .think, .wait, .download, .night, .away, .timeUp, .micOff: nil
         case .hover: 30
         case .pause: 1.3
         case .next: 1.1
@@ -217,7 +222,7 @@ import SwiftUI
         case .timeUp: 4
         case .notif, .error, .low, .low20, .meet: 3
         case .hover: 1
-        case .idle, .music, .timer, .think, .download, .night, .away: 0
+        case .idle, .music, .timer, .think, .download, .night, .away, .micOff: 0
         default: 2
         }
     }
@@ -276,6 +281,7 @@ import SwiftUI
         let dt = last.map { min(0.05, max(0, date.timeIntervalSince($0))) } ?? 0
         last = date
         T += dt
+        zip.step(T)
         if let e = reactionEnd, T >= e { finishReaction() }
         games()
         ambient()
@@ -283,7 +289,8 @@ import SwiftUI
         settledOnce = settledOnce.filter { $0 == base || $0 == manual }
 
         var (r, key) = place == .open ? openPose(T - openT0) : run(cur, settled: settledFlag(cur))
-        if !lastSnap.sideFree && manual == nil { key = .wing }
+        // Крыло занято или молния ещё едет (расстёгивается в подтверждении) — в крыле, не за камерой.
+        if (!lastSnap.sideFree || zip.moving) && manual == nil { key = .wing }
         if alwaysInWing { key = .wing }
         // Смешивание поз 250 мс; импульсы нового состояния — сразу в полную силу, старого — гаснут.
         var imp = [r.ix, r.iy, r.isx, r.isy, r.ir]
@@ -304,6 +311,9 @@ import SwiftUI
         }
         if [.pill, .wide, .half, .dot, .sly].contains(r.eye), !r.noBlink { r.open *= blink() }
         if calm || amp < 0.6 { soften(&r, k: calm ? 0.35 : 0.6) }
+        // Молния на рту — поверх любой позы; застегнул — короткий кивок вниз.
+        r.zip = zip.value
+        if !calm, T - zipNodAt > 0, T - zipNodAt < 0.5 { r.y += 2.6 * CGFloat(KMath.bump(T - zipNodAt, 0, 0.5)) }
 
         // Якорь: пружина к «выглядывает» / «крыло» / «под островом» / «в полке», или явный путь перехода.
         let goal = target(key)
@@ -383,7 +393,7 @@ import SwiftUI
 
         // Частота кадров: движение — 60, петли — 30, только дыхание — 12 (у моргания — 60).
         let moving = move != nil || blend != nil || (place == .open && T - openT0 < (tourOn ? 3.4 + Double(tabsNow?().count ?? 0) * Self.tourStep : 2.4)) || reactionEnd != nil || game != nil || !r.props.isEmpty
-            || abs(AV.x) + abs(AV.y) > 0.5 || abs(side - want) > 0.3 || T - ackT < 0.8
+            || abs(AV.x) + abs(AV.y) > 0.5 || abs(side - want) > 0.3 || T - ackT < 0.8 || zip.moving || T - zipNodAt < 0.5
         let loop: Bool = [.music, .think, .timer, .wait, .timeUp, .download].contains(cur.m) || cur.m == .night
         let blinkSoon = blinks.contains { abs($0 - T) < 0.3 }
         let wantI = moving || blinkSoon ? 1.0 / 60 : loop ? 1.0 / 30 : 1.0 / 12
@@ -1041,6 +1051,12 @@ import SwiftUI
             r.dc = q < 1.7 ? KColor.violet : KColor.mint; r.da = q < 1.7 ? 0.5 : 0.85
             r.dr = 3.2 + (q > 1.7 ? 1.6 * exp(-(q - 1.7) * 6) : 0)
             if q > 2.9, q < 4 { r.eye = .happy; r.mouth = .grin; r.hl = H(-30 - 3 * sin((q - 2.9) * 13), -40, 6) }
+
+        case .micOff:
+            // Микрофон выключен: выходит из-за камеры (молнию на рту должно быть видно) и сидит тихо, глаза-полукапсулы.
+            breathe(&r, 1.6, 0.02)
+            key = .wing
+            r.eye = .half; r.open = 0.85; r.lx = 1.2; r.ly = 0.6; r.mouth = .flat; r.da = 0.6
 
         case .error:
             // Ошибка: вздрог назад в полную силу, глаза ><, красная табличка «!», потом виновато мотает головой.

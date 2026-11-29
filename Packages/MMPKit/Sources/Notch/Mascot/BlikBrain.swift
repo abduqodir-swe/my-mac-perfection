@@ -73,6 +73,8 @@ import SwiftUI
     @ObservationIgnored private var knocks = 0
     @ObservationIgnored private var fast = true
     @ObservationIgnored private var flags: [String: Double] = [:]
+    /// Молния на рту (микрофон выключен).
+    @ObservationIgnored private var zip = MicZip()
 
     /// Расстояние от центра острова в крыле до его нижнего края, pt.
     @ObservationIgnored var edge: CGFloat = 16
@@ -187,9 +189,17 @@ import SwiftUI
         lastSnap = snap
         if snap.place != place { setPlace(snap.place) }
         base = snap.base == .idle && away ? .away : snap.base
-        if let e = BulkSnapshot.event(from: old, to: snap, idle: mood == .idle) { react(e) }
+        if zip.follow(snap, at: T, calm: calm) { zipNod() }
+        if let e = BulkSnapshot.event(from: old, to: snap, idle: mood == .idle || mood == .micOff) { react(e) }
         if reactionEnd == nil, mood != base { enter(base) }
         interval = 1.0 / 60
+    }
+
+    /// Застегнул рот — короткий довольный кивок.
+    private func zipNod() {
+        guard !calm else { return }
+        atG(MicZip.length + 0.02) { b in b.kick(\.y, 34); b.S.ly.t = 0.7 }
+        atG(MicZip.length + 0.32) { $0.S.ly.t = 0 }
     }
 
     func react(_ m: BulkMood) {
@@ -202,6 +212,7 @@ import SwiftUI
         manual = m
         setPlace(.wing)
         enter(m)
+        if zip.preview(m, at: T, calm: calm) { zipNod() }
         interval = 1.0 / 60
     }
 
@@ -232,7 +243,7 @@ import SwiftUI
     /// Сколько длится реакция Блика; nil — фоновое состояние.
     static func duration(_ m: BulkMood) -> Double? {
         switch m {
-        case .idle, .music, .timer, .think, .wait, .download, .night, .away: nil
+        case .idle, .music, .timer, .think, .wait, .download, .night, .away, .micOff: nil
         case .hover: 1.9
         case .pause: 1.4
         case .next: 1.0
@@ -489,6 +500,10 @@ import SwiftUI
                 b.burst(8, BlikRGB(0xFFE6A3), speed: 55, r: 1.3); b.face(.happy, .grin); b.S.rays.t = 1
             }
             at(3.95) { b in b.S.br.t = 1; b.S.glow.t = 1; b.face(.open, .smile); b.S.rays.t = 0; b.blinkOK = true }
+        case .micOff:
+            // Микрофон выключен: рот на молнии, веки наполовину, свет приглушён и ровный.
+            lidMax = 0.62; S.br.t = 0.9; S.glow.t = 0.85; bobA = 0.6; bobF = 0.25
+            face(.open, .flat)
         case .error:
             // Вздрагивает, краснеет, козырёк ломается пополам; через пару секунд вздыхает и чинит его.
             tone(.error); face(.x, .o); kick(\.sy, 6); kick(\.sx, -6); S.spl.t = 1; S.br.t = 1.15
@@ -533,6 +548,7 @@ import SwiftUI
         T += dt
         tt += dt
         runQueue()
+        zip.step(T)
         if let end = reactionEnd, T >= end {
             reactionEnd = nil
             if let m = manual { if Self.duration(m) != nil { enter(m) } } else { enter(base) }
@@ -570,7 +586,7 @@ import SwiftUI
         let settled = Rig.all.allSatisfy { S[keyPath: $0].settled }
         let colorDone = abs(col.r - colT.r) + abs(col.g - colT.g) + abs(col.b - colT.b) < 0.004
         let quick = reactionEnd != nil || !queue.isEmpty || !settled || !particles.isEmpty || fileAt != nil || !colorDone
-            || mood == .music || band >= 0 || pulse > 0.02
+            || mood == .music || band >= 0 || pulse > 0.02 || zip.moving
             || sparkMode == .orbit || sparkMode == .wave || sparkMode == .circ || (sparkMode == .point && sparkWobble)
         fast = quick
         let wantBob: CGFloat = quick || mood == .night || mood == .away ? bobA : 0
@@ -877,6 +893,7 @@ import SwiftUI
         p.eye = eye
         p.lid = S.lid.v
         p.mouth = mouth
+        p.zip = zip.value
         p.visor = visor()
         p.spark = CGPoint(x: S.gx.v, y: S.gy.v)
         let spin = calm ? 15 : CGFloat((T * 40).truncatingRemainder(dividingBy: 360))

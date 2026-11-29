@@ -42,6 +42,8 @@ public final class SystemModule: Module {
         ports.log = awake.log
         btSleep.log = awake.log
         btSleep.start()
+        MicGuard.shared.log = awake.log
+        MicGuard.shared.start()
         toggles.refresh()
         running = true
         let m = metrics, a = awake
@@ -57,6 +59,7 @@ public final class SystemModule: Module {
         running = false
         awake.stop()
         btSleep.stop()
+        MicGuard.shared.stop()
         IslandExtras.shared.removeTab("system")
         SystemWidgets.unregister()
     }
@@ -69,6 +72,10 @@ public final class SystemModule: Module {
     public func debug(_ arg: String, log: Logger) {
         let p = arg.split(separator: " ").map(String.init)
         switch p.first {
+        case "mic":
+            // mic off | on — тумблер «Микрофон» (тишина на всех входах)
+            MicGuard.shared.set(off: p.count > 1 && p[1] == "off")
+            toggles.refresh()
         case "islandtoggles":
             // islandtoggles dark,wifi,mute,… | reset — набор тумблеров виджета острова
             if p.count > 1, p[1] != "reset" {

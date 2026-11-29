@@ -103,6 +103,8 @@ struct BlikPose {
     var eye: BlikEye = .open
     var lid: CGFloat = 1
     var mouth: BlikMouth = .smile
+    /// Рот на молнии (микрофон выключен): 0 — обычный рот, 1 — застёгнут.
+    var zip: CGFloat = 0
     var visor = BlikVisor()
     var spark = CGPoint(x: 11.4, y: -13.8)
     var sparkScale: CGFloat = 0.7
@@ -409,9 +411,14 @@ enum BlikPainter {
         let e = BlikGeometry.eyes(p.eye, lid: BlikGeometry.clamp(p.lid, 0, 1.05))
         face.fill(e.fill, with: .color(BlikPose.ink))
         face.stroke(e.stroke, with: .color(BlikPose.ink), style: StrokeStyle(lineWidth: sw * 1.05, lineCap: .round, lineJoin: .round))
-        let m = BlikGeometry.mouth(p.mouth)
-        face.fill(m.fill, with: .color(BlikPose.ink))
-        if detail { face.stroke(m.stroke, with: .color(BlikPose.ink), style: StrokeStyle(lineWidth: sw, lineCap: .round)) }
+        if p.zip > 0.001 {
+            // Молния вместо рта — и в крыле, где обычный рот линией не рисуется.
+            MicZipper.draw(face, x0: -3.2, x1: 3.2, y: 4.2, bend: 0.35, line: 1.15, tooth: 0.95, tab: 1.05, z: p.zip, color: BlikPose.ink)
+        } else {
+            let m = BlikGeometry.mouth(p.mouth)
+            face.fill(m.fill, with: .color(BlikPose.ink))
+            if detail { face.stroke(m.stroke, with: .color(BlikPose.ink), style: StrokeStyle(lineWidth: sw, lineCap: .round)) }
+        }
         if detail, p.rays > 0.01 {
             var r = sq
             r.opacity = Double(BlikGeometry.clamp(p.rays, 0, 1))

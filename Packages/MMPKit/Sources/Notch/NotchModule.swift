@@ -250,6 +250,10 @@ public final class NotchModule: Module {
         case "charge": c.show(.wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: "Заряд", trailing: .text("82%"))), on: screen, for: 4)
         case "cut": c.show(.wings(Wings(symbol: "scissors", tint: ModuleColor.finder.color, leading: "Вырезано", trailing: .text("3 объекта"))), on: screen, for: 4)
         case "banner": c.show(.banner(Banner(symbol: "photo", tint: ModuleColor.finder.color, text: "Картинка сохранена в «Загрузки»")), on: screen, for: 4)
+        case "mic on", "mic off":
+            // mic on|off — как тумблер «Система → Микрофон»: значок, молния у маскота, крылья
+            MicState.shared.muted = arg == "mic off"
+            MicState.shared.changedAt = Date()
         case "hover": c.window(for: screen)?.model.hovering.toggle()
         case "player": c.window(for: screen)?.openPlayer()
         case "close": c.window(for: screen)?.closePlayer()

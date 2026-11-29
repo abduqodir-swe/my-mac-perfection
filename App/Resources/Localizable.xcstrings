@@ -8596,6 +8596,26 @@
         }
       }
     },
+    "Микрофон включён": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone on"
+          }
+        }
+      }
+    },
+    "Микрофон выключен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone off"
+          }
+        }
+      }
+    },
     "Мини-капля в покое": {
       "localizations": {
         "en": {

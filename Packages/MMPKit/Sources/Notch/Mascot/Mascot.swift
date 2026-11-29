@@ -84,11 +84,12 @@ extension IslandModel {
         MascotPrefs.kind == .klyaksa && klyaksa.peeking && !MascotPrefs.klyaksaAlways ? KlyaksaBrain.peekSide : Self.mascotSide
     }
 
-    /// Крылья, где событие показывает сам маскот, оставаясь в своём крыле: подключили наушники.
+    /// Крылья, где событие показывает сам маскот, оставаясь в своём крыле: подключили наушники,
+    /// выключили или включили микрофон (молния на рту видна прямо в крыле).
     /// Полоски громкости тогда нет — иначе она перекрывает его реакцию.
     var mascotOwnsWings: Bool {
         guard mascotOn, case .wings(let w) = content, w.kind != "volume" else { return false }
-        return w.symbol.contains("airpods") || w.symbol.contains("headphones")
+        return w.kind == IslandModel.micKind || w.symbol.contains("airpods") || w.symbol.contains("headphones")
     }
 
     /// Ширина крыла, где сидит маскот, пока остров закрыт.
@@ -98,17 +99,18 @@ extension IslandModel {
         return max((stripWidth(p) - notch.width) / 2, IslandModel.liveSide)
     }
 
-    /// Фон Булька — по главному процессу у челки.
+    /// Фон Булька — по главному процессу у челки. Без процесса, пока микрофон выключен, — рот на молнии.
     var mascotBase: BulkMood {
+        let rest: BulkMood = MicState.shared.muted ? .micOff : .idle
         switch primary {
         case .agentWaiting?: return .wait
         case .timer?: return .timer
         case .download?: return .download
         case .agentLive?:
-            if case .done? = agents?.headline?.state { return .idle }
+            if case .done? = agents?.headline?.state { return rest }
             return .think
         case .music?: return .music
-        default: return .idle
+        default: return rest
         }
     }
 
@@ -137,6 +139,8 @@ extension IslandModel {
                 return .low20
             }
             if w.symbol.contains("airpods") || w.symbol.contains("headphones") { return .pods }
+            // Микрофон: реакция — сама молния (застёгивается по флагу микрофона).
+            if w.kind == IslandModel.micKind { return nil }
             return .nod
         case .notification, .offer, .banner: return .notif
         case .agent(let n): return n.waiting ? nil : .agentDone
@@ -169,6 +173,7 @@ extension IslandModel {
         s.dropArmed = dropArmed
         s.hovering = hovering
         s.sideFree = primary == nil
+        s.micMuted = MicState.shared.muted
         return s
     }
 

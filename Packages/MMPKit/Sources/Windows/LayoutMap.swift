@@ -57,6 +57,10 @@ final class LayoutMap {
     }
 
     static let size = CGSize(width: 760, height: 380)
+    /// Подсветка плитки под курсором: короткая пружина без перелёта — карту открывают десятки раз в день.
+    static var hoverMotion: Animation {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.1) : .spring(response: 0.18, dampingFraction: 0.9)
+    }
     static let level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 4)
 
     let model = LayoutMapModel()
@@ -120,7 +124,7 @@ final class LayoutMap {
             t = model.tiles.first { $0.rect.insetBy(dx: -4, dy: -4).contains(l) }?.target
         }
         if t != model.hovered || unit != model.miniUnit {
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.72)) {
+            withAnimation(LayoutMap.hoverMotion) {
                 model.hovered = t
                 model.miniUnit = unit
             }
@@ -194,7 +198,7 @@ final class LayoutMap {
         for (i, tile) in picks.enumerated() {
             let w = DispatchWorkItem { [weak self] in
                 guard let self else { return }
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.72)) {
+                withAnimation(LayoutMap.hoverMotion) {
                     self.model.hovered = tile.target
                     self.model.miniUnit = style == .mini ? tile.target.unit : nil
                 }
@@ -205,7 +209,7 @@ final class LayoutMap {
         if style == .mini {
             for (i, l) in [WindowLayout.leftHalf, .topRight, .maximize, .bottomHalf].enumerated() {
                 let w = DispatchWorkItem { [weak self] in
-                    withAnimation(.spring(response: 0.22, dampingFraction: 0.72)) {
+                    withAnimation(LayoutMap.hoverMotion) {
                         self?.model.hovered = .preset(l)
                         self?.model.miniUnit = LayoutTarget.preset(l).unit
                     }
@@ -405,7 +409,7 @@ struct IslandMapView: View {
     }
 }
 
-/// Плитка: значок доли экрана; под курсором — подсвечена и чуть крупнее.
+/// Плитка: значок доли экрана; под курсором — акцентная заливка, кольцо и чуть крупнее.
 struct MapTileView: View {
     let target: LayoutTarget
     let hovered: Bool
@@ -413,15 +417,16 @@ struct MapTileView: View {
     var bubble = false
 
     var body: some View {
-        let tint = ModuleColor.windows.color
-        let shape = RoundedRectangle(cornerRadius: bubble ? 12 : 8, style: .continuous)
-        ZoneGlyph(unit: target.unit, active: hovered)
+        let tint = Palette.accent
+        // Поля плитки + радиус значка (3) = радиус плитки: углы концентричны.
+        let shape = RoundedRectangle(cornerRadius: bubble ? 10 : 8, style: .continuous)
+        ZoneGlyph(unit: target.unit, active: hovered, tint: tint)
             .padding(.horizontal, bubble ? 9 : 6)
             .padding(.vertical, bubble ? 7 : 5)
             .background(shape.fill(bubble ? Palette.island : Color.clear))
-            .background(shape.fill(hovered ? tint.opacity(dropped ? 0.55 : 0.24) : Color.white.opacity(bubble ? 0.1 : 0.06)))
-            .overlay(shape.strokeBorder(hovered ? tint.opacity(0.9) : Color.white.opacity(bubble ? 0.12 : 0), lineWidth: 1.2))
-            .scaleEffect(hovered ? 1.1 : 1)
+            .background(shape.fill(hovered ? tint.opacity(dropped ? 0.45 : 0.2) : Color.white.opacity(bubble ? 0.1 : 0.06)))
+            .overlay(shape.strokeBorder(hovered ? tint : Color.white.opacity(bubble ? 0.12 : 0), lineWidth: 1.5))
+            .scaleEffect(hovered ? 1.06 : 1)
     }
 }
 
@@ -446,7 +451,7 @@ struct MiniScreenView: View {
     let model: LayoutMapModel
 
     var body: some View {
-        let r = model.mini, tint = ModuleColor.windows.color
+        let r = model.mini, tint = Palette.accent
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.06))
             Path { p in
@@ -459,8 +464,8 @@ struct MiniScreenView: View {
             .stroke(Color.white.opacity(0.1), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             if let u = model.miniUnit {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(tint.opacity(model.dropped ? 0.85 : 0.6))
-                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(tint, lineWidth: 1.2))
+                    .fill(tint.opacity(model.dropped ? 0.6 : 0.35))
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(tint, lineWidth: 1.5))
                     .frame(width: u.width * (r.width - 8), height: u.height * (r.height - 8))
                     .offset(x: 4 + u.minX * (r.width - 8), y: 4 + u.minY * (r.height - 8))
             }
@@ -488,11 +493,12 @@ struct FanMapView: View {
                 let r = t.rect
                 MapTileView(target: t.target, hovered: model.hovered == t.target, dropped: model.dropped, bubble: true)
                     .frame(width: r.width, height: r.height)
-                    .shadow(color: .black.opacity(0.4), radius: 10, y: 5)
-                    .scaleEffect(open ? 1 : 0.25)
+                    .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
+                    .scaleEffect(open ? 1 : 0.5)
                     .opacity(open ? 1 : 0)
                     .offset(x: open ? r.minX : origin.x - r.width / 2, y: open ? r.minY : origin.y - r.height / 2)
-                    .animation(open ? Springs.island.delay(Double(i) * 0.018) : .easeIn(duration: 0.16), value: open)
+                    // Плитки вылетают из выреза почти разом (задержка на всю дугу ≈ 0,1 с), уходят быстрее, чем пришли.
+                    .animation(open ? Springs.island.delay(Double(i) * 0.008) : .easeOut(duration: 0.12), value: open)
             }
             labelBubble
         }
@@ -507,7 +513,7 @@ struct FanMapView: View {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(height: 24)
-            .background(Capsule().fill(Palette.island).shadow(color: .black.opacity(0.35), radius: 8, y: 4))
+            .background(Capsule().fill(Palette.island).shadow(color: .black.opacity(0.3), radius: 6, y: 3))
             .opacity(title == nil || !model.open ? 0 : 1)
             .frame(width: model.label.width, height: model.label.height)
             .offset(x: model.label.minX, y: model.label.minY)

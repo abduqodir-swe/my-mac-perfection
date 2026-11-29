@@ -14,7 +14,7 @@ struct MenuView: View {
             Color.black.opacity(model.style == .glass ? 0.18 * r : 0.22 * r)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    if model.openFolder != nil { withAnimation(.spring(duration: 0.3)) { model.openFolder = nil } } else { model.onClose() }
+                    if model.openFolder != nil { withAnimation(.folderClose) { model.openFolder = nil } } else { model.onClose() }
                 }
             switch model.style {
             case .classic, .recent:
@@ -29,7 +29,9 @@ struct MenuView: View {
             }
             if let f = model.openFolder {
                 FolderOverlay(model: model, folder: f)
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.85).combined(with: .opacity),
+                        removal: .scale(scale: 0.96).combined(with: .opacity)))
             }
             // Перетаскиваемый значок — над всем, чуть крупнее, с тенью.
             if let d = model.drag {
@@ -43,6 +45,8 @@ struct MenuView: View {
         .opacity(r == 0 ? 0 : 1)
         .environment(\.colorScheme, .dark)
         .onAppear { searchFocused = true }
+        // Папку закрыли (после переименования фокус был в её имени) — набор снова идёт в поиск.
+        .onChange(of: model.openFolderID) { _, id in if id == nil { searchFocused = true } }
     }
 
     private var content: some View {
@@ -75,14 +79,52 @@ private struct SearchField: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.6))
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
             TextField("Поиск", text: $text)
-                .textFieldStyle(.plain).font(.system(size: 14))
+                .textFieldStyle(.plain).font(.system(size: 13))
                 .focused(focused)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain).focusable(false)
+                .accessibilityLabel(Text("Очистить"))
+            }
         }
-        .padding(.horizontal, 10).frame(width: 240, height: 30)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.13)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+        .padding(.horizontal, 9).frame(width: 240, height: 30)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
+    }
+}
+
+extension Animation {
+    /// Папка закрывается быстрее, чем открывается.
+    static let folderClose = Animation.smooth(duration: 0.2)
+}
+
+/// Отклик на нажатие: сразу чуть меньше, отпустил — пружиной обратно.
+private struct PressScale: ViewModifier {
+    @GestureState private var pressed = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed ? 0.96 : 1)
+            .animation(pressed ? nil : .spring(duration: 0.22), value: pressed)
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($pressed) { _, s, _ in s = true })
+    }
+}
+
+/// Подпись под значком: белая с мягкой тенью, читается на любых обоях.
+private struct IconLabel: View {
+    let text: String
+    let width: CGFloat
+
+    var body: some View {
+        Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+            .lineLimit(1).truncationMode(.tail)
+            .frame(maxWidth: width)
     }
 }
 
@@ -110,10 +152,15 @@ private struct Pager: View {
                 .frame(width: w, alignment: .leading)
                 .clipped()
                 .animation(.spring(duration: 0.45, bounce: 0.12), value: model.page)
-                HStack(spacing: 9) {
-                    ForEach(0..<model.pages.count, id: \.self) { i in
-                        Circle().fill(Color.white.opacity(i == model.page ? 0.9 : 0.32)).frame(width: 7, height: 7)
-                            .onTapGesture { model.page = i }
+                // Точки 7 pt через 16 pt; щёлкать можно по всей клетке 16 × 16. Одна страница — точек нет.
+                HStack(spacing: 0) {
+                    if model.pages.count > 1 {
+                        ForEach(0..<model.pages.count, id: \.self) { i in
+                            Circle().fill(Color.white.opacity(i == model.page ? 1 : 0.4)).frame(width: 7, height: 7)
+                                .shadow(color: .black.opacity(0.25), radius: 1)
+                                .frame(width: 16, height: 16).contentShape(Rectangle())
+                                .onTapGesture { model.page = i }
+                        }
                     }
                 }
                 .frame(height: 16)
@@ -156,7 +203,8 @@ private struct Cell: View {
     @Bindable var model: MenuModel
     let entry: MenuEntry
     let icon: CGFloat
-    @State private var pressed = false
+    /// Кнопка мыши нажата на ячейке: значок сразу чуть меньше; сбрасывается сам, даже если жест отменён.
+    @GestureState private var pressed = false
 
     var body: some View {
         VStack(spacing: 7) {
@@ -164,13 +212,15 @@ private struct Cell: View {
             case let .app(id):
                 Image(nsImage: model.icon(id)).resizable().interpolation(.high)
                     .frame(width: icon, height: icon)
-                    .scaleEffect(model.launching == id ? 1.18 : pressed ? 0.92 : 1)
-                    .animation(.spring(duration: 0.25), value: pressed)
-                label(model.app(id)?.name ?? "")
+                    .scaleEffect(model.launching == id ? 1.18 : pressed ? 0.96 : 1)
+                    .animation(.easeOut(duration: 0.12), value: model.launching)
+                    .animation(pressed ? nil : .spring(duration: 0.22), value: pressed)
+                IconLabel(text: model.app(id)?.name ?? "", width: icon * 1.5)
             case let .folder(f):
                 FolderIcon(model: model, folder: f, size: icon)
-                    .scaleEffect(pressed ? 0.92 : 1)
-                label(f.name)
+                    .scaleEffect(pressed ? 0.96 : 1)
+                    .animation(pressed ? nil : .spring(duration: 0.22), value: pressed)
+                IconLabel(text: f.name, width: icon * 1.5)
             }
         }
         // Сюда бросают — значок под курсором подсвечен: будет папка.
@@ -194,19 +244,13 @@ private struct Cell: View {
                 .onChanged { model.dragChanged(entry, $0.location) }
                 .onEnded { _ in model.dragEnded() }
         )
+        .simultaneousGesture(DragGesture(minimumDistance: 0).updating($pressed) { _, s, _ in s = true })
         .contextMenu {
             if case let .app(id) = entry {
                 Button("Показать в Finder") { if let a = model.app(id) { NSWorkspace.shared.activateFileViewerSelecting([a.url]) } }
                 Button("Скрыть из меню") { withAnimation(.spring(duration: 0.3)) { model.hide(id) } }
             }
         }
-    }
-
-    private func label(_ s: String) -> some View {
-        Text(s).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
-            .lineLimit(1).truncationMode(.tail)
-            .frame(maxWidth: icon * 1.5)
     }
 }
 
@@ -265,15 +309,22 @@ private struct FolderOverlay: View {
     @Bindable var model: MenuModel
     let folder: MenuFolder
     @State private var name = ""
+    @State private var hovering = false
     @FocusState private var editing: Bool
 
     var body: some View {
         let cols = min(max(folder.apps.count, 3), 6)
         let icon: CGFloat = min(model.size.width / CGFloat(model.grid.cols) * 0.5, 92)
         VStack(spacing: 18) {
+            // Имя можно править: под наведением — лёгкая подложка, при правке — заметнее.
             TextField("Папка", text: $name)
                 .textFieldStyle(.plain).multilineTextAlignment(.center)
                 .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 12).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.white.opacity(editing ? 0.14 : hovering ? 0.07 : 0)))
+                .onHover { hovering = $0 }
+                .animation(.easeOut(duration: 0.15), value: hovering)
                 .frame(maxWidth: 360)
                 .focused($editing)
                 .onSubmit { model.renameFolder(folder.id, name); editing = false }
@@ -286,6 +337,7 @@ private struct FolderOverlay: View {
                         Text(model.app(id)?.name ?? "").font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1)
                     }
                     .contentShape(Rectangle())
+                    .modifier(PressScale())
                     .onTapGesture { model.launch(id) }
                     .contextMenu {
                         Button("Убрать из папки") { withAnimation(.spring(duration: 0.3)) { model.takeOut(id, from: folder.id) } }
@@ -310,21 +362,25 @@ private struct ResultsGrid: View {
             let cols = model.grid.cols
             let icon = iconSize(model, width: g.size.width)
             if list.isEmpty {
-                Text("Ничего не найдено").font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                Text("Ничего не найдено").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: cols), spacing: 26) {
+                // Первое найденное (его откроет Return) — на светлой нейтральной подложке, как выбор в списке.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: cols), spacing: 10) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, a in
                         VStack(spacing: 7) {
-                            Image(nsImage: model.icon(a.id)).resizable().frame(width: icon, height: icon)
-                                .overlay(RoundedRectangle(cornerRadius: icon * 0.22).strokeBorder(Color.white.opacity(i == 0 ? 0.55 : 0), lineWidth: 2).padding(-6))
-                            Text(a.name).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                            Image(nsImage: model.icon(a.id)).resizable().interpolation(.high).frame(width: icon, height: icon)
+                            IconLabel(text: a.name, width: icon * 1.5)
                         }
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: icon * 0.22 + 8, style: .continuous)
+                            .fill(Color.white.opacity(i == 0 ? 0.12 : 0)))
                         .contentShape(Rectangle())
+                        .modifier(PressScale())
                         .onTapGesture { model.launch(a.id) }
                     }
                 }
-                .padding(.top, 20)
+                .padding(.top, 12)
             }
         }
     }
@@ -336,14 +392,18 @@ private struct RecentRow: View {
 
     var body: some View {
         HStack(spacing: 22) {
-            Text("Недавние").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+            Text("Недавние").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
             ForEach(model.recent) { a in
-                Image(nsImage: model.icon(a.id)).resizable().frame(width: 48, height: 48)
+                Image(nsImage: model.icon(a.id)).resizable().interpolation(.high).frame(width: 48, height: 48)
                     .help(a.name)
+                    .accessibilityLabel(Text(a.name))
+                    .contentShape(Rectangle())
+                    .modifier(PressScale())
                     .onTapGesture { model.launch(a.id) }
             }
         }
         .padding(.horizontal, 18).frame(height: 66)
-        .background(Capsule().fill(Color.white.opacity(0.08)))
+        // Стекло, как у папок и стеклянной панели: белая заливка 8 % терялась на размытом фоне.
+        .glassEffect(.regular, in: Capsule())
     }
 }

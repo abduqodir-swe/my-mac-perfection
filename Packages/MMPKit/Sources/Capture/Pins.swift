@@ -439,7 +439,7 @@ private final class PinBorder: NSView {
 
     private func update() {
         layer?.borderWidth = active ? 2 : 1
-        layer?.borderColor = active ? NSColor(ModuleColor.capture.color).cgColor : NSColor.black.withAlphaComponent(0.35).cgColor
+        layer?.borderColor = active ? NSColor(Palette.accent).cgColor : NSColor.black.withAlphaComponent(0.35).cgColor
         inner.borderWidth = active ? 0 : 1
         inner.borderColor = NSColor.white.withAlphaComponent(0.35).cgColor
     }

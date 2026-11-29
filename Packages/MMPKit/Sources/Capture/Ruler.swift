@@ -404,7 +404,8 @@ final class RulerView: NSView {
     private let hint: RulerLabel
     private var shownPinned: [String] = []
     private var hintGeneration = 0
-    private let tint = NSColor(ModuleColor.capture.color)
+    /// Замер — то, что сейчас выделено на экране: акцентный цвет, как у выбора по всему приложению.
+    private let tint = NSColor(Palette.accent)
 
     init(image: CGImage, size: CGSize, scale: CGFloat) {
         self.size = size
@@ -469,7 +470,7 @@ final class RulerView: NSView {
         }
         if pop, let last = pinLabels.sublayers?.last, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             let a = CASpringAnimation(keyPath: "transform.scale")
-            a.fromValue = 0.7
+            a.fromValue = 0.88
             a.toValue = 1
             a.damping = 14
             a.stiffness = 380
@@ -567,7 +568,7 @@ nonisolated final class RulerLabel: CALayer {
         super.init()
         contentsScale = scale
         backgroundColor = NSColor.black.withAlphaComponent(0.78).cgColor
-        cornerRadius = 9
+        cornerRadius = 10
         // Тонкая светлая кромка — плашку видно и на чёрном.
         borderWidth = 0.5
         borderColor = NSColor.white.withAlphaComponent(0.28).cgColor

@@ -9,7 +9,7 @@ struct SwitcherRootView: View {
     var body: some View {
         ZStack {
             Color.black.opacity(model.style == .carousel && model.visible ? 0.38 : 0.001)
-                .animation(.easeOut(duration: 0.2), value: model.visible)
+                .animation(.easeOut(duration: model.visible ? 0.2 : 0.12), value: model.visible)
                 .onTapGesture { model.onCancel() }
             switch model.style {
             case .row: RowSwitcher(model: model)
@@ -28,7 +28,7 @@ struct WindowThumb: View {
     let item: SwitcherItem
     let image: NSImage?
     let size: CGSize
-    var radius: CGFloat = 8
+    var radius: CGFloat = SwitcherCard.thumbRadius
     var badge = true
 
     var body: some View {
@@ -63,12 +63,19 @@ struct WindowThumb: View {
     }
 }
 
-/// Карточка окна: превью и подпись; выбранная — фон `selection` и обводка `accent`.
+/// Карточка окна: превью и подпись; выбранная — нейтральная заливка и тонкое кольцо `accent`.
 struct SwitcherCard: View {
     let model: SwitcherModel
     let index: Int
     let size: CGSize
     var titled = true
+
+    /// Внутренний радиус превью + поля карточки = радиус карточки (углы концентричны).
+    static let padding: CGFloat = 8
+    static let radius: CGFloat = Radius.card
+    static let thumbRadius: CGFloat = radius - padding
+    /// Кольцо выбора — одной толщины во всех видах.
+    static let ring: CGFloat = 2
 
     var body: some View {
         let item = model.items[index], on = index == model.selected
@@ -82,25 +89,26 @@ struct SwitcherCard: View {
                 .frame(width: size.width)
             }
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(on ? Palette.selection : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(on ? Palette.accent : .clear, lineWidth: 2))
+        .padding(Self.padding)
+        .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(on ? Palette.fillStrong : .clear))
+        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(on ? Palette.accent : .clear, lineWidth: Self.ring))
         .contentShape(Rectangle())
         .onHover { if $0 { model.onHover(index) } }
         .onTapGesture { model.onClick(index) }
     }
 }
 
-/// Строка подсказок клавиш внизу панели.
+/// Строка подсказок клавиш внизу панели: четыре, не больше. Esc и щелчок мимо и так отменяют.
 struct SwitcherHints: View {
     var body: some View {
         HStack(spacing: Spacing.m) {
-            hint("⇥", String(localized: "дальше")); hint("⇧⇥", String(localized: "назад")); hint("W", String(localized: "закрыть окно")); hint("Q", String(localized: "выйти")); hint("esc", String(localized: "отмена"))
+            hint("⇥", String(localized: "дальше")); hint("⇧⇥", String(localized: "назад")); hint("W", String(localized: "закрыть окно")); hint("Q", String(localized: "выйти"))
         }
+        .fixedSize()
     }
 
     private func hint(_ k: String, _ t: String) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             KeyHint(k)
             Text(t).font(Typo.caption).foregroundStyle(Palette.textSecondary)
         }
@@ -132,9 +140,7 @@ struct RowSwitcher: View {
             SwitcherHints().padding(.top, 2)
         }
         .padding(Spacing.l)
-        .background(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).fill(Palette.panelSolid.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.panelBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.45), radius: 30, y: 12)
+        .floatingSurface(radius: Radius.panel)
         .opacity(model.visible ? 1 : 0)
         .scaleEffect(model.visible ? 1 : 0.98)
     }
@@ -143,7 +149,7 @@ struct RowSwitcher: View {
     private func layoutRows(maxWidth: CGFloat, h: CGFloat) -> [[Int]] {
         var rows: [[Int]] = [], row: [Int] = [], w: CGFloat = 0
         for i in model.items.indices {
-            let iw = thumbSize(model.items[i], height: h).width + 16 + 6
+            let iw = thumbSize(model.items[i], height: h).width + SwitcherCard.padding * 2 + 6
             if w + iw > maxWidth, !row.isEmpty { rows.append(row); row = []; w = 0 }
             row.append(i); w += iw
         }
@@ -244,9 +250,7 @@ struct GridSwitcher: View {
         }
         .padding(Spacing.l)
         .fixedSize()
-        .background(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).fill(Palette.panelSolid.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.panelBorder, lineWidth: 1))
-        .shadow(color: .black.opacity(0.45), radius: 30, y: 12)
+        .floatingSurface(radius: Radius.panel)
         .opacity(model.visible ? 1 : 0)
         .scaleEffect(model.visible ? 1 : 0.98)
     }
@@ -295,9 +299,9 @@ struct CarouselSwitcher: View {
                 if a <= 4 {
                     let s = thumbSize(model.items[i], height: hc)
                     let sign: CGFloat = k == 0 ? 0 : (k > 0 ? 1 : -1)
-                    WindowThumb(item: model.items[i], image: model.thumbs[model.items[i].id], size: s, radius: 14, badge: false)
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(k == 0 ? Palette.accent : Color.white.opacity(0.12), lineWidth: k == 0 ? 2 : 1))
+                    WindowThumb(item: model.items[i], image: model.thumbs[model.items[i].id], size: s, radius: Radius.card, badge: false)
+                        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                            .strokeBorder(k == 0 ? Palette.accent : Palette.panelBorder, lineWidth: k == 0 ? SwitcherCard.ring : 1))
                         .shadow(color: .black.opacity(0.55), radius: 24, y: 14)
                         .rotation3DEffect(.degrees(Double(-sign) * 46), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
                         .scaleEffect(k == 0 ? 1 : 0.7 - 0.06 * CGFloat(a - 1))

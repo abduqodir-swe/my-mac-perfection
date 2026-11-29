@@ -189,7 +189,13 @@ final class WindowSwitcher {
         previewWork = []
         active = false
         previewing = false
-        withAnimation(model.style == .row || model.style == .grid ? .easeOut(duration: 0.1) : Springs.island) { model.visible = false }
+        // Уходит быстрее, чем появляется. Остров сворачивается своей пружиной (форма растёт из выреза).
+        let exit: Animation = switch model.style {
+        case .row, .grid: .easeOut(duration: 0.1)
+        case .carousel: .easeOut(duration: 0.14)
+        case .island: Springs.island
+        }
+        withAnimation(exit) { model.visible = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self, !self.model.visible else { return }
             self.panel?.orderOut(nil)
@@ -201,14 +207,20 @@ final class WindowSwitcher {
         guard loaded else { pendingSteps += d; return }
         let n = model.items.count
         guard n > 0 else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+        withAnimation(selectionMotion) {
             model.selected = ((model.selected + d) % n + n) % n
         }
     }
 
     private func select(_ i: Int) {
         guard model.items.indices.contains(i), model.selected != i else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { model.selected = i }
+        withAnimation(selectionMotion) { model.selected = i }
+    }
+
+    /// Выбор бегает по Tab десятки раз в день: в «Ряду» и «Сетке» рамка переходит сразу, без анимации.
+    /// Карусель и остров двигают сами превью — там движение и есть состояние.
+    private var selectionMotion: Animation? {
+        model.style == .row || model.style == .grid ? nil : .spring(response: 0.3, dampingFraction: 0.86)
     }
 
     /// Вверх/вниз — к соседнему приложению (в «Сетке» — строке).

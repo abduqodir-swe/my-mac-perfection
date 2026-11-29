@@ -142,30 +142,38 @@ struct EditorToolbar: View {
         HStack(spacing: Spacing.s) {
             HStack(spacing: 2) {
                 ForEach(Tool.allCases) { t in
+                    let on = model.tool == t
                     Button { model.finishEditing(); model.tool = t } label: {
-                        Image(systemName: t.symbol).font(.system(size: 14, weight: .medium))
+                        Self.glyph(t.symbol)
                             .frame(width: 32, height: 28)
-                            .foregroundStyle(model.tool == t ? Palette.selectionText : Palette.textPrimary)
-                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(model.tool == t ? Palette.selection : .clear))
+                            .foregroundStyle(Palette.textPrimary)
+                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(on ? Palette.fillStrong : .clear))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("\(t.title) — \(String(t.key).uppercased())")
+                    .help(Self.tip(t.title, String(t.key).uppercased()))
                     .accessibilityLabel(t.title)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
             Divider().frame(height: 22)
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 ForEach(Ink.allCases) { ink in
+                    let on = model.ink == ink
                     Button { model.ink = ink } label: {
                         Circle().fill(ink.line)
                             .overlay(Circle().strokeBorder(Color.white.opacity(ink == .black ? 0.4 : 0), lineWidth: 1))
-                            .frame(width: 18, height: 18)
+                            .frame(width: 16, height: 16)
                             .padding(3)
-                            .overlay(Circle().strokeBorder(model.ink == ink ? Color.white : .clear, lineWidth: 2))
+                            // Выбранный — белое кольцо с зазором: видно на любом цвете, в том числе на жёлтом.
+                            .overlay(Circle().strokeBorder(on ? Palette.textPrimary : .clear, lineWidth: 1.5))
+                            .frame(width: 26, height: 28)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help(ink.title)
                     .accessibilityLabel(ink.title)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
             Picker("", selection: $model.weight) {
@@ -174,20 +182,33 @@ struct EditorToolbar: View {
             .pickerStyle(.menu).labelsHidden().fixedSize()
             .help("Толщина")
             Spacer()
-            Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 28, height: 28) }
-                .buttonStyle(.plain).disabled(!model.canUndo)
-                // Пока набирают надпись, ⌘Z/⌘⇧Z/⌘C/⌘S — правке текста (меню «Правка»), а не всему снимку.
-                .keyboardShortcut(model.editing == nil ? KeyboardShortcut("z", modifiers: .command) : nil)
-                .help("Отменить").accessibilityLabel("Отменить")
-            Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward").frame(width: 28, height: 28) }
-                .buttonStyle(.plain).disabled(!model.canRedo)
-                .keyboardShortcut(model.editing == nil ? KeyboardShortcut("z", modifiers: [.command, .shift]) : nil)
-                .help("Вернуть").accessibilityLabel("Вернуть")
+            HStack(spacing: 2) {
+                Button { model.undo() } label: { Self.glyph("arrow.uturn.backward").frame(width: 32, height: 28).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).disabled(!model.canUndo)
+                    // Пока набирают надпись, ⌘Z/⌘⇧Z/⌘C/⌘S — правке текста (меню «Правка»), а не всему снимку.
+                    .keyboardShortcut(model.editing == nil ? KeyboardShortcut("z", modifiers: .command) : nil)
+                    .help(Self.tip(String(localized: "Отменить"), "⌘Z")).accessibilityLabel("Отменить")
+                Button { model.redo() } label: { Self.glyph("arrow.uturn.forward").frame(width: 32, height: 28).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).disabled(!model.canRedo)
+                    .keyboardShortcut(model.editing == nil ? KeyboardShortcut("z", modifiers: [.command, .shift]) : nil)
+                    .help(Self.tip(String(localized: "Вернуть"), "⌘⇧Z")).accessibilityLabel("Вернуть")
+            }
         }
         .padding(.leading, 78)
         .padding(.trailing, Spacing.m)
         .frame(height: 46)
         .background(Palette.panelSolid)
+        .overlay(alignment: .bottom) { Rectangle().fill(Palette.panelBorder).frame(height: 1) }
+    }
+
+    /// Все значки панели — одного кегля и толщины.
+    private static func glyph(_ name: String) -> some View {
+        Image(systemName: name).font(.system(size: 14, weight: .medium))
+    }
+
+    /// Подсказка с клавишей: «Стрелка · A».
+    private static func tip(_ title: String, _ key: String) -> Text {
+        Text(verbatim: "\(title) · \(key)")
     }
 }
 
@@ -234,6 +255,7 @@ struct EditorBottomBar: View {
         .padding(.horizontal, Spacing.m)
         .frame(height: 50)
         .background(Palette.panelSolid)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.panelBorder).frame(height: 1) }
     }
 }
 

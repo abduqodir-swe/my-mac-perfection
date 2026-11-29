@@ -134,7 +134,7 @@ final class MenuWindow {
             guard let self, self.visible else { return e }
             switch e.keyCode {
             case 53:
-                if self.model.openFolder != nil { withAnimation(.spring(duration: 0.3)) { self.model.openFolder = nil } }
+                if self.model.openFolder != nil { withAnimation(.folderClose) { self.model.openFolder = nil } }
                 else if !self.model.query.isEmpty { self.model.query = "" } else { self.close() }
                 return nil
             case 36, 76:

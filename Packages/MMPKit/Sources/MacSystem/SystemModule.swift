@@ -52,6 +52,9 @@ public final class SystemModule: Module {
         })
         SystemWidgets.register(metrics: metrics, awake: awake, toggles: toggles)
         SaverConfig.syncLanguage()
+        // Установленная заставка старее той, что внутри приложения (например, без английских слов), —
+        // обновить сразу, чтобы она говорила на языке приложения без кнопки «Обновить».
+        if SaverInstaller.state == .outdated { SaverInstaller.install() }
         return .running
     }
 

@@ -286,11 +286,13 @@ struct WeatherWidget: View {
     let service: WeatherService
     let size: CGSize
 
+    @Environment(\.widgetBare) private var bare
+
     var body: some View {
         ZStack {
             if let d = service.data {
                 let sky = Sky(code: d.code)
-                SkyView(sky: sky, day: d.isDay)
+                if !bare { SkyView(sky: sky, day: d.isDay) }
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(service.place?.name ?? "").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)

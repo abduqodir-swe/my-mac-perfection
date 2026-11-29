@@ -64,8 +64,8 @@ struct DuoHome: View {
         let ids = Self.slots
         let w = Self.slotWidth(model, count: ids.count)
         let h = Self.band - 30
-        // Есть хоть одна карточка — плеер и день тоже на подложке, чтобы ряд был ровным.
-        let boxed = ids.contains { $0 != BuiltinWidget.player.rawValue && $0 != BuiltinWidget.calendar.rawValue }
+        // Виджеты стоят прямо на чёрном острове, без подложек и рамок.
+        let boxed = false
         HStack(alignment: .top, spacing: Self.gap) {
             ForEach(Array(ids.enumerated()), id: \.offset) { i, id in
                 DuoSlot(model: model, index: i, id: id, count: ids.count, boxed: boxed, size: CGSize(width: w, height: h))
@@ -120,7 +120,11 @@ private struct DuoSlot: View {
         } else if id == BuiltinWidget.calendar.rawValue {
             box { DuoDay(model: model) }
         } else if model.entry(id) != nil {
-            WidgetCard(model: model, slot: HomeSlot(id: id, wide: size.width > 200), size: size, frame: nil, editing: false)
+            // Широкий вид виджета — только с запасом места; иначе узкий, по центру слота.
+            WidgetCard(model: model, slot: HomeSlot(id: id, wide: size.width > 260),
+                       size: CGSize(width: size.width > 260 ? size.width : min(size.width, 199), height: size.height),
+                       frame: nil, editing: false, bare: true)
+                .frame(width: size.width, height: size.height)
                 .onTapGesture { model.openWidget(id, anchor: .center) }
         } else {
             DuoDay(model: model)

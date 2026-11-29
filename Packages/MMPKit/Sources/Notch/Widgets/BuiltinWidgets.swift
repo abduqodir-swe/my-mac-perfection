@@ -54,6 +54,11 @@ struct BuiltinWidgetView: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Виджет стоит прямо на чёрном острове, без карточки: свои фоны (небо, бумага, пятна обложки) не рисует.
+    @Entry var widgetBare: Bool = false
+}
+
 extension CGSize {
     /// Широкая карточка (два квадрата). «Три в ряд» и уже — узкий вид.
     var isWide: Bool { width > 200 }
@@ -80,11 +85,13 @@ struct PlayerWidget: View {
     let model: IslandModel
     let size: CGSize
 
+    @Environment(\.widgetBare) private var bare
+
     var body: some View {
         let _ = model.tick
         let info = model.player?.info
         ZStack {
-            if let info, !info.palette.isEmpty { GlowBackground(colors: info.palette.prefix(3).map { Color(nsColor: $0) }, playing: info.playing) }
+            if !bare, let info, !info.palette.isEmpty { GlowBackground(colors: info.palette.prefix(3).map { Color(nsColor: $0) }, playing: info.playing) }
             if let info { content(info) } else { empty }
         }
     }
@@ -421,18 +428,24 @@ struct NoteWidget: View {
     let size: CGSize
     @AppStorage("module.notch.note") private var text = ""
     @FocusState private var focused: Bool
+    @Environment(\.widgetBare) private var bare
+
+    /// Цвет текста: тёмный на бумаге, белый прямо на острове.
+    private func ink(_ a: Double) -> Color { bare ? Color.white.opacity(min(a + 0.1, 0.95)) : Color.black.opacity(a) }
 
     var body: some View {
         let editing = model.noteEditing
         ZStack(alignment: .topLeading) {
-            LinearGradient(colors: [Color(hex: 0xFEF08A), Color(hex: 0xFDE047)], startPoint: .top, endPoint: .bottom)
-            // Линейки бумаги.
-            VStack(spacing: 15) { ForEach(0..<7, id: \.self) { _ in Rectangle().fill(Color.black.opacity(0.06)).frame(height: 1) } }
-                .padding(.top, 24)
+            if !bare {
+                LinearGradient(colors: [Color(hex: 0xFEF08A), Color(hex: 0xFDE047)], startPoint: .top, endPoint: .bottom)
+                // Линейки бумаги.
+                VStack(spacing: 15) { ForEach(0..<7, id: \.self) { _ in Rectangle().fill(Color.black.opacity(0.06)).frame(height: 1) } }
+                    .padding(.top, 24)
+            }
             if editing {
                 TextEditor(text: $text)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.black.opacity(0.82))
+                    .foregroundStyle(ink(0.82))
                     .scrollContentBackground(.hidden)
                     .focused($focused)
                     .padding(6)
@@ -441,7 +454,7 @@ struct NoteWidget: View {
             } else {
                 Text(text.isEmpty ? String(localized: "Щёлкни, чтобы написать") : text)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.black.opacity(text.isEmpty ? 0.4 : 0.82))
+                    .foregroundStyle(ink(text.isEmpty ? 0.4 : 0.82))
                     .lineSpacing(2)
                     .padding(11)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -451,10 +464,12 @@ struct NoteWidget: View {
         }
         .overlay(alignment: .topTrailing) {
             // Загнутый уголок.
-            Triangle().fill(Color(hex: 0xEAB308)).frame(width: 14, height: 14)
-                .shadow(color: .black.opacity(0.25), radius: 2, x: -1, y: 1)
+            if !bare {
+                Triangle().fill(Color(hex: 0xEAB308)).frame(width: 14, height: 14)
+                    .shadow(color: .black.opacity(0.25), radius: 2, x: -1, y: 1)
+            }
         }
-        .environment(\.colorScheme, .light)
+        .environment(\.colorScheme, bare ? .dark : .light)
     }
 }
 

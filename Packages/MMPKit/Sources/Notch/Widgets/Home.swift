@@ -500,8 +500,21 @@ struct WidgetCard: View {
     let size: CGSize
     let frame: CGRect?
     let editing: Bool
+    /// Без карточки: ни подложки, ни рамки, ни наклона — виджет прямо на чёрном острове.
+    var bare = false
 
     var body: some View {
+        if bare {
+            content
+                .frame(width: size.width, height: size.height)
+                .environment(\.widgetBare, true)
+                .contentShape(Rectangle())
+        } else {
+            card
+        }
+    }
+
+    @ViewBuilder private var card: some View {
         // Курсор над карточкой: -0.5…0.5 по осям.
         let tilt: CGPoint? = {
             guard !editing, let p = model.pointer, let f = frame, f.contains(p) else { return nil }

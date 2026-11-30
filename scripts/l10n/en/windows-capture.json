@@ -234,5 +234,6 @@
  "Окно выходит поверх остальных": "The window comes in front of the others",
  "%lld мс — чтобы фокус не прыгал, когда курсор пролетает мимо": "%lld ms — so focus doesn't jump when the cursor just passes by",
  "Задержка": "Delay",
- "Задержка фокуса": "Focus delay"
+ "Задержка фокуса": "Focus delay",
+ "Нет доступа к записи экрана": "No screen recording access"
 }

@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import KeyboardShortcuts
+import ScreenCaptureKit
 import SwiftUI
 import os
 
@@ -339,6 +340,14 @@ public final class CaptureModule: Module {
 
     private func fail(_ error: Error) {
         log.error("Снимок не удался: \(error.localizedDescription, privacy: .public)")
+        // Система не дала записать экран (доступ сняли или не подтвердили после обновления):
+        // говорим прямо и открываем нужную страницу настроек.
+        let ns = error as NSError
+        if ns.domain == SCStreamErrorDomain, ns.code == SCStreamError.Code.userDeclined.rawValue {
+            Toasts.shared.show(String(localized: "Нет доступа к записи экрана"), symbol: "lock.fill", tint: Palette.warning)
+            PermissionCenter.shared.request(.screenRecording)
+            return
+        }
         let text = (error as? Grabber.Failure).map { String(localized: "Снимок не удался: \($0.message.lowercased())") } ?? String(localized: "Снимок не удался")
         Toasts.shared.show(text, symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
     }

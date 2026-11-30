@@ -9956,6 +9956,16 @@
         }
       }
     },
+    "Нет доступа к записи экрана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No screen recording access"
+          }
+        }
+      }
+    },
     "Нет доступа к календарю": {
       "localizations": {
         "en": {

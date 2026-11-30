@@ -12,15 +12,10 @@ cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 mkdir "$STAGE/.background"
 cp "$HERE/background.tiff" "$STAGE/.background/background.tiff"
-if [[ -f "$APP/Contents/Resources/AppIcon.icns" ]]; then
-  cp "$APP/Contents/Resources/AppIcon.icns" "$STAGE/.VolumeIcon.icns"
-fi
-
 RW=$(mktemp -u).dmg
 hdiutil create -volname "$VOL" -srcfolder "$STAGE" -ov -format UDRW -fs HFS+ "$RW" >/dev/null
 rm -rf "$STAGE"
 MNT=$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\// {print $NF}')
-[[ -f "$MNT/.VolumeIcon.icns" ]] && SetFile -a C "$MNT"
 
 # Вид окна задаёт Finder (он пишет .DS_Store тома).
 osascript <<EOF
@@ -47,6 +42,13 @@ end tell
 EOF
 sync
 SetFile -a V "$MNT/.background" 2>/dev/null || true
+# Значок диска — после Finder: при настройке окна он убирает .VolumeIcon.icns.
+if [[ -f "$APP/Contents/Resources/AppIcon.icns" ]]; then
+  cp "$APP/Contents/Resources/AppIcon.icns" "$MNT/.VolumeIcon.icns"
+  SetFile -a V "$MNT/.VolumeIcon.icns"
+  SetFile -a C "$MNT"
+fi
+sync
 hdiutil detach "$MNT" -quiet
 hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -ov -o "$OUT" >/dev/null
 rm -f "$RW"

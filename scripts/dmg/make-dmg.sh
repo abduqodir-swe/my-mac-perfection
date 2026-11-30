@@ -1,55 +1,20 @@
 #!/bin/zsh
 # DMG с окном «перетащи в Программы»: фон, места значков, значок диска.
 #   scripts/dmg/make-dmg.sh <приложение.app> <выход.dmg> <имя тома>
-# Окно 660×400, приложение слева, «Программы» справа, стрелка на фоне между ними.
+# Окно 660×400, приложение слева, «Программы» справа, стрелка на фоне между ними (settings.py).
+# Вид окна пишет dmgbuild (MIT): Finder в macOS 27 через AppleScript фон не сохраняет.
+# Первый запуск ставит его в build/tools/dmgbuild-venv.
 set -euo pipefail
-APP=$1; OUT=$2; VOL=$3
+APP=${1:A}; OUT=${2:A}; VOL=$3
 HERE=${0:A:h}
-NAME=${APP:t}
+VENV=$HERE/../../build/tools/dmgbuild-venv
 
-STAGE=$(mktemp -d)
-cp -R "$APP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
-mkdir "$STAGE/.background"
-cp "$HERE/background.tiff" "$STAGE/.background/background.tiff"
-RW=$(mktemp -u).dmg
-hdiutil create -volname "$VOL" -srcfolder "$STAGE" -ov -format UDRW -fs HFS+ "$RW" >/dev/null
-rm -rf "$STAGE"
-MNT=$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\// {print $NF}')
-
-# Вид окна задаёт Finder (он пишет .DS_Store тома).
-osascript <<EOF
-tell application "Finder"
-  tell disk "$VOL"
-    open
-    set w to container window
-    set current view of w to icon view
-    set toolbar visible of w to false
-    set statusbar visible of w to false
-    set the bounds of w to {200, 120, 860, 520}
-    set o to the icon view options of w
-    set arrangement of o to not arranged
-    set icon size of o to 128
-    set text size of o to 13
-    set background picture of o to (POSIX file "$MNT/.background/background.tiff" as alias)
-    set position of item "$NAME" of w to {165, 190}
-    set position of item "Applications" of w to {495, 190}
-    update without registering applications
-    delay 1
-    close
-  end tell
-end tell
-EOF
-sync
-SetFile -a V "$MNT/.background" 2>/dev/null || true
-# Значок диска — после Finder: при настройке окна он убирает .VolumeIcon.icns.
-if [[ -f "$APP/Contents/Resources/AppIcon.icns" ]]; then
-  cp "$APP/Contents/Resources/AppIcon.icns" "$MNT/.VolumeIcon.icns"
-  SetFile -a V "$MNT/.VolumeIcon.icns"
-  SetFile -a C "$MNT"
+if [[ ! -x $VENV/bin/dmgbuild ]]; then
+  python3 -m venv "$VENV"
+  "$VENV/bin/pip" install -q "dmgbuild==2.0.0"
 fi
-sync
-hdiutil detach "$MNT" -quiet
-hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -ov -o "$OUT" >/dev/null
-rm -f "$RW"
+
+ICON=$APP/Contents/Resources/AppIcon.icns
+[[ -f $ICON ]] || ICON=""
+"$VENV/bin/dmgbuild" -s "$HERE/settings.py" -D app="$APP" -D icon="$ICON" -D settings="$HERE/settings.py" "$VOL" "$OUT" >/dev/null
 echo "DMG: $OUT"

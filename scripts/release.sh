@@ -66,13 +66,9 @@ if (( NOTARIZE )); then
   rm "$OUT/app.zip"
 fi
 
-# DMG: приложение и ярлык «Программы» — перетащить и готово.
+# DMG: окно «перетащи в Программы» с фоном, местами значков и значком диска.
 DMG="$OUT/$NAME $VERSION.dmg"
-STAGE=$(mktemp -d)
-cp -R "$APP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "$NAME $VERSION" -srcfolder "$STAGE" -ov -format UDZO -fs HFS+ "$DMG" >/dev/null
-rm -rf "$STAGE"
+scripts/dmg/make-dmg.sh "$APP" "$DMG" "$NAME $VERSION"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 
 if (( NOTARIZE )); then

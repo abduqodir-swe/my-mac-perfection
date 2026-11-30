@@ -14,8 +14,16 @@ final class StatusItemController {
             MainMenuView(registry: registry, launchGuard: launchGuard)
         }
         if let button = item.button {
-            let symbol = launchGuard.safeMode ? "exclamationmark.triangle" : "rectangle.topthird.inset.filled"
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "My Mac Perfection")
+            if launchGuard.safeMode {
+                button.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "My Mac Perfection")
+            } else if let mark = NSImage(named: "MenuBarMark") {
+                // Знак приложения: шаблон, цвет даёт строка меню.
+                mark.isTemplate = true
+                let h: CGFloat = 16
+                mark.size = NSSize(width: h * mark.size.width / max(mark.size.height, 1), height: h)
+                mark.accessibilityDescription = "My Mac Perfection"
+                button.image = mark
+            }
             button.target = self
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])

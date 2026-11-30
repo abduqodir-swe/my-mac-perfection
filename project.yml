@@ -33,6 +33,11 @@ targets:
     sources:
       - path: App/Sources
       - path: App/Resources
+        excludes: [AppIcon.icon]
+      # Иконка из слоёв (Icon Composer): стекло и тёмный/тонированный вид рисует система.
+      - path: App/Resources/AppIcon.icon
+        type: file
+        buildPhase: resources
       # «Сейчас играет»: адаптер грузится системным perl, в приложение не линкуется (BSD-3).
       - path: Vendor/MediaRemoteAdapter
         type: folder

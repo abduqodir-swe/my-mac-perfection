@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>My Mac Perfection</title>
+    <link>https://raw.githubusercontent.com/abduqodir-swe/my-mac-perfection/main/appcast.xml</link>
+    <language>en</language>
+<!-- items -->
+    <item>
+      <title>0.9.0-beta.3</title>
+      <pubDate>Mon, 30 Nov 2026 09:12:48 +0000</pubDate>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>0.9.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/abduqodir-swe/my-mac-perfection/releases/tag/v0.9.0-beta.3</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p><b>What&#x27;s new</b></p><ul><li>Automatic updates: the app checks for new versions once a day and installs them for you. Settings → Overview → Updates has a Check Now button.</li><li>This is the last version you need to download by hand.</li></ul><p><b>Что нового</b></p><ul><li>Автоматические обновления: приложение раз в день проверяет новые версии и ставит их само. Кнопка «Проверить» — в «Настройки → Обзор → Обновления».</li><li>Эту версию нужно скачать вручную в последний раз.</li></ul>]]></description>
+      <enclosure url="https://github.com/abduqodir-swe/my-mac-perfection/releases/download/v0.9.0-beta.3/MyMacPerfection-0.9.0-beta.3.dmg" sparkle:edSignature="wysRa8L49Hs/VYtbC/uXikr9WLnYeG88xm6on+ACkRbcUcDPYwWX8vKs+oF67mN/LaIb9csXDJJ++2AeYHKIDQ==" length="12288980" type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>

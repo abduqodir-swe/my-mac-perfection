@@ -17,9 +17,13 @@ esac
 xcodegen generate --quiet
 mkdir -p build
 LOG=build/xcodebuild.log
+# Подпись: команда из MMP_TEAM или файла .team (в git не попадает). Без команды — ad-hoc,
+# приложение запустится на этом Mac, но разрешения (Универсальный доступ и т. п.) сбросятся при пересборке.
+TEAM=${MMP_TEAM:-$(cat .team 2>/dev/null || true)}
+if [[ -n "$TEAM" ]]; then SIGN=(DEVELOPMENT_TEAM=$TEAM); else SIGN=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=); fi
 if ! xcodebuild -project MyMacPerfection.xcodeproj -scheme MyMacPerfection -configuration $CONFIG \
   -derivedDataPath build/DerivedData -destination 'platform=macOS' \
-  -skipPackagePluginValidation build > $LOG 2>&1; then
+  -skipPackagePluginValidation $SIGN build > $LOG 2>&1; then
   grep -E "error:" $LOG | sort -u | head -40
   echo "Сборка не удалась, полный лог: $PWD/$LOG"
   exit 1

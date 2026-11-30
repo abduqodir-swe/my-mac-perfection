@@ -1,0 +1,60 @@
+# My Mac Perfection
+
+One menu-bar app for macOS that replaces a dozen small utilities. Everything lives in one process, with one set of settings and one look, and every part can be switched off.
+
+[Русская версия ниже](#по-русски)
+
+## What's inside
+
+| Module | What it does |
+|---|---|
+| Island | The notch grows into an "island": media player, volume and brightness HUD, file shelf, timer and Pomodoro, calendar with join buttons, widgets in a row, AI-agent status, notification mirror, mascots |
+| Clipboard | Searchable history with pins, previews and paste without formatting |
+| Mac Fixes | Cut and paste files in Finder with ⌘X, ⌘Q protection, paste images as files, DMG installer, keyboard layout fix, emoji picker, Finder context menu |
+| Windows | Snapping to edges, layout shortcuts, layout map at the notch, focus follows mouse, Dock previews, window switcher |
+| Screenshots | Area, window and scrolling capture, text and QR recognition, editor, pins, ruler |
+| Apps | Cleanup of developer junk and caches, large files and duplicates, uninstaller with leftovers, app and Homebrew updates |
+| App Menu | A full-screen app launcher opened by a pinch or a shortcut |
+| System | Keep awake, live monitoring, quick toggles (including a microphone kill switch for all apps), busy ports, a screen saver with 13 styles |
+| Input | Knock on the case to run actions, cleaning mode that locks keyboard and trackpad |
+
+The interface is available in English and Russian. Settings come in six looks, including a native macOS one.
+
+## Requirements
+
+- macOS 27 or later
+- Xcode 27 (Swift 6)
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
+
+## Build and run
+
+```bash
+git clone https://github.com/abduqodir-swe/my-mac-perfection.git
+cd my-mac-perfection
+echo YOURTEAMID > .team        # optional: your Apple Developer team ID
+scripts/build.sh run           # builds the dev copy into build/ and launches it
+```
+
+Without a team ID the app is signed ad-hoc. It runs, but macOS asks for permissions again after every rebuild.
+
+`scripts/build.sh release` builds the stable copy, `scripts/build.sh install` puts it into /Applications.
+
+On first launch the island walks you through the permissions: Accessibility (key handling and windows) and Screen Recording (screenshots). Full Disk Access, Calendar, Reminders, Bluetooth and system audio are optional and asked for only when you turn on the feature that needs them.
+
+## Translations
+
+Russian is the source language. All strings live in `App/Resources/Localizable.xcstrings`; English translations are kept in `scripts/l10n/en/*.json`. The workflow for new strings is in `scripts/l10n/RULES.md` and `scripts/l10n/TRANSLATE.md`. New languages are welcome.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE). `Vendor/MediaRemoteAdapter` is under its own BSD-3-Clause license.
+
+---
+
+## По-русски
+
+Одно приложение в строке меню вместо десятка мелких утилит для Mac: остров в вырезе экрана, история буфера, доработки Finder, управление окнами, снимки экрана, очистка и обновление приложений, меню приложений, системные тумблеры и мониторинг, стуки по корпусу. Каждый модуль можно выключить. Интерфейс на русском и английском.
+
+Сборка: нужны macOS 27, Xcode 27 и XcodeGen (`brew install xcodegen`), затем `scripts/build.sh run`. ID команды разработчика можно положить в файл `.team`.
+
+Лицензия GPL-3.0.

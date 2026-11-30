@@ -9,3 +9,4 @@ probes/*/build/
 probes/NowPlaying/mediaremote-adapter/
 graphify-out/
 .impeccable/hook.cache.json
+.team

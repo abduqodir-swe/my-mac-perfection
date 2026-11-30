@@ -37,7 +37,7 @@ nonisolated enum SafePaths {
     static let resolvedRoots: [String] = roots.map { home.appendingPathComponent($0).resolvingSymlinksInPath().path }
 
     /// Наши собственные данные не трогаем никогда.
-    static let ownBundles: Set<String> = ["local.mymacperfection.app", "local.mymacperfection.app.dev"]
+    static let ownBundles: Set<String> = ["com.mymacperfection.app", "local.mymacperfection.app", "local.mymacperfection.app.dev"]
 
     /// Части имён, которые не трогаем никогда: учётные записи, связка ключей, пароли, Экранное время,
     /// корпоративная защита (их проверки целостности срабатывают на удаление), скачанные модели.

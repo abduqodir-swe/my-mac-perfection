@@ -24,7 +24,7 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     SWIFT_EMIT_LOC_STRINGS: YES
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.9.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   MyMacPerfection:
@@ -93,7 +93,7 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.app.dev
           PRODUCT_NAME: My Mac Perfection Dev
         Release:
-          PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.app
+          PRODUCT_BUNDLE_IDENTIFIER: com.mymacperfection.app
           PRODUCT_NAME: My Mac Perfection
   # Пункты правого клика в Finder. Живёт в песочнице: выбор пункта уходит приложению уведомлением.
   FinderMenu:
@@ -125,7 +125,7 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.app.dev.FinderMenu
           MMP_EXT_NAME: My Mac Perfection Dev
         Release:
-          PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.app.FinderMenu
+          PRODUCT_BUNDLE_IDENTIFIER: com.mymacperfection.app.FinderMenu
           MMP_EXT_NAME: My Mac Perfection
   # Системная заставка (.saver): 10 стилей часов. Отрисовка общая с превью в модуле «Система».
   Saver:
@@ -150,7 +150,9 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         WRAPPER_EXTENSION: saver
         PRODUCT_NAME: My Mac Perfection
-        PRODUCT_BUNDLE_IDENTIFIER: local.mymacperfection.saver
+        # Имя модуля своё: в стабильной сборке приложение называется так же, и модули бы совпали.
+        PRODUCT_MODULE_NAME: MMPSaver
+        PRODUCT_BUNDLE_IDENTIFIER: com.mymacperfection.saver
         SKIP_INSTALL: YES
 schemes:
   MyMacPerfection:

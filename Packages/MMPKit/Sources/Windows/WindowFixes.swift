@@ -233,7 +233,7 @@ final class QuitOnLastWindow {
                   let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
                   app.activationPolicy == .regular,
                   let bid = app.bundleIdentifier, !Self.exceptions.contains(bid),
-                  !bid.hasPrefix("local.mymacperfection"),
+                  !bid.hasPrefix("local.mymacperfection"), !bid.hasPrefix("com.mymacperfection"),
                   AX.windows(of: pid).isEmpty else { return }
             // Перепроверка: часть приложений закрывает окно и тут же открывает новое.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {

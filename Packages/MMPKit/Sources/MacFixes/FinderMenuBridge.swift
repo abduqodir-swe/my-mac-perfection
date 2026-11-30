@@ -13,7 +13,7 @@ final class FinderMenuBridge {
     private var clickMonitor: Any?
     /// Вырезанное из меню — ждёт «Вставить сюда».
     private(set) var cutURLs: [URL] = []
-    private let appID = Bundle.main.bundleIdentifier ?? "local.mymacperfection.app"
+    private let appID = Bundle.main.bundleIdentifier ?? "com.mymacperfection.app"
 
     static let d = ModuleDefaults(moduleID: "macfixes")
     static let enabledKey = d.key("menu.enabled")

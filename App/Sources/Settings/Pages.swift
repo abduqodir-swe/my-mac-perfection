@@ -161,12 +161,46 @@ struct OverviewPage: View {
                     .buttonStyle(.secondary)
                 }
             }
+            UpdatesSection()
         }
         .task {
             // Пока страница открыта, следим за автозапуском: его могли поменять в Системных настройках.
             while !Task.isCancelled {
                 autostart.refresh()
                 try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}
+
+/// Обновления по воздуху: проверка раз в день и кнопка «Проверить».
+private struct UpdatesSection: View {
+    @State private var updater = AppUpdater.shared
+    @State private var automatic = AppUpdater.shared.automatic
+    private var version: String {
+        let i = Bundle.main.infoDictionary
+        return "\(i?["CFBundleShortVersionString"] as? String ?? "?") (\(i?["CFBundleVersion"] as? String ?? "?"))"
+    }
+
+    var body: some View {
+        SettingsSection(String(localized: "Обновления")) {
+            Row(String(localized: "Версия \(version)"),
+                subtitle: updater.isAvailable ? nil : String(localized: "В dev-сборке обновления выключены")) {
+                EmptyView()
+            } trailing: {
+                if updater.isAvailable {
+                    Button("Проверить") { updater.check() }
+                        .buttonStyle(.secondary)
+                        .disabled(!updater.canCheck)
+                }
+            }
+            if updater.isAvailable {
+                Row(String(localized: "Проверять автоматически")) {
+                    EmptyView()
+                } trailing: {
+                    Toggle("", isOn: Binding(get: { automatic }, set: { automatic = $0; updater.automatic = $0 }))
+                        .toggleStyle(TintedToggleStyle()).labelsHidden()
+                }
             }
         }
     }

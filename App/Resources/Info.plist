@@ -36,5 +36,13 @@
 	<string></string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Чтобы показывать напоминания в календаре острова.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/abduqodir-swe/my-mac-perfection/main/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>V4Y6CYZzu1ZYCcstWUue6kBuZSKGXiN16Zo4fXhLI8w=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
 </dict>
 </plist>

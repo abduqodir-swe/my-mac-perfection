@@ -3086,6 +3086,16 @@
         }
       }
     },
+    "В dev-сборке обновления выключены": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates are off in the dev build"
+          }
+        }
+      }
+    },
     "В Корзину, как ⌘⌫": {
       "localizations": {
         "en": {
@@ -5551,6 +5561,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clipboard Access"
+          }
+        }
+      }
+    },
+    "Доступна версия %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@ is available"
           }
         }
       }
@@ -13919,6 +13939,16 @@
         }
       }
     },
+    "Проверить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Now"
+          }
+        }
+      }
+    },
     "Проверить снова": {
       "localizations": {
         "en": {
@@ -13956,6 +13986,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Review"
+          }
+        }
+      }
+    },
+    "Проверять автоматически": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check automatically"
           }
         }
       }

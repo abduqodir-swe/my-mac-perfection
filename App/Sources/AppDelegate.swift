@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         SettingsTransfer.shared.startAutoBackup()
+        AppUpdater.shared.start()
         #if DEBUG
         DebugCommands.install { [weak self] in self?.statusItem.toggleMenu() }
         // Напоминание автору (только dev-копия, один раз): проверки острова на внешнем мониторе

@@ -17,6 +17,8 @@ PROFILE=${MMP_NOTARY:-notary}
 IDENTITY=${MMP_IDENTITY:-"Developer ID Application"}
 NAME="My Mac Perfection"
 VERSION=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' project.yml | head -1)
+# Метка релиза (тег без «v»): MMP_LABEL=0.9.0-beta.3; по умолчанию — версия.
+LABEL=${MMP_LABEL:-$VERSION}
 OUT=build/release
 LOG=$OUT/xcodebuild.log
 
@@ -34,7 +36,7 @@ echo "Сборка $NAME $VERSION…"
 xcodebuild -project MyMacPerfection.xcodeproj -scheme MyMacPerfection -configuration Release \
   -derivedDataPath build/DerivedData-release -destination 'platform=macOS' -skipPackagePluginValidation \
   DEVELOPMENT_TEAM=$TEAM CODE_SIGN_IDENTITY="$IDENTITY" CODE_SIGN_STYLE=Manual \
-  OTHER_CODE_SIGN_FLAGS="--timestamp" build > $LOG 2>&1 || { grep -E "error:" $LOG | sort -u | head -20; exit 1; }
+  OTHER_CODE_SIGN_FLAGS="--timestamp" ${MMP_BUILD:+CURRENT_PROJECT_VERSION=$MMP_BUILD} build > $LOG 2>&1 || { grep -E "error:" $LOG | sort -u | head -20; exit 1; }
 
 APP="$OUT/$NAME.app"
 cp -R "build/DerivedData-release/Build/Products/Release/$NAME.app" "$APP"
@@ -47,6 +49,15 @@ find "$APP/Contents/Resources" -type f -perm +111 | while read -r f; do
 done
 find "$APP/Contents/Resources" -name "*.framework" -type d -prune | while read -r f; do sign "$f"; done
 [[ -d "$APP/Contents/Resources/$NAME.saver" ]] && sign "$APP/Contents/Resources/$NAME.saver"
+# Sparkle: его помощники подписаны авторами Sparkle — переподписываем своим сертификатом.
+FW="$APP/Contents/Frameworks/Sparkle.framework"
+if [[ -d $FW ]]; then
+  sign "$FW/Versions/B/XPCServices/Installer.xpc"
+  sign --preserve-metadata=entitlements "$FW/Versions/B/XPCServices/Downloader.xpc"
+  sign "$FW/Versions/B/Autoupdate"
+  sign "$FW/Versions/B/Updater.app"
+  sign "$FW"
+fi
 for ext in "$APP"/Contents/PlugIns/*.appex(N); do
   sign --entitlements FinderMenu/FinderMenu.entitlements "$ext"
 done
@@ -67,8 +78,8 @@ if (( NOTARIZE )); then
 fi
 
 # DMG: окно «перетащи в Программы» с фоном, местами значков и значком диска.
-DMG="$OUT/$NAME $VERSION.dmg"
-scripts/dmg/make-dmg.sh "$APP" "$DMG" "$NAME $VERSION"
+DMG="$OUT/MyMacPerfection-$LABEL.dmg"
+scripts/dmg/make-dmg.sh "$APP" "$DMG" "$NAME ${LABEL//-/ }"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 
 if (( NOTARIZE )); then
@@ -79,5 +90,10 @@ if (( NOTARIZE )); then
   spctl -a -t exec -v "$APP"
 fi
 
-shasum -a 256 "$DMG" | tee "$DMG.sha256"
+(cd $OUT && shasum -a 256 "${DMG:t}" | tee "${DMG:t}.sha256")
+# Лента обновлений: заметки — build/release-notes.md, если есть (их же берёт релиз на GitHub).
+NOTES=(); [[ -f build/release-notes.md ]] && NOTES=(build/release-notes.md)
+scripts/appcast.sh "$DMG" "v$LABEL" $NOTES
 echo "Готово: $PWD/$DMG"
+echo "Дальше: закоммить appcast.xml → scripts/publish.sh push →"
+echo "  gh release create v$LABEL -R abduqodir-swe/my-mac-perfection --prerelease --notes-file build/release-notes.md $DMG $DMG.sha256"

@@ -20,6 +20,16 @@ One menu-bar app for macOS that replaces a dozen small utilities. Everything liv
 
 The interface is available in English and Russian. Settings come in six looks, including a native macOS one.
 
+## Download
+
+Get the latest `.dmg` from [Releases](https://github.com/abduqodir-swe/my-mac-perfection/releases), open it and drag the app into Applications.
+
+The current build is a preview and isn't notarized by Apple yet, so macOS blocks the first launch. To open it:
+
+1. Double-click the app and close the warning.
+2. Open System Settings → Privacy & Security, scroll down and click **Open Anyway** next to My Mac Perfection.
+3. Confirm with your password. After that the app opens normally.
+
 ## Requirements
 
 - macOS 27 or later
@@ -54,6 +64,8 @@ GPL-3.0, see [LICENSE](LICENSE). `Vendor/MediaRemoteAdapter` is under its own BS
 ## По-русски
 
 Одно приложение в строке меню вместо десятка мелких утилит для Mac: остров в вырезе экрана, история буфера, доработки Finder, управление окнами, снимки экрана, очистка и обновление приложений, меню приложений, системные тумблеры и мониторинг, стуки по корпусу. Каждый модуль можно выключить. Интерфейс на русском и английском.
+
+Скачать: последний `.dmg` на странице [Releases](https://github.com/abduqodir-swe/my-mac-perfection/releases), перетащи приложение в «Программы». Сейчас это предварительная версия без нотаризации Apple, поэтому при первом запуске macOS его заблокирует: дважды щёлкни приложение и закрой предупреждение, затем «Системные настройки → Конфиденциальность и безопасность» → «Всё равно открыть» рядом с My Mac Perfection и подтверди паролем.
 
 Сборка: нужны macOS 27, Xcode 27 и XcodeGen (`brew install xcodegen`), затем `scripts/build.sh run`. ID команды разработчика можно положить в файл `.team`.
 

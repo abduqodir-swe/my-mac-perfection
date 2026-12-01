@@ -22,6 +22,8 @@ The interface is available in English and Russian. Settings come in six looks, i
 
 ## Download
 
+Runs on macOS 15 Sequoia or later, on Apple silicon and Intel Macs.
+
 Get the latest `.dmg` from [Releases](https://github.com/abduqodir-swe/my-mac-perfection/releases), open it and drag the app into Applications.
 
 The current build is a preview and isn't notarized by Apple yet, so macOS blocks the first launch. To open it:
@@ -30,10 +32,9 @@ The current build is a preview and isn't notarized by Apple yet, so macOS blocks
 2. Open System Settings → Privacy & Security, scroll down and click **Open Anyway** next to My Mac Perfection.
 3. Confirm with your password. After that the app opens normally.
 
-## Requirements
+## Building from source
 
-- macOS 27 or later
-- Xcode 27 (Swift 6)
+- macOS 27 and Xcode 27 (Swift 6); the app itself runs on macOS 15 and later
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
 
 ## Build and run
@@ -65,8 +66,8 @@ GPL-3.0, see [LICENSE](LICENSE). `Vendor/MediaRemoteAdapter` is under its own BS
 
 Одно приложение в строке меню вместо десятка мелких утилит для Mac: остров в вырезе экрана, история буфера, доработки Finder, управление окнами, снимки экрана, очистка и обновление приложений, меню приложений, системные тумблеры и мониторинг, стуки по корпусу. Каждый модуль можно выключить. Интерфейс на русском и английском.
 
-Скачать: последний `.dmg` на странице [Releases](https://github.com/abduqodir-swe/my-mac-perfection/releases), перетащи приложение в «Программы». Сейчас это предварительная версия без нотаризации Apple, поэтому при первом запуске macOS его заблокирует: дважды щёлкни приложение и закрой предупреждение, затем «Системные настройки → Конфиденциальность и безопасность» → «Всё равно открыть» рядом с My Mac Perfection и подтверди паролем.
+Работает на macOS 15 Sequoia и новее. Скачать: последний `.dmg` на странице [Releases](https://github.com/abduqodir-swe/my-mac-perfection/releases), перетащи приложение в «Программы». Сейчас это предварительная версия без нотаризации Apple, поэтому при первом запуске macOS его заблокирует: дважды щёлкни приложение и закрой предупреждение, затем «Системные настройки → Конфиденциальность и безопасность» → «Всё равно открыть» рядом с My Mac Perfection и подтверди паролем.
 
-Сборка: нужны macOS 27, Xcode 27 и XcodeGen (`brew install xcodegen`), затем `scripts/build.sh run`. ID команды разработчика можно положить в файл `.team`.
+Сборка из исходников: нужны macOS 27, Xcode 27 и XcodeGen (`brew install xcodegen`), затем `scripts/build.sh run`. ID команды разработчика можно положить в файл `.team`.
 
 Лицензия GPL-3.0.

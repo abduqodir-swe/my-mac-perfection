@@ -45,7 +45,7 @@ struct IslandFill<S: Shape>: View {
         case .glass:
             // Лёгкое затемнение под стеклом: белый текст читается и на светлых обоях.
             Color.clear
-                .glassEffect(.regular.tint(.black.opacity(0.28)), in: shape)
+                .liquidGlass(.tinted(.black.opacity(0.28)), in: shape)
         case .frosted:
             ZStack {
                 BehindWindowMaterial(.hudWindow)

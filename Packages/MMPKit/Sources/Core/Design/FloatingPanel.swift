@@ -223,7 +223,7 @@ private struct PanelSurface<Content: View>: View {
             case .basic, .native:
                 content.background { VisualEffect(material: .menu).clipShape(shape) }
             case .glass:
-                content.glassEffect(.regular, in: shape)
+                content.liquidGlass(in: shape)
             }
         }
     }

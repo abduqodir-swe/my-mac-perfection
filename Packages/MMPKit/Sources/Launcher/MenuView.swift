@@ -24,7 +24,7 @@ struct MenuView: View {
                 content
                     .padding(28)
                     .frame(width: min(model.size.width * 0.72, 1100), height: min(model.size.height * 0.74, 760))
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+                    .liquidGlass(in: RoundedRectangle(cornerRadius: 34, style: .continuous))
                     .scaleEffect(0.92 + 0.08 * r)
             }
             if let f = model.openFolder {
@@ -347,7 +347,7 @@ private struct FolderOverlay: View {
             }
         }
         .padding(30)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .onTapGesture {}
     }
 }
@@ -404,6 +404,6 @@ private struct RecentRow: View {
         }
         .padding(.horizontal, 18).frame(height: 66)
         // Стекло, как у папок и стеклянной панели: белая заливка 8 % терялась на размытом фоне.
-        .glassEffect(.regular, in: Capsule())
+        .liquidGlass(in: Capsule())
     }
 }

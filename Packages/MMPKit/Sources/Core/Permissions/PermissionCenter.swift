@@ -109,6 +109,8 @@ public enum PermissionState: Equatable, Sendable {
             return .denied
         case .clipboard:
             // На 27.3 новое приложение сразу получает .alwaysAllow (проверка 2 фазы 0).
+            // До 15.4 запроса доступа к буферу нет вовсе — доступ открыт.
+            guard #available(macOS 15.4, *) else { return .granted }
             switch NSPasteboard.general.accessBehavior {
             case .alwaysAllow, .default: return .granted
             case .alwaysDeny: return .denied

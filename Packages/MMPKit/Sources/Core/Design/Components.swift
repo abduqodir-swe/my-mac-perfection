@@ -128,7 +128,7 @@ public struct Card<Content: View>: View {
             stack.background(Color.primary.opacity(0.035), in: shape)
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
         case .glass:
-            stack.glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.card + 2, style: .continuous))
+            stack.liquidGlass(in: RoundedRectangle(cornerRadius: Radius.card + 2, style: .continuous))
         }
     }
 }

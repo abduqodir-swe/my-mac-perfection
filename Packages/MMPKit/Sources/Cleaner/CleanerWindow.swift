@@ -98,7 +98,7 @@ struct CardBackground: ViewModifier {
             content.background(Color.primary.opacity(0.035), in: shape)
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
         case .glass:
-            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.card + 2, style: .continuous))
+            content.liquidGlass(in: RoundedRectangle(cornerRadius: Radius.card + 2, style: .continuous))
         }
     }
 }
@@ -140,7 +140,7 @@ struct CleanerView: View {
             case .glass:
                 // Боковая панель — стеклянная плашка над размытыми обоями, как в настройках.
                 Sidebar(model: model).frame(width: 232)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .padding(8)
             }
             VStack(spacing: 0) {
@@ -152,7 +152,7 @@ struct CleanerView: View {
         .background {
             switch style {
             case .island: Palette.panelSolid.ignoresSafeArea()
-            case .glass: Color.clear.glassEffect(.clear, in: Rectangle()).ignoresSafeArea()
+            case .glass: Color.clear.liquidGlass(.clear, in: Rectangle()).ignoresSafeArea()
             case .basic, .native: Color.clear
             }
         }

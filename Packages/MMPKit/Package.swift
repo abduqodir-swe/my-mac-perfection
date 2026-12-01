@@ -11,7 +11,7 @@ let isolation: [SwiftSetting] = [
 let package = Package(
     name: "MMPKit",
     defaultLocalization: "ru",
-    platforms: [.macOS("27.0")],
+    platforms: [.macOS("15.0")],
     products: [
         .library(name: "Core", targets: ["Core"]),
         .library(name: "TestModules", targets: ["TestModules"]),

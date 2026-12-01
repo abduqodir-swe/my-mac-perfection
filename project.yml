@@ -4,7 +4,7 @@ name: MyMacPerfection
 options:
   bundleIdPrefix: local.mymacperfection
   deploymentTarget:
-    macOS: "27.0"
+    macOS: "15.0"
   developmentLanguage: ru
   createIntermediateGroups: true
 packages:
@@ -19,7 +19,7 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     SWIFT_APPROACHABLE_CONCURRENCY: YES
-    MACOSX_DEPLOYMENT_TARGET: "27.0"
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
     # Команда разработчика подставляет scripts/build.sh (файл .team или MMP_TEAM); без неё — подпись ad-hoc.
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Manual
@@ -85,7 +85,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: ru
         LSUIElement: true
-        LSMinimumSystemVersion: "27.0"
+        LSMinimumSystemVersion: "15.0"
         # Лента обновлений: scripts/appcast.sh дописывает в неё каждый релиз.
         SUFeedURL: https://raw.githubusercontent.com/abduqodir-swe/my-mac-perfection/main/appcast.xml
         SUEnableAutomaticChecks: true
@@ -123,7 +123,7 @@ targets:
         CFBundleDisplayName: $(MMP_EXT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        LSMinimumSystemVersion: "27.0"
+        LSMinimumSystemVersion: "15.0"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.FinderSync
           NSExtensionPrincipalClass: FinderMenu
@@ -160,7 +160,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSPrincipalClass: MMPSaverView
         CFBundleExecutable: $(EXECUTABLE_NAME)
-        LSMinimumSystemVersion: "27.0"
+        LSMinimumSystemVersion: "15.0"
     settings:
       base:
         GENERATE_INFOPLIST_FILE: NO

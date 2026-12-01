@@ -93,7 +93,7 @@ struct SettingsView: View {
             case .glass:
                 // Боковая панель — отдельная стеклянная плашка над размытыми обоями.
                 sidebar.frame(width: 220)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .padding(8)
             default:
                 sidebar.frame(width: 220).background(Palette.sidebar)
@@ -104,7 +104,7 @@ struct SettingsView: View {
         .frame(minWidth: 780, minHeight: 520)
         .background {
             // Стекло на всё окно: окно прозрачное, сквозь него преломляются обои и окна позади.
-            if style == .glass { Color.clear.glassEffect(.clear, in: Rectangle()).ignoresSafeArea() }
+            if style == .glass { Color.clear.liquidGlass(.clear, in: Rectangle()).ignoresSafeArea() }
         }
     }
 

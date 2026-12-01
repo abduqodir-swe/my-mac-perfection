@@ -6,6 +6,16 @@
     <language>en</language>
 <!-- items -->
     <item>
+      <title>0.9.0-beta.4</title>
+      <pubDate>Tue, 01 Dec 2026 06:47:44 +0000</pubDate>
+      <sparkle:version>4</sparkle:version>
+      <sparkle:shortVersionString>0.9.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/abduqodir-swe/my-mac-perfection/releases/tag/v0.9.0-beta.4</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p><b>What&#x27;s new</b></p><ul><li>Runs on macOS 15 Sequoia and later, on Apple silicon and Intel Macs. On macOS 15 glass surfaces use the standard frosted material.</li><li>Screenshots: if macOS takes away screen recording access, the app says so and opens the right settings page instead of a vague &quot;Screenshot failed&quot;.</li></ul><p><b>Что нового</b></p><ul><li>Работает на macOS 15 Sequoia и новее, на Mac с Apple silicon и Intel. На macOS 15 стеклянные панели используют обычный матовый материал.</li><li>Снимки: если macOS отзовёт доступ к записи экрана, приложение скажет об этом и откроет нужные настройки, а не просто «Снимок не удался».</li></ul>]]></description>
+      <enclosure url="https://github.com/abduqodir-swe/my-mac-perfection/releases/download/v0.9.0-beta.4/MyMacPerfection-0.9.0-beta.4.dmg" sparkle:edSignature="KV9Lz/z4nuIZ2m5+S2WxYZPLGaZSPOg7zlSJgG1xsmMb9YZ602grfycoAjxtJj6gXZF3YDimLR1tDlcILImVAw==" length="21664724" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>0.9.0-beta.3</title>
       <pubDate>Mon, 30 Nov 2026 09:12:48 +0000</pubDate>
       <sparkle:version>3</sparkle:version>

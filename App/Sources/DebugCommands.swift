@@ -48,6 +48,7 @@ enum DebugCommands {
             case let a where a.hasPrefix("module:"): .module(String(a.dropFirst(7)))
             default: .overview
             }
+            if arg == "close" { SettingsWindowController.shared.close(); return }
             SettingsWindowController.shared.show(page)
         case "settingsheight":
             SettingsWindowController.shared.debugResize(height: CGFloat(Double(arg) ?? 520))

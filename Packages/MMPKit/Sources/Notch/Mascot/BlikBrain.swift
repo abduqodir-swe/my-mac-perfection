@@ -592,7 +592,9 @@ import SwiftUI
         let sparkDrift = sparkIdle && sparkKeys.contains { k in
             let sp = S[keyPath: k]; return abs(sp.v - sp.t) > 0.05 || abs(sp.vel) > 0.5 }
         let colorDone = abs(col.r - colT.r) + abs(col.g - colT.g) + abs(col.b - colT.b) < 0.004
-        let quick = reactionEnd != nil || !queue.isEmpty || !settled || !particles.isEmpty || fileAt != nil || !colorDone
+        // Шлейф ореола («думаю») сыплет искры без перерыва, пока агент работает, — ему хватает плавного режима.
+        let sparksFast = !particles.isEmpty && sparkMode != .halo
+        let quick = reactionEnd != nil || !queue.isEmpty || !settled || sparksFast || fileAt != nil || !colorDone
             || mood == .music || band >= 0 || pulse > 0.02 || zip.moving
             || sparkMode == .orbit || sparkMode == .wave || sparkMode == .circ || (sparkMode == .point && sparkWobble)
         fast = quick
@@ -600,7 +602,7 @@ import SwiftUI
         bobLive += (wantBob - bobLive) * min(1, CGFloat(dt) * 3)
         let gentle = sparkDrift || !zees.isEmpty || bobLive > 0.02 || mood == .wait || mood == .think || sparkMode == .halo
         // Эквалайзер под музыку и ровное покачивание глаз не различит на 30 и 60 кадрах — 60 только для настоящих движений.
-        let lively60 = reactionEnd != nil || !queue.isEmpty || fileAt != nil || zip.moving || !particles.isEmpty
+        let lively60 = reactionEnd != nil || !queue.isEmpty || fileAt != nil || zip.moving || sparksFast
             || sparkMode == .orbit || sparkMode == .wave || sparkMode == .circ || (sparkMode == .point && sparkWobble)
         let rhythmOnly = quick && !lively60 && (mood == .music || band >= 0 || pulse > 0.02)
         let want = quick && !rhythmOnly ? 1.0 / 60 : quick || gentle ? 1.0 / 30 : 0.25

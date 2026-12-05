@@ -161,7 +161,8 @@ struct SaverStage: View {
     var still = false
 
     var body: some View {
-        TimelineView(.animation) { tl in
+        // Превью в настройках — 30 кадров: глазу хватает, а процессор не греется.
+        TimelineView(.animation(minimumInterval: still ? 1.0 / 30 : nil)) { tl in
             SaverFrame(config: config, date: tl.date, still: still)
         }
         .ignoresSafeArea()

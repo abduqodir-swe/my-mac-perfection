@@ -131,7 +131,8 @@ final class SaverPreviewWindow {
     func close() {
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors = []
-        windows.forEach { $0.orderOut(nil) }
+        // Содержимое снимаем: спрятанное окно со SwiftUI иначе продолжает рисовать заставку.
+        windows.forEach { $0.contentView = nil; $0.orderOut(nil) }
         windows = []
     }
 }

@@ -223,6 +223,11 @@ public final class NotchModule: Module {
                 c.window(for: screen)?.openPlayer()
                 return
             }
+            if name == "state" {
+                // `mascot state` — частота кадров Блика и что держит её высокой.
+                for w in c.windows.values { log?.notice("blik: \(w.model.blik.debugState, privacy: .public)") }
+                return
+            }
             if name.hasPrefix("render") {
                 // `render [blik] [left|calm]` — раскадровка в $TMPDIR/bulk… или $TMPDIR/blik….
                 let calm = name.hasSuffix("calm"), left = name.hasSuffix("left")

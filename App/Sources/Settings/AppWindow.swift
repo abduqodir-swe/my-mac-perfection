@@ -10,6 +10,7 @@ final class AppWindow {
     private let size: NSSize
     private let make: () -> AnyView
     private var themeBinder: ThemeWindowBinder?
+    private var closeObserver: (any NSObjectProtocol)?
 
     init(title: String, size: NSSize, content: @escaping () -> AnyView) {
         self.title = title; self.size = size; self.make = content
@@ -60,6 +61,11 @@ final class AppWindow {
             w.setContentSize(size)
             w.center()
             window = w
+            // Закрытое окно разбираем целиком: иначе спрятанный SwiftUI продолжает жить
+            // (например, превью заставки рисовало 60 кадров в секунду в невидимом окне).
+            closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.teardown() }
+            }
         }
         // Агента система может не активировать (например, при запуске) — выводим окно вперёд в любом случае.
         NSApp.activate()
@@ -68,4 +74,12 @@ final class AppWindow {
     }
 
     func close() { window?.close() }
+
+    private func teardown() {
+        if let o = closeObserver { NotificationCenter.default.removeObserver(o) }
+        closeObserver = nil
+        themeBinder = nil
+        window?.contentViewController = nil
+        window = nil
+    }
 }

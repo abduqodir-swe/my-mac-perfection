@@ -385,10 +385,17 @@ enum SaverRender {
         var ampm: String? { hour24 ? nil : (h < 12 ? "AM" : "PM") }
         var dateText: String {
             // «воскресенье, 29 ноября» / «Sunday, November 29» — порядок и падежи берёт форматтер.
+            Self.dateFormatter(lang.locale).string(from: date)
+        }
+        /// Форматтер дорог: один на язык, а не новый на каждый кадр.
+        private nonisolated(unsafe) static var formatters: [String: DateFormatter] = [:]
+        private static func dateFormatter(_ locale: Locale) -> DateFormatter {
+            if let f = formatters[locale.identifier] { return f }
             let f = DateFormatter()
-            f.locale = lang.locale
+            f.locale = locale
             f.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
-            return f.string(from: date)
+            formatters[locale.identifier] = f
+            return f
         }
         /// Та же секунда, но на одну раньше — чтобы знать, какая цифра только что сменилась.
         func previous() -> Clock { Clock(date: date.addingTimeInterval(-1), hour24: hour24, lang: lang) }

@@ -583,7 +583,14 @@ import SwiftUI
             emit(S.x.v - vx / spd * 16, S.y.v - vy / spd * 10, -vx * 0.05, -vy * 0.05, r: 0.9 + .random(in: 0...1), col.mix(.white, 0.4), life: 0.4)
         }
         ambient()
-        let settled = Rig.all.allSatisfy { S[keyPath: $0].settled }
+        // Искорка у козырька следует за его едва заметным «дыханием» и не замирает никогда:
+        // в покое это плавное движение (30 кадров), а не быстрое (60).
+        let sparkKeys: Set<WritableKeyPath<Rig, Spring>> = [\.gx, \.gy, \.gs]
+        let sparkIdle = sparkMode == .dock || sparkMode == .rest
+        let settled = Rig.all.allSatisfy { (sparkIdle && sparkKeys.contains($0)) || S[keyPath: $0].settled }
+        // Дрожь в сотые доли пикселя глазом не видна — её не считаем движением.
+        let sparkDrift = sparkIdle && sparkKeys.contains { k in
+            let sp = S[keyPath: k]; return abs(sp.v - sp.t) > 0.05 || abs(sp.vel) > 0.5 }
         let colorDone = abs(col.r - colT.r) + abs(col.g - colT.g) + abs(col.b - colT.b) < 0.004
         let quick = reactionEnd != nil || !queue.isEmpty || !settled || !particles.isEmpty || fileAt != nil || !colorDone
             || mood == .music || band >= 0 || pulse > 0.02 || zip.moving
@@ -591,9 +598,34 @@ import SwiftUI
         fast = quick
         let wantBob: CGFloat = quick || mood == .night || mood == .away ? bobA : 0
         bobLive += (wantBob - bobLive) * min(1, CGFloat(dt) * 3)
-        let gentle = !zees.isEmpty || bobLive > 0.02 || mood == .wait || mood == .think || sparkMode == .halo
-        let want = quick ? 1.0 / 60 : gentle ? 1.0 / 30 : 0.25
+        let gentle = sparkDrift || !zees.isEmpty || bobLive > 0.02 || mood == .wait || mood == .think || sparkMode == .halo
+        // Эквалайзер под музыку и ровное покачивание глаз не различит на 30 и 60 кадрах — 60 только для настоящих движений.
+        let lively60 = reactionEnd != nil || !queue.isEmpty || fileAt != nil || zip.moving || !particles.isEmpty
+            || sparkMode == .orbit || sparkMode == .wave || sparkMode == .circ || (sparkMode == .point && sparkWobble)
+        let rhythmOnly = quick && !lively60 && (mood == .music || band >= 0 || pulse > 0.02)
+        let want = quick && !rhythmOnly ? 1.0 / 60 : quick || gentle ? 1.0 / 30 : 0.25
         if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
+    }
+
+    /// Отладка: почему кадров много.
+    var debugState: String {
+        let settled = Rig.all.allSatisfy { S[keyPath: $0].settled }
+        var r: [String] = []
+        if reactionEnd != nil { r.append("reaction") }
+        if !queue.isEmpty { r.append("queue") }
+        if !settled {
+            let keys = Rig.all.filter { !S[keyPath: $0].settled }.map { k in
+                let sp = S[keyPath: k]; return "\(k) v=\(sp.v) t=\(sp.t) vel=\(sp.vel)" }
+            r.append("unsettled [\(keys.joined(separator: "; "))]")
+        }
+        if !particles.isEmpty { r.append("particles \(particles.count)") }
+        if fileAt != nil { r.append("file") }
+        if mood == .music { r.append("music") }
+        if band >= 0 { r.append("band") }
+        if pulse > 0.02 { r.append("pulse") }
+        if zip.moving { r.append("zip") }
+        r.append("spark \(sparkMode)")
+        return "interval \(interval) mood \(mood) " + r.joined(separator: ", ")
     }
 
     private func stepParticles(_ dt: CGFloat) {

@@ -27,15 +27,18 @@ struct AgentMark: View {
         ZStack {
             switch session.state {
             case .working:
-                TimelineView(.animation) { ctx in
-                    Circle().trim(from: 0, to: 0.3)
-                        .stroke(session.agent.tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                        .rotationEffect(.degrees(ctx.date.timeIntervalSinceReferenceDate * 300))
+                // Дуга крутится часами, пока агент работает: свой слой и 30 кадров, чтобы не перерисовывать весь остров.
+                IsolatedLayer {
+                    TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+                        Circle().trim(from: 0, to: 0.3)
+                            .stroke(session.agent.tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .rotationEffect(.degrees(ctx.date.timeIntervalSinceReferenceDate * 300))
+                    }
                 }
                 Image(systemName: session.agent.symbol).font(.system(size: size * 0.42, weight: .heavy))
                     .foregroundStyle(session.agent.tint)
             case .waiting:
-                TimelineView(.animation) { ctx in
+                TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
                     let p = (sin(ctx.date.timeIntervalSinceReferenceDate * 5) + 1) / 2
                     ZStack {
                         Circle().fill(Palette.warning.opacity(0.18 + 0.2 * p))

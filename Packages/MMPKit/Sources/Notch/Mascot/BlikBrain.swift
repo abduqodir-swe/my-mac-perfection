@@ -586,7 +586,7 @@ import SwiftUI
         // Искорка у козырька следует за его едва заметным «дыханием» и не замирает никогда:
         // в покое это плавное движение (30 кадров), а не быстрое (60).
         let sparkKeys: Set<WritableKeyPath<Rig, Spring>> = [\.gx, \.gy, \.gs]
-        let sparkIdle = sparkMode == .dock || sparkMode == .rest
+        let sparkIdle = sparkMode == .dock || sparkMode == .rest || sparkMode == .halo
         let settled = Rig.all.allSatisfy { (sparkIdle && sparkKeys.contains($0)) || S[keyPath: $0].settled }
         // Дрожь в сотые доли пикселя глазом не видна — её не считаем движением.
         let sparkDrift = sparkIdle && sparkKeys.contains { k in
@@ -601,10 +601,10 @@ import SwiftUI
         let wantBob: CGFloat = quick || mood == .night || mood == .away ? bobA : 0
         bobLive += (wantBob - bobLive) * min(1, CGFloat(dt) * 3)
         let gentle = sparkDrift || !zees.isEmpty || bobLive > 0.02 || mood == .wait || mood == .think || sparkMode == .halo
-        // Эквалайзер под музыку и ровное покачивание глаз не различит на 30 и 60 кадрах — 60 только для настоящих движений.
+        // Эквалайзер под музыку, «думаю» и «жду» — ровные движения, глаз не различит на 30 и 60 кадрах — 60 только для настоящих движений.
         let lively60 = reactionEnd != nil || !queue.isEmpty || fileAt != nil || zip.moving || sparksFast
             || sparkMode == .orbit || sparkMode == .wave || sparkMode == .circ || (sparkMode == .point && sparkWobble)
-        let rhythmOnly = quick && !lively60 && (mood == .music || band >= 0 || pulse > 0.02)
+        let rhythmOnly = quick && !lively60 && (mood == .music || band >= 0 || pulse > 0.02 || mood == .think || mood == .wait)
         let want = quick && !rhythmOnly ? 1.0 / 60 : quick || gentle ? 1.0 / 30 : 0.25
         if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
     }

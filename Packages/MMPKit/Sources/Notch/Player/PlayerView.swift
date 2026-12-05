@@ -566,6 +566,13 @@ struct Equalizer: View {
     var bars = 4
 
     var body: some View {
+        // Пока играет музыка, полоски прыгают без перерыва: свой слой, чтобы не перерисовывать весь остров.
+        let width = CGFloat(bars) * barWidth + CGFloat(bars - 1) * barWidth * 0.8
+        IsolatedLayer { levels(playing: playing) }
+            .frame(width: width, height: height)
+    }
+
+    private func levels(playing: Bool) -> some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             // Живые уровни звука, если перехват работает; иначе — имитация.

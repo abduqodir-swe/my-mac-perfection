@@ -71,16 +71,33 @@ final class FocusFollowsMouse {
 
     /// Верхнее чужое окно под точкой (AX-координаты). Над Dock, менюбаром, меню и всплывающими окнами — nil.
     static func window(at p: CGPoint, own: pid_t) -> (id: CGWindowID, pid: pid_t)? {
-        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        for w in info {
-            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != own,
-                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
-                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
-                  CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0).contains(p) else { continue }
-            guard (w[kCGWindowLayer as String] as? Int) == 0, let id = w[kCGWindowNumber as String] as? CGWindowID else { return nil }
-            return (id, pid)
+        for w in onScreen() where w.pid != own && w.rect.contains(p) {
+            guard w.layer == 0 else { return nil }
+            return (w.id, w.pid)
         }
         return nil
+    }
+
+    private struct Shown { let id: CGWindowID; let pid: pid_t; let layer: Int; let rect: CGRect }
+    private static var cache: [Shown] = []
+    private static var cachedAt = Date.distantPast
+
+    /// Список окон на экране. Мышь шлёт до 120 событий в секунду, а запрос к оконному серверу дорогой:
+    /// берём свежий не чаще раза в 0,15 с — за это время окна почти никогда не меняются.
+    private static func onScreen() -> [Shown] {
+        let now = Date()
+        if now.timeIntervalSince(cachedAt) < 0.15 { return cache }
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        cache = info.compactMap { w in
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                  let id = w[kCGWindowNumber as String] as? CGWindowID else { return nil }
+            return Shown(id: id, pid: pid, layer: w[kCGWindowLayer as String] as? Int ?? 0,
+                         rect: CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0))
+        }
+        cachedAt = now
+        return cache
     }
 
     private func focus(_ hit: (id: CGWindowID, pid: pid_t), at p: CGPoint) {

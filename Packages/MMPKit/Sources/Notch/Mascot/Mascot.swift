@@ -245,7 +245,7 @@ struct BulkLayer: View {
         let fromRight = MascotPrefs.onLeft ? size.width + 2 * ear - fromEdge : fromEdge
         // Мигу нужен центр острова (капля-подбородок под камерой) — отсчёт от его дома.
         let _ = (model.mig.center = -(size.width / 2 - (fromEdge - ear)))
-        Group {
+        IsolatedLayer {
             switch kind {
             case .bulk: BulkCanvas(brain: model.bulk, pixelScale: 1, size: Self.canvas, home: Self.home, paused: place == .hidden)
             case .blik: BlikCanvas(brain: model.blik, size: Self.canvas, home: Self.home, paused: place == .hidden)
@@ -253,6 +253,7 @@ struct BulkLayer: View {
             case .klyaksa: EmptyView()
             }
         }
+        .frame(width: Self.canvas.width, height: Self.canvas.height)
         .offset(x: Self.canvas.width - Self.home.x - fromRight, y: homeY - Self.home.y)
         .allowsHitTesting(false)
         .onAppear { model.wireMascot() }
@@ -290,7 +291,10 @@ struct KlyaksaLayer: View {
         let dx = shelf ? size.width / 2 - 46 : n.width / 2 + half
         let left = MascotPrefs.onLeft
         let _ = configure(brain, homeY: homeY, half: half, dx: dx, left: left)
-        KlyaksaCanvas(brain: brain, size: Self.canvas, home: Self.home, paused: snap.place == .hidden && brain.interval > 0.05)
+        IsolatedLayer {
+            KlyaksaCanvas(brain: brain, size: Self.canvas, home: Self.home, paused: snap.place == .hidden && brain.interval > 0.05)
+        }
+            .frame(width: Self.canvas.width, height: Self.canvas.height)
             .offset(x: (left ? -dx : dx) - (Self.home.x - Self.canvas.width / 2), y: homeY - Self.home.y)
             .allowsHitTesting(false)
             .onAppear { model.wireMascot() }

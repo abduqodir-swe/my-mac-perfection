@@ -16,6 +16,8 @@ struct AgentSession: Identifiable, Equatable {
     /// Приложение, где идёт сессия (терминал, редактор, Claude), — для «Открыть».
     var appBundle: String?
     var updated: Date
+    /// Идёт инструмент (PreToolUse без PostToolUse) — долгая сборка не «зависание».
+    var inTool = false
 
     var name: String { agent.title }
 }
@@ -40,6 +42,11 @@ struct AgentNotice: Equatable {
     @ObservationIgnored private var source: DispatchSourceFileSystemObject?
     @ObservationIgnored private var fd: Int32 = -1
     @ObservationIgnored private var sweep: Timer?
+    /// Чтение входящих идёт в фоне; новое событие во время чтения — ещё один проход.
+    @ObservationIgnored private var draining = false
+    @ObservationIgnored private var drainAgain = false
+    /// Растёт при каждом stop(): результаты старого чтения отбрасываются.
+    @ObservationIgnored private var generation = 0
 
     static let waitKey = "module.notch.agents.wait"
     static let doneKey = "module.notch.agents.done"
@@ -58,59 +65,152 @@ struct AgentNotice: Equatable {
     }
 
     func start() {
-        guard source == nil else { return }
-        do { try AgentHooks.installScript() } catch {
-            log.error("Агенты: скрипт хука не записан: \(error.localizedDescription, privacy: .public)")
+        guard sweep == nil else { return }
+        // Скрипт обновляем, только если хуки подключены: после «Отключить» он не нужен.
+        if AgentHooks.anyReferencesScript {
+            do { try AgentHooks.installScript() } catch {
+                log.error("Агенты: скрипт хука не записан: \(error.localizedDescription, privacy: .public)")
+            }
         }
+        AgentHooks.markRunning(true)
+        // Пропавшие сессии (закрыли терминал без SessionEnd), «готово» гаснет через 8 с.
+        // Заодно: папку «входящих» создали или пересоздали — следить за новой.
+        sweep = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.cleanup()
+                self?.rewatch()
+            }
+        }
+        watch()
+        drain()
+    }
+
+    func stop() {
+        unwatch()
+        sweep?.invalidate()
+        sweep = nil
+        generation += 1
+        sessions = []
+        AgentHooks.markRunning(false)
+    }
+
+    // MARK: Входящие
+
+    private func watch() {
+        guard source == nil else { return }
         fd = Darwin.open(AgentHooks.inbox.path, O_EVTONLY)
         guard fd >= 0 else { return }
-        let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename], queue: .main)
+        let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
         s.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.drain() } }
         let descriptor = fd
         s.setCancelHandler { close(descriptor) }
         s.resume()
         source = s
-        // Пропавшие сессии (закрыли терминал без SessionEnd), «готово» гаснет через 8 с.
-        sweep = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cleanup() }
-        }
-        drain()
     }
 
-    func stop() {
+    private func unwatch() {
         source?.cancel()
         source = nil
         fd = -1
-        sweep?.invalidate()
-        sweep = nil
-        sessions = []
     }
 
-    // MARK: Входящие
+    /// Следим за той же папкой, что лежит по пути? Нет — переоткрыть (или дождаться, пока появится).
+    private func rewatch() {
+        if source != nil {
+            var watched = stat(), current = stat()
+            let same = fstat(fd, &watched) == 0 && stat(AgentHooks.inbox.path, &current) == 0
+                && watched.st_ino == current.st_ino && watched.st_dev == current.st_dev
+            if same { return }
+            unwatch()
+        }
+        watch()
+        if source != nil { drain() }
+    }
 
     private func drain() {
-        let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(at: AgentHooks.inbox, includingPropertiesForKeys: nil) else { return }
-        let events = files.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-        guard !events.isEmpty else { return }
-        for url in events {
-            defer { try? fm.removeItem(at: url) }
-            guard let data = try? Data(contentsOf: url),
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            apply(obj)
+        guard sweep != nil else { return }
+        if draining { drainAgain = true; return }
+        draining = true
+        let gen = generation
+        Task.detached(priority: .utility) { [weak self] in
+            let events = Self.collect()
+            await MainActor.run {
+                guard let self else { return }
+                self.draining = false
+                if gen == self.generation, !events.isEmpty {
+                    for e in events { self.apply(e) }
+                    self.onChange?()
+                }
+                if self.drainAgain {
+                    self.drainAgain = false
+                    self.drain()
+                }
+            }
         }
-        onChange?()
     }
 
-    private func apply(_ obj: [String: Any]) {
-        guard let agent = AgentHooks.Agent(rawValue: obj["agent"] as? String ?? ""),
-              let event = obj["event"] as? String else { return }
-        let payload = obj["payload"] as? [String: Any] ?? [:]
-        let sid = (payload["session_id"] as? String) ?? (payload["sessionId"] as? String) ?? "\(agent.rawValue)-default"
+    /// Событие из файла — только нужные поля (переносится с фонового потока).
+    nonisolated struct Event: Sendable {
+        var agent: String
+        var event: String
+        var at: Double?
+        var app: String?
+        var session: String?
+        var cwd: String?
+        var tool: String?
+        var message: String?
+
+        nonisolated init(_ obj: [String: Any]) {
+            let payload = obj["payload"] as? [String: Any] ?? [:]
+            agent = obj["agent"] as? String ?? ""
+            event = obj["event"] as? String ?? ""
+            at = (obj["at"] as? NSNumber)?.doubleValue
+            app = obj["app"] as? String
+            session = (payload["session_id"] as? String) ?? (payload["sessionId"] as? String)
+            cwd = payload["cwd"] as? String
+            tool = payload["tool_name"] as? String
+            message = payload["message"] as? String
+        }
+    }
+
+    /// Забрать файлы входящих (в фоне): по порядку появления, старше 10 минут — удалить не читая.
+    nonisolated private static func collect() -> [Event] {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: AgentHooks.inbox, includingPropertiesForKeys: [.creationDateKey]) else { return [] }
+        let now = Date().timeIntervalSince1970
+        // Имя файла — «<секунды>.<pid>.json»; брошенные «.<секунды>.<pid>.tmp» тоже чистим.
+        func stamp(_ url: URL) -> Double? {
+            let name = url.lastPathComponent.hasPrefix(".") ? String(url.lastPathComponent.dropFirst()) : url.lastPathComponent
+            return name.split(separator: ".").first.flatMap { Double($0) }
+        }
+        for url in files where url.pathExtension == "tmp" {
+            if let t = stamp(url), now - t > 600 { try? fm.removeItem(at: url) }
+        }
+        func created(_ url: URL) -> Date {
+            (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+        }
+        let jsons = files.filter { $0.pathExtension == "json" }
+            .map { (url: $0, created: created($0)) }
+            .sorted { ($0.created, $0.url.lastPathComponent) < ($1.created, $1.url.lastPathComponent) }
+        var events: [Event] = []
+        for (url, _) in jsons {
+            defer { try? fm.removeItem(at: url) }
+            if let t = stamp(url), now - t > 600 { continue }
+            guard let data = try? Data(contentsOf: url),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            events.append(Event(obj))
+        }
+        return events
+    }
+
+    private func apply(_ e: Event) {
+        guard let agent = AgentHooks.Agent(rawValue: e.agent) else { return }
+        let event = e.event
+        let sid = e.session ?? "\(agent.rawValue)-default"
         let id = "\(agent.rawValue):\(sid)"
-        let cwd = payload["cwd"] as? String
-        let app = (obj["app"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        let at = (obj["at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) } ?? Date()
+        let cwd = e.cwd
+        let app = e.app.flatMap { $0.isEmpty ? nil : $0 }
+        let at = e.at.map { Date(timeIntervalSince1970: $0) } ?? Date()
         // Старые события (приложение было закрыто) не будим: только последние 10 минут.
         guard Date().timeIntervalSince(at) < 600 else { return }
 
@@ -125,26 +225,24 @@ struct AgentNotice: Equatable {
         if let app { s.appBundle = app }
         s.updated = at
         let old = s.state
+        s.inTool = event == "PreToolUse"
         switch event {
         case "UserPromptSubmit":
             s.state = .working(tool: nil)
         case "PreToolUse", "PostToolUse":
             // После ответа на запрос разрешения инструмент выполняется — агент снова работает.
-            s.state = .working(tool: Self.toolTitle(payload["tool_name"] as? String))
+            s.state = .working(tool: Self.toolTitle(e.tool))
         case "PermissionRequest":
-            let tool = Self.toolTitle(payload["tool_name"] as? String)
+            let tool = Self.toolTitle(e.tool)
             s.state = .waiting(tool.map { String(localized: "Нужно разрешение: \($0)") } ?? String(localized: "Нужно разрешение"))
         case "Notification":
-            let message = payload["message"] as? String ?? String(localized: "Ждёт ответа")
+            let message = e.message ?? String(localized: "Ждёт ответа")
             // «Ждёт ввода» после окончания — не повод снова дёргать; разрешение — повод.
             if case .done = old, message.localizedCaseInsensitiveContains("waiting for your input") { return }
             s.state = .waiting(Self.translate(message))
         case "Stop":
             s.state = .done
-        case "SessionStart":
-            if sessions.contains(where: { $0.id == id }) { return }
-            s.state = .done
-            s.updated = .distantPast   // новая сессия не показывается, пока не начнёт работу
+        // SessionStart сессию не заводит: до первой работы её не видно (иначе мелькает «готово»).
         default:
             return
         }
@@ -174,7 +272,9 @@ struct AgentNotice: Equatable {
         sessions.removeAll { s in
             switch s.state {
             case .done: now.timeIntervalSince(s.updated) > 8
-            case .working: now.timeIntervalSince(s.updated) > 600
+            // Прерванный агент не шлёт Stop: «думает» без событий гаснет через 90 с,
+            // во время инструмента (долгая сборка) — через 10 минут.
+            case .working: now.timeIntervalSince(s.updated) > (s.inTool ? 600 : 90)
             case .waiting: now.timeIntervalSince(s.updated) > 3600
             }
         }
@@ -186,8 +286,8 @@ struct AgentNotice: Equatable {
         var payload: [String: Any] = ["session_id": "debug-\(agent.rawValue)", "cwd": "/Users/me/Desktop/mymacperfection"]
         if let tool { payload["tool_name"] = tool }
         if let message { payload["message"] = message }
-        apply(["agent": agent.rawValue, "event": event, "at": Date().timeIntervalSince1970,
-               "app": "com.apple.Terminal", "payload": payload])
+        apply(Event(["agent": agent.rawValue, "event": event, "at": Date().timeIntervalSince1970,
+                     "app": "com.apple.Terminal", "payload": payload]))
         onChange?()
     }
 

@@ -1,0 +1,5 @@
+{
+  "Файл %@ не читается. Ничего не изменено.": "Cannot read %@. Nothing was changed.",
+  "Файл %@ не разобран как JSON. Ничего не изменено.": "%@ is not valid JSON. Nothing was changed.",
+  "В файле %@ раздел hooks неожиданного вида. Ничего не изменено.": "The hooks section in %@ has an unexpected format. Nothing was changed."
+}

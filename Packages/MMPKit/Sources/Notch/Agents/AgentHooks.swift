@@ -2,9 +2,9 @@ import Foundation
 import os
 
 /// Подключение хуков Claude Code и Codex. Хук — маленький shell-скрипт: каждое событие агента он кладёт
-/// отдельным файлом во «входящие» острова (остров забирает и удаляет). Ничего не блокирует и не теряется,
-/// даже если приложение закрыто. Наши записи дописываются к чужим хукам, файл настроек перед записью
-/// копируется рядом (.mmp-backup).
+/// отдельным файлом во «входящие» острова (остров забирает и удаляет). Ничего не блокирует; пока остров
+/// не запущен, скрипт ничего не пишет. Наши записи дописываются к чужим хукам; нечитаемый файл настроек
+/// не трогаем, оригинал один раз копируется рядом (.mmp-backup).
 nonisolated enum AgentHooks {
     enum Agent: String, CaseIterable {
         case claude, codex
@@ -32,29 +32,64 @@ nonisolated enum AgentHooks {
     }
     static var inbox: URL { base.appendingPathComponent("agent-events", isDirectory: true) }
     static var script: URL { base.appendingPathComponent("agent-hook.sh") }
+    /// Метка «остров запущен»: PID приложения. Без живого PID скрипт ничего не пишет.
+    static var marker: URL { base.appendingPathComponent("agent-app.pid") }
 
-    static let scriptText = """
+    static let scriptText = #"""
     #!/bin/sh
     # My Mac Perfection: событие AI-агента → файл во «входящих» острова. Всегда завершается успешно.
+    # Пишет, только пока остров запущен, и берёт из события лишь нужные поля.
     AGENT="$1"; EVENT="$2"
-    DIR="$HOME/Library/Application Support/MyMacPerfection/agent-events"
+    BASE="$HOME/Library/Application Support/MyMacPerfection"
+    DIR="$BASE/agent-events"
+    PID=$(cat "$BASE/agent-app.pid" 2>/dev/null)
+    case "$PID" in ''|*[!0-9]*) cat >/dev/null 2>&1; exit 0 ;; esac
+    kill -0 "$PID" 2>/dev/null || { cat >/dev/null 2>&1; exit 0; }
     mkdir -p "$DIR" 2>/dev/null
     PAYLOAD=$(cat 2>/dev/null)
     TS=$(date +%s)
     TMP="$DIR/.$TS.$$.tmp"
-    {
-      printf '{"agent":"%s","event":"%s","at":%s,"app":"%s","term":"%s","payload":' "$AGENT" "$EVENT" "$TS" "${__CFBundleIdentifier:-}" "${TERM_PROGRAM:-}"
-      if [ -n "$PAYLOAD" ]; then printf '%s' "$PAYLOAD"; else printf 'null'; fi
-      printf '}\\n'
-    } > "$TMP" 2>/dev/null && mv "$TMP" "$DIR/$TS.$$.json" 2>/dev/null
+    APP=$(printf '%s' "${__CFBundleIdentifier:-}" | tr -cd 'A-Za-z0-9.-')
+    printf '{"agent":"%s","event":"%s","at":%s,"app":"%s","payload":{}}' "$AGENT" "$EVENT" "$TS" "$APP" > "$TMP" 2>/dev/null || exit 0
+    KEYS="session_id sessionId cwd"
+    case "$EVENT" in
+      PreToolUse|PostToolUse|PermissionRequest) KEYS="$KEYS tool_name" ;;
+      Notification) KEYS="$KEYS message" ;;
+    esac
+    for K in $KEYS; do
+      V=$(printf '%s' "$PAYLOAD" | /usr/bin/plutil -extract "$K" raw -o - - 2>/dev/null) &&
+        /usr/bin/plutil -insert "payload.$K" -string "$V" "$TMP" >/dev/null 2>&1
+    done
+    mv "$TMP" "$DIR/$TS.$$.json" 2>/dev/null
+    # Старше 10 минут остров уже не покажет.
+    find "$DIR" -maxdepth 1 -type f \( -name '*.json' -o -name '.*.tmp' \) -mmin +10 -delete 2>/dev/null
     exit 0
-    """
+    """#
 
-    /// Положить скрипт на место (каждый запуск — вдруг обновился).
+    /// Положить скрипт на место (при подключении и при запуске острова — вдруг обновился).
     static func installScript() throws {
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         try scriptText.write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    }
+
+    /// Остров запущен/остановлен: метка с PID для скрипта.
+    static func markRunning(_ on: Bool) {
+        let pid = String(ProcessInfo.processInfo.processIdentifier)
+        if on {
+            try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+            try? pid.write(to: marker, atomically: true, encoding: .utf8)
+        } else if (try? String(contentsOf: marker, encoding: .utf8)) == pid {
+            // Метку второй копии приложения не трогаем.
+            try? FileManager.default.removeItem(at: marker)
+        }
+    }
+
+    /// Хоть один агент ссылается на наш скрипт (по тексту файла — даже если он не разбирается).
+    static var anyReferencesScript: Bool {
+        Agent.allCases.contains { agent in
+            (try? String(contentsOf: agent.settings, encoding: .utf8))?.contains("MyMacPerfection/agent-hook.sh") == true
+        }
     }
 
     private static func command(_ agent: Agent, _ event: String) -> String {
@@ -79,45 +114,84 @@ nonisolated enum AgentHooks {
     }
 
     static func install(_ agent: Agent) throws {
-        try installScript()
-        var root = read(agent) ?? [:]
+        // Сначала разобрать файл: нечитаемый не трогаем вовсе.
+        var root = try parsed(agent) ?? [:]
+        if root["hooks"] != nil, !(root["hooks"] is [String: Any]) { throw HookError.shape(agent.settings) }
         var hooks = root["hooks"] as? [String: Any] ?? [:]
         for event in agent.events {
+            if hooks[event] != nil, !(hooks[event] is [[String: Any]]) { throw HookError.shape(agent.settings) }
             var groups = hooks[event] as? [[String: Any]] ?? []
             groups.removeAll { ($0["hooks"] as? [Any])?.contains(where: isOurs) == true }
             groups.append(["hooks": [["type": "command", "command": command(agent, event), "timeout": 5]]])
             hooks[event] = groups
         }
         root["hooks"] = hooks
+        try installScript()
         try write(agent, root)
     }
 
     static func uninstall(_ agent: Agent) throws {
-        guard var root = read(agent), var hooks = root["hooks"] as? [String: Any] else { return }
-        for (event, value) in hooks {
-            guard var groups = value as? [[String: Any]] else { continue }
-            groups.removeAll { ($0["hooks"] as? [Any])?.contains(where: isOurs) == true }
-            hooks[event] = groups.isEmpty ? nil : groups
+        if var root = try parsed(agent), var hooks = root["hooks"] as? [String: Any] {
+            for (event, value) in hooks {
+                guard var groups = value as? [[String: Any]] else { continue }
+                groups.removeAll { ($0["hooks"] as? [Any])?.contains(where: isOurs) == true }
+                hooks[event] = groups.isEmpty ? nil : groups
+            }
+            root["hooks"] = hooks
+            try write(agent, root)
         }
-        root["hooks"] = hooks
-        try write(agent, root)
+        // Больше никто не зовёт скрипт — убрать его и «входящие».
+        if !anyReferencesScript {
+            try? FileManager.default.removeItem(at: script)
+            try? FileManager.default.removeItem(at: inbox)
+        }
+    }
+
+    /// Ошибки подключения — текст для настроек.
+    enum HookError: LocalizedError {
+        case unreadable(URL), invalid(URL), shape(URL)
+
+        var errorDescription: String? {
+            switch self {
+            case .unreadable(let url):
+                String(localized: "Файл \((url.path as NSString).abbreviatingWithTildeInPath) не читается. Ничего не изменено.")
+            case .invalid(let url):
+                String(localized: "Файл \((url.path as NSString).abbreviatingWithTildeInPath) не разобран как JSON. Ничего не изменено.")
+            case .shape(let url):
+                String(localized: "В файле \((url.path as NSString).abbreviatingWithTildeInPath) раздел hooks неожиданного вида. Ничего не изменено.")
+            }
+        }
     }
 
     private static func read(_ agent: Agent) -> [String: Any]? {
-        guard let data = try? Data(contentsOf: agent.settings) else { return nil }
-        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        try? parsed(agent)
+    }
+
+    /// Настройки агента: nil — файла нет; файл есть, но не разбирается — ошибка (писать нельзя).
+    private static func parsed(_ agent: Agent) throws -> [String: Any]? {
+        let url = agent.settings
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let data = try? Data(contentsOf: url) else { throw HookError.unreadable(url) }
+        // Пустой файл — как пустые настройки.
+        if String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [:] }
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { throw HookError.invalid(url) }
+        return root
     }
 
     private static func write(_ agent: Agent, _ root: [String: Any]) throws {
         let fm = FileManager.default
-        let url = agent.settings
+        // Файл-ссылку (настройки в репозитории) не подменяем: пишем по ней.
+        let url = agent.settings.resolvingSymlinksInPath()
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var attributes: [FileAttributeKey: Any] = [:]
         if fm.fileExists(atPath: url.path) {
-            let backup = url.appendingPathExtension("mmp-backup")
-            try? fm.removeItem(at: backup)
-            try fm.copyItem(at: url, to: backup)
+            // Копия оригинала — только первая: так в ней всегда файл до наших правок.
+            let backup = agent.settings.appendingPathExtension("mmp-backup")
+            if !fm.fileExists(atPath: backup.path) { try fm.copyItem(at: url, to: backup) }
+            if let mode = (try? fm.attributesOfItem(atPath: url.path))?[.posixPermissions] { attributes[.posixPermissions] = mode }
         }
         let data = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys])
         try data.write(to: url, options: .atomic)
+        if !attributes.isEmpty { try? fm.setAttributes(attributes, ofItemAtPath: url.path) }
     }
 }

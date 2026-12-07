@@ -10,3 +10,6 @@ probes/NowPlaying/mediaremote-adapter/
 graphify-out/
 .impeccable/hook.cache.json
 .team
+
+# Закрытый ключ подписи обновлений (Sparkle) — никогда не в git
+mmp-update-key.txt

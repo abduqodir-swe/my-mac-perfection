@@ -27,7 +27,14 @@ nonisolated enum TrashMover {
     static func trash(_ items: [CleanItem]) -> TrashOutcome {
         var out = TrashOutcome()
         var done = Set<String>()
-        for item in items where item.action == .trash {
+        let chosen = items.filter { $0.action == .trash }
+        // Всё, что уходит в Корзину в этот раз.
+        let leaving = Set(chosen.flatMap(\.urls).map(Leftovers.realPath))
+        for item in chosen {
+            if item.category == .duplicates, let why = keptProblem(item, leaving: leaving) {
+                for url in item.urls { out.failed.append((url.path, why)) }
+                continue
+            }
             for url in item.urls {
                 // Один файл может быть и в «Больших», и в «Дубликатах» — второй раз не трогаем.
                 guard done.insert(url.path).inserted else { continue }
@@ -43,6 +50,20 @@ nonisolated enum TrashMover {
             }
         }
         return out
+    }
+
+    /// Дубликаты: оставляемая копия должна быть на месте, не уходить в Корзину вместе с остальными
+    /// (например, из «Больших файлов»), и все копии — такие же, как при поиске. Иначе группу не трогаем.
+    static func keptProblem(_ item: CleanItem, leaving: Set<String>) -> String? {
+        let kept = item.copies.filter { !item.urls.contains($0) }
+        guard kept.count == 1, let keep = kept.first else { return String(localized: "Копии изменились после поиска — группа пропущена") }
+        if leaving.contains(Leftovers.realPath(keep)) { return String(localized: "Оставляемая копия тоже выбрана к удалению — группа пропущена") }
+        guard let now = FileStamp.of(keep.path) else { return String(localized: "Оставляемой копии нет на месте — группа пропущена") }
+        guard item.stamps[keep.path] == now,
+              item.urls.allSatisfy({ u in item.stamps[u.path].map { $0 == FileStamp.of(u.path) } ?? false }) else {
+            return String(localized: "Копии изменились после поиска — группа пропущена")
+        }
+        return nil
     }
 
     /// Вернуть из Корзины то, что ещё там и чьё место свободно.
@@ -98,9 +119,10 @@ final class CleanJournal {
         save()
     }
 
-    func markLastUndone() {
-        guard !records.isEmpty else { return }
-        records[records.count - 1].undone = true
+    /// После отмены: вернулось всё (remaining пуст) — запись отменена; нет — в ней остаётся невозвращённое.
+    func finishUndo(_ r: CleanRecord, remaining: [CleanRecord.Entry]) {
+        guard let i = records.lastIndex(where: { $0.date == r.date && $0.entries.count == r.entries.count && !$0.undone }) else { return }
+        if remaining.isEmpty { records[i].undone = true } else { records[i].entries = remaining }
         save()
     }
 

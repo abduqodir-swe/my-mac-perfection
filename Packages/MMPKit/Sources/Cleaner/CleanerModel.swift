@@ -85,11 +85,14 @@ enum CleanSection: Hashable {
     var askQuit: [String]?
     /// Выбранное, что удалится насовсем (симуляторы), — вопрос перед очисткой.
     var askPermanent: [String]?
-    @ObservationIgnored private var permanentConfirmed = false
+    /// О каких строках (id) спросили и какие подтвердили: подтверждение действует только для них
+    /// и только до конца этой очистки (отмена, новый поиск — сброс).
+    @ObservationIgnored private var permanentAsked: Set<String> = []
+    @ObservationIgnored private var permanentConfirmed: Set<String> = []
 
     func confirmPermanent() {
         askPermanent = nil
-        permanentConfirmed = true
+        permanentConfirmed = permanentAsked
         clean()
     }
     var message: String?
@@ -142,6 +145,7 @@ enum CleanSection: Hashable {
         scanTask?.cancel()
         items = []
         selected = []
+        permanentConfirmed = []
         scanning = true
         if filesState != .idle { scanFiles() }
         refreshDisk()
@@ -183,7 +187,7 @@ enum CleanSection: Hashable {
             let hidden = Self.excluded
             let dups = groups.map { g -> CleanItem in
                 let urls = g.map(\.url)
-                return FileScan.duplicateItem(urls, keep: FileScan.keeper(urls), size: g[0].allocated)
+                return FileScan.duplicateItem(urls, keep: FileScan.keeper(urls), size: g[0].allocated, stamps: FileScan.stamps(g))
             }.filter { !$0.urls.contains(where: { hidden.contains(SafePaths.short($0.path)) }) }
             self.items.removeAll { $0.category == .duplicates }
             self.items += dups
@@ -215,7 +219,7 @@ enum CleanSection: Hashable {
         guard let i = items.firstIndex(where: { $0.id == item.id }) else { return }
         let each = item.urls.isEmpty ? 0 : item.size / Int64(item.urls.count)
         let was = selected.remove(item.id) != nil
-        let new = FileScan.duplicateItem(item.copies, keep: url, size: each)
+        let new = FileScan.duplicateItem(item.copies, keep: url, size: each, stamps: item.stamps)
         items[i] = new
         if was { selected.insert(new.id) }
     }
@@ -296,7 +300,10 @@ enum CleanSection: Hashable {
         guard !cleaning, !scanning, !selectedItems.isEmpty else { return }
         // Насовсем (симуляторы) — сначала отдельный вопрос.
         let permanent = selectedItems.filter { $0.action.isPermanent }
-        if !permanent.isEmpty, !permanentConfirmed {
+        let ids = Set(permanent.map(\.id))
+        if !ids.isEmpty, !ids.isSubset(of: permanentConfirmed) {
+            permanentConfirmed = []
+            permanentAsked = ids
             askPermanent = permanent.map(\.title)
             return
         }
@@ -313,7 +320,10 @@ enum CleanSection: Hashable {
         let forUninstall = quitForUninstall
         quitForUninstall = false
         askQuit = nil
-        guard let quit else { return }
+        guard let quit else {
+            permanentConfirmed = []
+            return
+        }
         Task { forUninstall ? await performUninstall(quit: quit) : await perform(quit: quit) }
     }
 
@@ -321,6 +331,14 @@ enum CleanSection: Hashable {
 
     func uninstall() {
         guard !cleaning, let app = apps.selected, !apps.chosenLeftovers.isEmpty else { return }
+        // Вторая копия с тем же идентификатором появилась после выбора: хвосты общие с ней — снять отметки и предупредить.
+        if apps.otherCopy == nil, let other = Leftovers.otherCopy(app.bundleID, except: app.url) {
+            apps.foundOtherCopy(other)
+            message = String(localized: "Есть ещё одна копия \(app.name): хвосты не отмечены")
+            messageIsWarning = true
+            log("clean: удаление — есть вторая копия, хвосты сняты")
+            return
+        }
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
         if running.isEmpty {
             Task { await performUninstall(quit: false) }
@@ -398,9 +416,10 @@ enum CleanSection: Hashable {
     func perform(quit: Bool) async {
         askQuit = nil
         cleaning = true
+        let confirmed = permanentConfirmed
         defer {
             cleaning = false
-            permanentConfirmed = false
+            permanentConfirmed = []
         }
         var list = selectedItems
         let running = runningApps(list)
@@ -426,7 +445,8 @@ enum CleanSection: Hashable {
             flightID += 1
         }
         let outcome = await Task.detached(priority: .userInitiated) { TrashMover.trash(chosen) }.value
-        let sims = chosen.filter { $0.action.isPermanent }
+        // Насовсем — только то, что подтвердили именно сейчас.
+        let sims = chosen.filter { $0.action.isPermanent && confirmed.contains($0.id) }
         let simOut: (deleted: [CleanItem], failed: [(String, String)]) = sims.isEmpty ? ([], [])
             : await Task.detached(priority: .userInitiated) { Simulators.delete(sims) }.value
         if animate {
@@ -470,11 +490,23 @@ enum CleanSection: Hashable {
         guard let r = journal.undoable else { return }
         cleaning = true
         let outcome = await Task.detached(priority: .userInitiated) { TrashMover.restore(r) }.value
-        journal.markLastUndone()
+        // Отменённой запись становится, только если вернулось всё. Иначе в ней остаётся то, что ещё лежит
+        // в Корзине, — возврат можно повторить.
+        let failed = Set(outcome.failed.map(\.path))
+        let retry = r.entries.filter { failed.contains($0.original) && FileManager.default.fileExists(atPath: SafePaths.expand($0.trashed)) }
+        journal.finishUndo(r, remaining: retry)
         undoable = journal.undoable
         cleaning = false
-        message = outcome.failed.isEmpty ? String(localized: "Возвращено из Корзины: \(Bytes.text(outcome.freed))")
-            : String(localized: "Возвращено \(outcome.moved.count) из \(r.entries.count), остального нет в Корзине")
+        if outcome.failed.isEmpty {
+            message = String(localized: "Возвращено из Корзины: \(Bytes.text(outcome.freed))")
+            messageIsWarning = false
+        } else {
+            var reasons: [String] = []
+            for f in outcome.failed where !reasons.contains(f.why) { reasons.append(f.why) }
+            let why = reasons.joined(separator: "; ")
+            message = String(localized: "Возвращено \(outcome.moved.count) из \(r.entries.count): \(why)")
+            messageIsWarning = true
+        }
         log("clean: отмена — вернули \(outcome.moved.count) из \(r.entries.count)")
         scan()
     }

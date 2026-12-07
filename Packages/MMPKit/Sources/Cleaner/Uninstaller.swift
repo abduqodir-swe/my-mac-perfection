@@ -1,5 +1,6 @@
 import CoreServices
 import Foundation
+import Security
 
 /// Установленное приложение.
 nonisolated struct InstalledApp: Identifiable, Sendable, Hashable {
@@ -83,6 +84,8 @@ nonisolated struct Leftover: Identifiable, Sendable, Hashable {
     let needsAdmin: Bool
     /// Данные в песочнице другого приложения: без полного доступа к диску не прочитать и не переместить.
     let locked: Bool
+    /// Папка группы, которую объявляет и другое установленное приложение: общая, сразу не отмечается.
+    var shared = false
     var id: String { url.path }
 }
 
@@ -110,6 +113,8 @@ nonisolated enum Leftovers {
 
     static func find(for app: InstalledApp, fullDiskAccess: Bool, groups known: Set<String>? = nil) -> [Leftover] {
         let groups = known ?? appGroups(app.url)
+        let near = Neighbours.load(excluding: app.url, groups: groups)
+        let others = near.continuations(of: app.bundleID)
         let fm = FileManager.default
         var out = [Leftover(url: app.url, kind: .app, exact: true, size: app.size,
                             needsAdmin: !writable(app.url.deletingLastPathComponent()) || app.appStore, locked: false)]
@@ -117,12 +122,13 @@ nonisolated enum Leftovers {
             guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
             let sandboxed = dir.lastPathComponent == "Containers" || dir.lastPathComponent == "Group Containers"
             for n in names {
-                guard let exact = matches(n, app: app, groups: groups, dir: dir.lastPathComponent) else { continue }
+                guard let exact = matches(n, app: app, groups: groups, dir: dir.lastPathComponent, others: others) else { continue }
                 let url = dir.appendingPathComponent(n)
                 let locked = sandboxed && !fullDiskAccess
                 // Внутрь чужой песочницы без полного доступа не заглядываем: macOS спросит про «данные других приложений».
                 let size = locked ? 0 : Sizer.size(of: url)
-                out.append(Leftover(url: url, kind: kind, exact: exact, size: size, needsAdmin: system && !writable(dir), locked: locked))
+                out.append(Leftover(url: url, kind: kind, exact: exact, size: size, needsAdmin: system && !writable(dir), locked: locked,
+                                    shared: near.groups.contains(n)))
             }
         }
         for (rel, kind) in userRoots { scan(SafePaths.home.appendingPathComponent(rel), kind, system: false) }
@@ -131,9 +137,12 @@ nonisolated enum Leftovers {
     }
 
     /// Подходит ли имя: true — по идентификатору (точно), false — по имени приложения, nil — не его.
-    static func matches(_ n: String, app: InstalledApp, groups: Set<String>, dir: String) -> Bool? {
+    /// others — идентификаторы других установленных приложений вида <id>.что-то (в нижнем регистре).
+    static func matches(_ n: String, app: InstalledApp, groups: Set<String>, dir: String, others: Set<String>) -> Bool? {
         let id = app.bundleID
         let low = n.lowercased(), lid = id.lowercased()
+        // Имя другого установленного приложения с идентификатором-продолжением (<id>.beta, <id>.beta.helper.plist) — не наше.
+        if others.contains(where: { low == $0 || low.hasPrefix($0 + ".") }) { return nil }
         if [lid, lid + ".plist", lid + ".savedstate", lid + ".binarycookies"].contains(low) { return true }
         // Настройки ByHost: <id>.<UUID>.plist
         if dir == "ByHost", low.hasPrefix(lid + "."), low.hasSuffix(".plist") { return true }
@@ -154,13 +163,86 @@ nonisolated enum Leftovers {
         return Set(groups.filter { !$0.lowercased().contains("com.apple.") })
     }
 
+    /// Пакеты приложений в папках приложений (и на уровень глубже), кроме `excluding`. Без фильтров каталога.
+    static func bundles(excluding url: URL?) -> [URL] {
+        let skip = url.map(realPath)
+        let fm = FileManager.default
+        var out: [URL] = []
+        for root in AppCatalog.roots {
+            for u in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] {
+                if u.pathExtension == "app" {
+                    out.append(u)
+                } else {
+                    out += ((try? fm.contentsOfDirectory(at: u, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
+                        .filter { $0.pathExtension == "app" }
+                }
+            }
+        }
+        return out.filter { realPath($0) != skip }
+    }
+
+    /// Другая копия приложения с тем же идентификатором (не `except` и не в Корзине) — по LaunchServices и папкам приложений.
+    static func otherCopy(_ id: String, except: URL?) -> URL? {
+        let skip = except.map(realPath)
+        let fm = FileManager.default
+        let known = (LSCopyApplicationURLsForBundleIdentifier(id as CFString, nil)?.takeRetainedValue() as? [URL]) ?? []
+        let scanned = bundles(excluding: except).filter { Bundle(url: $0)?.bundleIdentifier == id }
+        return (known + scanned).first { u in
+            let p = realPath(u)
+            return p != skip && !p.contains("/.Trash/") && !p.contains("/.Trashes/") && fm.fileExists(atPath: p)
+        }
+    }
+
+    static func realPath(_ url: URL) -> String {
+        let p = url.standardizedFileURL.resolvingSymlinksInPath().path
+        return p.count > 1 && p.hasSuffix("/") ? String(p.dropLast()) : p
+    }
+
+    /// Права из подписи — без запуска codesign (быстрее, когда приложений много).
+    static func entitlements(_ url: URL) -> [String: Any]? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any] else { return nil }
+        return dict[kSecCodeInfoEntitlementsDict as String] as? [String: Any]
+    }
+
     static func writable(_ dir: URL) -> Bool { access(dir.path, W_OK) == 0 }
+}
+
+/// Другие установленные приложения (кроме удаляемого пакета): их идентификаторы и какие из групп удаляемого
+/// они тоже объявляют. Нужны, чтобы не унести чужое: общую группу и файлы приложения-соседа.
+nonisolated struct Neighbours: Sendable {
+    /// Идентификаторы в нижнем регистре.
+    var ids: Set<String> = []
+    /// Группы удаляемого приложения, которые объявляет и кто-то ещё.
+    var groups: Set<String> = []
+
+    /// Права читаются, только если есть что сверять (у удаляемого есть группы).
+    static func load(excluding url: URL, groups wanted: Set<String>) -> Neighbours {
+        var out = Neighbours()
+        for u in Leftovers.bundles(excluding: url) {
+            if let id = Bundle(url: u)?.bundleIdentifier { out.ids.insert(id.lowercased()) }
+            guard !wanted.isEmpty, !wanted.isSubset(of: out.groups) else { continue }
+            if let list = Leftovers.entitlements(u)?["com.apple.security.application-groups"] as? [String] {
+                out.groups.formUnion(wanted.intersection(list))
+            }
+        }
+        return out
+    }
+
+    /// Идентификаторы-продолжения: <id>.beta и т. п. (свой же идентификатор — не в счёт).
+    func continuations(of id: String) -> Set<String> {
+        let prefix = id.lowercased() + "."
+        return ids.filter { $0.hasPrefix(prefix) }
+    }
 }
 
 /// Проверка перед удалением: путь — сам пакет приложения в папке приложений или хвост в одном из корней,
 /// и его имя по-прежнему подходит этому приложению.
 nonisolated enum UninstallGate {
-    static func check(_ l: Leftover, app: InstalledApp, groups: Set<String>) throws -> URL {
+    static func check(_ l: Leftover, app: InstalledApp, groups: Set<String>, others: Set<String>) throws -> URL {
         let url = l.url
         guard url.isFileURL, !url.pathComponents.contains(where: { $0 == ".." || $0 == "." }) else { throw SafePaths.Refusal.outside(url.path) }
         let parent = url.deletingLastPathComponent().resolvingSymlinksInPath()
@@ -177,7 +259,7 @@ nonisolated enum UninstallGate {
         }
         let roots = Leftovers.allRoots.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
         guard roots.contains(parent.path),
-              Leftovers.matches(real.lastPathComponent, app: app, groups: groups, dir: parent.lastPathComponent) != nil,
+              Leftovers.matches(real.lastPathComponent, app: app, groups: groups, dir: parent.lastPathComponent, others: others) != nil,
               !SafePaths.denied(real.lastPathComponent) || real.lastPathComponent.lowercased().contains(app.bundleID.lowercased()) else {
             throw SafePaths.Refusal.outside(real.path)
         }
@@ -197,10 +279,12 @@ nonisolated enum Uninstall {
     static func run(_ list: [Leftover], app: InstalledApp, groups known: Set<String>? = nil) -> Outcome {
         var out = Outcome()
         let groups = known ?? Leftovers.appGroups(app.url)
+        // Файлы приложений-соседей (<id>.beta) проверка путей не пропустит.
+        let others = Neighbours.load(excluding: app.url, groups: []).continuations(of: app.bundleID)
         // Сначала хвосты, приложение — последним: пока оно на месте, его хвосты ещё можно найти заново.
         for l in list.sorted(by: { ($0.kind == .app ? 1 : 0) < ($1.kind == .app ? 1 : 0) }) where !l.locked {
             do {
-                let real = try UninstallGate.check(l, app: app, groups: groups)
+                let real = try UninstallGate.check(l, app: app, groups: groups, others: others)
                 if l.needsAdmin { out.admin.append(real); continue }
                 let size = Sizer.size(of: real)
                 var result: NSURL?

@@ -1,0 +1,10 @@
+{
+  "Общая": "Shared",
+  "Эту группу использует и другое приложение": "Another app uses this group too",
+  "Есть ещё одна копия: %@. Хвосты общие с ней — не отмечены": "Another copy is installed: %@. Leftovers are shared with it, so they aren’t selected",
+  "Есть ещё одна копия %@: хвосты не отмечены": "Another copy of %@ is installed: leftovers aren’t selected",
+  "Возвращено %lld из %lld: %@": "Restored %lld of %lld: %@",
+  "Копии изменились после поиска — группа пропущена": "Copies changed since the scan — group skipped",
+  "Оставляемая копия тоже выбрана к удалению — группа пропущена": "The copy to keep is selected for removal too — group skipped",
+  "Оставляемой копии нет на месте — группа пропущена": "The copy to keep is missing — group skipped"
+}

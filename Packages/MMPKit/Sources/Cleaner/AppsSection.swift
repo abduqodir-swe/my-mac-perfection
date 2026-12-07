@@ -23,6 +23,8 @@ import SwiftUI
     private(set) var leftovers: [Leftover] = []
     var chosen: Set<String> = []
     private(set) var finding = false
+    /// Есть ещё одна копия с тем же идентификатором: хвосты общие с ней, сразу не отмечены.
+    private(set) var otherCopy: URL?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var findTask: Task<Void, Never>?
     @ObservationIgnored private var icons: [String: NSImage] = [:]
@@ -66,6 +68,7 @@ import SwiftUI
         selected = nil
         leftovers = []
         chosen = []
+        otherCopy = nil
     }
 
     func select(_ app: InstalledApp) {
@@ -73,6 +76,7 @@ import SwiftUI
         selected = app
         leftovers = []
         chosen = []
+        otherCopy = nil
         finding = true
         let fda = fullDiskAccess
         findTask?.cancel()
@@ -80,11 +84,15 @@ import SwiftUI
             var a = app
             if a.size == 0 { a.size = await Task.detached { Sizer.size(of: app.url) }.value }
             let snapshot = a
-            let found = await Task.detached(priority: .userInitiated) { Leftovers.find(for: snapshot, fullDiskAccess: fda) }.value
+            let (found, other) = await Task.detached(priority: .userInitiated) {
+                (Leftovers.find(for: snapshot, fullDiskAccess: fda), Leftovers.otherCopy(snapshot.bundleID, except: snapshot.url))
+            }.value
             guard let self, !Task.isCancelled, self.selected?.id == app.id else { return }
             self.leftovers = found.sorted { ($0.kind.rawValue, -$0.size) < ($1.kind.rawValue, -$1.size) }
-            // Сразу отмечено только найденное по идентификатору (и не запертое).
-            self.chosen = Set(found.filter { $0.exact && !$0.locked }.map(\.id))
+            self.otherCopy = other
+            // Сразу отмечено только найденное по идентификатору (не запертое и не общее с другим приложением).
+            // Есть вторая копия — только сам пакет: хвосты нужны ей.
+            self.chosen = Set(found.filter { $0.exact && !$0.locked && !$0.shared && (other == nil || $0.kind == .app) }.map(\.id))
             self.finding = false
         }
     }
@@ -92,6 +100,12 @@ import SwiftUI
     func toggle(_ l: Leftover) {
         guard !l.locked else { return }
         if chosen.contains(l.id) { chosen.remove(l.id) } else { chosen.insert(l.id) }
+    }
+
+    /// Вторая копия нашлась уже при удалении: снять отметки с хвостов и показать предупреждение.
+    func foundOtherCopy(_ url: URL) {
+        otherCopy = url
+        chosen = Set(leftovers.filter { $0.kind == .app && chosen.contains($0.id) }.map(\.id))
     }
 
     var chosenLeftovers: [Leftover] { leftovers.filter { chosen.contains($0.id) } }
@@ -106,6 +120,7 @@ import SwiftUI
             selected = nil
             leftovers = []
             chosen = []
+            otherCopy = nil
         } else {
             selected = nil
             select(app)
@@ -213,6 +228,16 @@ private struct AppCard: View {
                 if apps.finding {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                 }
+                if let other = apps.otherCopy {
+                    HStack(spacing: Spacing.s) {
+                        Image(systemName: "square.on.square").foregroundStyle(Palette.warning)
+                        Text("Есть ещё одна копия: \(SafePaths.short(other.path)). Хвосты общие с ней — не отмечены").font(Typo.caption).lineLimit(2)
+                        Spacer()
+                    }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.warning.opacity(0.12)))
+                    .help(other.path)
+                }
                 if apps.leftovers.contains(where: \.locked) {
                     HStack(spacing: Spacing.s) {
                         Image(systemName: "lock.fill").foregroundStyle(Palette.warning)
@@ -272,6 +297,7 @@ private struct LeftoverRow: View {
                 .reportFrame(item.id)
                 Spacer(minLength: 6)
                 if !item.exact { badge(String(localized: "По имени"), Palette.warning) }
+                if item.shared { badge(String(localized: "Общая"), Palette.warning) }
                 if item.needsAdmin { badge(String(localized: "Пароль"), Palette.textSecondary) }
                 Text(item.locked ? "—" : Bytes.text(item.size)).font(Typo.numeric).frame(width: 70, alignment: .trailing)
             }
@@ -279,7 +305,8 @@ private struct LeftoverRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(item.locked ? String(localized: "Нужен «Полный доступ к диску»") : item.needsAdmin ? String(localized: "macOS спросит пароль администратора") : SafePaths.short(item.url.path))
+        .help(item.locked ? String(localized: "Нужен «Полный доступ к диску»") : item.needsAdmin ? String(localized: "macOS спросит пароль администратора")
+            : item.shared ? String(localized: "Эту группу использует и другое приложение") : SafePaths.short(item.url.path))
         .contextMenu {
             Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
         }

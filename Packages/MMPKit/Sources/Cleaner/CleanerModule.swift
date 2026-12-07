@@ -62,7 +62,8 @@ public final class CleanerModule: Module {
         let fda = PermissionCenter.shared.states[.fullDiskAccess] == .granted
         Task {
             let found = await Task.detached(priority: .utility) {
-                Leftovers.find(for: k.app, fullDiskAccess: fda, groups: k.groups).filter { $0.kind != .app && $0.exact && !$0.locked }
+                // Общие с другими приложениями группы — не предлагаем.
+                Leftovers.find(for: k.app, fullDiskAccess: fda, groups: k.groups).filter { $0.kind != .app && $0.exact && !$0.locked && !$0.shared }
             }.value
             let size = found.reduce(0) { $0 + $1.size }
             guard self.running, !found.isEmpty, size >= 512 * 1024 else {
@@ -150,7 +151,9 @@ public final class CleanerModule: Module {
             Task {
                 let r = FileScan.walk(home: home)
                 let groups = await FileScan.duplicates(r.files)
-                let dups = groups.map { g in FileScan.duplicateItem(g.map(\.url), keep: FileScan.keeper(g.map(\.url)), size: g[0].allocated) }
+                let dups = groups.map { g in
+                    FileScan.duplicateItem(g.map(\.url), keep: FileScan.keeper(g.map(\.url)), size: g[0].allocated, stamps: FileScan.stamps(g))
+                }
                 let large = FileScan.large(r.files, min: 4_000_000)
                 window.model.debugShow(large + dups, section: .category(p.count > 2 && p[2] == "large" ? .large : .duplicates))
                 window.model.selected = []
@@ -307,7 +310,7 @@ public final class CleanerModule: Module {
             Task.detached {
                 guard let app = AppCatalog.apps(sizes: false).first(where: { $0.name == name }) else { log.notice("clean: нет \(name, privacy: .public)"); return }
                 for l in Leftovers.find(for: app, fullDiskAccess: fda) {
-                    log.notice("clean: \(l.kind.title, privacy: .public) \(SafePaths.short(l.url.path), privacy: .public) \(Bytes.text(l.size), privacy: .public) точно=\(l.exact) пароль=\(l.needsAdmin) закрыто=\(l.locked)")
+                    log.notice("clean: \(l.kind.title, privacy: .public) \(SafePaths.short(l.url.path), privacy: .public) \(Bytes.text(l.size), privacy: .public) точно=\(l.exact) пароль=\(l.needsAdmin) закрыто=\(l.locked) общая=\(l.shared)")
                 }
             }
         case "filetest":
@@ -401,7 +404,7 @@ public final class CleanerModule: Module {
         // Подделка: чужой файл под видом хвоста — проверка путей должна отказать.
         let forged = Leftover(url: home.appendingPathComponent("Library/Preferences/local.mmp.selftestX.plist"), kind: .data, exact: true,
                               size: 0, needsAdmin: false, locked: false)
-        log.notice("uninstall: подделка отклонена=\((try? UninstallGate.check(forged, app: a, groups: [])) == nil)")
+        log.notice("uninstall: подделка отклонена=\((try? UninstallGate.check(forged, app: a, groups: [], others: [])) == nil)")
         let out = Uninstall.run(found + [forged], app: a)
         log.notice("uninstall: в Корзину \(out.trash.moved.count), отказ \(out.trash.failed.count), нужен пароль \(out.admin.count); приложение ушло=\(!fm.fileExists(atPath: app.path))")
         let back = TrashMover.restore(CleanRecord(date: Date(), entries: out.trash.moved, undone: false))

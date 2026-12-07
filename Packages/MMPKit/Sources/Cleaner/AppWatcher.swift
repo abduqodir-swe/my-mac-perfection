@@ -82,9 +82,9 @@ final class AppWatcher {
         }
     }
 
-    static func installedElsewhere(_ id: String) -> Bool {
-        let urls = (LSCopyApplicationURLsForBundleIdentifier(id as CFString, nil)?.takeRetainedValue() as? [URL]) ?? []
-        return urls.contains { !$0.path.contains("/.Trash/") && FileManager.default.fileExists(atPath: $0.path) }
+    /// Есть копия с этим идентификатором (не в Корзине); except — удаляемый пакет, он не в счёт.
+    nonisolated static func installedElsewhere(_ id: String, except: URL? = nil) -> Bool {
+        Leftovers.otherCopy(id, except: except) != nil
     }
 
     var debugCount: Int { known.count }

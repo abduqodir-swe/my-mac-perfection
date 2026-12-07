@@ -28,6 +28,8 @@ nonisolated enum FileScan {
         let fileID: UInt64
         let links: Int
         let isVM: Bool
+        /// Размер и время изменения при поиске (для дубликатов — сверка перед удалением).
+        var stamp: FileStamp?
     }
 
     struct Result: Sendable {
@@ -79,7 +81,7 @@ nonisolated enum FileScan {
                 let allocated = Sizer.fileShare(url.path, fallback: Int64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? Int(logical)))
                 out.files.append(Found(url: url, logical: logical, allocated: allocated,
                                        accessed: v.contentAccessDate, ubiquitous: v.isUbiquitousItem == true,
-                                       fileID: id, links: v.linkCount ?? 1, isVM: false))
+                                       fileID: id, links: v.linkCount ?? 1, isVM: false, stamp: FileStamp.of(url.path)))
             }
         }
         return out
@@ -204,15 +206,37 @@ nonisolated enum FileScan {
         return "копий"
     }
 
-    /// Строка дубликатов: в Корзину — все копии, кроме оставляемой.
-    static func duplicateItem(_ group: [URL], keep: URL, size each: Int64) -> CleanItem {
+    /// Отметки копий группы по пути.
+    static func stamps(_ group: [Found]) -> [String: FileStamp] {
+        var out: [String: FileStamp] = [:]
+        for f in group { if let s = f.stamp { out[f.url.path] = s } }
+        return out
+    }
+
+    /// Строка дубликатов: в Корзину — все копии, кроме оставляемой. stamps — отметки всех копий с поиска:
+    /// без них группа в Корзину не уйдёт.
+    static func duplicateItem(_ group: [URL], keep: URL, size each: Int64, stamps: [String: FileStamp]) -> CleanItem {
         let extra = group.filter { $0 != keep }
         let kept = SafePaths.short(keep.path)
         var item = CleanItem(category: .duplicates, title: keep.lastPathComponent,
                              reason: String(localized: "\(group.count) копий · оставим \(kept)", comment: "plural"), safety: .review,
                              urls: extra, size: each * Int64(extra.count))
         item.copies = group
+        item.stamps = stamps
         return item
+    }
+}
+
+/// Размер и время изменения обычного файла (не ссылки): тот ли это файл, что был при поиске.
+nonisolated struct FileStamp: Sendable, Hashable {
+    let size: Int64
+    let sec: Int
+    let nsec: Int
+
+    static func of(_ path: String) -> FileStamp? {
+        var st = stat()
+        guard lstat(path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { return nil }
+        return FileStamp(size: Int64(st.st_size), sec: Int(st.st_mtimespec.tv_sec), nsec: Int(st.st_mtimespec.tv_nsec))
     }
 }
 

@@ -52,6 +52,8 @@ nonisolated struct CleanItem: Identifiable, Sendable, Hashable {
     let bundleID: String?
     /// Дубликаты: все копии группы (в `urls` — все, кроме оставляемой).
     var copies: [URL] = []
+    /// Дубликаты: размер и время изменения каждой копии при поиске (по пути).
+    var stamps: [String: FileStamp] = [:]
     var action: CleanAction = .trash
 
     /// Файлы пользователя (большие, дубликаты) — своя проверка путей, не как у кешей.

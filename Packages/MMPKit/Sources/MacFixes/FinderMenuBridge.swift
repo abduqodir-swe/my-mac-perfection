@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 import os
@@ -7,6 +8,8 @@ import os
 /// Правый клик в Finder: расширение (FinderMenu.appex) рисует пункты, а делает всё приложение.
 /// Расширение живёт в песочнице, поэтому выбор пункта приходит распределённым уведомлением «<id>.finderAction»
 /// (JSON строкой), а настройки меню уходят обратно уведомлением «<id>.finderConfig».
+/// Уведомление может послать любой процесс, поэтому команда подписана ключом, который есть только
+/// у приложения и в контейнере расширения (см. FinderMenuKey); без верной подписи она не исполняется.
 final class FinderMenuBridge {
     private var log = Log.logger("macfixes")
     private var observers: [NSObjectProtocol] = []
@@ -14,6 +17,9 @@ final class FinderMenuBridge {
     /// Вырезанное из меню — ждёт «Вставить сюда».
     private(set) var cutURLs: [URL] = []
     private let appID = Bundle.main.bundleIdentifier ?? "com.mymacperfection.app"
+    private var key: SymmetricKey?
+    /// Недавние одноразовые числа команд и когда они пришли — повтор той же команды не исполняется.
+    private var seenNonces: [String: Date] = [:]
 
     static let d = ModuleDefaults(moduleID: "macfixes")
     static let enabledKey = d.key("menu.enabled")
@@ -60,12 +66,19 @@ final class FinderMenuBridge {
     func start() {
         guard observers.isEmpty else { return }
         let dnc = DistributedNotificationCenter.default()
+        if key == nil { key = FinderMenuKey.load() }
+        if key == nil { log.error("Правый клик: не удалось создать ключ подписи — команды не исполняются") }
+        shareKey()
         observers.append(dnc.addObserver(forName: Notification.Name(appID + ".finderAction"), object: nil, queue: .main) { [weak self] n in
             let s = n.object as? String
-            MainActor.assumeIsolated { if let s { self?.perform(s) } }
+            MainActor.assumeIsolated { if let s { self?.receive(s) } }
         })
         observers.append(dnc.addObserver(forName: Notification.Name(appID + ".finderHello"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.pushConfig() }
+        })
+        // Расширение запустилось и просит ключ — кладём копию в его контейнер.
+        observers.append(dnc.addObserver(forName: Notification.Name(appID + ".finderNeedKey"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.shareKey() }
         })
         try? FileManager.default.createDirectory(at: Self.templatesFolder, withIntermediateDirectories: true)
         pushConfig()
@@ -113,14 +126,54 @@ final class FinderMenuBridge {
                                                                      userInfo: nil, deliverImmediately: true)
     }
 
+    private func shareKey() {
+        guard let key else { return }
+        if !FinderMenuKey.share(key, extensionID: appID + ".FinderMenu") { log.info("Правый клик: контейнера расширения пока нет") }
+    }
+
     // MARK: Пункт выбран
+
+    /// Команда от расширения: подпись, свежесть (не старше 10 с) и одноразовое число — потом исполнение.
+    private func receive(_ envelope: String) {
+        guard let key, let m = FinderMenuKey.verify(envelope, key: key) else {
+            log.error("Правый клик: команда без верной подписи — пропущена")
+            return
+        }
+        let now = Date()
+        guard abs(now.timeIntervalSince1970 - m.time) <= FinderMenuKey.maxAge else {
+            log.error("Правый клик: устаревшая команда — пропущена")
+            return
+        }
+        seenNonces = seenNonces.filter { now.timeIntervalSince($0.value) <= FinderMenuKey.maxAge * 2 }
+        guard seenNonces[m.nonce] == nil else {
+            log.error("Правый клик: повтор команды — пропущен")
+            return
+        }
+        seenNonces[m.nonce] = now
+        perform(m.payload)
+    }
 
     func perform(_ json: String) {
         guard let a = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
               let action = a["action"] as? String else { return }
         let arg = a["arg"] as? String ?? ""
-        let items = (a["items"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
-        let target = (a["target"] as? String).map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let paths = a["items"] as? [String] ?? []
+        let targetPath = a["target"] as? String
+        // Только существующие файлы по полным путям; цель — существующая папка.
+        let fm = FileManager.default
+        guard paths.allSatisfy({ $0.hasPrefix("/") && fm.fileExists(atPath: $0) }) else {
+            log.error("Правый клик: \(action, privacy: .public) — файла нет, команда пропущена")
+            return
+        }
+        if let targetPath {
+            var isDir: ObjCBool = false
+            guard targetPath.hasPrefix("/"), fm.fileExists(atPath: targetPath, isDirectory: &isDir), isDir.boolValue else {
+                log.error("Правый клик: \(action, privacy: .public) — папки нет, команда пропущена")
+                return
+            }
+        }
+        let items = paths.map { URL(fileURLWithPath: $0) }
+        let target = targetPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
         log.info("Правый клик: \(action, privacy: .public) \(arg, privacy: .public) (\(items.count))")
         switch action {
         case "copyPath": copyPath(items, style: arg)

@@ -1,9 +1,11 @@
 import Cocoa
+import CryptoKit
 import FinderSync
 import os
 
 /// Расширение Finder: пункты правого клика. Само ничего с файлами не делает — расширение живёт в песочнице.
 /// Выбор пункта уходит основному приложению распределённым уведомлением; оттуда же приходят настройки меню.
+/// Команда подписана ключом, который приложение кладёт в контейнер расширения (см. Signer ниже).
 @objc(FinderMenu)
 final class FinderMenu: FIFinderSync {
     /// Идентификатор основного приложения: наш без «.FinderMenu» (у dev-копии и стабильной — свои).
@@ -34,6 +36,8 @@ final class FinderMenu: FIFinderSync {
         dnc.addObserver(self, selector: #selector(gotConfig(_:)), name: Notification.Name(appID + ".finderConfig"), object: nil)
         // Попросить свежие настройки (приложение могло поменять их, пока расширение спало).
         dnc.postNotificationName(Notification.Name(appID + ".finderHello"), object: nil, userInfo: nil, deliverImmediately: true)
+        // И ключ подписи команд: приложение положит копию в наш контейнер.
+        dnc.postNotificationName(Notification.Name(appID + ".finderNeedKey"), object: nil, userInfo: nil, deliverImmediately: true)
     }
 
     @objc private func gotConfig(_ n: Notification) {
@@ -189,8 +193,43 @@ final class FinderMenu: FIFinderSync {
         guard let a = actions[item.tag],
               let data = try? JSONSerialization.data(withJSONObject: a),
               let s = String(data: data, encoding: .utf8) else { return }
-        DistributedNotificationCenter.default().postNotificationName(Notification.Name(appID + ".finderAction"), object: s,
-                                                                     userInfo: nil, deliverImmediately: true)
+        Signer.send(s, appID: appID)
+    }
+}
+
+/// Подпись команд: HMAC-SHA256 ключом из своего контейнера (его кладёт туда приложение) по тексту команды,
+/// времени и одноразовому числу. Приложение исполняет только команды с верной подписью, не старше 10 с и без повторов.
+enum Signer {
+    private static let fileName = "finder-menu.key"
+    private static let log = Logger(subsystem: "local.mymacperfection.FinderMenu", category: "menu")
+
+    /// В песочнице домашняя папка — это контейнер расширения.
+    private static func key() -> SymmetricKey? {
+        let url = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/\(fileName)")
+        guard let data = try? Data(contentsOf: url), data.count == 32 else { return nil }
+        return SymmetricKey(data: data)
+    }
+
+    /// Ключа ещё нет (приложение не успело положить) — попросить и попробовать снова, до секунды.
+    static func send(_ payload: String, appID: String, attempt: Int = 0) {
+        let dnc = DistributedNotificationCenter.default()
+        guard let key = key() else {
+            if attempt == 0 {
+                dnc.postNotificationName(Notification.Name(appID + ".finderNeedKey"), object: nil, userInfo: nil, deliverImmediately: true)
+            }
+            if attempt < 5 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { send(payload, appID: appID, attempt: attempt + 1) }
+            } else {
+                log.error("нет ключа подписи — команда не отправлена")
+            }
+            return
+        }
+        let time = String(Int64(Date().timeIntervalSince1970 * 1000))
+        let nonce = UUID().uuidString
+        let mac = HMAC<SHA256>.authenticationCode(for: Data("\(payload)\n\(time)\n\(nonce)".utf8), using: key)
+        let envelope: [String: String] = ["p": payload, "t": time, "n": nonce, "m": Data(mac).base64EncodedString()]
+        guard let data = try? JSONSerialization.data(withJSONObject: envelope), let s = String(data: data, encoding: .utf8) else { return }
+        dnc.postNotificationName(Notification.Name(appID + ".finderAction"), object: s, userInfo: nil, deliverImmediately: true)
     }
 }
 

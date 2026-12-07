@@ -134,7 +134,11 @@ public final class MacFixesModule: Module {
         if emoji.isEnabled, emoji.handle(type, event) == .swallow { return .swallow }
         if layoutFix.isEnabled, layoutFix.handle(type, event) == .swallow { return .swallow }
         if quitGuard.isEnabled, quitGuard.handle(type, event) == .swallow { return .swallow }
-        if finder.isEnabled {
+        // Свои нажатия (стирание и печать раскладки, эмодзи, смены языка) фиксы Finder не трогают:
+        // иначе стирающий ⌫ станет ⌘⌫ и унесёт выделенный файл в Корзину.
+        let mark = event.getIntegerValueField(.eventSourceUserData)
+        let ours = mark == LayoutFix.tag || mark == EmojiPicker.tag || mark == InstantSwitch.tag
+        if finder.isEnabled, !ours {
             // Новый файл, «открыть здесь», Delete — только когда впереди Finder.
             let front = NSWorkspace.shared.frontmostApplication
             let pid = front?.bundleIdentifier == "com.apple.finder" ? front?.processIdentifier : nil

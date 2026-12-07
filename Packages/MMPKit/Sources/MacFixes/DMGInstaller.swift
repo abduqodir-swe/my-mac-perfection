@@ -133,6 +133,12 @@ public final class DMGInstaller {
         existingVersion = existing.flatMap { Bundle(url: $0)?.infoDictionary?["CFBundleShortVersionString"] as? String }
     }
 
+    /// В образе версия старее установленной: это не обновление, а откат.
+    var isOlder: Bool {
+        guard existing != nil, let old = existingVersion, !version.isEmpty else { return false }
+        return version.compare(old, options: .numeric) == .orderedAscending
+    }
+
     /// Копия приложения на SSD (папка рядом с «Программами»): проверяется и переносится отсюда.
     /// Образ читается один раз — проверка подписи прямо из сжатого образа втрое дольше.
     @ObservationIgnored private var staged: URL?
@@ -198,13 +204,33 @@ public final class DMGInstaller {
     }
 
     /// Перенос проверенной копии в «Программы» — переименование на том же диске, мгновенно.
+    /// Открытое приложение сначала закрывается, и перенос ждёт, пока оно действительно завершится.
+    /// В образе мы сами — себя не закрываем: переносим, запускаем новую копию и выходим.
     private func commit() {
         guard let staged else { return }
         phase = .working(String(localized: "Переношу в «Программы»"))
-        let existing = self.existing
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: staged)?.bundleIdentifier ?? "-").first {
-            running.terminate()
+        let id = Bundle(url: staged)?.bundleIdentifier
+        let isSelf = id != nil && id == Bundle.main.bundleIdentifier
+        let running = isSelf ? [] : NSRunningApplication.runningApplications(withBundleIdentifier: id ?? "-")
+        running.forEach { $0.terminate() }
+        // Ждём, пока все копии действительно завершатся (не дольше 10 с), — иначе бандл меняется под живым процессом.
+        Task {
+            let deadline = Date().addingTimeInterval(10)
+            while !running.allSatisfy(\.isTerminated), Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            guard running.allSatisfy(\.isTerminated) else {
+                log.error("Установка: «\(self.name, privacy: .public)» не закрылось за 10 с")
+                discard()
+                phase = .failed(String(localized: "«\(name)» сейчас открыто и не закрылось. Закрой его и попробуй ещё раз."))
+                return
+            }
+            transfer(staged, isSelf: isSelf)
         }
+    }
+
+    private func transfer(_ staged: URL, isSelf: Bool) {
+        let existing = self.existing
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result { try Self.move(staged, replacing: existing) }
             DispatchQueue.main.async {
@@ -213,7 +239,7 @@ public final class DMGInstaller {
                 case .success(let url):
                     self.installed = url
                     self.log.info("Установлено: \(url.path, privacy: .public)")
-                    self.finish()
+                    if isSelf { self.finishAndRelaunch(url) } else { self.finish() }
                 case .failure(let error):
                     self.log.error("Установка не удалась: \(error.localizedDescription, privacy: .public)")
                     self.phase = .failed(self.explain(error))
@@ -235,7 +261,9 @@ public final class DMGInstaller {
         if ns.code == NSFileWriteNoPermissionError || text.contains("permission denied") || text.contains("not permitted") {
             return String(localized: "Нет прав на запись в «Программы».")
         }
-        if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: app)?.bundleIdentifier ?? "-").first != nil {
+        let id = Bundle(url: app)?.bundleIdentifier ?? "-"
+        // Себя мы не закрываем — то, что мы запущены, не причина.
+        if id != Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).first != nil {
             return String(localized: "«\(name)» сейчас открыто и не закрылось. Закрой его и попробуй ещё раз.")
         }
         return String(localized: "Не получилось установить «\(name)». Открой образ ещё раз и повтори.")
@@ -264,13 +292,20 @@ public final class DMGInstaller {
         return (dir, copy)
     }
 
+    /// Старая версия — в Корзину (её можно вернуть), новая — на её место.
     nonisolated private static func move(_ staged: URL, replacing existing: URL?) throws -> URL {
         let fm = FileManager.default
         let target = destination.appendingPathComponent(staged.lastPathComponent)
-        if let existing {
-            _ = try fm.replaceItemAt(existing, withItemAt: staged)
-        } else {
+        var trashed: NSURL?
+        if let existing, fm.fileExists(atPath: existing.path) {
+            try fm.trashItem(at: existing, resultingItemURL: &trashed)
+        }
+        do {
             try fm.moveItem(at: staged, to: target)
+        } catch {
+            // Новая не встала — вернуть старую из Корзины на место.
+            if let existing, let back = trashed as URL? { try? fm.moveItem(at: back, to: existing) }
+            throw error
         }
         return target
     }
@@ -284,6 +319,27 @@ public final class DMGInstaller {
         }
         Haptics.tap()
         phase = .done
+    }
+
+    /// Обновили самих себя: отмонтировать образ, дождаться выхода этого процесса и открыть новую копию.
+    private func finishAndRelaunch(_ app: URL) {
+        let volume = self.volume, image = self.image, trash = self.trashImage
+        Haptics.tap()
+        phase = .done
+        log.info("Обновлено само приложение — перезапуск")
+        DispatchQueue.global(qos: .userInitiated).async {
+            try? NSWorkspace.shared.unmountAndEjectDevice(at: volume)
+            if trash { try? FileManager.default.trashItem(at: image, resultingItemURL: nil) }
+            DispatchQueue.main.async {
+                // Новая копия стартует, когда этот процесс завершится (не дольше 30 с ожидания).
+                let task = Process()
+                task.executableURL = URL(fileURLWithPath: "/bin/sh")
+                task.arguments = ["-c", "i=0; while /bin/kill -0 \"$1\" 2>/dev/null && [ $i -lt 150 ]; do /bin/sleep 0.2; i=$((i+1)); done; /usr/bin/open \"$2\"",
+                                  "sh", String(ProcessInfo.processInfo.processIdentifier), app.path]
+                try? task.run()
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     func open() {
@@ -470,7 +526,10 @@ struct DMGCardView: View {
 
     private var title: String {
         switch job.phase {
-        case .offer: job.existing == nil ? String(localized: "Установить «\(job.name)»?") : String(localized: "Обновить «\(job.name)»?")
+        case .offer:
+            job.existing == nil ? String(localized: "Установить «\(job.name)»?")
+                : job.isOlder ? String(localized: "Заменить «\(job.name)» более старой версией?")
+                : String(localized: "Обновить «\(job.name)»?")
         case .working(let step): step
         case .warning: String(localized: "Проверка подписи не прошла")
         case .done: String(localized: "«\(job.name)» в «Программах»")
@@ -506,7 +565,8 @@ struct DMGCardView: View {
         HStack(spacing: Spacing.s) {
             switch job.phase {
             case .offer:
-                Button(job.existing == nil ? String(localized: "Установить в «Программы»") : String(localized: "Обновить")) { job.install() }
+                Button(job.existing == nil ? String(localized: "Установить в «Программы»")
+                       : job.isOlder ? String(localized: "Заменить на более старую") : String(localized: "Обновить")) { job.install() }
                     .buttonStyle(.primary).keyboardShortcut(.defaultAction)
                 Button("Не сейчас", action: close).buttonStyle(.secondary)
             case .working:

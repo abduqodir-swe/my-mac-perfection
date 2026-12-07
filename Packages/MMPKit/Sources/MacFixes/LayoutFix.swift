@@ -156,10 +156,15 @@ final class LayoutFix {
             }
             return .swallow
         }
-        if flags.contains(.maskCommand) || flags.contains(.maskControl) { typed = []; return .pass }
+        // ⌥ стирает слово (⌥⌫) или печатает особый символ: сколько знаков изменилось, не знаем — начинаем заново.
+        if flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate) { typed = []; return .pass }
+        let repeatKey = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         switch code {
         case Key.delete:
             if !typed.isEmpty { typed.removeLast() }
+        case _ where repeatKey && Self.printable(event):
+            // Удержание буквы: то ли повтор, то ли меню акцентов — сколько попало в текст, неизвестно.
+            typed = []
         case Key.ret, Key.enter, Key.tab, Key.esc, Key.fwdDelete:
             typed = []
         case _ where Key.arrows.contains(code):

@@ -35,7 +35,7 @@ enum ClipPrefs {
                                       "Pasteboard generator type", "net.antelle.keeweb"]
 }
 
-/// Следит за буфером: опрос `changeCount` раз в 0,5 с (проверка 2 фазы 0: без предупреждений на 27.3).
+/// Следит за буфером: опрос `changeCount` раз в 0,15 с (проверка 2 фазы 0: без предупреждений на 27.3).
 final class ClipboardMonitor {
     private let store: ClipboardStore
     private var task: Task<Void, Never>?
@@ -43,21 +43,51 @@ final class ClipboardMonitor {
     private var ownChange: Int?           // свою запись в буфер не записываем в историю
     private var ignoreNext = false
     private let log = Log.logger("clipboard")
+    /// Смена активного приложения: копия могла быть сделана в прежнем, пока опрос ещё не дошёл.
+    private var activation: NSObjectProtocol?
+    private var frontmost: String?
+    private var previous: (bundleID: String?, until: Date)?
 
     init(store: ClipboardStore) { self.store = store }
 
     func start() {
         guard task == nil else { return }
         lastChange = NSPasteboard.general.changeCount
+        frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        previous = nil
+        activation = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bid = app?.bundleIdentifier
+            MainActor.assumeIsolated { self?.activated(bid) }
+        }
         task = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
+                try? await Task.sleep(for: .milliseconds(150))
                 self?.poll()
             }
         }
     }
 
-    func stop() { task?.cancel(); task = nil }
+    func stop() {
+        task?.cancel(); task = nil
+        if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+        activation = nil
+    }
+
+    private func activated(_ bundleID: String?) {
+        guard bundleID != frontmost else { return }
+        // Прежнее приложение считается источником копии ещё секунду после переключения.
+        previous = (frontmost, Date().addingTimeInterval(1))
+        frontmost = bundleID
+    }
+
+    /// Приложение в исключениях (или не в списке, если записываем только из списка).
+    private static func excluded(_ app: String?) -> Bool {
+        guard let app else { return false }
+        let listed = ClipPrefs.ignoredApps.contains(app)
+        return ClipPrefs.onlyListedApps ? !listed : listed
+    }
 
     /// Пропустить следующую копию.
     func skipNext() { ignoreNext = true }
@@ -74,9 +104,11 @@ final class ClipboardMonitor {
         if ClipPrefs.paused { return }
 
         let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        if let app {
-            let listed = ClipPrefs.ignoredApps.contains(app)
-            if ClipPrefs.onlyListedApps ? !listed : listed { return }
+        if Self.excluded(app) { return }
+        // ⌘C в исключённом приложении и сразу ⌘Tab: опрос уже видит другое, но копия — оттуда.
+        if let previous, previous.until > Date(), Self.excluded(previous.bundleID) {
+            log.info("Копия пропущена: сделана в исключённом приложении перед переключением")
+            return
         }
         let types = Set((pb.types ?? []).map(\.rawValue))
         if !types.isDisjoint(with: ClipPrefs.alwaysIgnoredTypes) || !types.isDisjoint(with: ClipPrefs.ignoredTypes) {
@@ -135,7 +167,7 @@ final class ClipboardMonitor {
         if ClipPrefs.copyToast { toast(for: item, app: app) }
     }
 
-    static func kind(of text: String, rich: Bool) -> ClipItem.Kind {
+    nonisolated static func kind(of text: String, rich: Bool) -> ClipItem.Kind {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.range(of: #"^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"#, options: .regularExpression) != nil { return .color }
         if !t.contains(" "), let u = URL(string: t), let s = u.scheme, ["http", "https"].contains(s), u.host != nil { return .link }

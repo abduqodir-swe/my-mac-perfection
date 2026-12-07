@@ -6,7 +6,7 @@ import os
 
 /// Запись истории буфера. Содержимое (данные по типам) хранится отдельно и читается при вставке.
 struct ClipItem: Identifiable, Equatable {
-    enum Kind: String { case text, rich, link, color, image, file }
+    nonisolated enum Kind: String, Sendable { case text, rich, link, color, image, file }
 
     var id: Int64
     var firstCopiedAt: Date
@@ -20,7 +20,7 @@ struct ClipItem: Identifiable, Equatable {
     var imageSize: CGSize?    // для картинок — размер, для превью и подписи
 }
 
-struct ClipContent {
+nonisolated struct ClipContent: Sendable {
     let type: String
     let data: Data
 }
@@ -88,7 +88,7 @@ struct ClipContent {
                         imageSize: w.flatMap { w in h.map { CGSize(width: w, height: $0) } })
     }
 
-    static func hash(_ contents: [ClipContent]) -> String {
+    nonisolated static func hash(_ contents: [ClipContent]) -> String {
         var h = SHA256()
         for c in contents where c.type != NSPasteboard.PasteboardType.rtf.rawValue && c.type != NSPasteboard.PasteboardType.html.rawValue {
             h.update(data: Data(c.type.utf8)); h.update(data: c.data)
@@ -128,32 +128,38 @@ struct ClipContent {
         }
     }
 
-    /// Перенесённая запись: свои даты, счётчик и буква закрепления. Повтор склеивается. true — запись новая.
-    func insertImported(title: String, kind: ClipItem.Kind, app: String?, contents: [ClipContent],
-                        first: Date, last: Date, copies: Int, pin: String?, imageSize: CGSize?) -> Bool {
-        guard let db else { return false }
+    /// Тяжёлая запись (перенос истории) — одной транзакцией не на главном потоке, затем перечитать список.
+    func writeInBackground<T: Sendable>(_ updates: @escaping @Sendable (Database) throws -> T) async throws -> T? {
+        guard let db else { return nil }
+        let result = try await db.write(updates)
+        try reload()
+        return result
+    }
+
+    /// Перенесённая запись: свои даты, счётчик и буква закрепления. Повтор склеивается.
+    /// Вызывать внутри транзакции. Возвращает id записи.
+    nonisolated static func insertImported(_ db: Database, title: String, kind: ClipItem.Kind, app: String?, contents: [ClipContent],
+                                           first: Date, last: Date, copies: Int, pin: String?, imageSize: CGSize?) throws -> Int64 {
         let hash = Self.hash(contents)
-        return (try? db.write { db -> Bool in
-            let used = Set(try String.fetchAll(db, sql: "SELECT pin FROM item WHERE pin IS NOT NULL"))
-            let freePin = pin.flatMap { used.contains($0) ? nil : $0 }
-            if let id = try Int64.fetchOne(db, sql: "SELECT id FROM item WHERE hash = ?", arguments: [hash]) {
-                try db.execute(sql: """
-                    UPDATE item SET firstCopiedAt = MIN(firstCopiedAt, ?), lastCopiedAt = MAX(lastCopiedAt, ?),
-                    copies = copies + ?, pin = COALESCE(pin, ?) WHERE id = ?
-                    """, arguments: [first, last, copies, freePin, id])
-                return false
-            }
+        let used = Set(try String.fetchAll(db, sql: "SELECT pin FROM item WHERE pin IS NOT NULL"))
+        let freePin = pin.flatMap { used.contains($0) ? nil : $0 }
+        if let id = try Int64.fetchOne(db, sql: "SELECT id FROM item WHERE hash = ?", arguments: [hash]) {
             try db.execute(sql: """
-                INSERT INTO item (firstCopiedAt, lastCopiedAt, copies, pin, app, title, kind, hash, imageWidth, imageHeight)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, arguments: [first, last, copies, freePin, app, title, kind.rawValue, hash,
-                                 imageSize.map { Double($0.width) }, imageSize.map { Double($0.height) }])
-            let id = db.lastInsertedRowID
-            for (i, c) in contents.enumerated() {
-                try db.execute(sql: "INSERT INTO content (itemId, position, type, value) VALUES (?, ?, ?, ?)", arguments: [id, i, c.type, c.data])
-            }
-            return true
-        }) ?? false
+                UPDATE item SET firstCopiedAt = MIN(firstCopiedAt, ?), lastCopiedAt = MAX(lastCopiedAt, ?),
+                copies = copies + ?, pin = COALESCE(pin, ?) WHERE id = ?
+                """, arguments: [first, last, copies, freePin, id])
+            return id
+        }
+        try db.execute(sql: """
+            INSERT INTO item (firstCopiedAt, lastCopiedAt, copies, pin, app, title, kind, hash, imageWidth, imageHeight)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, arguments: [first, last, copies, freePin, app, title, kind.rawValue, hash,
+                             imageSize.map { Double($0.width) }, imageSize.map { Double($0.height) }])
+        let id = db.lastInsertedRowID
+        for (i, c) in contents.enumerated() {
+            try db.execute(sql: "INSERT INTO content (itemId, position, type, value) VALUES (?, ?, ?, ?)", arguments: [id, i, c.type, c.data])
+        }
+        return id
     }
 
     func contents(of item: ClipItem) -> [ClipContent] {
@@ -195,12 +201,15 @@ struct ClipContent {
     /// Оставить не больше `limit` незакреплённых записей — самые старые уходят.
     func trim(to limit: Int) {
         guard limit > 0 else { return }
-        try? db?.write { db in
-            try db.execute(sql: """
-                DELETE FROM item WHERE pin IS NULL AND id NOT IN
-                (SELECT id FROM item WHERE pin IS NULL ORDER BY lastCopiedAt DESC LIMIT ?)
-                """, arguments: [limit])
-        }
+        try? db?.write { try Self.trim($0, to: limit) }
         try? reload()
+    }
+
+    nonisolated static func trim(_ db: Database, to limit: Int) throws {
+        guard limit > 0 else { return }
+        try db.execute(sql: """
+            DELETE FROM item WHERE pin IS NULL AND id NOT IN
+            (SELECT id FROM item WHERE pin IS NULL ORDER BY lastCopiedAt DESC LIMIT ?)
+            """, arguments: [limit])
     }
 }

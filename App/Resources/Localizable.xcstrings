@@ -3200,6 +3200,16 @@
         }
       }
     },
+    "В файле %@ раздел hooks неожиданного вида. Ничего не изменено.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The hooks section in %@ has an unexpected format. Nothing was changed."
+          }
+        }
+      }
+    },
     "ВРЕМЯ ВЫШЛО": {
       "localizations": {
         "en": {
@@ -3679,6 +3689,7 @@
       }
     },
     "Возвращено %lld из %lld, остального нет в Корзине": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3690,6 +3701,22 @@
           "stringUnit": {
             "state": "new",
             "value": "Возвращено %1$lld из %2$lld, остального нет в Корзине"
+          }
+        }
+      }
+    },
+    "Возвращено %lld из %lld: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored %lld of %lld: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Возвращено %1$lld из %2$lld: %3$@"
           }
         }
       }
@@ -5687,6 +5714,26 @@
         }
       }
     },
+    "Есть ещё одна копия %@: хвосты не отмечены": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another copy of %@ is installed: leftovers aren’t selected"
+          }
+        }
+      }
+    },
+    "Есть ещё одна копия: %@. Хвосты общие с ней — не отмечены": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another copy is installed: %@. Leftovers are shared with it, so they aren’t selected"
+          }
+        }
+      }
+    },
     "Есть новая версия заставки": {
       "localizations": {
         "en": {
@@ -6260,6 +6307,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Replace"
+          }
+        }
+      }
+    },
+    "Заменить «%@» более старой версией?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace “%@” with an older version?"
+          }
+        }
+      }
+    },
+    "Заменить на более старую": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace with Older Version"
           }
         }
       }
@@ -7966,6 +8033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Privacy"
+          }
+        }
+      }
+    },
+    "Копии изменились после поиска — группа пропущена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies changed since the scan — group skipped"
           }
         }
       }
@@ -9706,6 +9783,16 @@
         }
       }
     },
+    "Не удалось заглушить: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t silence: %@"
+          }
+        }
+      }
+    },
     "Не удалось заменить: %@": {
       "localizations": {
         "en": {
@@ -10636,6 +10723,16 @@
         }
       }
     },
+    "Общая": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared"
+          }
+        }
+      }
+    },
     "Общение": {
       "localizations": {
         "en": {
@@ -10899,6 +10996,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep"
+          }
+        }
+      }
+    },
+    "Оставляемая копия тоже выбрана к удалению — группа пропущена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy to keep is selected for removal too — group skipped"
+          }
+        }
+      }
+    },
+    "Оставляемой копии нет на месте — группа пропущена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy to keep is missing — group skipped"
           }
         }
       }
@@ -12203,6 +12320,22 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Перенесено %lld из %lld: лимит истории %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %lld of %lld: history limit is %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Перенесено %1$lld из %2$lld: лимит истории %3$lld"
           }
         }
       }
@@ -14709,12 +14842,32 @@
         }
       }
     },
+    "Режим чистки не включился: приложение держит защищённый ввод": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning Mode didn’t start: an app is holding secure input"
+          }
+        }
+      }
+    },
     "Режим чистки снят: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Cleaning Mode ended: %@"
+          }
+        }
+      }
+    },
+    "Режим чистки снят: включился защищённый ввод": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning Mode ended: secure input turned on"
           }
         }
       }
@@ -18087,6 +18240,26 @@
         }
       }
     },
+    "Файл %@ не разобран как JSON. Ничего не изменено.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not valid JSON. Nothing was changed."
+          }
+        }
+      }
+    },
+    "Файл %@ не читается. Ничего не изменено.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot read %@. Nothing was changed."
+          }
+        }
+      }
+    },
     "Файл из более новой версии приложения (формат %lld). Обнови приложение.": {
       "localizations": {
         "en": {
@@ -19158,6 +19331,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This is an allowed folder itself: %@"
+          }
+        }
+      }
+    },
+    "Эту группу использует и другое приложение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another app uses this group too"
           }
         }
       }

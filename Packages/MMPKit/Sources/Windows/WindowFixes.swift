@@ -238,6 +238,11 @@ final class QuitOnLastWindow {
             // Перепроверка: часть приложений закрывает окно и тут же открывает новое.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 guard AX.windows(of: pid).isEmpty, !app.isTerminated else { return }
+                // AX видит только текущий стол: окна на других столах берём из WindowServer.
+                guard WindowCatalog.list(only: pid).isEmpty else {
+                    self.log.debug("Окна: у \(bid, privacy: .public) есть окна на других столах — не выхожу")
+                    return
+                }
                 self.log.info("Окна: последнее окно закрыто — выхожу из \(bid, privacy: .public)")
                 app.terminate()
             }

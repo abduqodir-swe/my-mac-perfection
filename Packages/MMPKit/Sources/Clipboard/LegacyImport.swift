@@ -99,23 +99,31 @@ nonisolated enum LegacyImport {
 }
 
 extension ClipboardStore {
-    /// Записать перенесённое. Повторы склеиваются с существующими записями. Возвращает число новых записей.
-    func importRecords(_ records: [LegacyImport.Record]) -> Int {
-        var added = 0
-        for r in records {
-            let mapped = Self.normalize(r)
-            guard !mapped.contents.isEmpty else { continue }
-            if insertImported(title: mapped.title, kind: mapped.kind, app: r.app, contents: mapped.contents,
-                              first: r.firstCopied, last: r.lastCopied, copies: r.copies, pin: r.pin, imageSize: mapped.imageSize) {
-                added += 1
+    /// Записать перенесённое: все закреплённые и последние `limit` записей — остальные первая же копия
+    /// всё равно вытеснила бы по лимиту истории. Одна транзакция в фоне, повторы склеиваются,
+    /// после записи история обрезается до лимита. Возвращает, сколько перенесённых записей осталось в истории.
+    func importRecords(_ records: [LegacyImport.Record], limit: Int) async throws -> Int {
+        let pinned = records.filter { $0.pin != nil }
+        let recent = records.filter { $0.pin == nil }.sorted { $0.lastCopied > $1.lastCopied }.prefix(max(limit, 0))
+        let chosen = pinned + recent
+        let kept = try await writeInBackground { db -> Int in
+            var ids = Set<Int64>()
+            for r in chosen {
+                let mapped = Self.normalize(r)
+                guard !mapped.contents.isEmpty else { continue }
+                ids.insert(try Self.insertImported(db, title: mapped.title, kind: mapped.kind, app: r.app, contents: mapped.contents,
+                                                   first: r.firstCopied, last: r.lastCopied, copies: r.copies, pin: r.pin,
+                                                   imageSize: mapped.imageSize))
             }
+            try Self.trim(db, to: limit)
+            let left = Set(try Int64.fetchAll(db, sql: "SELECT id FROM item"))
+            return ids.intersection(left).count
         }
-        try? reload()
-        return added
+        return kept ?? 0
     }
 
     /// Оставляем типы, которые понимает наша история: текст, RTF, HTML, картинки, файлы.
-    private static func normalize(_ r: LegacyImport.Record) -> (title: String, kind: ClipItem.Kind, contents: [ClipContent], imageSize: CGSize?) {
+    nonisolated private static func normalize(_ r: LegacyImport.Record) -> (title: String, kind: ClipItem.Kind, contents: [ClipContent], imageSize: CGSize?) {
         let pt = NSPasteboard.PasteboardType.self
         let keep: Set<String> = [pt.string.rawValue, pt.rtf.rawValue, pt.html.rawValue, pt.png.rawValue, pt.tiff.rawValue, pt.fileURL.rawValue]
         var contents = r.contents.filter { keep.contains($0.type) }.map { ClipContent(type: $0.type, data: $0.data) }

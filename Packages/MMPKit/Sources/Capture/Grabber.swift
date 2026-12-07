@@ -159,11 +159,34 @@ final class ShotCache {
     private let date: Date
     private var png: Task<Data?, Never>?
     private var file: Task<URL?, Never>?
+    /// Папка временного файла: удаляется, когда снимок больше никому не нужен.
+    private var dir: URL?
+
+    /// Общая папка временных файлов снимков в `$TMPDIR`.
+    nonisolated static var tempRoot: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("Снимки", isDirectory: true)
+    }
 
     init(image: CGImage, scale: CGFloat, date: Date) {
         self.image = UncheckedImage(image)
         self.scale = scale
         self.date = date
+    }
+
+    /// Снимок закрыт — временный PNG стираем, но не сразу: перетаскивание могло только начаться,
+    /// и принимающее приложение ещё копирует файл.
+    deinit {
+        guard let dir else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 60) {
+            try? FileManager.default.removeItem(at: dir)
+        }
+    }
+
+    /// Остатки прошлых запусков (несохранённые снимки могут быть с паролями) — стереть.
+    nonisolated static func clearTemp() {
+        DispatchQueue.global(qos: .utility).async {
+            try? FileManager.default.removeItem(at: tempRoot)
+        }
     }
 
     /// Кодирование PNG (первый вызов запускает его).
@@ -179,9 +202,8 @@ final class ShotCache {
     func fileTask() -> Task<URL?, Never> {
         if let file { return file }
         let data = pngTask()
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Снимки", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let dir = Self.tempRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        self.dir = dir
         let url = dir.appendingPathComponent(CaptureFiles.name(date))
         let t = Task.detached(priority: .userInitiated) { () -> URL? in
             guard let d = await data.value else { return nil }

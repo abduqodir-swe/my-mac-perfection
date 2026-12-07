@@ -36,6 +36,7 @@ public final class CaptureModule: Module {
     private let editor = EditorCenter()
     private var running = false
     private static var hotkeysRegistered = false
+    private static var tempCleared = false
     private var keyToken: InputHandlerToken?
     /// Клавиша сочетания, чьё отпускание тоже наше (нажатие забрал перехватчик).
     private var swallowUp: Int64?
@@ -61,6 +62,12 @@ public final class CaptureModule: Module {
         log = context.log
         hub = context.input
         running = true
+        // Один раз за запуск, пока ни одного снимка нет: при повторном включении модуля миниатюры
+        // ещё могут ссылаться на свои временные файлы.
+        if !Self.tempCleared {
+            Self.tempCleared = true
+            ShotCache.clearTemp()
+        }
         thumbs.actions = ShotActions(
             copy: { $0.copy() },
             save: { [weak self] shot in Task { await self?.save(shot) } },

@@ -1,6 +1,7 @@
 import CoreAudio
 import Core
 import Foundation
+import SwiftUI
 
 /// «Микрофон выключен» для всех приложений сразу.
 ///
@@ -22,16 +23,27 @@ final class MicGuard {
     private var active = false
     private var listening = false
     private var watched = Set<AudioDeviceID>()
+    /// Входы, которые заглушить не вышло (ни громкости, ни mute) — имена. Пока список не пуст,
+    /// «выключен» не публикуем: звук через такой вход идёт.
+    private var live: [String] = []
     var log: (String) -> Void = { _ in }
 
     /// Включить или выключить микрофон.
     @discardableResult
     func set(off: Bool) -> Bool {
         UserDefaults.standard.set(off, forKey: Self.offKey)
-        let ok = off ? silenceAll() : restoreAll()
+        let ok: Bool
+        if off {
+            live = silenceAll()
+            ok = live.isEmpty
+        } else {
+            live = []
+            ok = restoreAll()
+        }
         publish()
-        MicState.shared.changedAt = Date()
-        log("mic: \(off ? "выключен" : "включён") \(ok ? "ок" : "не все входы")")
+        // Не вышло заглушить — без подтверждения «выключен» в острове, вместо него предупреждение.
+        if off && !ok { warn(live) } else { MicState.shared.changedAt = Date() }
+        log("mic: \(off ? "выключен" : "включён") \(ok ? "ок" : "не все входы: \(live.joined(separator: ", "))")")
         return ok
     }
 
@@ -39,7 +51,10 @@ final class MicGuard {
     func start() {
         active = true
         listen()
-        if isOff { silenceAll() }
+        if isOff {
+            live = silenceAll()
+            if !live.isEmpty { warn(live) }
+        }
         publish()
     }
 
@@ -48,10 +63,16 @@ final class MicGuard {
     func stop() {
         active = false
         if isOff { restoreAll(keepSaved: true) }
+        live = []
         MicState.shared.muted = false
     }
 
-    private func publish() { MicState.shared.muted = active && isOff }
+    private func publish() { MicState.shared.muted = active && isOff && live.isEmpty }
+
+    private func warn(_ names: [String]) {
+        let list = names.joined(separator: ", ")
+        Toasts.shared.show(String(localized: "Не удалось заглушить: \(list)"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+    }
 
     // MARK: Входы
 
@@ -68,6 +89,16 @@ final class MicGuard {
             var n: UInt32 = 0
             return AudioObjectGetPropertyDataSize(id, &s, 0, nil, &n) == noErr && n > 0
         }
+    }
+
+    /// Имя входа для подсказки.
+    private static func name(_ id: AudioDeviceID) -> String {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr, let v = value else { return uid(id) }
+        return v.takeRetainedValue() as String
     }
 
     private static func uid(_ id: AudioDeviceID) -> String {
@@ -114,27 +145,53 @@ final class MicGuard {
         return AudioObjectSetPropertyData(id, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
     }
 
+    private static func isMuted(_ id: AudioDeviceID) -> Bool {
+        var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeInput,
+                                           mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectHasProperty(id, &a) else { return false }
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &value) == noErr && value != 0
+    }
+
+    private static func canSilence(_ id: AudioDeviceID) -> Bool {
+        if !volumeElements(id).isEmpty { return true }
+        var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeInput,
+                                           mElement: kAudioObjectPropertyElementMain)
+        var ok: DarwinBoolean = false
+        return AudioObjectHasProperty(id, &a) && AudioObjectIsPropertySettable(id, &a, &ok) == noErr && ok.boolValue
+    }
+
+    /// Вход действительно молчит: громкость на нуле, а если громкости нет — включён mute.
+    /// Встроенный микрофон mute не соблюдает, поэтому при наличии громкости смотрим только на неё.
+    private static func isSilent(_ id: AudioDeviceID) -> Bool {
+        let elements = volumeElements(id)
+        if !elements.isEmpty { return elements.allSatisfy { (volume(id, $0) ?? 1) <= 0.001 } }
+        return isMuted(id)
+    }
+
     private var saved: [String: Float32] {
         get { (UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: Double])?.mapValues { Float32($0) } ?? [:] }
         set { UserDefaults.standard.set(newValue.mapValues { Double($0) }, forKey: Self.savedKey) }
     }
 
     /// Тишина на всех входах. Громкость запоминается один раз — до первого глушения.
+    /// Возвращает имена входов, которые заглушить не вышло.
     @discardableResult
-    private func silenceAll() -> Bool {
+    private func silenceAll() -> [String] {
         var store = saved
-        var ok = true
+        var failed: [String] = []
         for id in Self.inputs {
             let key = Self.uid(id)
             let elements = Self.volumeElements(id)
             if store[key] == nil, let e = elements.first, let v = Self.volume(id, e), v > 0.001 { store[key] = v }
             var silenced = Self.setMute(id, true)
             for e in elements { silenced = Self.setVolume(id, e, 0) || silenced }
-            ok = ok && silenced
+            if !silenced && !Self.isSilent(id) { failed.append(Self.name(id)) }
             watch(id)
         }
         saved = store
-        return ok
+        return failed
     }
 
     /// Вернуть громкость (по умолчанию — и забыть сохранённое).
@@ -180,13 +237,23 @@ final class MicGuard {
         }
     }
 
+    /// Кто-то поднял громкость, подключили новый вход или пропал незаглушаемый — пересчитать,
+    /// что реально молчит. Новые незаглушаемые входы — предупреждение и снятие отметки «выключен».
     private func enforce() {
         guard active, isOff else { return }
-        for id in Self.inputs where Self.volumeElements(id).contains(where: { (Self.volume(id, $0) ?? 0) > 0.001 }) {
-            silenceAll()
+        let inputs = Self.inputs
+        // Глушим заново, только если есть чем: незаглушаемый вход иначе гонял бы глушение по кругу.
+        let failed: [String]
+        if inputs.contains(where: { !Self.isSilent($0) && Self.canSilence($0) }) {
+            failed = silenceAll()
             log("mic: вход снова заглушён")
-            return
+        } else {
+            for id in inputs { watch(id) }
+            failed = inputs.filter { !Self.isSilent($0) }.map(Self.name)
         }
-        for id in Self.inputs { watch(id) }
+        let fresh = failed.filter { !live.contains($0) }
+        live = failed
+        if !fresh.isEmpty { warn(fresh) }
+        publish()
     }
 }

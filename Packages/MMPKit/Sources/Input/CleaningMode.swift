@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Core
 import KeyboardShortcuts
 import SwiftUI
@@ -17,7 +18,7 @@ final class CleaningMode {
     private var endReason: EndReason?
     private var lastSoftRipple = Date.distantPast
 
-    enum EndReason { case unlocked, timeout, stopped }
+    enum EndReason { case unlocked, timeout, stopped, secureInput }
 
     static let holdSeconds: Double = 3
     static let timeoutKey = ModuleDefaults(moduleID: "input").key("cleaning.timeout")
@@ -58,6 +59,14 @@ final class CleaningMode {
 
     private func begin() {
         endReason = nil
+        // При защищённом вводе (поле пароля, терминал с защитой) клавиши перехватчику не приходят —
+        // экран обещал бы «клавиатура отключена», а нажатия уходили бы в приложение.
+        if IsSecureEventInputEnabled() {
+            log.notice("Режим чистки не включён: защищённый ввод")
+            Toasts.shared.show(String(localized: "Режим чистки не включился: приложение держит защищённый ввод"),
+                               symbol: "lock.fill", tint: Palette.warning)
+            return
+        }
         let ok = InputHub.shared.beginExclusive(owner: "input.cleaning", handler: { [unowned self] type, event in
             self.handle(type, event)
         }, onEnd: { [weak self] in
@@ -78,6 +87,7 @@ final class CleaningMode {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, self.model.active else { return }
+                if IsSecureEventInputEnabled() { self.end(.secureInput); return }
                 self.model.remaining -= 1
                 if self.model.remaining <= 0 { self.end(.timeout); return }
             }
@@ -100,6 +110,10 @@ final class CleaningMode {
             log.notice("Режим чистки: авторазблокировка")
             Toasts.shared.show(String(localized: "Режим чистки завершён по таймеру"), symbol: "timer", tint: ModuleColor.input.color)
         case .stopped: break
+        case .secureInput:
+            log.notice("Режим чистки снят: включился защищённый ввод")
+            Toasts.shared.show(String(localized: "Режим чистки снят: включился защищённый ввод"),
+                               symbol: "lock.fill", tint: Palette.warning)
         case nil:
             log.notice("Режим чистки снят аварийной комбинацией")
             Toasts.shared.show(String(localized: "Режим чистки снят: \(InputHub.panicTitle)"), symbol: "hand.raised.fill", tint: Palette.warning)

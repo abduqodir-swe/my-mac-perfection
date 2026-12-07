@@ -101,20 +101,20 @@ public final class ClipboardModule: Module {
     public func importLegacy() {
         let log = Log.logger("clipboard")
         Toasts.shared.show(String(localized: "Переношу историю…"), symbol: "arrow.down.doc", tint: ModuleColor.clipboard.color)
-        Task.detached {
-            let result = Result { try LegacyImport.read() }
-            await MainActor.run {
-                switch result {
-                case .success(let records):
-                    let added = self.store.importRecords(records)
-                    self.store.trim(to: max(ClipPrefs.historySize, self.store.items.count))
-                    log.notice("Перенесено записей: \(added) из \(records.count)")
-                    Toasts.shared.show(String(localized: "Перенесено: \(added) записей", comment: "plural"),
-                                       symbol: "checkmark.circle.fill", tint: Palette.success)
-                case .failure(let error):
-                    log.error("Перенос не удался: \(error.localizedDescription, privacy: .public)")
-                    Toasts.shared.show(error.localizedDescription, symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
-                }
+        Task {
+            do {
+                let records = try await Task.detached { try LegacyImport.read() }.value
+                let limit = ClipPrefs.historySize
+                let kept = try await self.store.importRecords(records, limit: limit)
+                log.notice("Перенесено записей: \(kept) из \(records.count), лимит \(limit)")
+                // Больше лимита история не держит: говорим честно, сколько осталось и почему не всё.
+                let text = records.count > kept && records.filter({ $0.pin == nil }).count > limit
+                    ? String(localized: "Перенесено \(kept) из \(records.count): лимит истории \(limit)")
+                    : String(localized: "Перенесено: \(kept) записей", comment: "plural")
+                Toasts.shared.show(text, symbol: "checkmark.circle.fill", tint: Palette.success)
+            } catch {
+                log.error("Перенос не удался: \(error.localizedDescription, privacy: .public)")
+                Toasts.shared.show(error.localizedDescription, symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
             }
         }
     }

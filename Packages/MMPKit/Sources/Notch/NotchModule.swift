@@ -98,7 +98,7 @@ public final class NotchModule: Module {
         // Время вышло — остров с челкой сам раскрывается на вкладке таймера.
         t.onFinish = { [weak c] in
             guard let w = c?.window() else { return }
-            w.open(.timer)
+            w.openHeld(.timer)
         }
         let wh = WidgetHub()
         c.hub = wh
@@ -176,7 +176,7 @@ public final class NotchModule: Module {
             tapStopWork?.cancel()
             tapStopWork = nil
             tap.start()
-        } else if tap.running, tapStopWork == nil {
+        } else if tap.runningOrStarting, tapStopWork == nil {
             let work = DispatchWorkItem { [weak self] in
                 self?.tapStopWork = nil
                 self?.audioTap?.stop()

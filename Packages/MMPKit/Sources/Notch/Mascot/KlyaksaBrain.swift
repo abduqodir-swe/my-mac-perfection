@@ -9,6 +9,8 @@ import SwiftUI
 /// Клякса «Кап» — стекает каплей по чернильной нити и висит под островом.
 @Observable final class KlyaksaBrain: MascotBrain {
     private(set) var interval: Double = 1.0 / 60
+    /// Спрятана и растворилась: холст пуст, кадры можно не считать.
+    private(set) var vanished = false
     /// Прячется за камерой: остров в покое почти облегает вырез.
     private(set) var peeking = true
     /// Остров должен перестроиться (ширина крыла поменялась).
@@ -168,6 +170,7 @@ import SwiftUI
     private func setPlace(_ p: BulkPlace) {
         let was = place
         place = p
+        if p != .hidden { vanished = false }
         guard was != p else { return }
         if was == .open { tour(nil) }
         switch (was, p) {
@@ -402,6 +405,8 @@ import SwiftUI
         let blinkSoon = blinks.contains { abs($0 - T) < 0.3 }
         let wantI = moving || blinkSoon ? 1.0 / 60 : loop ? 1.0 / 30 : 1.0 / 12
         if interval != wantI { DispatchQueue.main.async { [weak self] in if self?.interval != wantI { self?.interval = wantI } } }
+        let gone = place == .hidden && move == nil && alpha < 0.01
+        if vanished != gone { DispatchQueue.main.async { [weak self] in if self?.vanished != gone { self?.vanished = gone } } }
     }
 
     private func settledFlag(_ run: Run) -> Bool {

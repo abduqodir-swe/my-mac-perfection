@@ -3,8 +3,8 @@ import Core
 import EventKit
 import os
 
-/// Встреча для острова.
-struct IslandEvent: Identifiable, Equatable {
+/// Встреча для острова. Собирается вне главного потока (см. `IslandCalendar.fetch`).
+nonisolated struct IslandEvent: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
     let start: Date
@@ -256,6 +256,7 @@ enum DayItem: Identifiable, Equatable {
     }
 
     private func loadRange() {
+        fetchGen &+= 1
         guard access == .granted, let first = gridDays.first else {
             byDay = [:]
             remindersByDay = [:]
@@ -264,8 +265,23 @@ enum DayItem: Identifiable, Equatable {
         }
         let c = Self.calendar
         let end = c.date(byAdding: .day, value: gridDays.count, to: first) ?? first
+        let gen = fetchGen
+        // Выборка и разбор ссылок на звонок — на фоновой очереди; пока она идёт, на экране прежние данные.
+        let box = StoreBox(store)
+        Self.fetchQueue.async { [weak self] in
+            let list = Self.fetch(box.store, from: first, to: end)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.rangeArrived(list, from: first, to: end, gen: gen) }
+            }
+        }
+        loadReminders(from: first, to: end)
+    }
+
+    private func rangeArrived(_ list: [IslandEvent], from first: Date, to end: Date, gen: Int) {
+        guard gen == fetchGen else { return }
+        let c = Self.calendar
         var map: [Date: [IslandEvent]] = [:]
-        for e in fetch(from: first, to: end) {
+        for e in list {
             // Многодневные встречи — в каждый их день внутри периода.
             var day = c.startOfDay(for: max(e.start, first))
             while day < min(e.end, end) {
@@ -274,7 +290,6 @@ enum DayItem: Identifiable, Equatable {
             }
         }
         byDay = map
-        loadReminders(from: first, to: end)
         onChange?()
     }
 
@@ -288,6 +303,11 @@ enum DayItem: Identifiable, Equatable {
     @ObservationIgnored private var tick: Timer?
     @ObservationIgnored private var reminded: Set<String> = []
     @ObservationIgnored private var snoozes: [DispatchWorkItem] = []
+    /// Номера последних запросов: устаревший ответ фоновой выборки отбрасываем.
+    @ObservationIgnored private var fetchGen = 0
+    @ObservationIgnored private var reloadGen = 0
+    /// Часовой пояс, в котором посчитаны `today`, `anchor` и `selectedDay`.
+    @ObservationIgnored private var zone = TimeZone.current
 
     static let reminderKey = "module.notch.calendar.reminder"
     static let leadKey = "module.notch.calendar.lead"
@@ -365,8 +385,15 @@ enum DayItem: Identifiable, Equatable {
     /// Сменился день: был выбран сегодняшний — переходим на новый сегодня, иначе выбор остаётся.
     private func rollover() {
         let t = Self.calendar.startOfDay(for: Date())
+        let zoneNow = TimeZone.current
         if t != today {
             let follow = selectedDay == today
+            // Сменился часовой пояс, а выбран не сегодняшний день: тот же день календаря, но в новом поясе,
+            // иначе сетка и ключи встреч расходятся и список пуст до «Сегодня».
+            if !follow, zoneNow != zone {
+                selectedDay = Self.rebase(selectedDay, from: zone)
+                anchor = Self.rebase(anchor, from: zone)
+            }
             today = t
             if follow {
                 selectedDay = t
@@ -375,7 +402,16 @@ enum DayItem: Identifiable, Equatable {
             }
             log.info("Календарь: новый день")
         }
+        zone = zoneNow
         reload()
+    }
+
+    /// Начало того же дня календаря в текущем поясе: `d` — начало дня в поясе `old`.
+    private static func rebase(_ d: Date, from old: TimeZone) -> Date {
+        var o = calendar
+        o.timeZone = old
+        let comps = o.dateComponents([.year, .month, .day], from: d)
+        return calendar.date(from: comps) ?? calendar.startOfDay(for: d)
     }
 
     /// Спросить доступ (системное окно — один раз).
@@ -441,6 +477,8 @@ enum DayItem: Identifiable, Equatable {
     func reload() {
         access = Self.status(.event)
         remindersAccess = Self.status(.reminder)
+        reloadGen &+= 1
+        fetchGen &+= 1
         guard access == .granted else {
             events = []
             byDay = [:]
@@ -451,21 +489,43 @@ enum DayItem: Identifiable, Equatable {
         let cal = Calendar.current
         let now = Date()
         let endOfDay = cal.startOfDay(for: now).addingTimeInterval(86_400)
-        var list = fetch(from: now.addingTimeInterval(-3 * 3600), to: endOfDay).filter { $0.end > now }
-        showingTomorrow = false
-        if list.filter({ !$0.allDay }).isEmpty {
-            let tomorrow = fetch(from: endOfDay, to: endOfDay.addingTimeInterval(86_400)).filter { !$0.allDay }
-            if let first = tomorrow.first {
-                list = [first]
-                showingTomorrow = true
+        let gen = reloadGen
+        let box = StoreBox(store)
+        Self.fetchQueue.async { [weak self] in
+            var list = Self.fetch(box.store, from: now.addingTimeInterval(-3 * 3600), to: endOfDay).filter { $0.end > now }
+            var tomorrowShown = false
+            if list.filter({ !$0.allDay }).isEmpty {
+                let tomorrow = Self.fetch(box.store, from: endOfDay, to: endOfDay.addingTimeInterval(86_400)).filter { !$0.allDay }
+                if let first = tomorrow.first {
+                    list = [first]
+                    tomorrowShown = true
+                }
+            }
+            let result = (list, tomorrowShown)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.reloadArrived(result.0, tomorrow: result.1, gen: gen) }
             }
         }
+    }
+
+    private func reloadArrived(_ list: [IslandEvent], tomorrow: Bool, gen: Int) {
+        guard gen == reloadGen else { return }
+        showingTomorrow = tomorrow
         events = list
         checkReminders()
         loadRange()
     }
 
-    private func fetch(from: Date, to: Date) -> [IslandEvent] {
+    /// Хранилище EventKit для фоновой очереди: им пользуется только `fetchQueue`.
+    private nonisolated struct StoreBox: @unchecked Sendable {
+        let store: EKEventStore
+        init(_ s: EKEventStore) { store = s }
+    }
+
+    /// Выборка EventKit и поиск ссылки на звонок (`NSDataDetector`) — вне главного потока, на одной очереди.
+    nonisolated private static let fetchQueue = DispatchQueue(label: "mmp.island.calendar.fetch", qos: .userInitiated)
+
+    nonisolated private static func fetch(_ store: EKEventStore, from: Date, to: Date) -> [IslandEvent] {
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
         return store.events(matching: predicate)
             .filter { $0.status != .canceled }

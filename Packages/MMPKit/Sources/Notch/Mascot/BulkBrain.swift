@@ -193,8 +193,11 @@ protocol MascotBrain: AnyObject {
 /// Мозг Булька: одна пружина на канал, сценарные «удары» в очереди по тем же часам, что двигают пружины.
 /// Шагается из `TimelineView` вида; неявных анимаций SwiftUI на персонаже нет.
 @Observable final class BulkBrain: MascotBrain {
-    /// Нужны ли частые кадры (идёт реакция или пружины ещё не успокоились). Вид меняет частоту по нему.
-    private(set) var active = true
+    /// Интервал кадров: 1/60 — реакция и настоящее движение, 1/30 — ровные петли (музыка, раздумье, сон),
+    /// 0,25 — покой. Вид меняет частоту по нему.
+    private(set) var interval: Double = 1.0 / 60
+    /// Спрятан и прозрачность дошла до нуля: холст пуст, кадры можно не считать.
+    private(set) var vanished = false
 
     // MARK: Пружины
 
@@ -334,7 +337,7 @@ protocol MascotBrain: AnyObject {
         if zip.follow(snap, at: T, calm: calm) { zipNod() }
         if let e = BulkSnapshot.event(from: old, to: snap, idle: mood == .idle || mood == .micOff) { react(e) }
         if reactionEnd == nil, mood != base { enter(base) }
-        active = true
+        interval = 1.0 / 60
     }
 
     /// Застегнул рот — довольный кивок (бегунок доехал).
@@ -349,7 +352,7 @@ protocol MascotBrain: AnyObject {
         // Срочное «агент ждёт» не перебивается мелочами.
         if mood == .wait, m.duration != nil, m != .agentDone { return }
         enter(m)
-        active = true
+        interval = 1.0 / 60
     }
 
     /// Превью: показать состояние вручную (и держать фоновое).
@@ -358,12 +361,13 @@ protocol MascotBrain: AnyObject {
         setPlace(.wing)
         enter(m)
         if zip.preview(m, at: T, calm: calm) { zipNod() }
-        active = true
+        interval = 1.0 / 60
     }
 
     private func setPlace(_ p: BulkPlace) {
         let was = place
         place = p
+        if p != .hidden { vanished = false }
         switch p {
         case .hidden, .open:
             S.op.t = 0
@@ -724,8 +728,14 @@ protocol MascotBrain: AnyObject {
         let springsSettled = Rig.all.allSatisfy { S[keyPath: $0].settled }
         let busy = reactionEnd != nil || !queue.isEmpty || !springsSettled || eq || orbit != nil || shake
             || fx.hasLoops || fx.hasShots || mood == .wait || mouse != nil || S.level.t > 0 || zip.moving
+        // Настоящее движение — 60 к/с; ровные петли (биты музыки, раздумье, ожидание, сон) глаз на 30 не отличит.
+        let lively60 = reactionEnd != nil || !queue.isEmpty || orbit != nil || shake || fx.hasShots || mouse != nil || zip.moving
+        let rhythmOnly = busy && !lively60 && (mood == .music || mood == .think || mood == .wait || mood == .night || (mood == .timer && eq))
+        let want = !busy ? 0.25 : rhythmOnly ? 1.0 / 30 : 1.0 / 60
         // Меняем частоту кадров не посреди отрисовки.
-        if active != busy { DispatchQueue.main.async { [weak self] in if self?.active != busy { self?.active = busy } } }
+        if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
+        let gone = place == .hidden && S.op.t < 0.01 && S.op.v < 0.01
+        if vanished != gone { DispatchQueue.main.async { [weak self] in if self?.vanished != gone { self?.vanished = gone } } }
     }
 
     /// Фон в покое: долго без дела — тает; поздно ночью — спит у края выреза.
@@ -884,7 +894,7 @@ protocol MascotBrain: AnyObject {
             for i in 0..<5 { at(0.3 + Double(i) * 0.35) { b in b.S.lx.t = i % 2 == 0 ? 0.85 : -0.85 } }
             at(2.2) { b in b.S.lx.t = 0; b.S.ly.t = 0; b.toBead() }
         }
-        active = true
+        interval = 1.0 / 60
     }
 
     // MARK: Поза

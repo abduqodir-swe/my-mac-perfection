@@ -9,6 +9,8 @@ import SwiftUI
 @Observable final class MigBrain: MascotBrain {
     /// Интервал кадров: 1/60 — движение, 1/30 — мягкие петли (агент думает), 0,25 — покой.
     private(set) var interval: Double = 1.0 / 60
+    /// Спрятан и прозрачность дошла до нуля: холст пуст, кадры можно не считать.
+    private(set) var vanished = false
 
     /// Пружина, у которой жёсткость можно менять на одну цель (медленное веко, быстрый нырок).
     struct Spring {
@@ -292,6 +294,7 @@ import SwiftUI
     private func setPlace(_ p: BulkPlace) {
         let was = place
         place = p
+        if p != .hidden { vanished = false }
         switch p {
         case .hidden, .open:
             S.face.to(0)
@@ -580,6 +583,8 @@ import SwiftUI
         let gentle = mood == .think && !calm
         let want = quick ? 1.0 / 60 : gentle ? 1.0 / 30 : 0.25
         if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
+        let gone = place == .hidden && S.face.t < 0.01 && S.face.v < 0.01
+        if vanished != gone { DispatchQueue.main.async { [weak self] in if self?.vanished != gone { self?.vanished = gone } } }
     }
 
     private func bump(_ x: Double, _ len: Double) -> CGFloat { x < 0 || x > len ? 0 : CGFloat(sin(.pi * x / len)) }
@@ -830,7 +835,7 @@ struct MigCanvas: View {
     var paused = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: brain.interval, paused: paused && brain.interval >= 0.25)) { tl in
+        TimelineView(.animation(minimumInterval: brain.interval, paused: paused && (brain.interval >= 0.25 || brain.vanished))) { tl in
             Canvas { ctx, _ in
                 brain.step(to: tl.date)
                 var c = ctx

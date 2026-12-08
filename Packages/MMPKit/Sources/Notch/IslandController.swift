@@ -185,8 +185,28 @@ final class IslandWindow {
 
     func openPlayer() { open(.player) }
 
+    /// Раскрыт сам (время таймера вышло), а не щелчком: движение мыши его не сворачивает,
+    /// пока курсор не побывал на острове; щелчок мимо закрывает как обычно.
+    private var heldOpen = false
+
+    /// Раскрыть вкладку без участия пользователя и держать, пока он не взаимодействует.
+    func openHeld(_ tab: IslandContent) {
+        open(tab)
+        // Курсор уже на острове — пользователь здесь, держать нечего.
+        heldOpen = model.content == tab && model.content.isExpanded && !model.hovering
+        // Человека нет рядом — через минуту отпускаем: обычное закрытие по уходу курсора снова работает.
+        if heldOpen {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+                guard let self, self.heldOpen, self.model.content == tab else { return }
+                self.heldOpen = false
+                if !self.model.hovering { self.closeExpanded() }
+            }
+        }
+    }
+
     func open(_ tab: IslandContent) {
         guard model.geometry.hasNotch else { return }
+        heldOpen = false
         hideWork?.cancel()
         returnToTab = nil
         if model.content != tab {
@@ -207,6 +227,7 @@ final class IslandWindow {
         closeWork?.cancel()
         closeWork = nil
         openedByDrag = false
+        heldOpen = false
         model.dropArmed = false
         model.homeEditing = false
         model.noteEditing = false
@@ -336,7 +357,12 @@ final class IslandWindow {
     }
 
     private func pullEnded(cancelled: Bool) {
-        guard model.content.isIdle else { return }
+        guard model.content.isIdle else {
+            // Во время свайпа пришёл тост или событие: растянутый остров возвращаем в покой.
+            crossed = false
+            if model.pull != 0 { withAnimation(Springs.gesture) { model.pull = 0 } }
+            return
+        }
         if crossed, !cancelled {
             model.pull = 0
             openExpanded()
@@ -436,6 +462,7 @@ final class IslandWindow {
         }
         if inside != model.hovering {
             model.hovering = inside
+            if inside { heldOpen = false }
             if inside, model.content.isIdle { Haptics.tap() }
             if inside, model.geometry.detached, model.visible { model.jelly &+= 1 }
             // Открытие наведением (если включено): курсор надо подержать на челке.
@@ -459,11 +486,11 @@ final class IslandWindow {
             if inside {
                 closeWork?.cancel()
                 closeWork = nil
-            } else if closeWork == nil {
+            } else if closeWork == nil, !heldOpen {
                 let work = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     self.closeWork = nil
-                    if !self.model.hovering, !self.model.dropArmed { self.closeExpanded() }
+                    if !self.model.hovering, !self.model.dropArmed, !self.heldOpen { self.closeExpanded() }
                 }
                 closeWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + IslandPrefs.closeDelay, execute: work)
@@ -496,6 +523,8 @@ final class IslandController: ToastPresenter, OfferPresenter {
     private var dragBase = NSPasteboard(name: .drag).changeCount
     private var dragging = false
     private var rotateTimer: Timer?
+    /// Поколение слежения за микрофоном: `stop()` и новый `start()` обрывают старую цепочку.
+    private var micGeneration = 0
     /// Последнее переключение микрофона, которое уже показали крыльями.
     private var micShownAt: Date?
 
@@ -523,7 +552,8 @@ final class IslandController: ToastPresenter, OfferPresenter {
         agents?.onChange = { [weak self] in self?.refresh() }
         // Микрофон: на запуске подтверждение не показываем, дальше — на каждое переключение.
         micShownAt = MicState.shared.changedAt
-        watchMic()
+        micGeneration &+= 1
+        watchMic(micGeneration)
         // «По очереди»: каждые 4 с — следующий процесс (только в покое и если их несколько).
         rotateTimer?.invalidate()
         let rt = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
@@ -595,15 +625,16 @@ final class IslandController: ToastPresenter, OfferPresenter {
     }
 
     /// Тумблер «Система → Микрофон»: значок в покое, маскот с молнией и крылья-подтверждение.
-    private func watchMic() {
+    private func watchMic(_ generation: Int) {
         withObservationTracking {
             _ = MicState.shared.muted
             _ = MicState.shared.changedAt
         } onChange: { [weak self] in
             Task { @MainActor in
-                guard let self else { return }
+                // Остров остановили (или перезапустили) — старая цепочка слежения кончается.
+                guard let self, self.micGeneration == generation else { return }
                 self.micChanged()
-                self.watchMic()
+                self.watchMic(generation)
             }
         }
     }
@@ -620,6 +651,9 @@ final class IslandController: ToastPresenter, OfferPresenter {
     }
 
     func stop() {
+        rotateTimer?.invalidate()
+        rotateTimer = nil
+        micGeneration &+= 1
         if Toasts.shared.presenter === self { Toasts.shared.presenter = nil }
         if Offers.shared.presenter === self { Offers.shared.presenter = nil }
         observers.forEach { NotificationCenter.default.removeObserver($0); NSWorkspace.shared.notificationCenter.removeObserver($0) }
@@ -674,12 +708,22 @@ final class IslandController: ToastPresenter, OfferPresenter {
     /// Тянут содержимое (буфер перетаскивания сменился после нажатия) — показать полку у верхнего края.
     private func dragMoved() {
         if !dragging {
-            guard NSPasteboard(name: .drag).changeCount != dragBase else { return }
+            guard NSPasteboard(name: .drag).changeCount != dragBase, Self.dragCarriesFiles() else { return }
             dragging = true
             ShelfDrop.log.info("Началось перетаскивание")
         }
         let p = NSEvent.mouseLocation
         windows.values.forEach { $0.dragMoved(p) }
+    }
+
+    /// Полка нужна для файлов, обещанных файлов, картинок и ссылок; чужой текст или разметка — не повод её раскрывать.
+    private static func dragCarriesFiles() -> Bool {
+        let types = NSPasteboard(name: .drag).types ?? []
+        let wanted: Set<NSPasteboard.PasteboardType> = Set(
+            [.fileURL, .URL, .png, .tiff, NSPasteboard.PasteboardType("NSFilenamesPboardType"),
+             NSPasteboard.PasteboardType("com.apple.pasteboard.promised-file-url")]
+            + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
+        return types.contains { wanted.contains($0) }
     }
 
     private func dragFinished() {

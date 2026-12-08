@@ -5,7 +5,7 @@ import os
 
 /// Ссылка на звонок: сервис по адресу, свой значок и открытие в приложении сервиса, если оно есть.
 struct MeetingLink {
-    enum Service: CaseIterable {
+    nonisolated enum Service: CaseIterable {
         case zoom, meet, teams, webex, facetime, telemost, whereby, jitsi, discord, goto
 
         /// Части адреса, по которым узнаём сервис.
@@ -43,16 +43,16 @@ struct MeetingLink {
         service = Self.service(url)
     }
 
-    static func service(_ u: URL) -> Service? {
+    nonisolated static func service(_ u: URL) -> Service? {
         let host = (u.host() ?? "").lowercased()
         let full = host + u.path().lowercased()
         return Service.allCases.first { s in s.hosts.contains { full.contains($0) } }
     }
 
-    static func isMeeting(_ u: URL) -> Bool { service(u) != nil }
+    nonisolated static func isMeeting(_ u: URL) -> Bool { service(u) != nil }
 
     /// Ссылка на звонок: из поля URL, места или заметок встречи.
-    static func find(in e: EKEvent) -> URL? {
+    nonisolated static func find(in e: EKEvent) -> URL? {
         if let u = e.url, isMeeting(u) { return u }
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
         for text in [e.location, e.notes].compactMap({ $0 }) {

@@ -292,7 +292,7 @@ struct KlyaksaLayer: View {
         let left = MascotPrefs.onLeft
         let _ = configure(brain, homeY: homeY, half: half, dx: dx, left: left)
         IsolatedLayer {
-            KlyaksaCanvas(brain: brain, size: Self.canvas, home: Self.home, paused: snap.place == .hidden && brain.interval > 0.05)
+            KlyaksaCanvas(brain: brain, size: Self.canvas, home: Self.home, paused: snap.place == .hidden && brain.vanished)
         }
             .frame(width: Self.canvas.width, height: Self.canvas.height)
             .offset(x: (left ? -dx : dx) - (Self.home.x - Self.canvas.width / 2), y: homeY - Self.home.y)
@@ -327,7 +327,7 @@ struct KlyaksaLayer: View {
     }
 }
 
-/// Холст с персонажем и эффектами. Частота кадров — по мозгу: реакция — 60 к/с, покой — 4 к/с.
+/// Холст с персонажем и эффектами. Частота кадров — по мозгу: реакция — 60 к/с, ровные петли — 30, покой — 4 к/с.
 struct BulkCanvas: View {
     let brain: BulkBrain
     let pixelScale: CGFloat
@@ -336,7 +336,7 @@ struct BulkCanvas: View {
     var paused = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: brain.active ? 1.0 / 60 : 0.25, paused: paused && !brain.active)) { tl in
+        TimelineView(.animation(minimumInterval: brain.interval, paused: paused && (brain.interval >= 0.25 || brain.vanished))) { tl in
             Canvas { ctx, _ in
                 brain.step(to: tl.date)
                 let f = brain.frame(pixelScale: pixelScale)

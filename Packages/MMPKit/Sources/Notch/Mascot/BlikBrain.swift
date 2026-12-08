@@ -7,6 +7,8 @@ import SwiftUI
 @Observable final class BlikBrain: MascotBrain {
     /// Интервал кадров: 1/60 — реакция, 1/30 — мягкие петли (сон, раздумье), 0,25 — покой.
     private(set) var interval: Double = 1.0 / 60
+    /// Спрятан и прозрачность дошла до нуля: холст пуст, кадры можно не считать.
+    private(set) var vanished = false
 
     /// Точек на единицу персонажа: в крыле тело 27 × 13,5 pt.
     static let unit: CGFloat = 0.9
@@ -219,6 +221,7 @@ import SwiftUI
     private func setPlace(_ p: BulkPlace) {
         let was = place
         place = p
+        if p != .hidden { vanished = false }
         switch p {
         case .hidden, .open:
             S.mo.t = 0
@@ -609,6 +612,8 @@ import SwiftUI
         let rhythmOnly = quick && !lively60 && (mood == .music || band >= 0 || pulse > 0.02 || mood == .think || mood == .wait)
         let want = quick && !rhythmOnly ? 1.0 / 60 : quick || gentle ? 1.0 / 30 : 0.25
         if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
+        let gone = place == .hidden && S.mo.t < 0.01 && S.mo.v < 0.01
+        if vanished != gone { DispatchQueue.main.async { [weak self] in if self?.vanished != gone { self?.vanished = gone } } }
     }
 
     /// Отладка: почему кадров много.
@@ -956,7 +961,7 @@ struct BlikCanvas: View {
     var paused = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: brain.interval, paused: paused && brain.interval >= 0.25)) { tl in
+        TimelineView(.animation(minimumInterval: brain.interval, paused: paused && (brain.interval >= 0.25 || brain.vanished))) { tl in
             Canvas { ctx, _ in
                 brain.step(to: tl.date)
                 BlikScene.draw(brain, home: home, zoom: 1, in: ctx)

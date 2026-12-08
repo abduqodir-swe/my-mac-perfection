@@ -48,6 +48,14 @@ enum AudioOutput {
         return m != 0
     }
 
+    /// Умеет ли устройство включать и выключать звук (есть настраиваемое свойство «Mute»).
+    static var canMute: Bool {
+        var addr = address(kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput)
+        guard AudioObjectHasProperty(device, &addr) else { return false }
+        var settable: DarwinBoolean = false
+        return AudioObjectIsPropertySettable(device, &addr, &settable) == noErr && settable.boolValue
+    }
+
     static func setMuted(_ on: Bool) {
         var m = UInt32(on ? 1 : 0)
         var addr = address(kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput)

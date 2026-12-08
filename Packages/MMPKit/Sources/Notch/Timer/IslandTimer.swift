@@ -115,6 +115,11 @@ import os
         let d = seconds ?? duration
         guard d > 0 else { return }
         if seconds != nil { duration = d }
+        begin(d)
+    }
+
+    /// Запуск отсчёта на `d` секунд, не трогая сохранённую длительность.
+    private func begin(_ d: TimeInterval) {
         total = d
         run(until: Date().addingTimeInterval(d))
         log.info("Таймер: старт на \(Int(d)) с")
@@ -194,8 +199,9 @@ import os
             state = .paused(remaining: r + seconds)
             save()
         case .finished, .idle:
-            start(seconds)
-            duration = max(duration, 60)
+            // Короткий отсчёт «+N мин» — разовый: выбранная длительность (25 мин) остаётся прежней.
+            guard seconds > 0 else { return }
+            begin(seconds)
         }
     }
 

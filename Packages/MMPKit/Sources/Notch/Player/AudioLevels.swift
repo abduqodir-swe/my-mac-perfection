@@ -40,13 +40,24 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
     private let queue = DispatchQueue(label: "mmp.audio-tap", qos: .userInteractive)
     private let log: Logger
     private let flag = Mutex(false)
+    /// Запуск заказан, но ещё не закончился (ждём ответа системного запроса): остановка нужна и в этот момент.
+    private let requestedFlag = Mutex(false)
 
     var running: Bool { flag.withLock { $0 } }
+    /// Перехват идёт или запускается.
+    var runningOrStarting: Bool { running || requestedFlag.withLock { $0 } }
 
     init(log: Logger) { self.log = log }
 
-    func start() { control.async { self.startNow() } }
-    func stop() { control.async { self.stopNow() } }
+    func start() {
+        requestedFlag.withLock { $0 = true }
+        control.async { self.startNow() }
+    }
+
+    func stop() {
+        requestedFlag.withLock { $0 = false }
+        control.async { self.stopNow() }
+    }
 
     private func startNow() {
         guard !running else { return }

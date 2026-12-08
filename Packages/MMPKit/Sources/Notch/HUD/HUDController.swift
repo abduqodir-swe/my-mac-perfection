@@ -64,10 +64,13 @@ final class HUDController {
         let key = (ns.data1 & 0xFFFF_0000) >> 16
         let down = ((ns.data1 & 0xFF00) >> 8) == 0xA
         if Self.volumeKeys.contains(key) {
-            // Устройство без регулировки громкости (HDMI) — пусть решает система.
+            // Устройство без регулировки громкости (HDMI) или громкость не читается — пусть решает система:
+            // проглоченная клавиша, которую мы не выполним, оставила бы пользователя ни с чем.
             guard AudioOutput.hasVolume else { return .pass }
+            if key == Self.mute { guard AudioOutput.canMute else { return .pass } }
+            else { guard AudioOutput.volume != nil else { return .pass } }
         } else if Self.brightnessKeys.contains(key) {
-            guard Brightness.builtinDisplay != nil else { return .pass }
+            guard Brightness.builtinDisplay != nil, Brightness.value != nil else { return .pass }
         } else {
             return .pass
         }

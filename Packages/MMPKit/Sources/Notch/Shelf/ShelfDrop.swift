@@ -25,10 +25,10 @@ enum ShelfDrop {
                 p.loadFileRepresentation(forTypeIdentifier: type) { tmp, _ in
                     guard let tmp else { return }
                     // Временный файл исчезнет после возврата — копируем здесь же, синхронно.
-                    let name = suggested.map { n in
+                    let name = safeName(suggested.map { n in
                         URL(fileURLWithPath: n).pathExtension.isEmpty && !tmp.pathExtension.isEmpty
                             ? n + "." + tmp.pathExtension : n
-                    } ?? tmp.lastPathComponent
+                    } ?? tmp.lastPathComponent, fallback: tmp.lastPathComponent)
                     let staged = FileManager.default.temporaryDirectory
                         .appendingPathComponent(UUID().uuidString + "-" + name)
                     guard (try? FileManager.default.copyItem(at: tmp, to: staged)) != nil else { return }
@@ -58,6 +58,13 @@ enum ShelfDrop {
             accepted = acceptFromDragPasteboard(into: store)
         }
         return accepted
+    }
+
+    /// Имя от отправителя бывает со «/» («Отчёт 1/2») — путь ломается и бросок теряется. Делаем безопасным.
+    nonisolated static func safeName(_ raw: String, fallback: String) -> String {
+        let clean = raw.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty || clean == "." || clean == ".." ? fallback : clean
     }
 
     /// Запасной путь: файлы прямо из буфера перетаскивания (бывает, что поставщики броска приходят без типов).

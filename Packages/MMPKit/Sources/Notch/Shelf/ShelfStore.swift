@@ -62,32 +62,72 @@ struct ShelfItem: Identifiable, Codable, Equatable {
         }
     }
 
+    /// Результат проверки одного файла полки.
+    private nonisolated struct Check: Sendable {
+        let id: UUID
+        var path: String
+        var bookmark: Data?
+        var changed = false
+        var gone = false
+    }
+
+    @ObservationIgnored private var refreshGen = 0
+
     /// Проверить оригиналы: переехавшие найти по закладке, пропавшие пометить.
+    /// Разбор закладок и обращения к диску — вне главного потока (сетевой или спящий том не вешает остров).
     func refresh() {
+        refreshGen &+= 1
+        let gen = refreshGen
+        let list = items.map { Check(id: $0.id, path: $0.path, bookmark: $0.bookmark) }
+        let log = log
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let checked = list.map { Self.check($0, log: log) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.applyRefresh(checked, gen: gen) }
+            }
+        }
+    }
+
+    nonisolated private static func check(_ c: Check, log: Logger) -> Check {
+        var item = c
+        if let bm = item.bookmark {
+            var stale = false
+            if let u = try? URL(resolvingBookmarkData: bm, options: [.withoutUI, .withoutMounting],
+                                relativeTo: nil, bookmarkDataIsStale: &stale),
+               FileManager.default.fileExists(atPath: u.path) {
+                if u.path != item.path {
+                    log.info("Полка: файл переехал в \(u.path, privacy: .private)")
+                    item.path = u.path
+                    item.changed = true
+                }
+                if stale, let fresh = try? u.bookmarkData() { item.bookmark = fresh; item.changed = true }
+            } else if !FileManager.default.fileExists(atPath: item.path) {
+                item.gone = true
+            }
+        } else if !FileManager.default.fileExists(atPath: item.path) {
+            item.gone = true
+        }
+        return item
+    }
+
+    private func applyRefresh(_ checked: [Check], gen: Int) {
+        // Пока шла проверка, пришёл более свежий запрос — этот ответ устарел.
+        guard gen == refreshGen else { return }
         var changed = false
         var gone: Set<UUID> = []
-        for i in items.indices {
-            var item = items[i]
-            if let bm = item.bookmark {
-                var stale = false
-                if let u = try? URL(resolvingBookmarkData: bm, options: [.withoutUI, .withoutMounting],
-                                    relativeTo: nil, bookmarkDataIsStale: &stale),
-                   FileManager.default.fileExists(atPath: u.path) {
-                    if u.path != item.path {
-                        log.info("Полка: файл переехал в \(u.path, privacy: .private)")
-                        item.path = u.path
-                        changed = true
-                    }
-                    if stale, let fresh = try? u.bookmarkData() { item.bookmark = fresh; changed = true }
-                } else if !FileManager.default.fileExists(atPath: item.path) {
-                    gone.insert(item.id)
-                }
-            } else if !FileManager.default.fileExists(atPath: item.path) {
-                gone.insert(item.id)
+        for c in checked {
+            // Файл могли снять с полки, пока шла проверка.
+            guard let i = items.firstIndex(where: { $0.id == c.id }) else { continue }
+            if c.gone { gone.insert(c.id) }
+            if c.changed, items[i].path != c.path || items[i].bookmark != c.bookmark {
+                var item = items[i]
+                item.path = c.path
+                item.bookmark = c.bookmark
+                items[i] = item
+                changed = true
             }
-            items[i] = item
         }
-        missing = gone
+        if missing != gone { missing = gone }
         if changed { save() }
         items.forEach(loadThumbnail)
     }

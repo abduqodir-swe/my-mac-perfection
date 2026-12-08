@@ -18,11 +18,14 @@ final class MenuWindow {
     private var scrollTurned = false
     private var lastWheel: CFTimeInterval = 0
     private var animation: Task<Void, Never>?
+    /// Пока меню открыто, следим за папками приложений.
+    private let folders = AppFolderWatcher()
     private(set) var visible = false
     var onVisibility: (Bool) -> Void = { _ in }
 
     init() {
         model.onClose = { [weak self] in self?.close() }
+        folders.onChange = { [weak self] in self?.model.refresh() }
     }
 
     // MARK: Показ
@@ -35,6 +38,7 @@ final class MenuWindow {
         p.setFrame(screen.frame, display: false)
         model.size = screen.frame.size
         if !visible {
+            // Список — из кеша сразу, свежий обход папок идёт в фоне.
             model.reload()
             model.query = ""
             model.openFolder = nil
@@ -44,6 +48,7 @@ final class MenuWindow {
             blur?.alphaValue = 0
         }
         visible = true
+        folders.start()
         onVisibility(true)
         p.orderFrontRegardless()
         p.makeKey()
@@ -65,6 +70,7 @@ final class MenuWindow {
     func close() {
         guard visible else { return }
         visible = false
+        folders.stop()
         onVisibility(false)
         removeMonitors()
         animate(to: 0, duration: 0.22) { [weak self] in

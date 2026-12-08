@@ -42,6 +42,8 @@ public final class LauncherModule: Module {
         log = context.log
         running = true
         window.model.log = { [log] in log.notice("\($0, privacy: .public)") }
+        // Список приложений готовим заранее: первое открытие меню не ждёт обхода папок.
+        window.model.refresh()
         window.onVisibility = { [weak self] open in self?.pinch.setMenuOpen(open) }
         pinch.onGesture = { [weak self] p, phase, v in self?.gesture(p, phase, v) }
         if !Self.hotkeyRegistered {

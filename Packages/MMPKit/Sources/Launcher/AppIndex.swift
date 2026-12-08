@@ -27,24 +27,37 @@ nonisolated enum AppIndex {
         let fm = FileManager.default
         var out: [MenuApp] = []
         var seen = Set<String>()
+        // Одно и то же приложение под разными путями (ссылка) — один раз; вторая настоящая копия — отдельным значком.
+        var seenPaths = Set<String>()
         func add(_ url: URL, utility: Bool) {
             guard url.pathExtension == "app" else { return }
             let b = Bundle(url: url)
             // Фоновые помощники без окна (LSUIElement/LSBackgroundOnly) в меню не нужны.
             if b?.object(forInfoDictionaryKey: "LSBackgroundOnly") as? Bool == true { return }
-            let id = b?.bundleIdentifier ?? url.path
-            guard seen.insert(id).inserted else { return }
+            let real = url.resolvingSymlinksInPath().path
+            guard seenPaths.insert(real).inserted else { return }
+            // Первая копия держит идентификатор (по нему хранится раскладка), следующая — свой путь.
+            var id = b?.bundleIdentifier ?? url.path
+            if !seen.insert(id).inserted {
+                id = url.path
+                guard seen.insert(id).inserted else { return }
+            }
             let name = fm.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
             let used = MDItemCreateWithURL(nil, url as CFURL).flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }
             out.append(MenuApp(id: id, name: name, url: url, utility: utility, lastUsed: used,
                                category: b?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String))
         }
+        func list(_ path: String) -> [URL] {
+            ((try? fm.contentsOfDirectory(at: URL(fileURLWithPath: path), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
+                .sorted { $0.path < $1.path }
+        }
         for (root, utility) in roots {
-            for url in (try? fm.contentsOfDirectory(at: URL(fileURLWithPath: root), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] {
+            // По имени: порядок обхода не должен менять, какая копия получит идентификатор.
+            for url in list(root) {
                 if url.pathExtension == "app" {
                     add(url, utility: utility)
                 } else if url.lastPathComponent != "Utilities" {
-                    for inner in (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] {
+                    for inner in list(url.path) {
                         add(inner, utility: utility)
                     }
                 }
@@ -75,7 +88,7 @@ nonisolated struct MenuFolder: Codable, Hashable, Sendable {
 
 /// Раскладка: страницы, папки, скрытые. Хранится в Application Support; новые приложения — в конец,
 /// пропавшие — убираются.
-nonisolated struct MenuLayout: Codable, Sendable {
+nonisolated struct MenuLayout: Codable, Sendable, Equatable {
     var pages: [[MenuEntry]] = []
     var hidden: Set<String> = []
 

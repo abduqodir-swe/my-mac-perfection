@@ -82,6 +82,15 @@ public final class CleanerModule: Module {
     private func cleanup(_ list: [Leftover], _ k: AppWatcher.Known) {
         lastOffer = nil
         Task {
+            // Пока предложение висело, приложение могли вернуть (из Корзины или установить заново) — хвосты снова нужны.
+            let id = k.app.bundleID
+            let back = await Task.detached(priority: .userInitiated) { AppWatcher.installedElsewhere(id) }.value
+                || !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
+            if back {
+                Toasts.shared.show(String(localized: "\(k.app.name) снова на месте — хвосты не тронуты"), symbol: "info.circle.fill", tint: ModuleColor.cleaner.color)
+                self.log.notice("clean: приложение вернули — не дочищаем")
+                return
+            }
             var out = await Task.detached(priority: .userInitiated) { Uninstall.run(list, app: k.app, groups: k.groups) }.value
             if !out.admin.isEmpty, let map = try? await NSWorkspace.shared.recycle(out.admin) {
                 for (from, to) in map {

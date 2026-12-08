@@ -43,6 +43,18 @@ nonisolated enum FileScan {
                                                     .contentAccessDateKey, .isUbiquitousItemKey,
                                                     .linkCountKey, .isHiddenKey]
 
+    /// Обход в фоне; отмена вызывающей задачи доходит до обхода (он вернёт то, что успел, — вызывающий результат отбросит).
+    static func walkAsync() async -> Result {
+        let t = Task.detached(priority: .userInitiated) { walk() }
+        return await withTaskCancellationHandler { await t.value } onCancel: { t.cancel() }
+    }
+
+    /// Дубликаты в фоне; отмена доходит до хеширования.
+    static func duplicatesAsync(_ files: [Found]) async -> [[Found]] {
+        let t = Task.detached(priority: .utility) { await duplicates(files) }
+        return await withTaskCancellationHandler { await t.value } onCancel: { t.cancel() }
+    }
+
     /// Обойти папки: файлы от `minSize` и больше. Ссылки не раскрываются, скрытое пропускается.
     /// Один файл (по идентификатору) — один раз, даже если папки пересекаются.
     static func walk(home: URL = SafePaths.home, roots: [String] = roots, minSize: Int64 = duplicateMin) -> Result {
@@ -50,6 +62,7 @@ nonisolated enum FileScan {
         var seen = Set<UInt64>()
         let fm = FileManager.default
         for r in roots {
+            if Task.isCancelled { return out }
             let root = home.appendingPathComponent(r)
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue else { continue }
@@ -58,6 +71,7 @@ nonisolated enum FileScan {
             guard let e = fm.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles],
                                         errorHandler: { _, _ in true }) else { continue }
             while let url = e.nextObject() as? URL {
+                if Task.isCancelled { return out }
                 guard let v = try? url.resourceValues(forKeys: keys), v.isSymbolicLink != true else { continue }
                 let ext = url.pathExtension.lowercased()
                 if v.isDirectory == true {
@@ -145,8 +159,10 @@ nonisolated enum FileScan {
         let bySize = Dictionary(grouping: candidates, by: \.logical).values.filter { $0.count > 1 }
         var groups: [[Found]] = []
         for bucket in bySize {
+            if Task.isCancelled { return [] }
             let partial = await hashAll(bucket, full: false)
             for sameStart in Dictionary(grouping: partial, by: \.1).values where sameStart.count > 1 {
+                if Task.isCancelled { return [] }
                 let list = sameStart.map(\.0)
                 // Маленький файл уже прочитан целиком частичным хешем.
                 let full = list[0].logical <= 2 * Hash.chunk ? sameStart : await hashAll(list, full: true)
@@ -167,7 +183,7 @@ nonisolated enum FileScan {
                 let f = list[next]
                 next += 1
                 g.addTask {
-                    guard let h = full ? Hash.full(f.url) : Hash.partial(f.url, size: f.logical) else { return nil }
+                    guard !Task.isCancelled, let h = full ? Hash.full(f.url) : Hash.partial(f.url, size: f.logical) else { return nil }
                     return (f, h)
                 }
             }
@@ -267,7 +283,11 @@ nonisolated enum Hash {
         var sha = SHA256()
         // В конце файла read отдаёт nil (а не пустые данные); ошибка чтения — исключение.
         do {
-            while let d = try h.read(upToCount: 1024 * 1024), !d.isEmpty { sha.update(data: d) }
+            while let d = try h.read(upToCount: 1024 * 1024), !d.isEmpty {
+                // Отмена: не дочитываем большой файл до конца.
+                if Task.isCancelled { return nil }
+                sha.update(data: d)
+            }
         } catch {
             return nil
         }

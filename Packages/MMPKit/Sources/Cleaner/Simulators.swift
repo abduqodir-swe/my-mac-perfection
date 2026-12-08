@@ -34,16 +34,22 @@ nonisolated enum Simulators {
         let state: String?
     }
 
-    static func devices(_ tool: String) -> [String: [Device]] {
+    /// nil — simctl не ответил (иначе «пустой список» неотличим от «ничего нет»).
+    static func devicesList(_ tool: String) -> [String: [Device]]? {
         struct List: Decodable { let devices: [String: [Device]] }
-        guard let d = Proc.run(tool, ["list", "devices", "-j"]) else { return [:] }
-        return (try? JSONDecoder().decode(List.self, from: d))?.devices ?? [:]
+        guard let d = Proc.run(tool, ["list", "devices", "-j"]) else { return nil }
+        return (try? JSONDecoder().decode(List.self, from: d))?.devices
     }
 
-    static func runtimes(_ tool: String) -> [Runtime] {
-        guard let d = Proc.run(tool, ["runtime", "list", "-j"]) else { return [] }
-        return ((try? JSONDecoder().decode([String: Runtime].self, from: d)) ?? [:]).values.map { $0 }
+    static func runtimesList(_ tool: String) -> [Runtime]? {
+        guard let d = Proc.run(tool, ["runtime", "list", "-j"]),
+              let m = try? JSONDecoder().decode([String: Runtime].self, from: d) else { return nil }
+        return m.values.map { $0 }
     }
+
+    static func devices(_ tool: String) -> [String: [Device]] { devicesList(tool) ?? [:] }
+
+    static func runtimes(_ tool: String) -> [Runtime] { runtimesList(tool) ?? [] }
 
     /// Строки для «Dev-мусора»: выключенные симуляторы от 50 МБ (недоступные — любые) и среды-образы,
     /// которые можно удалить. Среды из системных загрузок (cryptex) не предлагаем: место не освободится.
@@ -95,18 +101,23 @@ nonisolated enum Simulators {
             switch item.action {
             case let .simDevice(udid):
                 // Включили, пока шёл поиск, — не трогаем.
-                let now = devices(tool).values.flatMap { $0 }.first { $0.udid == udid }
+                // Список не прочитался — не считаем, что симулятора нет.
+                guard let before = devicesList(tool) else { failed.append((item.title, String(localized: "Не удалось прочитать список simctl"))); continue }
+                let now = before.values.flatMap { $0 }.first { $0.udid == udid }
                 guard let now else { deleted.append(item); continue }
                 guard now.state == "Shutdown" else { failed.append((item.title, String(localized: "Симулятор запущен"))); continue }
                 _ = Proc.run(tool, ["delete", udid], timeout: 60)
-                let still = devices(tool).values.flatMap { $0 }.contains { $0.udid == udid }
+                // Пропал из списка — успех; список не прочитался — нет подтверждения.
+                guard let after = devicesList(tool) else { failed.append((item.title, String(localized: "Не удалось прочитать список simctl"))); continue }
+                let still = after.values.flatMap { $0 }.contains { $0.udid == udid }
                 if still { failed.append((item.title, String(localized: "simctl не удалил"))) } else { deleted.append(item) }
             case let .simRuntime(id):
                 _ = Proc.run(tool, ["runtime", "delete", id], timeout: 60)
                 // Команда возвращается сразу — ждём, пока среда пропадёт из списка (до минуты).
                 var gone = false
                 for _ in 0..<60 {
-                    if !runtimes(tool).contains(where: { $0.identifier == id }) { gone = true; break }
+                    // Список не прочитался — это не «среда пропала»: ждём дальше.
+                    if let list = runtimesList(tool), !list.contains(where: { $0.identifier == id }) { gone = true; break }
                     Thread.sleep(forTimeInterval: 1)
                 }
                 if gone { deleted.append(item) } else { failed.append((item.title, String(localized: "Среда всё ещё на месте"))) }

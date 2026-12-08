@@ -79,12 +79,40 @@ enum MenuStyle: String, CaseIterable, Identifiable {
 
     // MARK: Данные
 
+    /// Обход папок уже завершался хотя бы раз: в `apps` настоящий список (пустой — значит «ещё не знаем»).
+    @ObservationIgnored private var scanned = false
+    @ObservationIgnored private var scanTask: Task<Void, Never>?
+
+    /// Сразу — раскладка по уже известному списку (кеш), потом свежий обход папок вне главного потока.
     func reload() {
-        let list = AppIndex.scan()
-        apps = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        layout.reconcile(with: list, perPage: perPage)
-        layout.reflow(perPage: perPage)
-        layout.save()
+        if scanned { apply(Array(apps.values)) }
+        refresh()
+    }
+
+    /// Обойти папки с приложениями в фоне и обновить список и раскладку. Предыдущий незаконченный обход не нужен.
+    func refresh() {
+        scanTask?.cancel()
+        scanTask = Task { [weak self] in
+            let list = await Task.detached(priority: .userInitiated) { AppIndex.scan() }.value
+            guard let self, !Task.isCancelled else { return }
+            self.scanned = true
+            self.apply(list)
+        }
+    }
+
+    /// Принять список приложений: сверить раскладку; ничего не изменилось — не трогаем ни вид, ни файл.
+    private func apply(_ list: [MenuApp]) {
+        let new = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        if new != apps { apps = new }
+        var l = layout
+        l.reconcile(with: list, perPage: perPage)
+        l.reflow(perPage: perPage)
+        if l != layout {
+            layout = l
+            l.save()
+        } else if !FileManager.default.fileExists(atPath: MenuLayout.file.path) {
+            l.save()
+        }
         page = min(page, max(layout.pages.count - 1, 0))
         log("menu: приложений \(list.count), страниц \(layout.pages.count)")
     }

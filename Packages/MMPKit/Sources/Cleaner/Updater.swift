@@ -161,21 +161,50 @@ extension Proc {
             let pipe = Pipe()
             p.standardOutput = pipe
             p.standardError = pipe
-            final class Buffer: @unchecked Sendable { var rest = Data() }
-            let buf = Buffer()
-            pipe.fileHandleForReading.readabilityHandler = { h in
-                let d = h.availableData
-                guard !d.isEmpty else { return }
-                buf.rest.append(d)
-                while let i = buf.rest.firstIndex(of: 10) {
-                    let l = String(decoding: buf.rest[buf.rest.startIndex..<i], as: UTF8.self)
-                    buf.rest.removeSubrange(buf.rest.startIndex...i)
-                    line(l)
+            // Читают обработчик чтения и обработчик выхода (разные очереди) — всё под одним замком, чтобы строки шли по порядку.
+            final class Buffer: @unchecked Sendable {
+                let lock = NSLock()
+                var rest = Data()
+                let fd: Int32
+                init(fd: Int32) { self.fd = fd }
+
+                /// Забрать всё, что сейчас лежит в трубе, и отдать готовые строки; final — ещё и остаток без перевода строки.
+                /// false — поток закончился.
+                @discardableResult
+                func drain(final: Bool = false, _ line: (String) -> Void) -> Bool {
+                    lock.lock()
+                    defer { lock.unlock() }
+                    var open = true
+                    var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+                    while true {
+                        let n = read(fd, &chunk, chunk.count)
+                        if n > 0 { rest.append(contentsOf: chunk[0..<n]); continue }
+                        open = n < 0 && errno == EAGAIN
+                        break
+                    }
+                    while let i = rest.firstIndex(of: 10) {
+                        let l = String(decoding: rest[rest.startIndex..<i], as: UTF8.self)
+                        rest.removeSubrange(rest.startIndex...i)
+                        line(l)
+                    }
+                    if final, !rest.isEmpty {
+                        line(String(decoding: rest, as: UTF8.self))
+                        rest = Data()
+                    }
+                    return open
                 }
+            }
+            let fd = pipe.fileHandleForReading.fileDescriptor
+            // Не блокирующее чтение: после выхода программы остаток забираем сами, не ожидая конца потока.
+            _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+            let buf = Buffer(fd: fd)
+            pipe.fileHandleForReading.readabilityHandler = { h in
+                if !buf.drain(line) { h.readabilityHandler = nil }
             }
             p.terminationHandler = { proc in
                 pipe.fileHandleForReading.readabilityHandler = nil
-                if !buf.rest.isEmpty { line(String(decoding: buf.rest, as: UTF8.self)) }
+                // Последние строки могли не дойти до обработчика чтения — дочитываем и сбрасываем остаток.
+                buf.drain(final: true, line)
                 cont.resume(returning: proc.terminationStatus)
             }
             do { try p.run() } catch {

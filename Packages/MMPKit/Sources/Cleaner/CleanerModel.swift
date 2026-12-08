@@ -177,12 +177,12 @@ enum CleanSection: Hashable {
         items.removeAll { $0.isUserFile }
         let started = Date()
         filesTask = Task { [weak self] in
-            let found = await Task.detached(priority: .userInitiated) { FileScan.walk() }.value
+            let found = await FileScan.walkAsync()
             guard let self, !Task.isCancelled else { return }
             self.files = found.files
             self.denied = found.denied.map(Self.folderName)
             self.rebuildLarge()
-            let groups = await Task.detached(priority: .utility) { await FileScan.duplicates(found.files) }.value
+            let groups = await FileScan.duplicatesAsync(found.files)
             guard !Task.isCancelled else { return }
             let hidden = Self.excluded
             let dups = groups.map { g -> CleanItem in

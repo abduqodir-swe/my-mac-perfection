@@ -1,0 +1,11 @@
+{
+  "Finder перезапущен": "Finder restarted",
+  "Перезапустить Finder?": "Restart Finder?",
+  "Чтобы настройка вступила в силу, Finder перезапустится: его окна закроются и откроются снова.": "To apply this setting Finder will restart: its windows will close and open again.",
+  "Перезапустить": "Restart",
+  "Отмена": "Cancel",
+  "«%@» не переключилась: нет доступа к управлению System Events": "“%@” did not switch: no permission to control System Events",
+  "«%@» не переключилась: System Events не ответил": "“%@” did not switch: System Events did not respond",
+  "«%@» не переключилась": "“%@” did not switch",
+  "Снимок не получился": "Capture failed"
+}

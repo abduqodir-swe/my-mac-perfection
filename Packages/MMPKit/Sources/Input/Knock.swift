@@ -12,8 +12,14 @@ import SwiftUI
 nonisolated final class MotionSensor: @unchecked Sendable {
     struct Sample { let x, y, z: Double }
 
-    private var thread: Thread?
-    private var runLoop: CFRunLoop?
+    /// Один запуск потока: флаг отмены, его цикл событий и «поток закончил».
+    private final class Run: @unchecked Sendable {
+        var cancelled = false
+        var runLoop: CFRunLoop?
+        let done = DispatchSemaphore(value: 0)
+    }
+    private let lock = NSLock()
+    private var current: Run?
     private var manager: IOHIDManager?
     private let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 64)
     /// Что стояло в драйвере до нас — вернуть при остановке (датчиком могут пользоваться и другие).
@@ -36,25 +42,45 @@ nonisolated final class MotionSensor: @unchecked Sendable {
     }
 
     func start() {
-        guard thread == nil else { return }
-        let t = Thread { [weak self] in self?.run() }
+        lock.lock(); defer { lock.unlock() }
+        guard current == nil else { return }
+        let r = Run()
+        current = r
+        let t = Thread { [weak self] in self?.run(r) }
         t.name = "mmp.motion"
         t.qualityOfService = .userInitiated
-        thread = t
         t.start()
     }
 
+    /// Останавливает поток и ждёт, пока он вернёт свойства драйвера: быстрое вкл→выкл не оставляет датчик включённым.
     func stop() {
-        if let rl = runLoop { CFRunLoopStop(rl) }
-        runLoop = nil
-        thread = nil
-        restore()
+        lock.lock()
+        let r = current
+        current = nil
+        r?.cancelled = true
+        let rl = r?.runLoop
+        lock.unlock()
+        guard let r else { return }
+        if let rl { CFRunLoopStop(rl) }
+        _ = r.done.wait(timeout: .now() + 1)
     }
 
     /// После сна свойства драйвера сбрасываются — будим заново.
-    func rewake() { wake(save: false) }
+    func rewake() {
+        lock.lock(); defer { lock.unlock() }
+        guard current != nil else { return }
+        wake(save: false)
+    }
 
-    private func run() {
+    private func isCancelled(_ r: Run) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return r.cancelled
+    }
+
+    private func run(_ r: Run) {
+        // Что бы ни случилось (в том числе отмена до старта), драйвер возвращаем и сообщаем, что закончили.
+        defer { restore(); r.done.signal() }
+        guard !isCancelled(r) else { return }
         wake(save: true)
         let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         IOHIDManagerSetDeviceMatching(mgr, [kIOHIDPrimaryUsagePageKey: 0xFF00, kIOHIDPrimaryUsageKey: 3] as CFDictionary)
@@ -70,8 +96,9 @@ nonisolated final class MotionSensor: @unchecked Sendable {
             }, ctx)
             IOHIDDeviceScheduleWithRunLoop(d, CFRunLoopGetCurrent(), CFRunLoopMode.defaultMode.rawValue)
         }
-        runLoop = CFRunLoopGetCurrent()
-        CFRunLoopRun()
+        lock.lock(); r.runLoop = CFRunLoopGetCurrent(); lock.unlock()
+        // Короткими отрезками: стоп, пришедший до входа в цикл, не теряется (CFRunLoopStop вне цикла ничего не делает).
+        while !isCancelled(r) { CFRunLoopRunInMode(.defaultMode, 0.5, false) }
         IOHIDManagerClose(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
         manager = nil
     }

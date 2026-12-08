@@ -504,7 +504,11 @@ final class EditorCenter {
         w.minSize = NSSize(width: 640, height: 420)
         let finished = { () -> Shot? in
             model.finishEditing()
-            guard let img = model.render() else { return nil }
+            guard let img = model.render() else {
+                // Не молчим: иначе «Сохранить», «Копировать» и «Закрепить» просто ничего не делают.
+                Toasts.shared.show(String(localized: "Снимок не получился"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+                return nil
+            }
             var rect = shot.rect
             if let c = model.crop { rect = NSRect(x: rect.minX + c.minX, y: rect.maxY - c.maxY, width: c.width, height: c.height) }
             // Время снимка — исходное: имя файла по нему, а не по моменту правки.

@@ -109,6 +109,8 @@ import Observation
     func toggle(_ k: Kind) {
         guard busy == nil else { return }
         let on = !(state[k] ?? false)
+        // Перезапуск Finder закроет его окна: в первый раз спрашиваем и запоминаем ответ.
+        if (k == .hiddenFiles || k == .desktopIcons), !Self.confirmFinderRestart() { return }
         busy = k
         state[k] = on
         if k == .keepAwake {
@@ -118,19 +120,51 @@ import Observation
             return
         }
         Task {
-            let ok = await Self.apply(k, on)
+            var reason: ScriptFailure?
+            let ok = await Self.apply(k, on, reason: &reason)
             busy = nil
             refresh()
             log("system: тумблер \(k.rawValue) → \(on) \(ok ? "ок" : "не вышло")")
+            if !ok, let reason { Self.warn(k, reason) }
+            else if ok, k == .hiddenFiles || k == .desktopIcons {
+                Toasts.shared.show(String(localized: "Finder перезапущен"))
+            }
         }
     }
 
-    private static func apply(_ k: Kind, _ on: Bool) async -> Bool {
+    /// Ключ «уже согласился на перезапуск Finder».
+    private static let finderOKKey = ModuleDefaults(moduleID: "system").key("toggles.finderRestartOK")
+
+    /// Первый раз спрашиваем: Finder перезапустится, его окна закроются и откроются снова.
+    private static func confirmFinderRestart() -> Bool {
+        if UserDefaults.standard.bool(forKey: finderOKKey) { return true }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Перезапустить Finder?")
+        alert.informativeText = String(localized: "Чтобы настройка вступила в силу, Finder перезапустится: его окна закроются и откроются снова.")
+        alert.addButton(withTitle: String(localized: "Перезапустить"))
+        alert.addButton(withTitle: String(localized: "Отмена"))
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        UserDefaults.standard.set(true, forKey: finderOKKey)
+        return true
+    }
+
+    private static func warn(_ k: Kind, _ why: ScriptFailure) {
+        let text: String
+        switch why {
+        case .denied: text = String(localized: "«\(k.title)» не переключилась: нет доступа к управлению System Events")
+        case .timeout: text = String(localized: "«\(k.title)» не переключилась: System Events не ответил")
+        case .other: text = String(localized: "«\(k.title)» не переключилась")
+        }
+        Toasts.shared.show(text, symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+    }
+
+    private static func apply(_ k: Kind, _ on: Bool, reason: inout ScriptFailure?) async -> Bool {
         switch k {
         case .dark:
-            return appleScript("tell application \"System Events\" to tell appearance preferences to set dark mode to \(on)")
+            return await script("tell application \"System Events\" to tell appearance preferences to set dark mode to \(on)", &reason)
         case .dockAutohide:
-            return appleScript("tell application \"System Events\" to tell dock preferences to set autohide to \(on)")
+            return await script("tell application \"System Events\" to tell dock preferences to set autohide to \(on)", &reason)
         case .nightShift:
             return NightShift.set(on)
         case .bluetooth:
@@ -154,10 +188,38 @@ import Observation
         }
     }
 
-    private static func appleScript(_ src: String) -> Bool {
-        var err: NSDictionary?
-        NSAppleScript(source: src)?.executeAndReturnError(&err)
-        return err == nil
+    enum ScriptFailure { case denied, timeout, other }
+
+    /// AppleScript уходит в фон (запрос доступа или медленный System Events не держит главный поток).
+    private static func script(_ src: String, _ reason: inout ScriptFailure?) async -> Bool {
+        let r = await Task.detached { Self.runScript(src) }.value
+        reason = r
+        return r == nil
+    }
+
+    /// nil — выполнено; иначе причина. Нужен `osascript`: запрос доступа к автоматизации показывается от имени приложения.
+    nonisolated private static func runScript(_ src: String) -> ScriptFailure? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", src]
+        p.standardOutput = FileHandle.nullDevice
+        let err = Pipe()
+        p.standardError = err
+        do { try p.run() } catch { return .other }
+        final class Box: @unchecked Sendable { var data = Data() }
+        let box = Box()
+        let done = DispatchSemaphore(value: 0)
+        let h = err.fileHandleForReading
+        DispatchQueue.global(qos: .utility).async {
+            box.data = h.readDataToEndOfFile()
+            done.signal()
+        }
+        // Запрос доступа ждёт пользователя — даём минуту.
+        if done.wait(timeout: .now() + 60) == .timedOut { p.terminate(); return .timeout }
+        p.waitUntilExit()
+        if p.terminationStatus == 0 { return nil }
+        let text = String(decoding: box.data, as: UTF8.self)
+        return text.contains("-1743") || text.contains("-1744") ? .denied : .other
     }
 
     static func pref(_ k: String, _ app: String) -> Any? { CFPreferencesCopyAppValue(k as CFString, app as CFString) }

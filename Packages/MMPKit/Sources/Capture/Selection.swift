@@ -303,10 +303,22 @@ final class SelectionSession {
         var img: CGImage?
         if let f = entry.model.frozen {
             let s = entry.model.scale, l = localRect(cocoa: rect, si)
-            img = f.cropping(to: CGRect(x: (l.minX * s).rounded(), y: (l.minY * s).rounded(),
-                                        width: (l.width * s).rounded(), height: (l.height * s).rounded()))
+            img = Self.ownedCrop(f, CGRect(x: (l.minX * s).rounded(), y: (l.minY * s).rounded(),
+                                           width: (l.width * s).rounded(), height: (l.height * s).rounded()))
         }
         finish(.area(rect, entry.screen, img))
+    }
+
+    /// Вырезка — своей копией пикселей: `cropping` держит весь кадр экрана (закрепы на 5K копили сотни мегабайт).
+    /// Цветовое пространство берём у кадра; не вышло — обычная вырезка.
+    private static func ownedCrop(_ f: CGImage, _ r: CGRect) -> CGImage? {
+        guard let c = f.cropping(to: r) else { return nil }
+        guard let space = c.colorSpace,
+              let ctx = CGContext(data: nil, width: c.width, height: c.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return c }
+        ctx.draw(c, in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
+        return ctx.makeImage() ?? c
     }
 
     private func cocoa(_ p: CGPoint, _ i: Int) -> NSPoint {

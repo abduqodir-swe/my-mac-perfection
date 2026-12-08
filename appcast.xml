@@ -6,6 +6,16 @@
     <language>en</language>
 <!-- items -->
     <item>
+      <title>0.9.0-beta.5</title>
+      <pubDate>Tue, 08 Dec 2026 11:38:44 +0000</pubDate>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>0.9.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/abduqodir-swe/my-mac-perfection/releases/tag/v0.9.0-beta.5</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p><b>What&#x27;s new</b></p><ul><li>Much lighter on the CPU: the island, mascots and the agent indicator no longer redraw the whole island every frame, hidden windows stop drawing, and heavy work moved off the main thread.</li><li>Safer file handling: Finder right-click commands are signed so other apps can&#x27;t trigger them, updating from a DMG moves the old app to the Trash, the cleaner keeps shared folders and the copy you chose to keep, and undo tells you what didn&#x27;t come back.</li><li>Privacy: a password copied right before switching apps no longer lands in clipboard history; screenshot temp files are deleted; the agent hook stores only what it needs.</li><li>Dozens of fixes across windows, the island, widgets, keyboard layouts, screenshots and settings. Weather and clocks follow your time zone, units and 12/24-hour setting.</li></ul><p><b>Что нового</b></p><ul><li>Заметно меньше нагрузка на процессор: остров, маскоты и значок агента больше не перерисовывают весь остров на каждом кадре, скрытые окна не рисуют, тяжёлая работа ушла с главного потока.</li><li>Бережнее к файлам: команды правого клика в Finder подписаны, их не подделать; обновление из DMG кладёт старую версию в Корзину; очистка не трогает общие папки и оставляемую копию; отмена честно говорит, что не вернулось.</li><li>Приватность: пароль, скопированный перед сменой приложения, не попадает в историю буфера; временные файлы снимков удаляются; хук агента хранит только нужное.</li><li>Десятки исправлений в окнах, острове, виджетах, раскладках, снимках и настройках. Погода и часы — по часовому поясу, единицам и формату времени системы.</li></ul>]]></description>
+      <enclosure url="https://github.com/abduqodir-swe/my-mac-perfection/releases/download/v0.9.0-beta.5/MyMacPerfection-0.9.0-beta.5.dmg" sparkle:edSignature="CbaxQRrmjOF8uGI0b2K7tmwIf6jOXBInkQHjumSWIwjN1QOC3Ts+2DFoZGrBgjReMMQXheuvFPwpMfYAsX7zBA==" length="22099923" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>0.9.0-beta.4</title>
       <pubDate>Tue, 01 Dec 2026 06:47:44 +0000</pubDate>
       <sparkle:version>4</sparkle:version>

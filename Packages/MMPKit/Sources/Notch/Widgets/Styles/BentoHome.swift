@@ -945,13 +945,13 @@ private struct BentoHeroWeather: View {
                         Text(service.place?.name ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     }
                     .foregroundStyle(.white.opacity(0.9))
-                    Text("\(Int(d.temp.rounded()))°").font(.system(size: 50, weight: .medium, design: .rounded)).foregroundStyle(.white)
+                    Text("\(Int(WeatherUnits.temp(d.temp).rounded()))°").font(.system(size: 50, weight: .medium, design: .rounded)).foregroundStyle(.white)
                         .contentTransition(.numericText(value: d.temp))
                     HStack(spacing: 4) {
                         Image(systemName: sky.symbol(day: d.isDay)).symbolRenderingMode(.multicolor).font(.system(size: 11))
                         Text(sky.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
                         if let today = d.days.first {
-                            Text("↑\(Int(today.max.rounded()))° ↓\(Int(today.min.rounded()))°").font(.system(size: 10, weight: .medium)).opacity(0.75)
+                            Text("↑\(Int(WeatherUnits.temp(today.max).rounded()))° ↓\(Int(WeatherUnits.temp(today.min).rounded()))°").font(.system(size: 10, weight: .medium)).opacity(0.75)
                         }
                     }
                     .foregroundStyle(.white.opacity(0.92))
@@ -962,7 +962,7 @@ private struct BentoHeroWeather: View {
                                 Text(WeatherWidget.hour(h.time, d.timeZone)).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.8))
                                 Image(systemName: Sky(code: h.code).symbol(day: h.isDay)).symbolRenderingMode(.multicolor)
                                     .font(.system(size: 13)).frame(height: 16)
-                                Text("\(Int(h.temp.rounded()))°").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                                Text("\(Int(WeatherUnits.temp(h.temp).rounded()))°").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                             }
                             .frame(maxWidth: .infinity)
                         }

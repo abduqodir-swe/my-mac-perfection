@@ -57,8 +57,15 @@ struct NowPlayingInfo: Equatable {
     @ObservationIgnored private var process: Process?
     @ObservationIgnored private var payload: [String: Any] = [:]
     @ObservationIgnored private var buffer = Data()
+    @ObservationIgnored private var output: Pipe?
     @ObservationIgnored private var restarts = 0
     @ObservationIgnored private var wantsRunning = false
+    /// Когда запущен текущий поток: проработал минуту — счёт падений начинается заново.
+    @ObservationIgnored private var streamStart = Date.distantPast
+    /// Провалы подряд (проверка не прошла, поток падает без передышки) — пауза перед повтором растёт.
+    @ObservationIgnored private var failures = 0
+    /// Меняется в start()/stop(): отложенные повторы от прошлого запуска не срабатывают.
+    @ObservationIgnored private var generation = 0
     private let log: Logger
 
     init(log: Logger) { self.log = log }
@@ -81,7 +88,15 @@ struct NowPlayingInfo: Equatable {
         }
         wantsRunning = true
         restarts = 0
+        failures = 0
+        generation &+= 1
         state = .checking
+        check(dir)
+    }
+
+    /// Проверить источник (`test`) и запустить поток; не прошла — повторить позже с растущей паузой.
+    private func check(_ dir: URL) {
+        let gen = generation
         Task.detached(priority: .utility) { [weak self] in
             // Первый `test` иногда не успевает получить данные (код 4) — повторяем.
             var code: Int32 = -1
@@ -92,24 +107,47 @@ struct NowPlayingInfo: Equatable {
             }
             let result = code
             await MainActor.run {
-                guard let self, self.wantsRunning else { return }
+                guard let self, self.wantsRunning, self.generation == gen, self.process == nil else { return }
                 if result == 0 {
                     self.launchStream(dir)
                 } else {
                     self.log.error("Сейчас играет: проверка адаптера не прошла, код \(result)")
                     self.state = .unavailable(String(localized: "Источник «Сейчас играет» не отвечает (код \(result))"))
+                    self.retryLater(dir)
                 }
             }
         }
     }
 
+    /// Повтор после провала: через 30 с, 1, 2, 4… мин, но не реже раза в 10 мин.
+    private func retryLater(_ dir: URL) {
+        failures += 1
+        let delay = min(30 * pow(2, Double(failures - 1)), 600)
+        let gen = generation
+        log.info("Сейчас играет: повтор через \(Int(delay)) с")
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.wantsRunning, self.generation == gen, self.process == nil else { return }
+            self.restarts = 0
+            self.check(dir)
+        }
+    }
+
     func stop() {
         wantsRunning = false
+        generation &+= 1
+        closeOutput()
         process?.terminate()
         process = nil
         payload = [:]
+        buffer = Data()
         update(nil)
         state = .off
+    }
+
+    /// Снять чтение с канала потока.
+    private func closeOutput() {
+        output?.fileHandleForReading.readabilityHandler = nil
+        output = nil
     }
 
     nonisolated private static func run(_ dir: URL, _ command: [String]) -> Int32 {
@@ -124,6 +162,10 @@ struct NowPlayingInfo: Equatable {
     }
 
     private func launchStream(_ dir: URL) {
+        // Новый поток — с чистого листа: обрывок строки и данные прошлого потока не нужны.
+        closeOutput()
+        buffer = Data()
+        payload = [:]
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
         p.arguments = Self.arguments(dir, ["stream", "--micros", "--debounce=120"])
@@ -136,30 +178,45 @@ struct NowPlayingInfo: Equatable {
         }
         p.terminationHandler = { [weak self] proc in
             let code = proc.terminationStatus
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.streamEnded(code, dir: dir) } }
+            let id = ObjectIdentifier(proc)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.streamEnded(code, id: id, dir: dir) } }
         }
         do {
             try p.run()
             process = p
+            output = out
+            streamStart = Date()
             state = .running
             log.info("Сейчас играет: поток запущен")
         } catch {
+            out.fileHandleForReading.readabilityHandler = nil
             state = .unavailable(String(localized: "Не удалось запустить perl: \(error.localizedDescription)"))
+            retryLater(dir)
         }
     }
 
-    private func streamEnded(_ code: Int32, dir: URL) {
+    private func streamEnded(_ code: Int32, id: ObjectIdentifier, dir: URL) {
+        // Завершился не текущий поток (уже остановлен или заменён) — не наше дело.
+        guard let current = process, ObjectIdentifier(current) == id else { return }
         process = nil
+        closeOutput()
         guard wantsRunning else { return }
+        // Поток проработал минуту — это не череда падений: счёт и паузы заново.
+        if Date().timeIntervalSince(streamStart) > 60 {
+            restarts = 0
+            failures = 0
+        }
         restarts += 1
         log.error("Сейчас играет: поток завершился с кодом \(code), перезапуск \(self.restarts)")
         guard restarts <= 5 else {
             state = .unavailable(String(localized: "Поток «Сейчас играет» падает (код \(code))"))
             update(nil)
+            retryLater(dir)
             return
         }
+        let gen = generation
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(restarts)) { [weak self] in
-            guard let self, self.wantsRunning, self.process == nil else { return }
+            guard let self, self.wantsRunning, self.generation == gen, self.process == nil else { return }
             self.launchStream(dir)
         }
     }

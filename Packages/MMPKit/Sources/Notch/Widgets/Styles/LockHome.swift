@@ -204,7 +204,7 @@ struct LockHome: View {
             HStack(spacing: 4) {
                 Image(systemName: Sky(code: d.code).symbol(day: d.isDay)).symbolRenderingMode(.multicolor)
                     .font(.system(size: 12))
-                Text("\(Int(d.temp.rounded()))°").monospacedDigit()
+                Text(WeatherUnits.deg(d.temp)).monospacedDigit()
             }
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(hover == "inline.weather" ? Palette.textPrimary : Palette.textSecondary)
@@ -275,9 +275,8 @@ struct LockHome: View {
             if t.isActive { return IslandTimer.format(t.state == .finished ? 0 : t.remaining(at: now)) }
             if face == .focus, shown == nil { return IslandTimer.format(t.duration) }
         }
-        let f = DateFormatter()
-        f.dateFormat = "H:mm"
-        return f.string(from: now)
+        // 12 или 24 часа — как в системе; AM/PM крупными цифрами не пишем.
+        return WidgetTime.digits(now)
     }
 
     private func digits(_ chars: [Character], colonDim: Bool) -> some View {
@@ -895,7 +894,8 @@ private struct LockGauge: View {
         case BuiltinWidget.shelf.rawValue: return (model.shelfCount > 0) ? "\(model.shelfCount)" : nil
         default: break
         }
-        let v = g.value.trimmingCharacters(in: .whitespaces)
+        // При 12-часовом формате «6:05 PM» не влезает — в кольце только цифры.
+        let v = WidgetTime.dropAMPM(g.value.trimmingCharacters(in: .whitespaces))
         if v.count <= 5 { return v == "—" ? nil : v }
         if let last = v.split(separator: " ").last, last.count <= 5, last.contains(where: \.isNumber) { return String(last) }
         return nil

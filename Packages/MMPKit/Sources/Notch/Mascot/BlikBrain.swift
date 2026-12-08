@@ -543,7 +543,9 @@ import SwiftUI
     // MARK: Кадр
 
     func step(to date: Date) {
-        let dt: Double = last.map { min(0.1, max(0, date.timeIntervalSince($0))) } ?? 0
+        // Часы идут по настоящему времени (до 1 с за кадр — после паузы не прыгаем далеко);
+        // пружины шагают мелкими подшагами ниже.
+        let dt: Double = last.map { min(1, max(0, date.timeIntervalSince($0))) } ?? 0
         last = date
         T += dt
         tt += dt
@@ -572,7 +574,7 @@ import SwiftUI
         col = col.mix(colT, min(1, CGFloat(dt) * 5))
         pulse *= CGFloat(exp(-dt * 6))
         if band >= 0 { band += CGFloat(dt / 0.6); if band > 1 { band = -1 } }
-        stepParticles(CGFloat(dt))
+        stepParticles(CGFloat(min(dt, 0.1)))  // частицы — не больше 0,1 с за кадр
         // Росчерк смотрит строго назад; направление сглажено.
         let vx = S.x.vel, vy = S.y.vel, spd = sqrt(vx * vx + vy * vy)
         if spd > 1 {

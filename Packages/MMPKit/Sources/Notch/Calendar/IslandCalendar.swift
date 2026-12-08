@@ -16,6 +16,8 @@ struct IslandEvent: Identifiable, Equatable {
     let joinURL: URL?
     /// Идентификатор события EventKit: открыть его в Календаре.
     var eventID: String? = nil
+    /// Приглашение отклонено: в списке остаётся, но предупреждения о нём не приходят.
+    var declined = false
 
     func isNow(_ now: Date = Date()) -> Bool { start <= now && now < end }
 
@@ -340,6 +342,7 @@ enum DayItem: Identifiable, Equatable {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if Self.calendar.startOfDay(for: Date()) != self.today { self.rollover() }
+                self.refreshAccess()
                 self.checkReminders()
                 self.onChange?()
             }
@@ -388,6 +391,19 @@ enum DayItem: Identifiable, Equatable {
                 }
             }
         }
+    }
+
+    /// Доступ могли выдать или отозвать в Системных настройках, а событие об этом не приходит:
+    /// сверить статус; при выдаче — сбросить хранилище (иначе оно остаётся пустым) и перечитать.
+    func refreshAccess() {
+        let eventsNow = Self.status(.event)
+        let remindersNow = Self.status(.reminder)
+        guard eventsNow != access || remindersNow != remindersAccess else { return }
+        log.info("Календарь: доступ изменился")
+        if (eventsNow == .granted && access != .granted) || (remindersNow == .granted && remindersAccess != .granted) {
+            store.reset()
+        }
+        reload()
     }
 
     /// Включили «Напоминания в календаре»: спросить доступ к «Напоминаниям», если ещё не спрашивали.
@@ -461,7 +477,8 @@ enum DayItem: Identifiable, Equatable {
                             color: e.calendar.color ?? .systemBlue,
                             location: e.location?.isEmpty == false ? e.location : nil,
                             joinURL: MeetingLink.find(in: e),
-                            eventID: e.eventIdentifier)
+                            eventID: e.eventIdentifier,
+                            declined: e.attendees?.first(where: \.isCurrentUser)?.participantStatus == .declined)
             }
     }
 
@@ -560,7 +577,7 @@ enum DayItem: Identifiable, Equatable {
         let lead = Self.lead
         let now = Date()
         let due = events.filter { e in
-            guard !e.allDay, !reminded.contains(e.id) else { return false }
+            guard !e.allDay, !e.declined, !reminded.contains(e.id) else { return false }
             let until = e.start.timeIntervalSince(now)
             return until <= lead && until > -60
         }

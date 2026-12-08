@@ -101,9 +101,7 @@ final class IslandWindow {
                 self.scheduleHide(after: 1.5)
                 return
             }
-            let back = self.model.hovering ? self.returnToTab : nil
-            self.returnToTab = nil
-            self.model.content = back ?? .idle
+            self.endEvent()
         }
         hideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
@@ -124,9 +122,23 @@ final class IslandWindow {
             fallthrough
         case .dismiss:
             hideWork?.cancel()
-            let back = model.hovering ? returnToTab : nil
-            returnToTab = nil
-            model.content = back ?? .idle
+            endEvent()
+        }
+    }
+
+    /// Событие закончилось. Вернуться к вкладке, если курсор на острове или там правят виджеты / печатают
+    /// заметку; иначе — в покой с той же уборкой, что и `closeExpanded()` (иначе панель остаётся key).
+    private func endEvent() {
+        let editing = model.homeEditing || model.noteEditing
+        let overTab = returnToTab != nil
+        let back = model.hovering || editing ? returnToTab : nil
+        returnToTab = nil
+        if let back {
+            model.content = back
+        } else {
+            // Событие было поверх вкладки — вкладка закрывается вместе с ним.
+            if overTab || editing { resetExpanded() }
+            model.content = .idle
         }
     }
 
@@ -185,6 +197,13 @@ final class IslandWindow {
     }
 
     func closeExpanded() {
+        resetExpanded()
+        guard model.content.isExpanded else { return }
+        model.content = .idle
+    }
+
+    /// Сбросить всё, что живёт только в раскрытом острове: правку, заметку (и клавиатуру), отложенное закрытие.
+    private func resetExpanded() {
         closeWork?.cancel()
         closeWork = nil
         openedByDrag = false
@@ -192,8 +211,6 @@ final class IslandWindow {
         model.homeEditing = false
         model.noteEditing = false
         model.pointer = nil
-        guard model.content.isExpanded else { return }
-        model.content = .idle
     }
 
     func closePlayer() { closeExpanded() }
@@ -648,6 +665,8 @@ final class IslandController: ToastPresenter, OfferPresenter {
                 windows[id] = w
             }
         }
+        // Экраны сменились или Mac проснулся — заново проверить полноэкранные приложения.
+        checkFullScreen()
         let summary = windows.values.map { "\($0.model.geometry.hasNotch ? "челка" : "без челки") \(Int($0.model.notch.width))×\(Int($0.model.notch.height))" }
         log.info("Острова (\(reason, privacy: .public)): \(summary.joined(separator: ", "), privacy: .public)")
     }

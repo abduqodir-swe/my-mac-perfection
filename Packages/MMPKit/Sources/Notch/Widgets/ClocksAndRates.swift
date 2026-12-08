@@ -129,28 +129,44 @@ struct AnalogClock: View {
         return base == "USD" ? ["EUR", "GBP", "JPY"] : ["USD", "EUR", "CNY"].filter { $0 != base }
     }
 
-    /// Цена 1 единицы в своей валюте: сегодня и вчера.
-    private(set) var today: [String: Double] = [:]
-    private(set) var yesterday: [String: Double] = [:]
+    /// Цена 1 единицы в своей валюте: сегодня и вчера. Цифры другой базы (сменили свою валюту) не отдаём.
+    var today: [String: Double] { ratesBase == Self.base ? todayRates : [:] }
+    var yesterday: [String: Double] { ratesBase == Self.base ? yesterdayRates : [:] }
+    private var todayRates: [String: Double] = [:]
+    private var yesterdayRates: [String: Double] = [:]
+    /// Своя валюта, от которой загружены цифры.
+    private var ratesBase = ""
     private(set) var loading = false
     private(set) var failed = false
     @ObservationIgnored private var fetched: Date?
     @ObservationIgnored private var fetchedFor = ""
+    @ObservationIgnored private var loadingFor = ""
+    @ObservationIgnored private var task: Task<Void, Never>?
 
     func refreshIfStale(force: Bool = false) {
-        guard !loading else { return }
         let key = Self.base + ":" + Self.list.joined(separator: ",")
-        if !force, key == fetchedFor, let f = fetched, Date().timeIntervalSince(f) < 3 * 3600 { return }
+        // Летящий запрос за те же валюты — ждём его; за другие — отменяем.
+        if loading, key == loadingFor { return }
+        if !force, !loading, key == fetchedFor, let f = fetched, Date().timeIntervalSince(f) < 3 * 3600 { return }
+        task?.cancel()
         loading = true
-        let base = Self.base.lowercased()
-        Task {
-            if let (date, now) = await Self.load(base, tag: "latest") {
-                today = now
-                if let d = Self.day(date, -1), let (_, prev) = await Self.load(base, tag: d) { yesterday = prev }
+        loadingFor = key
+        let base = Self.base
+        if ratesBase != base { todayRates = [:]; yesterdayRates = [:]; ratesBase = base }
+        task = Task {
+            if let (date, now) = await Self.load(base.lowercased(), tag: "latest") {
+                guard !Task.isCancelled else { return }
+                todayRates = now
+                var prev: [String: Double] = [:]
+                if let d = Self.day(date, -1), let (_, p) = await Self.load(base.lowercased(), tag: d) { prev = p }
+                guard !Task.isCancelled else { return }
+                // «Вчера» не загрузилось — без процентов, а не со старыми цифрами.
+                yesterdayRates = prev
                 fetched = Date()
                 fetchedFor = key
                 failed = false
             } else {
+                guard !Task.isCancelled else { return }
                 failed = today.isEmpty
             }
             loading = false
@@ -182,6 +198,8 @@ struct AnalogClock: View {
         return nil
     }
 
+    private static let isoCodes = Set(Locale.Currency.isoCurrencies.map(\.identifier))
+
     static func format(_ v: Double) -> String {
         let f = NumberFormatter()
         f.locale = AppLocale.current
@@ -199,6 +217,8 @@ struct AnalogClock: View {
     /// Флаг страны валюты (у евро — флаг ЕС); у криптовалют флага нет.
     static func flag(_ code: String) -> String {
         if code == "EUR" { return "🇪🇺" }
+        // Только настоящие валюты ISO 4217: BTC — не Бутан, ETH — не Эфиопия.
+        guard isoCodes.contains(code) else { return "" }
         let cc = String(code.prefix(2))
         guard Locale.Region.isoRegions.contains(where: { $0.identifier == cc }) else { return "" }
         return cc.unicodeScalars.compactMap { UnicodeScalar(127_397 + $0.value) }.map(String.init).joined()

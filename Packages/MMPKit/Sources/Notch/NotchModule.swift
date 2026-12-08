@@ -85,9 +85,11 @@ public final class NotchModule: Module {
         notifications = nm
         // Уведомление macOS — строкой из-под выреза (на экране с челкой; поверх развёрнутого — тоже).
         nm.onNote = { [weak c] note in
-            guard let w = c?.window() else { return }
+            // Нет острова под курсором — строку не показали, системный баннер не закрываем.
+            guard let w = c?.window() else { return false }
             w.show(.notification(note), for: 6)
             Haptics.tap()
+            return true
         }
         if UserDefaults.standard.bool(forKey: NotificationMirror.enabledKey) { nm.start() }
         let t = IslandTimer(log: context.log)
@@ -454,7 +456,7 @@ struct NotchSettings: View {
     @AppStorage(NotchModule.liveEQKey) private var liveEQ = true
     @AppStorage(NotchModule.agentsKey) private var agentsOn = true
     @AppStorage(NotificationMirror.enabledKey) private var notesOn = true
-    @AppStorage(NotificationMirror.dismissKey) private var notesDismiss = true
+    @AppStorage(NotificationMirror.dismissKey) private var notesDismiss = false
     @AppStorage(AgentTracker.waitKey) private var agentWait = true
     @AppStorage(AgentTracker.doneKey) private var agentDone = true
     @State private var hooksTick = 0

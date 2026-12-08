@@ -682,7 +682,9 @@ protocol MascotBrain: AnyObject {
 
     /// Сдвигает часы на `date`, шагает пружины. Индикаторы (кольцо, уровень) — из последнего снимка.
     func step(to date: Date) {
-        let dt: Double = last.map { min(0.1, max(0, date.timeIntervalSince($0))) } ?? 0
+        // Часы идут по настоящему времени (до 1 с за кадр — после паузы не прыгаем далеко);
+        // пружины шагают мелкими подшагами ниже.
+        let dt: Double = last.map { min(1, max(0, date.timeIntervalSince($0))) } ?? 0
         last = date
         T += dt
         tt += dt

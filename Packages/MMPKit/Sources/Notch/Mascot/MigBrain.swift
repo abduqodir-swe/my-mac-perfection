@@ -546,7 +546,9 @@ import SwiftUI
     // MARK: Кадр
 
     func step(to date: Date) {
-        let dt: Double = last.map { min(0.1, max(0, date.timeIntervalSince($0))) } ?? 0
+        // Часы идут по настоящему времени (до 1 с за кадр — после паузы не прыгаем далеко);
+        // пружины шагают мелкими подшагами ниже.
+        let dt: Double = last.map { min(1, max(0, date.timeIntervalSince($0))) } ?? 0
         last = date
         T += dt
         tt += dt
@@ -568,7 +570,7 @@ import SwiftUI
         for _ in 0..<n { for k in Rig.all { S[keyPath: k].step(h, calm: calm) } }
         col = col.mix(colT, min(1, CGFloat(dt) * colRate))
         blinks.removeAll { T - $0.t > 0.3 }
-        stepParticles(CGFloat(dt))
+        stepParticles(CGFloat(min(dt, 0.1)))  // частицы — не больше 0,1 с за кадр
         ambient()
         let settled = Rig.all.allSatisfy { S[keyPath: $0].settled }
         let colorDone = abs(col.r - colT.r) + abs(col.g - colT.g) + abs(col.b - colT.b) < 0.004

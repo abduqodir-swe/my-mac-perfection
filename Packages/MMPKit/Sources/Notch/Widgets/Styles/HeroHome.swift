@@ -741,7 +741,8 @@ private struct HeroHomePane: View {
             }
             return String(localized: "ПОГОДА СЕЙЧАС")
         case .sun?:
-            guard let today = model.hub?.weather.data?.days.first else { return String(localized: "СОЛНЦЕ И ЛУНА") }
+            guard let d = model.hub?.weather.data, let today = d.today(now) else { return String(localized: "СОЛНЦЕ И ЛУНА") }
+            if today.polar { return d.isDay(at: now) ? String(localized: "ПОЛЯРНЫЙ ДЕНЬ") : String(localized: "ПОЛЯРНАЯ НОЧЬ") }
             if now < today.sunrise { return String(localized: "ДО ВОСХОДА \(SunMoonWidget.span(today.sunrise.timeIntervalSince(now)).uppercased())") }
             if now < today.sunset { return String(localized: "ДО ЗАКАТА \(SunMoonWidget.span(today.sunset.timeIntervalSince(now)).uppercased())") }
             return String(localized: "ЛУНА СЕГОДНЯ")
@@ -804,7 +805,7 @@ private struct HeroHomePane: View {
         case .weather?:
             guard let d = model.hub?.weather.data else { return nil }
             let place = model.hub?.weather.place?.name
-            return [place, String(localized: "ощущается как \(Int(d.feels.rounded()))°")].compactMap { $0 }.joined(separator: " · ")
+            return [place, String(localized: "ощущается как \(Int(WeatherUnits.temp(d.feels).rounded()))°")].compactMap { $0 }.joined(separator: " · ")
         case .clocks?:
             guard let z = WorldClocks.zones.first, let tz = TimeZone(identifier: z) else { return nil }
             return WorldClocks.offset(tz, at: now)
@@ -928,7 +929,7 @@ private struct HeroHomePane: View {
         if let d = model.hub?.weather.data {
             SkyView(sky: Sky(code: d.code), day: d.isDay)
                 .overlay(alignment: .bottomLeading) {
-                    Text("\(Int(d.temp.rounded()))°").font(.system(size: 28, weight: .semibold, design: .rounded))
+                    Text("\(Int(WeatherUnits.temp(d.temp).rounded()))°").font(.system(size: 28, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white).padding(10)
                         .contentTransition(.numericText(value: d.temp))
                 }
@@ -941,8 +942,10 @@ private struct HeroHomePane: View {
 
     /// Солнце на дуге дня; ночью — луна в своей фазе.
     @ViewBuilder private func sunArc(_ now: Date) -> some View {
-        if let today = model.hub?.weather.data?.days.first, now >= today.sunrise, now < today.sunset {
-            let f = now.timeIntervalSince(today.sunrise) / max(today.sunset.timeIntervalSince(today.sunrise), 1)
+        if let d = model.hub?.weather.data, let today = d.today(now),
+           today.polar ? d.isDay(at: now) : (now >= today.sunrise && now < today.sunset) {
+            // В полярный день солнце стоит в зените дуги.
+            let f = today.polar ? 0.5 : now.timeIntervalSince(today.sunrise) / max(today.sunset.timeIntervalSince(today.sunrise), 1)
             Canvas { g, s in
                 let c = CGPoint(x: s.width / 2, y: s.height * 0.72)
                 let r = s.width / 2 - 10
@@ -994,9 +997,10 @@ private struct HeroHomePane: View {
         case .timer?: timerControls
         case .weather?: hourly(now)
         case .sun?:
-            if let today = model.hub?.weather.data?.days.first {
-                HeroHomeChips(items: [(String(localized: "Восход"), today.sunrise.formatted(date: .omitted, time: .shortened)),
-                                      (String(localized: "Закат"), today.sunset.formatted(date: .omitted, time: .shortened)),
+            if let d = model.hub?.weather.data, let today = d.today(now) {
+                // Полярный день или ночь: восхода и заката нет — прочерк.
+                HeroHomeChips(items: [(String(localized: "Восход"), today.polar ? "—" : d.clock(today.sunrise)),
+                                      (String(localized: "Закат"), today.polar ? "—" : d.clock(today.sunset)),
                                       (String(localized: "Луна"), "\(Int((Moon.illumination(Moon.age(now)) * 100).rounded()))%")], tint: tint)
             }
         case .clocks?: zones(now)
@@ -1089,7 +1093,7 @@ private struct HeroHomePane: View {
                             .symbolRenderingMode(.multicolor)
                             .font(.system(size: 13))
                             .frame(height: 15)
-                        Text("\(Int(h.temp.rounded()))°").foregroundStyle(Palette.textPrimary).fontWeight(.semibold)
+                        Text("\(Int(WeatherUnits.temp(h.temp).rounded()))°").foregroundStyle(Palette.textPrimary).fontWeight(.semibold)
                     }
                     .font(.system(size: 10, weight: .medium).monospacedDigit())
                     .frame(maxWidth: .infinity)
@@ -1104,10 +1108,7 @@ private struct HeroHomePane: View {
     private func zones(_ now: Date) -> some View {
         let items: [(String, String)] = WorldClocks.zones.dropFirst().prefix(3).compactMap { z in
             guard let tz = TimeZone(identifier: z) else { return nil }
-            let f = DateFormatter()
-            f.timeZone = tz
-            f.dateFormat = "HH:mm"
-            return (WorldClocks.name(z), f.string(from: now))
+            return (WorldClocks.name(z), WidgetTime.short(now, tz))
         }
         return HeroHomeChips(items: items, tint: tint)
     }
@@ -1174,10 +1175,7 @@ private struct HeroHomePane: View {
     }
 
     private func hourText(_ d: Date, _ tz: TimeZone) -> String {
-        let f = DateFormatter()
-        f.timeZone = tz
-        f.dateFormat = "HH:mm"
-        return f.string(from: d)
+        WidgetTime.short(d, tz)
     }
 
     static func clock(_ s: Double) -> String {

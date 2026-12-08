@@ -20,6 +20,7 @@ struct Download: Identifiable, Equatable {
 /// Загрузки браузеров в «Загрузках». Браузер пишет недокачанный файл с особым окончанием
 /// (Chromium — .crdownload, Firefox — .part, Safari — пакет .download) и переименовывает его в конце.
 /// За папкой следит источник событий ФС; пока что-то качается — замер раз в 0,5 с (размер, скорость).
+/// Брошенный недокачанный файл (не растёт дольше `staleAfter`) загрузкой не считается; такие проверяем раз в 10 с.
 /// Полный размер знает только Safari (Info.plist пакета). Chromium (Vivaldi, Chrome) держит незавершённую
 /// загрузку в памяти и пишет её в историю лишь в конце (проверено 15.11.2026) — для них объём и дуга без процентов.
 @Observable final class DownloadWatcher {
@@ -37,8 +38,12 @@ struct Download: Identifiable, Equatable {
     @ObservationIgnored private var lastSample: [String: (bytes: Int64, at: Date)] = [:]
     @ObservationIgnored private var totals: [String: Int64] = [:]
     @ObservationIgnored private var totalLookups: [String: (count: Int, at: Date)] = [:]
+    /// Когда недокачанный файл последний раз менялся (размер или дата изменения).
+    @ObservationIgnored private var lastChange: [String: Date] = [:]
 
     static let suffixes = ["crdownload", "part", "download"]
+    /// Сколько файл может не расти и считаться загрузкой.
+    static let staleAfter: TimeInterval = 90
 
     init(log: Logger) {
         self.log = log
@@ -68,6 +73,8 @@ struct Download: Identifiable, Equatable {
         timer?.invalidate()
         timer = nil
         active = []
+        lastSample = [:]
+        lastChange = [:]
     }
 
     // MARK: Замер
@@ -81,6 +88,11 @@ struct Download: Identifiable, Equatable {
         for name in temps {
             let path = folder.appendingPathComponent(name).path
             let bytes = Self.size(of: path)
+            if let last = lastSample[path] {
+                if last.bytes != bytes { lastChange[path] = now }
+            } else {
+                lastChange[path] = Self.modified(path) ?? now
+            }
             let finalName = (name as NSString).deletingPathExtension
             var speed = active.first { $0.id == path }?.speed ?? 0
             if let last = lastSample[path], now.timeIntervalSince(last.at) > 0.2 {
@@ -88,18 +100,25 @@ struct Download: Identifiable, Equatable {
                 speed = speed == 0 ? max(inst, 0) : speed * 0.7 + max(inst, 0) * 0.3
             }
             lastSample[path] = (bytes, now)
+            // Не растёт давно — брошен (браузер закрыли посреди загрузки): не загрузка.
+            guard now.timeIntervalSince(lastChange[path] ?? now) < Self.staleAfter else { continue }
             if totals[path] == nil { lookupTotal(path) }
             // Chromium сначала пишет «Unconfirmed 123.crdownload», имя появляется чуть позже.
             let display = finalName.hasPrefix("Unconfirmed ") ? String(localized: "Файл") : finalName
             next.append(Download(id: path, name: display, bytes: bytes, total: totals[path], speed: speed))
         }
-        // Пропавшие недокачанные файлы: если рядом появился готовый — загрузка завершилась.
-        for gone in active where !temps.contains((gone.id as NSString).lastPathComponent) {
-            lastSample[gone.id] = nil
-            totals[gone.id] = nil
-            totalLookups[gone.id] = nil
-            let final = URL(fileURLWithPath: (gone.id as NSString).deletingPathExtension)
-            if fm.fileExists(atPath: final.path), !Self.suffixes.contains(final.pathExtension.lowercased()) {
+        // Пропавшие недокачанные файлы (и активные, и затихшие): если рядом появился готовый — загрузка завершилась.
+        let gone = lastSample.keys.filter { !temps.contains(($0 as NSString).lastPathComponent) }
+        for id in gone {
+            lastSample[id] = nil
+            lastChange[id] = nil
+            totals[id] = nil
+            totalLookups[id] = nil
+            let final = URL(fileURLWithPath: (id as NSString).deletingPathExtension)
+            // Затихший файл считаем докачанным, только если готовый файл писали только что
+            // (а не удалили брошенный рядом со старой копией).
+            let fresh = active.contains { $0.id == id } || now.timeIntervalSince(Self.modified(final.path) ?? .distantPast) < 30
+            if fresh, fm.fileExists(atPath: final.path), !Self.suffixes.contains(final.pathExtension.lowercased()) {
                 log.info("Загрузка завершена: \(final.lastPathComponent, privacy: .private)")
                 onFinish?(final)
             }
@@ -112,14 +131,26 @@ struct Download: Identifiable, Equatable {
             onChange?()
         }
         // Пока что-то качается — замер по таймеру (папка не сообщает о росте файла внутри).
-        if active.isEmpty {
+        // Остались только затихшие файлы — редкая проверка: вдруг загрузка продолжится.
+        let interval: TimeInterval? = !active.isEmpty ? 0.5 : (temps.isEmpty ? nil : 10)
+        if timer?.timeInterval != interval {
             timer?.invalidate()
-            timer = nil
-        } else if timer == nil {
-            timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.scan() }
+            timer = interval.map {
+                Timer.scheduledTimer(withTimeInterval: $0, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.scan() }
+                }
             }
         }
+    }
+
+    /// Дата изменения файла; у пакета Safari — самая свежая среди его содержимого.
+    private static func modified(_ path: String) -> Date? {
+        let fm = FileManager.default
+        var dates = [(try? fm.attributesOfItem(atPath: path)[.modificationDate]) as? Date]
+        for item in (try? fm.contentsOfDirectory(atPath: path)) ?? [] {
+            dates.append((try? fm.attributesOfItem(atPath: (path as NSString).appendingPathComponent(item))[.modificationDate]) as? Date)
+        }
+        return dates.compactMap { $0 }.max()
     }
 
     private static func size(of path: String) -> Int64 {

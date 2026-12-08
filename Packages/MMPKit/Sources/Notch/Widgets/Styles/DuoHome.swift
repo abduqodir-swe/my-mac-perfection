@@ -576,9 +576,7 @@ private struct DuoDay: View {
     }
 
     static func time(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f.string(from: d)
+        WidgetTime.short(d)
     }
 }
 

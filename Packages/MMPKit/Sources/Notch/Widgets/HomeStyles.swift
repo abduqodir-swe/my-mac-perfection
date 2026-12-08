@@ -112,27 +112,30 @@ extension IslandModel {
             guard let d = hub?.weather.data else { return .init(value: "—", detail: String(localized: "Погода загружается")) }
             let sky = Sky(code: d.code)
             let rainSoon = d.hours.prefix(3).contains { [.rain, .drizzle, .thunder, .snow].contains(Sky(code: $0.code)) }
-            let lohi = d.days.first.map { " · ↑\(Int($0.max.rounded()))° ↓\(Int($0.min.rounded()))°" } ?? ""
-            return .init(value: "\(Int(d.temp.rounded()))°", detail: (hub?.weather.place?.name ?? "") + " · " + sky.title + lohi,
+            let lohi = d.days.first.map { " · ↑\(WeatherUnits.deg($0.max)) ↓\(WeatherUnits.deg($0.min))" } ?? ""
+            return .init(value: WeatherUnits.deg(d.temp), detail: (hub?.weather.place?.name ?? "") + " · " + sky.title + lohi,
                          relevance: rainSoon ? 50 : 20)
         case .sun:
-            guard let d = hub?.weather.data, let today = d.days.first else { return .init(value: "—") }
-            if now < today.sunrise { return .init(value: String(localized: "восход \(today.sunrise.formatted(date: .omitted, time: .shortened))"), detail: Moon.name(Moon.age(now))) }
+            guard let d = hub?.weather.data, let today = d.today(now) else { return .init(value: "—") }
+            if today.polar {
+                // Полярный день или ночь: времени восхода и заката нет.
+                if d.isDay(at: now) { return .init(value: String(localized: "Полярный день"), relevance: 5) }
+                return .init(value: Moon.name(Moon.age(now)), detail: d.nextSunrise(after: now).map { String(localized: "восход \(d.clock($0))") },
+                             progress: Moon.illumination(Moon.age(now)))
+            }
+            if now < today.sunrise { return .init(value: String(localized: "восход \(d.clock(today.sunrise))"), detail: Moon.name(Moon.age(now))) }
             if now < today.sunset {
                 let f = now.timeIntervalSince(today.sunrise) / today.sunset.timeIntervalSince(today.sunrise)
                 let left = today.sunset.timeIntervalSince(now)
-                return .init(value: String(localized: "закат \(today.sunset.formatted(date: .omitted, time: .shortened))"),
+                return .init(value: String(localized: "закат \(d.clock(today.sunset))"),
                              detail: String(localized: "до заката \(SunMoonWidget.span(left))"), progress: f, relevance: left < 1800 ? 45 : 5)
             }
-            let next = d.days.dropFirst().first?.sunrise
-            return .init(value: Moon.name(Moon.age(now)), detail: next.map { String(localized: "восход \($0.formatted(date: .omitted, time: .shortened))") },
+            let next = d.nextSunrise(after: now)
+            return .init(value: Moon.name(Moon.age(now)), detail: next.map { String(localized: "восход \(d.clock($0))") },
                          progress: Moon.illumination(Moon.age(now)))
         case .clocks:
             guard let z = WorldClocks.zones.first, let tz = TimeZone(identifier: z) else { return .init(value: String(localized: "Нет городов")) }
-            let f = DateFormatter()
-            f.timeZone = tz
-            f.dateFormat = "HH:mm"
-            return .init(value: f.string(from: now), detail: WorldClocks.name(z) + " · " + WorldClocks.offset(tz, at: now), relevance: 5)
+            return .init(value: WidgetTime.short(now, tz), detail: WorldClocks.name(z) + " · " + WorldClocks.offset(tz, at: now), relevance: 5)
         case .rates:
             guard let r = hub?.rates, let code = RatesService.list.first, let v = r.today[code] else { return .init(value: "—", detail: String(localized: "Курсы загружаются")) }
             var detail = String(localized: "1 \(code) в \(RatesService.base)")

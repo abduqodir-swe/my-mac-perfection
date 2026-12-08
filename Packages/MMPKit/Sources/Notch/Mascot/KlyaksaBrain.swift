@@ -278,7 +278,8 @@ import SwiftUI
     // MARK: Кадр
 
     func step(to date: Date) {
-        let dt = last.map { min(0.05, max(0, date.timeIntervalSince($0))) } ?? 0
+        // Часы идут по настоящему времени (до 1 с за кадр); пружины делят длинный кадр на подшаги.
+        let dt = last.map { min(1, max(0, date.timeIntervalSince($0))) } ?? 0
         last = date
         T += dt
         zip.step(T)
@@ -368,8 +369,11 @@ import SwiftUI
         // Видимая ширина крыла — для обрезки по краю острова.
         let sideT: CGFloat = place == .wing && key == .peek && lastSnap.sideFree ? Self.peekSide : 2 * wingHalf
         let want = sideT + (lastSnap.hovering && place == .wing ? 5 : 0)
-        sideV += (-210 * (side - want) - 19 * sideV) * CGFloat(dt)
-        side += sideV * CGFloat(dt)
+        let sn = max(1, Int((dt * 60).rounded(.up))), sh = CGFloat(dt) / CGFloat(sn)
+        for _ in 0..<sn {
+            sideV += (-210 * (side - want) - 19 * sideV) * sh
+            side += sideV * sh
+        }
         let peekNow = place == .wing && key == .peek && !alwaysInWing
         if place != .hidden, peekNow != peeking {
             DispatchQueue.main.async { [weak self] in
@@ -416,10 +420,14 @@ import SwiftUI
     }
 
     private func springAnchor(_ g: Anchor, dt: Double) {
-        let K: CGFloat = calm ? 140 : 170, C: CGFloat = calm ? 2 * sqrt(140) : 2 * sqrt(170) * 0.6, h = CGFloat(dt)
-        AV.x += (-K * (A.x - g.x) - C * AV.x) * h; A.x += AV.x * h
-        AV.y += (-K * (A.y - g.y) - C * AV.y) * h; A.y += AV.y * h
-        AV.s += (-K * (A.s - g.s) - C * AV.s) * h; A.s += AV.s * h
+        let K: CGFloat = calm ? 140 : 170, C: CGFloat = calm ? 2 * sqrt(140) : 2 * sqrt(170) * 0.6
+        // Шаг интегрирования — не больше 1/60 с: длинный кадр делим на подшаги.
+        let n = max(1, Int((dt * 60).rounded(.up))), h = CGFloat(dt) / CGFloat(n)
+        for _ in 0..<n {
+            AV.x += (-K * (A.x - g.x) - C * AV.x) * h; A.x += AV.x * h
+            AV.y += (-K * (A.y - g.y) - C * AV.y) * h; A.y += AV.y * h
+            AV.s += (-K * (A.s - g.s) - C * AV.s) * h; A.s += AV.s * h
+        }
     }
 
     /// «Кап»: сжатие, потом тот же экземпляр становится каплей на чернильной нити и стекает под остров.

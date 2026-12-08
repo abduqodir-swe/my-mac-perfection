@@ -19,10 +19,12 @@ struct MirroredNote: Equatable, Identifiable {
 
 /// Уведомления macOS в острове. Баннеры читаются через Accessibility из процесса NotificationCenter
 /// (проверено на macOS 27.3: элемент `AXNotificationCenterBanner`, поля с id title/subtitle/body,
-/// действия «Показать» и «Закрыть»). Системный баннер можно закрыть — тогда виден только наш.
+/// действия «Показать» и «Закрыть»). Системный баннер можно закрыть — тогда виден только наш
+/// (по умолчанию выключено: закрытый баннер не попадает в Центр уведомлений на экране блокировки).
 /// Список уведомлений (открытый Центр уведомлений) не трогаем.
 final class NotificationMirror {
-    var onNote: ((MirroredNote) -> Void)?
+    /// Показать уведомление в острове; true — строка действительно показана (только тогда баннер можно закрыть).
+    var onNote: ((MirroredNote) -> Bool)?
 
     private let log: Logger
     private var observer: AXObserver?
@@ -36,7 +38,8 @@ final class NotificationMirror {
 
     init(log: Logger) {
         self.log = log
-        UserDefaults.standard.register(defaults: [Self.enabledKey: true, Self.dismissKey: true])
+        // Скрытие баннера по умолчанию выключено; сохранённый выбор пользователя остаётся как был.
+        UserDefaults.standard.register(defaults: [Self.enabledKey: true, Self.dismissKey: false])
     }
 
     func start() {
@@ -104,8 +107,15 @@ final class NotificationMirror {
                 seen[id] = now
                 guard let note = Self.read(b, id: id) else { continue }
                 log.info("Уведомления: новое от \(note.appName, privacy: .public)")
-                if UserDefaults.standard.bool(forKey: Self.dismissKey) { Self.close(b) }
-                onNote?(note)
+                let shown = onNote?(note) ?? false
+                // Закрываем только после показа нашей строки и не на спящем/заблокированном экране —
+                // иначе уведомление пропало бы, так и не попавшись на глаза.
+                if shown, UserDefaults.standard.bool(forKey: Self.dismissKey), !Self.screenUnseen {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        guard !Self.screenUnseen else { return }
+                        Self.close(b)
+                    }
+                }
             }
         }
     }
@@ -157,14 +167,39 @@ final class NotificationMirror {
         return nil
     }
 
-    /// Закрыть системный баннер его же действием «Закрыть» (название действия локализовано).
+    /// Экран не видно: дисплей спит, сессия заблокирована, идёт заставка или сеанс не на консоли.
+    static var screenUnseen: Bool {
+        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return true }
+        if let session = CGSessionCopyCurrentDictionary() as? [String: Any] {
+            if session["CGSSessionScreenIsLocked"] as? Bool == true { return true }
+            if session[kCGSessionOnConsoleKey as String] as? Bool == false { return true }
+        }
+        return !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.ScreenSaver.Engine").isEmpty
+    }
+
+    /// Закрыть системный баннер. Сначала — его кнопка закрытия по роли (не зависит от языка системы),
+    /// иначе — собственное действие «Закрыть» (у него есть только локализованное имя, RU/EN).
     private static func close(_ banner: AXUIElement) {
+        if let button = closeButton(banner, depth: 0),
+           AXUIElementPerformAction(button, kAXPressAction as CFString) == .success { return }
         var names: CFArray?
         AXUIElementCopyActionNames(banner, &names)
         for action in (names as? [String]) ?? [] where action.contains("Name:Закрыть") || action.contains("Name:Close") {
             AXUIElementPerformAction(banner, action as CFString)
             return
         }
+    }
+
+    /// Кнопка закрытия внутри баннера (подроль AXCloseButton).
+    private static func closeButton(_ e: AXUIElement, depth: Int) -> AXUIElement? {
+        guard depth < 4 else { return nil }
+        var children: CFTypeRef?
+        AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &children)
+        for c in (children as? [AXUIElement]) ?? [] {
+            if string(c, kAXSubroleAttribute) == kAXCloseButtonSubrole as String { return c }
+            if let found = closeButton(c, depth: depth + 1) { return found }
+        }
+        return nil
     }
 
     private static func string(_ e: AXUIElement, _ attr: String) -> String? {

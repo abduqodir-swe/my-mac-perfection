@@ -109,12 +109,14 @@ struct GlanceHome: View {
     /// Крупное время с дышащим двоеточием, справа дата и закат. Щелчок — день в календаре.
     private func timeRow(_ now: Date) -> some View {
         let c = Calendar.current.dateComponents([.hour, .minute], from: now)
+        // 12 или 24 часа — как в системе: «2:05», а не «14:05».
+        let hour = WidgetTime.twelveHour ? ((c.hour ?? 0) % 12 == 0 ? 12 : (c.hour ?? 0) % 12) : (c.hour ?? 0)
         let day = Self.daylight(model, now: now)
         // Время вылетает из-под камеры и садится на место.
         let fly = CGSize(width: Self.size(model).width / 2 - Self.pad - 56, height: -(model.notch.height + 24))
         return HStack(alignment: .bottom, spacing: 12) {
             HStack(spacing: 0) {
-                Text("\(c.hour ?? 0)").contentTransition(.numericText())
+                Text("\(hour)").contentTransition(.numericText())
                 Text(":")
                     .opacity(breathe ? 0.35 : 1)
                     .animation(.easeInOut(duration: 1).repeatForever(autoreverses: true), value: breathe)
@@ -138,7 +140,7 @@ struct GlanceHome: View {
                     Text(Moon.name(Moon.age(now)))
                         .transition(.opacity.combined(with: .offset(y: 4)))
                     Label {
-                        Text("\(rise.formatted(date: .omitted, time: .shortened)) — \(set.formatted(date: .omitted, time: .shortened))")
+                        Text("\(WidgetTime.short(rise, day.tz)) — \(WidgetTime.short(set, day.tz))")
                     } icon: {
                         Image(systemName: "sun.horizon.fill").foregroundStyle(Color(hex: 0xFBBF24))
                     }
@@ -171,8 +173,8 @@ struct GlanceHome: View {
 
     private func sunLine(_ d: GlanceDaylight, now: Date) -> (symbol: String, text: String)? {
         guard let rise = d.rise, let set = d.set else { return nil }
-        if now < rise { return ("sunrise.fill", String(localized: "восход в \(rise.formatted(date: .omitted, time: .shortened))")) }
-        if now < set { return ("sunset.fill", String(localized: "закат в \(set.formatted(date: .omitted, time: .shortened))")) }
+        if now < rise { return ("sunrise.fill", String(localized: "восход в \(WidgetTime.short(rise, d.tz))")) }
+        if now < set { return ("sunset.fill", String(localized: "закат в \(WidgetTime.short(set, d.tz))")) }
         return ("moon.stars.fill", Moon.name(Moon.age(now)).lowercased())
     }
 
@@ -209,19 +211,21 @@ struct GlanceHome: View {
 
     /// Положение на шкале: днём — от восхода к закату, ночью — луна от заката к восходу.
     private static func daylight(_ m: IslandModel, now: Date) -> GlanceDaylight {
-        guard let data = m.hub?.weather.data,
-              let today = data.days.first(where: { Calendar.current.isDate($0.sunrise, inSameDayAs: now) }) ?? data.days.first
-        else {
-            let start = Calendar.current.startOfDay(for: now)
+        let start = Calendar.current.startOfDay(for: now)
+        guard let data = m.hub?.weather.data, let today = data.today(now) else {
             return GlanceDaylight(fraction: now.timeIntervalSince(start) / 86_400, day: false, rise: nil, set: nil)
+        }
+        // Полярный день или ночь: времени восхода и заката нет, день или ночь — по прогнозу.
+        if today.polar {
+            return GlanceDaylight(fraction: data.isDay(at: now) ? 0.5 : now.timeIntervalSince(start) / 86_400, day: data.isDay(at: now), rise: nil, set: nil)
         }
         let len = max(today.sunset.timeIntervalSince(today.sunrise), 1)
         let night = max(86_400 - len, 1)
         if now >= today.sunrise && now < today.sunset {
-            return GlanceDaylight(fraction: now.timeIntervalSince(today.sunrise) / len, day: true, rise: today.sunrise, set: today.sunset)
+            return GlanceDaylight(fraction: now.timeIntervalSince(today.sunrise) / len, day: true, rise: today.sunrise, set: today.sunset, tz: data.timeZone)
         }
         let f = now < today.sunrise ? 1 - today.sunrise.timeIntervalSince(now) / night : now.timeIntervalSince(today.sunset) / night
-        return GlanceDaylight(fraction: min(max(f, 0), 1), day: false, rise: today.sunrise, set: today.sunset)
+        return GlanceDaylight(fraction: min(max(f, 0), 1), day: false, rise: today.sunrise, set: today.sunset, tz: data.timeZone)
     }
 
     // MARK: Карточка «Сейчас»
@@ -687,6 +691,8 @@ private struct GlanceDaylight {
     let day: Bool
     let rise: Date?
     let set: Date?
+    /// Часовой пояс города погоды — восход и закат по его часам.
+    var tz: TimeZone = .current
 }
 
 // MARK: Строка сводки

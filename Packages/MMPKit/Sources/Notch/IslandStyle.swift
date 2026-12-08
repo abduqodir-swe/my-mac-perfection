@@ -75,18 +75,20 @@ nonisolated struct FloatShape: Shape {
     }
 }
 
-/// Приложение во весь экран на этом экране: окно уровня 0 размером с экран у активного приложения.
+/// Приложение во весь экран на этом экране: видимое окно уровня 0 размером с экран у любого приложения,
+/// кроме нашего (полноэкранное на другом мониторе не активно, но экран занимает).
 enum FullScreenProbe {
     static func isFullScreen(_ screen: NSScreen) -> Bool {
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        let own = ProcessInfo.processInfo.processIdentifier
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return false }
         // Координаты окон — от левого верхнего угла главного экрана.
         let mainH = NSScreen.screens.first?.frame.height ?? 0
         let f = screen.frame
         let target = CGRect(x: f.minX, y: mainH - f.maxY, width: f.width, height: f.height)
         for w in list {
-            guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid, (w[kCGWindowLayer as String] as? Int) == 0,
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != own, (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
             let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
             if abs(r.minX - target.minX) < 1, abs(r.minY - target.minY) < 1, abs(r.width - target.width) < 1, abs(r.height - target.height) < 1 { return true }

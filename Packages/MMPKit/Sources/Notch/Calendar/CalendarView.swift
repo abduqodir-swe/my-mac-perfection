@@ -79,6 +79,8 @@ struct CalendarView: View {
         .padding(.horizontal, Spacing.l + 2)
         .padding(.top, model.notch.height + 6)
         .padding(.bottom, Spacing.m)
+        // Доступ могли выдать в Системных настройках, пока вкладка была закрыта.
+        .onAppear { model.calendar?.refreshAccess() }
     }
 
     private func accessPrompt(_ cal: IslandCalendar) -> some View {

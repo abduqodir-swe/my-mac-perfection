@@ -25,6 +25,87 @@ nonisolated struct WeatherData: Equatable, Sendable {
     var fetched: Date
     /// Часовой пояс города — часы прогноза по местному времени.
     var timeZone: TimeZone
+
+    /// Сегодняшний день по часам города (первый в прогнозе может быть уже вчерашним).
+    func today(_ now: Date) -> Day? {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = timeZone
+        return days.first { c.isDate($0.date, inSameDayAs: now) } ?? days.first
+    }
+
+    /// Ближайший настоящий восход после `now` (в полярную ночь восхода нет).
+    func nextSunrise(after now: Date) -> Date? {
+        days.first { !$0.polar && $0.sunrise > now }?.sunrise
+    }
+
+    /// День или ночь сейчас — по прогнозу на этот час, иначе по текущей погоде.
+    func isDay(at now: Date) -> Bool {
+        hours.last { $0.time <= now }?.isDay ?? isDay
+    }
+
+    /// Время по часам города в формате системы (12/24 часа).
+    func clock(_ d: Date) -> String { WidgetTime.short(d, timeZone) }
+}
+
+extension WeatherData.Day {
+    /// Полярный день или ночь: сервис отдаёт восход и закат равными полуночи.
+    nonisolated var polar: Bool { sunset <= sunrise }
+}
+
+/// Единицы погоды по региону Mac. Храним °C и м/с, переводим только при показе.
+nonisolated enum WeatherUnits {
+    /// Фаренгейт: выбран в настройках системы, а если не выбран — по системе мер (США).
+    static var fahrenheit: Bool {
+        if let u = UserDefaults.standard.string(forKey: "AppleTemperatureUnit") { return u == "Fahrenheit" }
+        return Locale.current.measurementSystem == .us
+    }
+
+    static func temp(_ c: Double) -> Double { fahrenheit ? c * 9 / 5 + 32 : c }
+
+    /// «21°» в своих единицах.
+    static func deg(_ c: Double) -> String { "\(Int(temp(c).rounded()))°" }
+
+    /// Ветер: мили в час в США и Великобритании, иначе метры в секунду.
+    static func wind(_ ms: Double) -> String {
+        let ms = max(ms, 0)
+        let mph = Locale.current.measurementSystem == .us || Locale.current.measurementSystem == .uk
+        return mph ? String(localized: "\(Int((ms * 2.236_94).rounded())) миль/ч") : String(localized: "\(Int(ms.rounded())) м/с")
+    }
+}
+
+/// Время в виджетах: язык приложения, 12/24 часа — как в системе.
+nonisolated enum WidgetTime {
+    static var locale: Locale {
+        var c = Locale.Components(locale: AppLocale.current)
+        c.hourCycle = Locale.current.hourCycle
+        return Locale(components: c)
+    }
+
+    static var twelveHour: Bool { [.oneToTwelve, .zeroToEleven].contains(Locale.current.hourCycle) }
+
+    /// «14:05» или «2:05 PM».
+    static func short(_ d: Date, _ tz: TimeZone = .current) -> String {
+        d.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: tz))
+    }
+
+    /// Часы и минуты без AM/PM — для крупных цифр: «14:05» или «2:05».
+    static func digits(_ d: Date, _ tz: TimeZone = .current) -> String {
+        d.formatted(Date.FormatStyle(locale: locale, timeZone: tz).hour(.defaultDigits(amPM: .omitted)).minute())
+    }
+
+    /// Убирает AM/PM из строки — для тесных мест: «восход 6:05 AM» → «восход 6:05».
+    static func dropAMPM(_ s: String) -> String {
+        guard twelveHour else { return s }
+        var c = Calendar(identifier: .gregorian)
+        c.locale = locale
+        var out = s
+        // Только сразу после цифр времени: «AM» в обычном тексте не трогаем.
+        for sym in [c.amSymbol, c.pmSymbol] where !sym.isEmpty {
+            guard let re = try? NSRegularExpression(pattern: "(?<=\\d)\\s?" + NSRegularExpression.escapedPattern(for: sym) + "(?=\\s|$)") else { continue }
+            out = re.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "")
+        }
+        return out
+    }
 }
 
 /// Погода: бесплатный открытый сервис прогноза, без ключа. Город — из настроек, по умолчанию — по часовому поясу Mac.
@@ -33,6 +114,15 @@ nonisolated struct WeatherData: Equatable, Sendable {
     private(set) var data: WeatherData?
     private(set) var loading = false
     private(set) var failed = false
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    /// Запросы с коротким таймаутом: по умолчанию минута, и всё это время виджет крутит загрузку.
+    nonisolated static let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 12
+        c.timeoutIntervalForResource = 20
+        return URLSession(configuration: c)
+    }()
 
     var place: WeatherPlace? {
         guard let d = UserDefaults.standard.data(forKey: Self.placeKey) else { return nil }
@@ -47,24 +137,32 @@ nonisolated struct WeatherData: Equatable, Sendable {
     }
 
     func refreshIfStale(force: Bool = false) {
-        guard !loading else { return }
+        // Принудительное (смена города) — не ждёт летящий запрос, а отменяет его.
+        guard !loading || force else { return }
         if !force, let d = data, Date().timeIntervalSince(d.fetched) < 20 * 60 { return }
+        task?.cancel()
         loading = true
-        Task {
+        task = Task {
             var p = place
             if p == nil {
                 // Город по часовому поясу: «Asia/Tashkent» → «Tashkent».
                 let city = TimeZone.current.identifier.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? ""
                 p = await Self.search(city).first
-                if let p, let d = try? JSONEncoder().encode(p) { UserDefaults.standard.set(d, forKey: Self.placeKey) }
+                guard !Task.isCancelled else { return }
+                if let p, place == nil, let d = try? JSONEncoder().encode(p) { UserDefaults.standard.set(d, forKey: Self.placeKey) }
             }
-            if let p, let d = await Self.fetch(p) {
+            var d: WeatherData?
+            if let p { d = await Self.fetch(p) }
+            guard !Task.isCancelled else { return }
+            loading = false
+            // Пока ждали ответ, город сменили: старую погоду под новым именем не показываем.
+            guard p == place else { refreshIfStale(force: true); return }
+            if let d {
                 data = d
                 failed = false
             } else {
                 failed = data == nil
             }
-            loading = false
         }
     }
 
@@ -72,7 +170,7 @@ nonisolated struct WeatherData: Equatable, Sendable {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty, var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search") else { return [] }
         c.queryItems = [.init(name: "name", value: q), .init(name: "count", value: "6"), .init(name: "language", value: Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? "en" : "ru")]
-        guard let url = c.url, let (d, _) = try? await URLSession.shared.data(from: url),
+        guard let url = c.url, let (d, _) = try? await session.data(from: url),
               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let results = obj["results"] as? [[String: Any]] else { return [] }
         return results.compactMap { r in
@@ -92,7 +190,7 @@ nonisolated struct WeatherData: Equatable, Sendable {
             .init(name: "timezone", value: "auto"), .init(name: "timeformat", value: "unixtime"),
             .init(name: "forecast_days", value: "7"), .init(name: "wind_speed_unit", value: "ms"),
         ]
-        guard let url = c.url, let (d, _) = try? await URLSession.shared.data(from: url),
+        guard let url = c.url, let (d, _) = try? await session.data(from: url),
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let cur = o["current"] as? [String: Any], let hourly = o["hourly"] as? [String: Any],
               let daily = o["daily"] as? [String: Any] else { return nil }
@@ -277,7 +375,7 @@ struct SkyView: View {
     }
 }
 
-private func deg(_ v: Double) -> String { "\(Int(v.rounded()))°" }
+private func deg(_ v: Double) -> String { WeatherUnits.deg(v) }
 
 // MARK: Виджет
 
@@ -337,7 +435,11 @@ struct WeatherWidget: View {
         }
     }
 
+    /// Час прогноза по часам города: «08» или, при 12-часовом формате системы, «8 AM».
     static func hour(_ d: Date, _ tz: TimeZone) -> String {
+        if WidgetTime.twelveHour {
+            return d.formatted(Date.FormatStyle(locale: WidgetTime.locale, timeZone: tz).hour(.defaultDigits(amPM: .abbreviated)))
+        }
         var c = Calendar(identifier: .gregorian)
         c.timeZone = tz
         return String(format: "%02d", c.component(.hour, from: d))
@@ -360,7 +462,7 @@ struct WeatherDetail: View {
                         Text(deg(d.temp)).font(.system(size: 34, weight: .medium, design: .rounded)).foregroundStyle(.white)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(service.place?.name ?? "").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                            Text("\(sky.title) · ощущается как \(deg(d.feels)) · ветер \(Int(d.wind.rounded())) м/с")
+                            Text("\(sky.title) · ощущается как \(deg(d.feels)) · ветер \(WeatherUnits.wind(d.wind))")
                                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                         }
                     }
@@ -392,12 +494,10 @@ struct WeatherDetail: View {
     private func weekRow(_ d: WeatherData) -> some View {
         let days = Array(d.days.prefix(6))
         let lo = days.map(\.min).min() ?? 0, hi = days.map(\.max).max() ?? 1
-        var c = Calendar(identifier: .gregorian)
-        c.timeZone = d.timeZone
         return HStack(spacing: 8) {
             ForEach(Array(days.enumerated()), id: \.offset) { i, day in
                 VStack(spacing: 3) {
-                    Text(i == 0 ? String(localized: "Сег") : day.date.formatted(.dateTime.weekday(.abbreviated).locale(AppLocale.current)).capitalized)
+                    Text(i == 0 ? String(localized: "Сег") : day.date.formatted(Date.FormatStyle(locale: AppLocale.current, timeZone: d.timeZone).weekday(.abbreviated)).capitalized)
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                     Image(systemName: Sky(code: day.code).symbol(day: true)).symbolRenderingMode(.multicolor).font(.system(size: 12)).frame(height: 14)
                     GeometryReader { geo in
@@ -428,12 +528,15 @@ struct SunMoonWidget: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { ctx in
             let now = ctx.date
-            if let d = service.data, let today = d.days.first(where: { Calendar.current.isDate($0.sunrise, inSameDayAs: now) }) ?? d.days.first {
-                if now >= today.sunrise && now < today.sunset {
-                    dayView(today, now: now)
+            if let d = service.data, let today = d.today(now) {
+                if today.polar {
+                    // Полярный день или ночь: времени восхода нет, день или ночь — по прогнозу.
+                    if d.isDay(at: now) { dayView(today, d, now: now, polar: true) } else { nightView(d.nextSunrise(after: now), d, now: now) }
+                } else if now >= today.sunrise && now < today.sunset {
+                    dayView(today, d, now: now)
                 } else {
-                    let next = now < today.sunrise ? today.sunrise : (d.days.first { $0.sunrise > now }?.sunrise)
-                    nightView(next, now: now)
+                    let next = now < today.sunrise ? today.sunrise : d.nextSunrise(after: now)
+                    nightView(next, d, now: now)
                 }
             } else if service.failed {
                 Text("Нет данных о солнце").font(.system(size: 11)).foregroundStyle(Palette.textSecondary)
@@ -444,8 +547,9 @@ struct SunMoonWidget: View {
         .onAppear { service.refreshIfStale() }
     }
 
-    private func dayView(_ day: WeatherData.Day, now: Date) -> some View {
-        let f = min(max(now.timeIntervalSince(day.sunrise) / day.sunset.timeIntervalSince(day.sunrise), 0), 1)
+    private func dayView(_ day: WeatherData.Day, _ d: WeatherData, now: Date, polar: Bool = false) -> some View {
+        // В полярный день солнце не садится — стоит в зените дуги.
+        let f = polar ? 0.5 : min(max(now.timeIntervalSince(day.sunrise) / day.sunset.timeIntervalSince(day.sunrise), 0), 1)
         return ZStack {
             LinearGradient(colors: [Color(hex: 0x0C1A3A), Color(hex: 0x3B2A12)], startPoint: .top, endPoint: .bottom)
             Canvas { g, s in
@@ -475,22 +579,26 @@ struct SunMoonWidget: View {
             }
             VStack {
                 Spacer()
-                HStack {
-                    timeLabel("sunrise.fill", day.sunrise)
-                    Spacer()
-                    if size.isWide {
-                        Text("до заката \(Self.span(day.sunset.timeIntervalSince(now)))").font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1).fixedSize()
+                if polar {
+                    Text("Полярный день").font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).fixedSize()
+                } else {
+                    HStack {
+                        timeLabel("sunrise.fill", day.sunrise, d)
                         Spacer()
+                        if size.isWide {
+                            Text("до заката \(Self.span(day.sunset.timeIntervalSince(now)))").font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                                .lineLimit(1).fixedSize()
+                            Spacer()
+                        }
+                        timeLabel("sunset.fill", day.sunset, d)
                     }
-                    timeLabel("sunset.fill", day.sunset)
                 }
             }
             .padding(10)
         }
     }
 
-    private func nightView(_ sunrise: Date?, now: Date) -> some View {
+    private func nightView(_ sunrise: Date?, _ d: WeatherData, now: Date) -> some View {
         let age = Moon.age(now)
         return ZStack {
             LinearGradient(colors: [Color(hex: 0x050816), Color(hex: 0x141B33)], startPoint: .top, endPoint: .bottom)
@@ -500,7 +608,7 @@ struct SunMoonWidget: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(Moon.name(age)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textPrimary)
                         Text("Освещена на \(Int((Moon.illumination(age) * 100).rounded()))%").font(.system(size: 10)).foregroundStyle(Palette.textSecondary)
-                        if let sunrise { Text("Восход в \(sunrise.formatted(date: .omitted, time: .shortened))").font(.system(size: 10)).foregroundStyle(Palette.textSecondary) }
+                        if let sunrise { Text("Восход в \(d.clock(sunrise))").font(.system(size: 10)).foregroundStyle(Palette.textSecondary) }
                     }
                 }
             }
@@ -511,10 +619,10 @@ struct SunMoonWidget: View {
         }
     }
 
-    private func timeLabel(_ symbol: String, _ d: Date) -> some View {
+    private func timeLabel(_ symbol: String, _ t: Date, _ d: WeatherData) -> some View {
         HStack(spacing: 2) {
             Image(systemName: symbol).symbolRenderingMode(.multicolor).font(.system(size: 9))
-            Text(d.formatted(date: .omitted, time: .shortened)).font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.9))
+            Text(d.clock(t)).font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.9))
         }
         .lineLimit(1).fixedSize()
     }

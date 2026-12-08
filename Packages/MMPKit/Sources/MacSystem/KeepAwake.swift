@@ -101,8 +101,22 @@ import Observation
     /// Пока держим экран — не даём включиться заставке (а с ней и блокировке).
     private func pokeIfNeeded() {
         guard screen, mode != .off, Date().timeIntervalSince(poked) >= 25 else { return }
+        // Экран заблокирован или дисплей спит: «пользователь здесь» включил бы его на экране блокировки.
+        if Self.unattended {
+            if activity != 0 { IOPMAssertionRelease(activity) }
+            activity = 0
+            return
+        }
         poked = Date()
         IOPMAssertionDeclareUserActivity("My Mac Perfection: keep screen" as CFString, kIOPMUserActiveLocal, &activity)
+    }
+
+    /// Экран заблокирован, сеанс не на этом экране (сменили пользователя) или главный дисплей спит.
+    private static var unattended: Bool {
+        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return true }
+        guard let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        if d["CGSSessionScreenIsLocked"] as? Bool == true { return true }
+        return d["kCGSSessionOnConsoleKey"] as? Bool == false
     }
 
     private func release() {

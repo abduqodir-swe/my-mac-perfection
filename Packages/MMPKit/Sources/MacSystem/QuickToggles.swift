@@ -216,7 +216,12 @@ enum BluetoothPower {
         if !allowed { await BluetoothAccess.request() }
         guard allowed, let f = lib.flatMap({ dlsym($0, "IOBluetoothPreferenceSetControllerPowerState") }) else { return false }
         unsafeBitCast(f, to: Set.self)(on ? 1 : 0)
-        return true
+        // Контроллер меняет питание с задержкой: ждём совпадения (до 3 с), иначе плитка откатится при чтении.
+        for _ in 0..<30 {
+            if isOn == on { return true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return isOn == on
     }
 }
 

@@ -140,8 +140,9 @@ final class MenuWindow {
             case 36, 76:
                 if let first = self.model.results.first { self.model.launch(first.id); return nil }
                 return e
-            case 123 where self.model.query.isEmpty: self.model.turn(-1); return nil
-            case 124 where self.model.query.isEmpty: self.model.turn(1); return nil
+            // С открытой папкой стрелки — её полю имени (переименование), страницы не листаем.
+            case 123 where self.model.query.isEmpty && self.model.openFolder == nil: self.model.turn(-1); return nil
+            case 124 where self.model.query.isEmpty && self.model.openFolder == nil: self.model.turn(1); return nil
             default: return e
             }
         }) { monitors.append(m) }

@@ -98,7 +98,24 @@
         }
       }
     },
+    "%@ · ощущается как %@ · ветер %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · feels like %@ · wind %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ · ощущается как %2$@ · ветер %3$@"
+          }
+        }
+      }
+    },
     "%@ · ощущается как %@ · ветер %lld м/с": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -570,6 +587,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld м/с": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld m/s"
+          }
+        }
+      }
+    },
+    "%lld миль/ч": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld mph"
           }
         }
       }
@@ -9651,6 +9688,16 @@
         }
       }
     },
+    "Не перемещено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not moved"
+          }
+        }
+      }
+    },
     "Не поднимать": {
       "localizations": {
         "en": {
@@ -9809,6 +9856,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't start perl: %@"
+          }
+        }
+      }
+    },
+    "Не удалось переместить %lld объектов": {
+      "comment": "plural",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn't move %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn't move %lld items"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Не удалось переместить %lld объекта"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Не удалось переместить %lld объектов"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Не удалось переместить %lld объект"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Не удалось переместить %lld объекта"
+                }
+              }
+            }
           }
         }
       }
@@ -11911,6 +12011,26 @@
         }
       }
     },
+    "ПОЛЯРНАЯ НОЧЬ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POLAR NIGHT"
+          }
+        }
+      }
+    },
+    "ПОЛЯРНЫЙ ДЕНЬ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POLAR DAY"
+          }
+        }
+      }
+    },
     "ПРИЛОЖЕНИЯ": {
       "localizations": {
         "en": {
@@ -13507,6 +13627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The bars follow the actual audio. macOS asks for System Audio Recording permission; audio is never saved."
+          }
+        }
+      }
+    },
+    "Полярный день": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polar day"
           }
         }
       }
@@ -16284,6 +16414,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Screenshot"
+          }
+        }
+      }
+    },
+    "Снимок не получился": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture failed"
           }
         }
       }

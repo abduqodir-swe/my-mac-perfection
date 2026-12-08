@@ -249,14 +249,20 @@ struct Shot {
     /// Временный PNG-файл (для перетаскивания): пишется один раз, вне главного потока.
     func temporaryURL() async -> URL? { await cache.fileTask().value }
 
+    /// Номер последней просьбы скопировать снимок: из нескольких подряд в буфер попадает последняя.
+    private static var copyRequest = 0
+
     /// В буфер обмена: PNG (TIFF система добавит сама для старых приложений). Не ждёт кодирования:
     /// данные кладутся, когда готовы, и только если за это время буфер никто не менял.
+    /// Два снимка подряд: прошлый не пишет (иначе его запись сменила бы буфер, и новый бы не попал).
     func copy() {
         let pb = NSPasteboard.general
         let count = pb.changeCount
+        Self.copyRequest += 1
+        let ticket = Self.copyRequest
         let task = cache.pngTask()
         Task { @MainActor in
-            guard let data = await task.value, pb.changeCount == count else { return }
+            guard let data = await task.value, ticket == Self.copyRequest, pb.changeCount == count else { return }
             pb.clearContents()
             pb.setData(data, forType: .png)
         }

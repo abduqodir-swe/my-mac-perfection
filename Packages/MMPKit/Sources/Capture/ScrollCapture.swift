@@ -79,6 +79,10 @@ final class ScrollSession {
     private let log: Logger
     /// Снимок упёрся в предел высоты — после выдачи скажем об этом.
     private(set) var hitLimit = false
+    /// Закончен отменой (Esc, «Отмена»): пустой итог — не ошибка.
+    private(set) var cancelled = false
+    /// Поток оборвался, и об этом уже сказано (`onBroken`).
+    private(set) var broken = false
     /// Самопроверка: готовый снимок — в этот файл, а не в буфер (только для текущего сеанса).
     var debugOutput: String?
     var onFinish: (CGImage?, NSRect, NSScreen) -> Void = { _, _, _ in }
@@ -129,6 +133,7 @@ final class ScrollSession {
             DispatchQueue.main.async {
                 guard let self, self.running else { return }
                 self.log.error("Поток кадров оборвался: \(reason, privacy: .public)")
+                self.broken = true
                 self.onBroken(String(localized: "Запись экрана прервалась"))
                 self.finish(cancel: false)
             }
@@ -231,6 +236,8 @@ final class ScrollSession {
             }
             if let r { apply(r.value) }
             if model.auto, lostSince == nil, Date().timeIntervalSince(lastGrowth) > 1.4 { toggleAuto() }
+            // Служебные окна, появившиеся после старта (тост, карточка снимка), — тоже вон из потока.
+            if running { await stream?.refreshExclusions() }
             try? await Task.sleep(for: .milliseconds(200))
         }
     }
@@ -252,6 +259,7 @@ final class ScrollSession {
             } else {
                 loopFailures += 1
                 if loopFailures >= 10 {
+                    broken = true
                     onBroken(String(localized: "Не удаётся снять область"))
                     finish(cancel: false)
                     return
@@ -298,6 +306,7 @@ final class ScrollSession {
     func finish(cancel: Bool) {
         guard running else { return }
         running = false
+        cancelled = cancel
         let st = stream
         stream = nil
         st?.stop()
@@ -467,6 +476,9 @@ nonisolated final class RegionStream: NSObject, SCStreamOutput, SCStreamDelegate
     /// Самопроверка: сколько кадров пришло и сколько со статусом «готов».
     private(set) var received = 0
     private(set) var complete = 0
+    /// Экран потока и служебные окна, уже учтённые в его фильтре (главный поток).
+    private var display: SCDisplay?
+    private var excluded: Set<CGWindowID> = []
 
     init(queue: DispatchQueue, onFrame: @escaping (CGImage) -> Void) {
         self.queue = queue
@@ -474,10 +486,14 @@ nonisolated final class RegionStream: NSObject, SCStreamOutput, SCStreamDelegate
     }
 
     @MainActor func start(rect: NSRect, screen: NSScreen) async throws {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        // Со скрытыми окнами: служебное окно, что сейчас не на экране (тост), исключается заранее.
+        let ids = Self.shownExclusions
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         if cancelled { return }
         let id = screen.displayID
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw Grabber.Failure(message: String(localized: "Экран не найден")) }
+        self.display = display
+        excluded = ids
         let filter = SCContentFilter(display: display, excludingWindows: Grabber.excludedWindows(in: content))
         let cfg = SCStreamConfiguration()
         // Область — по пикселям экрана: иначе ScreenCaptureKit пересэмплирует, и текст мылится.
@@ -497,6 +513,23 @@ nonisolated final class RegionStream: NSObject, SCStreamOutput, SCStreamDelegate
         try await s.startCapture()
         stream = s
         if cancelled { stop() }
+    }
+
+    /// Появились новые служебные окна снимка — обновить фильтр потока, чтобы они не вшились в кадр.
+    @MainActor func refreshExclusions() async {
+        let ids = Self.shownExclusions
+        guard !ids.isSubset(of: excluded), stream != nil, let display else { return }
+        // Помечаем сразу: окно, которого нет в списке системы, не дёргает обновление каждый оборот.
+        excluded.formUnion(ids)
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
+              !cancelled, let s = stream else { return }
+        let filter = SCContentFilter(display: display, excludingWindows: Grabber.excludedWindows(in: content))
+        s.updateContentFilter(filter) { _ in }
+    }
+
+    /// Служебные окна снимка, что сейчас на экране: появилось новое — фильтр обновляется.
+    @MainActor private static var shownExclusions: Set<CGWindowID> {
+        CaptureExclusion.windowNumbers.filter { NSApp.window(withWindowNumber: Int($0))?.isVisible == true }
     }
 
     func stop() {

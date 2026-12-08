@@ -556,7 +556,12 @@ final class EditorCenter {
         DispatchQueue.main.async { withExtendedLifetime(entry) {} }
         guard entries.isEmpty else { return }
         removeKeys()
-        NSApp.setActivationPolicy(.accessory)
+        // Значок в Dock убираем, только если других обычных окон приложения не осталось (окно «Приложения»).
+        let others = NSApp.windows.contains {
+            $0 !== w && $0.identifier != EditorWindows.id && ($0.isVisible || $0.isMiniaturized)
+                && $0.styleMask.contains(.titled) && !($0 is NSPanel)
+        }
+        if !others { NSApp.setActivationPolicy(.accessory) }
         // Закрываемое окно ещё на экране — смотрим, что под ним, на следующем обороте.
         DispatchQueue.main.async { [weak self] in self?.returnFocus() }
     }

@@ -433,7 +433,8 @@ nonisolated final class Stitcher: @unchecked Sendable {
             }
             guard ok else { return nil }
             let B = Frame.bands
-            let x0 = w * 3 / 100, x1 = max(w - w * 3 / 100, x0 + B)
+            // Колонки не выходят за край строки: при ширине ровно 48 последняя читала пиксель следующей строки.
+            let x0 = min(w * 3 / 100, w - B), x1 = min(max(w - w * 3 / 100, x0 + B), w)
             let bw = Float(x1 - x0) / Float(B)
             var cells = [Float](repeating: 0, count: h * B)
             luma.withUnsafeBufferPointer { l in

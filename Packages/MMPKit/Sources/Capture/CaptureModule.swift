@@ -187,6 +187,11 @@ public final class CaptureModule: Module {
     }
 
     func captureFull() {
+        // Поток снимка с прокруткой знает только окна, что были при его старте: вспышка и карточка вшились бы в кадр.
+        guard scroll == nil else {
+            Toasts.shared.show(String(localized: "Закончи снимок с прокруткой"), symbol: "arrow.up.and.down.text.horizontal", tint: Palette.warning)
+            return
+        }
         guard permitted(), session == nil, let screen = NSScreen.underMouse else { return }
         Task { @MainActor in
             do {
@@ -205,6 +210,8 @@ public final class CaptureModule: Module {
             return
         }
         guard permitted(), session == nil, let hub else { return }
+        // Открытая линейка забрала бы Esc и пробел у выделения — закрываем её.
+        ruler?.finish()
         let s = SelectionSession(hub: hub, textMode: text)
         session = s
         s.begin(style: Self.style) { [weak self] result in
@@ -216,20 +223,29 @@ public final class CaptureModule: Module {
     /// Снимок с прокруткой: выделить область (по живому экрану — она будет меняться), затем прокручивать.
     func captureScroll(debugRect: NSRect? = nil) {
         guard permitted(), session == nil, scroll == nil, let hub else { return }
+        ruler?.finish()
         let begin = { [weak self] (rect: NSRect, screen: NSScreen) in
             guard let self, self.running else { return }
             let s = ScrollSession(hub: hub, rect: rect, screen: screen, log: self.log)
             s.onFinish = { [weak self, weak s] img, rect, screen in
+                // Всё нужное от сеанса — до `scroll = nil`: это последняя сильная ссылка на него.
+                let debugOutput = s?.debugOutput, hitLimit = s?.hitLimit == true
+                let quiet = s?.cancelled != false || s?.broken == true
                 guard let self else { return }
                 self.scroll = nil
-                guard self.running, let img else { return }
-                if let path = s?.debugOutput {
+                guard self.running else { return }
+                guard let img else {
+                    // Отменили или уже сказали, что поток оборвался, — молчим; иначе снимок не сшился.
+                    if !quiet { Self.failedScroll(on: screen) }
+                    return
+                }
+                if let path = debugOutput {
                     try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
                     self.log.notice("scroll: в файл \(img.width)×\(img.height)")
                     return
                 }
                 self.deliver(Shot(image: img, rect: rect, screen: screen, scale: screen.backingScaleFactor))
-                if s?.hitLimit == true {
+                if hitLimit {
                     Toasts.shared.show(String(localized: "Снимок обрезан по высоте"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: screen)
                 }
             }
@@ -245,15 +261,28 @@ public final class CaptureModule: Module {
         sel.begin(style: .live) { [weak self] result in
             self?.session = nil
             switch result {
-            case let .area(rect, screen, _): begin(rect, screen)
+            case let .area(rect, screen, _):
+                guard Self.scrollable(rect, on: screen) else { Self.failedScroll(on: screen); return }
+                begin(rect, screen)
             case let .window(_, rect, screen):
                 // Окно, свисающее за край, — только его видимая часть: иначе область вне экрана.
                 let r = Grabber.snap(rect, to: screen)
-                guard r.width >= 40, r.height >= 40 else { return }
+                guard Self.scrollable(r, on: screen) else { Self.failedScroll(on: screen); return }
                 begin(r, screen)
             case .cancel: break
             }
         }
+    }
+
+    /// Область, которую можно сшивать: не меньше 40 pt по сторонам, а кадр в пикселях — не уже и не ниже,
+    /// чем принимает `Stitcher.Frame` (иначе кадры молча отбрасываются и снимка нет).
+    private static func scrollable(_ rect: NSRect, on screen: NSScreen) -> Bool {
+        let g = Grabber.sourceGeometry(for: rect, on: screen)
+        return rect.width >= 40 && rect.height >= 40 && g.width >= Stitcher.Frame.bands && g.height > 32
+    }
+
+    private static func failedScroll(on screen: NSScreen) {
+        Toasts.shared.show(String(localized: "Снимок не получился"), symbol: "exclamationmark.triangle.fill", tint: Palette.warning, on: screen)
     }
 
     /// Линейка: экран замирает, замеры поверх него. `images` — тестовые кадры вместо экрана (самопроверка).

@@ -46,6 +46,9 @@ nonisolated struct ClipContent: Sendable {
         }
     }
 
+    /// Буквы закрепов, которые не заняты клавишами панели (⌘ + буква): без a, c, d, f, p, q, v, w, x, z.
+    nonisolated static let pinLetters = "beghijklmnorstuy"
+
     private static var migrator: DatabaseMigrator {
         var m = DatabaseMigrator()
         m.registerMigration("v1") { db in
@@ -69,6 +72,12 @@ nonisolated struct ClipContent: Sendable {
                 t.column("type", .text).notNull()
                 t.column("value", .blob).notNull()
             }
+        }
+        // Прежние закрепы на «c» перехватывали ⌘C панели — переносим на свободную букву (нет свободной — как было).
+        m.registerMigration("v2-pin-not-c") { db in
+            let used = Set(try String.fetchAll(db, sql: "SELECT pin FROM item WHERE pin IS NOT NULL"))
+            guard used.contains("c"), let free = Self.pinLetters.map(String.init).first(where: { !used.contains($0) }) else { return }
+            try db.execute(sql: "UPDATE item SET pin = ? WHERE pin = 'c'", arguments: [free])
         }
         return m
     }
@@ -183,8 +192,7 @@ nonisolated struct ClipContent: Sendable {
     /// Закрепить со свободной буквой или открепить.
     func togglePin(_ item: ClipItem) {
         let used = Set(items.compactMap(\.pin))
-        // Буквы, которые не заняты клавишами панели (⌘ + буква): без a, c, d, f, p, q, v, w, x, z.
-        let free = "bceghijklmnorstuy".map(String.init).first { !used.contains($0) }
+        let free = Self.pinLetters.map(String.init).first { !used.contains($0) }
         let pin: String? = item.pin == nil ? free : nil
         try? db?.write { try $0.execute(sql: "UPDATE item SET pin = ? WHERE id = ?", arguments: [pin, item.id]) }
         try? reload()

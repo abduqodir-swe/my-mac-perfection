@@ -94,6 +94,12 @@ final class FinderMenuBridge {
         clickMonitor = nil
         for o in observers { DistributedNotificationCenter.default().removeObserver(o) }
         observers = []
+        // Меню выключили или приложение закрывается: вырезанное больше не ждёт вставки — снимаем метку сразу.
+        if !cutURLs.isEmpty {
+            CutTag.unmark(cutURLs)
+            CutTag.forget(cutURLs)
+            cutURLs = []
+        }
         // Пустые настройки — пункты из меню пропадают.
         post(["newFile": false, "copyPath": false, "cut": false, "openIn": false, "openWith": false, "hidden": false, "folderIcon": false])
     }
@@ -214,9 +220,13 @@ final class FinderMenuBridge {
     }
 
     private func cut(_ urls: [URL]) {
-        if !cutURLs.isEmpty { CutTag.unmark(cutURLs) }
+        if !cutURLs.isEmpty { CutTag.unmark(cutURLs); CutTag.forget(cutURLs) }
         cutURLs = urls
-        CutTag.mark(urls)
+        // Метка — только если она включена в разделе Finder (общая настройка с ⌘X).
+        if UserDefaults.standard.object(forKey: FinderFix.tagKey) as? Bool ?? true {
+            CutTag.mark(urls)
+            CutTag.remember(urls)
+        }
         pushConfig()
         let n = urls.count
         let count = String(localized: "\(n) объектов", comment: "plural")
@@ -225,29 +235,65 @@ final class FinderMenuBridge {
     }
 
     /// Перенести вырезанное; если имя занято — «Имя 2». Одинаковая папка — ничего не делаем.
+    /// Перенос на другой том — это копирование, оно может идти минуты: работаем в фоне, а не на главном потоке
+    /// с перехватчиком клавиш. Что не перенеслось, остаётся вырезанным.
     private func paste(into dir: URL) {
         let urls = cutURLs
         guard !urls.isEmpty else { return }
         cutURLs = []
-        CutTag.unmark(urls)
-        var moved = 0
-        for u in urls where u.deletingLastPathComponent().standardizedFileURL != dir.standardizedFileURL {
-            do {
-                try FileManager.default.moveItem(at: u, to: Self.free(dir.appendingPathComponent(u.lastPathComponent)))
-                moved += 1
-            } catch {
-                log.error("Вставить сюда: \(u.lastPathComponent, privacy: .public) — \(error.localizedDescription, privacy: .public)")
+        pushConfig()
+        let tagOn = UserDefaults.standard.object(forKey: FinderFix.tagKey) as? Bool ?? true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, log] in
+            var moved = 0
+            var failed: [URL] = []
+            var done: [URL] = []
+            for u in urls {
+                guard u.deletingLastPathComponent().standardizedFileURL != dir.standardizedFileURL else { done.append(u); continue }
+                // Метку снимаем до переноса: потом по старому пути её не найти.
+                CutTag.unmark([u])
+                do {
+                    try FileManager.default.moveItem(at: u, to: Self.free(dir.appendingPathComponent(u.lastPathComponent)))
+                    moved += 1
+                    done.append(u)
+                } catch {
+                    log.error("Вставить сюда: \(u.lastPathComponent, privacy: .public) — \(error.localizedDescription, privacy: .public)")
+                    if tagOn, FileManager.default.fileExists(atPath: u.path) { CutTag.mark([u]) }
+                    failed.append(u)
+                }
+            }
+            DispatchQueue.main.async { [weak self] in
+                self?.pasted(moved: moved, failed: failed, done: done, tagOn: tagOn)
             }
         }
+    }
+
+    private func pasted(moved: Int, failed: [URL], done: [URL], tagOn: Bool) {
+        CutTag.unmark(done)
+        CutTag.forget(done)
+        // Не перенеслось — ждёт следующей вставки. Если за это время вырезали другое, вырезано уже оно.
+        let left = failed.filter { FileManager.default.fileExists(atPath: $0.path) }
+        if cutURLs.isEmpty, !left.isEmpty {
+            cutURLs = left
+        } else {
+            CutTag.unmark(failed)
+            CutTag.forget(failed)
+        }
         pushConfig()
+        if !failed.isEmpty {
+            let n = failed.count
+            Toasts.shared.show(String(localized: "Не удалось переместить \(n) объектов", comment: "plural"),
+                               symbol: "exclamationmark.triangle.fill", tint: Palette.danger,
+                               wings: ToastWings(String(localized: "Не перемещено"), String(localized: "\(n) объектов", comment: "plural")))
+            return
+        }
         let count = String(localized: "\(moved) объектов", comment: "plural")
         Toasts.shared.show(moved > 0 ? String(localized: "Перемещено \(moved) объектов", comment: "plural") : String(localized: "Файлы уже здесь"),
                            symbol: "arrow.right.doc.on.clipboard", tint: ModuleColor.finder.color,
                            wings: ToastWings(String(localized: "Перемещено"), count))
     }
 
-    /// Свободное имя: «Файл.txt» занят — «Файл 2.txt».
-    static func free(_ url: URL) -> URL {
+    /// Свободное имя: «Файл.txt» занят — «Файл 2.txt». Можно звать из фоновой очереди.
+    nonisolated static func free(_ url: URL) -> URL {
         guard FileManager.default.fileExists(atPath: url.path) else { return url }
         let dir = url.deletingLastPathComponent(), ext = url.pathExtension, base = url.deletingPathExtension().lastPathComponent
         var n = 2

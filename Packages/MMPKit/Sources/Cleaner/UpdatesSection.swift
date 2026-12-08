@@ -39,12 +39,18 @@ import SwiftUI
                 _ = await Proc.stream(brew, ["update"], env: Brew.env) { l in Task { @MainActor in self?.append(l) } }
             }
             let brewItems = await Task.detached(priority: .userInitiated) { Brew.outdated() }.value
-            let caskApps = await Task.detached(priority: .utility) { Brew.caskApps() }.value
+            let casksInfo = await Task.detached(priority: .utility) { Brew.caskApps() }.value
+            let caskApps = casksInfo.apps
             let apps = await Task.detached(priority: .userInitiated) { AppCatalog.apps(sizes: false) }.value
             var other: [AppUpdate] = []
+            // Программы, которые brew уже предложил обновить.
+            let brewCasks = Set(brewItems.filter { $0.source == .brewCask }.map(\.key))
             await withTaskGroup(of: AppUpdate?.self) { g in
                 // Приложения из программ Homebrew обновляет brew — их ленты Sparkle не спрашиваем.
-                for a in apps where caskApps[a.url.lastPathComponent] == nil {
+                // Кроме тех, что обновляются сами (`auto_updates`): brew outdated их не показывает.
+                for a in apps {
+                    if let token = caskApps[a.url.lastPathComponent],
+                       !casksInfo.autoUpdates.contains(token) || brewCasks.contains(token) { continue }
                     if a.appStore { g.addTask { await AppStoreCheck.check(a) } } else if Sparkle.feed(a.url) != nil { g.addTask { await Sparkle.check(a) } }
                 }
                 for await u in g { if let u { other.append(u) } }

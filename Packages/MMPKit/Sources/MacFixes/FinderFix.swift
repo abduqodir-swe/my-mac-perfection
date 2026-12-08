@@ -19,6 +19,8 @@ final class FinderFix {
     private var cutURLs: [URL] = []     // что вырезано; переживает смену буфера
     private var cutItems: [NSPasteboardItem] = []  // буфер Finder целиком, со служебными типами
     private var remapXUp = false, remapVUp = false, swallowVUp = false, remapF2Up = false
+    /// Физические коды последних ⌘X и ⌘V и код ⌘C, в который превратили ⌘X: отпускания приходят с теми же кодами.
+    private var xKey: Int64 = -1, vKey: Int64 = -1, cKey: Int64 = -1
     private var restoring = false       // в буфере временно лежат подложенные файлы
     private var xHeld = false           // ⌘X ещё зажата — удержание секунду отменяет вырезание
     private var holdWork: DispatchWorkItem?
@@ -34,6 +36,7 @@ final class FinderFix {
         endCut()
         holdWork?.cancel(); holdWork = nil; xHeld = false
         remapXUp = false; remapVUp = false; swallowVUp = false; remapF2Up = false
+        xKey = -1; vKey = -1; cKey = -1
     }
 
     // MARK: Настройки
@@ -51,7 +54,8 @@ final class FinderFix {
 
     // MARK: Перехват
 
-    private enum Key { static let x: Int64 = 7, c: Int64 = 8, v: Int64 = 9, f2: Int64 = 120, ret: Int64 = 36 }
+    /// X, C и V узнаём по букве в текущей раскладке (CommandKey), F2 и Return — по месту.
+    private enum Key { static let f2: Int64 = 120, ret: Int64 = 36 }
     private static let finderID = "com.apple.finder"
     private static let fileOnly: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
 
@@ -61,10 +65,10 @@ final class FinderFix {
 
         // Отпускания подменяем так же, как нажатия.
         if type == .keyUp {
-            if code == Key.x { xHeld = false; holdWork?.cancel(); holdWork = nil }
-            if code == Key.x && remapXUp { remapXUp = false; event.setIntegerValueField(.keyboardEventKeycode, value: Key.c) }
-            if code == Key.v && swallowVUp { swallowVUp = false; return .swallow }
-            if code == Key.v && remapVUp { remapVUp = false; event.flags = flags.union(.maskAlternate) }
+            if code == xKey { xHeld = false; holdWork?.cancel(); holdWork = nil }
+            if code == xKey && remapXUp { remapXUp = false; event.setIntegerValueField(.keyboardEventKeycode, value: cKey) }
+            if code == vKey && swallowVUp { swallowVUp = false; return .swallow }
+            if code == vKey && remapVUp { remapVUp = false; event.flags = flags.union(.maskAlternate) }
             if code == Key.f2 && remapF2Up {
                 remapF2Up = false
                 event.setIntegerValueField(.keyboardEventKeycode, value: Key.ret)
@@ -80,11 +84,12 @@ final class FinderFix {
         if code == Key.f2, mods.isEmpty, f2Enabled {
             return renameOnF2(event, pid: app.processIdentifier)
         }
-        guard mods == [.maskCommand], code == Key.x || code == Key.v || code == Key.c else { return .pass }
+        guard mods == [.maskCommand], let letter = CommandKey.letter(code), "xvc".contains(letter) else { return .pass }
         let repeatKey = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
 
-        switch code {
-        case Key.x:
+        switch letter {
+        case "x":
+            xKey = code
             // Автоповтор при удержании: Finder уже скопировал, повторы глушим, ждём таймер отмены.
             if repeatKey && xHeld { return .swallow }
             let f = FinderFocus(pid: app.processIdentifier)
@@ -94,15 +99,19 @@ final class FinderFix {
                 if state.pending, !repeatKey { startHold() }
                 return .pass
             }
-            event.setIntegerValueField(.keyboardEventKeycode, value: Key.c)
+            // ⌘X → ⌘C: клавиша C этой раскладки (на Двораке она не там, где на QWERTY).
+            guard let c = CommandKey.code(for: "c") else { return .pass }
+            event.setIntegerValueField(.keyboardEventKeycode, value: c)
+            cKey = c
             remapXUp = true
             if !repeatKey {
                 beginCut()
                 startHold()
             }
-        case Key.v:
+        case "v":
+            vKey = code
             return paste(event, flags: flags, pid: app.processIdentifier)
-        case Key.c:
+        case "c":
             // ⌘C просто копирует и вырезание не трогает (решение автора). Если потом ⌘V,
             // вставятся скопированные файлы, а вырезание отменится — последнее действие главнее.
             guard copyToastEnabled, !repeatKey else { return .pass }
@@ -174,7 +183,7 @@ final class FinderFix {
             // ⌘⌥V перемещает только «родную» копию Finder: голой ссылки на файл ему мало (фаза 0, 13:28).
             self.cutItems = Self.snapshot(pb)
             self.state.count = self.cutURLs.count
-            if self.tagEnabled { CutTag.mark(self.cutURLs) }
+            if self.tagEnabled { CutTag.mark(self.cutURLs); CutTag.remember(self.cutURLs) }
             let n = self.cutURLs.count
             self.log.info("Вырезано объектов: \(n)")
             let count = String(localized: "\(n) объектов", comment: "plural")
@@ -274,6 +283,8 @@ final class FinderFix {
     }
 
     /// Вырезание закончилось (вставили, отменили, выключили) — снимаем метку.
+    /// Метку снимаем сразу: при выходе отложенная работа уже не выполнится, а при вставке Finder
+    /// переместит файлы, и по старым путям метку будет не найти.
     /// С `cancelled` это отмена: тост, как при вырезании.
     func endCut(cancelled reason: String? = nil) {
         if let reason, state.pending {
@@ -284,9 +295,9 @@ final class FinderFix {
         state.count = 0
         cutItems = []
         if !cutURLs.isEmpty {
-            let urls = cutURLs
+            CutTag.unmark(cutURLs)
+            CutTag.forget(cutURLs)
             cutURLs = []
-            DispatchQueue.main.async { CutTag.unmark(urls) }
         }
     }
 
@@ -412,11 +423,39 @@ enum ClipboardImage {
 
 // MARK: - Метка «Вырезано»: серый тег Finder (xattr _kMDItemUserTags, «имя\nцвет», 1 = серый)
 
-enum CutTag {
+/// mark/unmark — только xattr, их можно звать из фоновой очереди; список помеченных — на главном потоке.
+nonisolated enum CutTag {
     /// Имя тега — на языке интерфейса. Снимаем тег под любым из имён: язык могли сменить, пока файлы ждали вставки.
     static let name = String(localized: "Вырезано")
     private static let names = Set([name, "Вырезано", "Cut"])
     private static let xattrName = "com.apple.metadata:_kMDItemUserTags"
+    /// Пути с нашей меткой, пока она не снята: приложение могли закрыть аварийно — снимем при следующем запуске.
+    /// Не в `module.` и с `internal.` — в экспорт настроек не попадает.
+    private static let pendingKey = "internal.macfixes.cutTagged"
+
+    @MainActor static func remember(_ urls: [URL]) {
+        let d = UserDefaults.standard
+        var list = d.stringArray(forKey: pendingKey) ?? []
+        for u in urls where !list.contains(u.path) { list.append(u.path) }
+        d.set(list, forKey: pendingKey)
+    }
+
+    @MainActor static func forget(_ urls: [URL]) {
+        let d = UserDefaults.standard
+        guard var list = d.stringArray(forKey: pendingKey) else { return }
+        let gone = Set(urls.map(\.path))
+        list.removeAll { gone.contains($0) }
+        if list.isEmpty { d.removeObject(forKey: pendingKey) } else { d.set(list, forKey: pendingKey) }
+    }
+
+    /// При запуске: снять метку, оставшуюся с прошлого раза.
+    @MainActor static func cleanLeftovers() {
+        let d = UserDefaults.standard
+        guard let list = d.stringArray(forKey: pendingKey), !list.isEmpty else { return }
+        d.removeObject(forKey: pendingKey)
+        let urls = list.filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: $0) }
+        DispatchQueue.global(qos: .utility).async { unmark(urls) }
+    }
 
     static func mark(_ urls: [URL]) {
         for u in urls {

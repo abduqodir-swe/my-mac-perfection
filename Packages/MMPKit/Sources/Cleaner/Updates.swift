@@ -63,17 +63,20 @@ nonisolated enum Brew {
     }
 
     /// Какие приложения поставлены программами Homebrew: имя .app → программа.
-    static func caskApps() -> [String: String] {
+    /// `autoUpdates` — программы, которые обновляются сами (`auto_updates`): `brew outdated` их не показывает.
+    static func caskApps() -> (apps: [String: String], autoUpdates: Set<String>) {
         guard let brew = path, let d = Proc.run(brew, ["info", "--cask", "--installed", "--json=v2"], timeout: 60, env: env),
-              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return [:] }
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return ([:], []) }
         var map: [String: String] = [:]
+        var auto: Set<String> = []
         for c in j["casks"] as? [[String: Any]] ?? [] {
             guard let token = c["token"] as? String else { continue }
+            if (c["auto_updates"] as? Bool) == true { auto.insert(token) }
             for a in c["artifacts"] as? [[String: Any]] ?? [] {
                 for v in a["app"] as? [Any] ?? [] { if let s = v as? String { map[(s as NSString).lastPathComponent] = token } }
             }
         }
-        return map
+        return (map, auto)
     }
 }
 
@@ -120,12 +123,15 @@ nonisolated enum Sparkle {
             var items: [Item] = []
             var cur: Item?
             var text = ""
+            var inDeltas = false
             func parser(_ p: XMLParser, didStartElement e: String, namespaceURI: String?, qualifiedName q: String?, attributes a: [String: String]) {
                 text = ""
                 let name = q ?? e
                 if name == "item" { cur = Item() }
                 guard cur != nil else { return }
-                if name == "enclosure" {
+                if name == "sparkle:deltas" { inDeltas = true }
+                // Дельты (внутри sparkle:deltas или с sparkle:deltaFrom) ставятся только поверх своей версии — берём полный файл.
+                if name == "enclosure", !inDeltas, a["sparkle:deltaFrom"] == nil {
                     if let u = a["url"] { cur?.url = URL(string: u) }
                     if let v = a["sparkle:version"] { cur?.version = v }
                     if let s = a["sparkle:shortVersionString"] { cur?.short = s }
@@ -138,7 +144,8 @@ nonisolated enum Sparkle {
                 let name = q ?? e
                 let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 switch name {
-                case "item": if let c = cur { items.append(c) }; cur = nil
+                case "item": if let c = cur { items.append(c) }; cur = nil; inDeltas = false
+                case "sparkle:deltas": inDeltas = false
                 case "sparkle:version": if !t.isEmpty { cur?.version = t }
                 case "sparkle:shortVersionString": if !t.isEmpty { cur?.short = t }
                 case "sparkle:minimumSystemVersion": cur?.minimumSystem = t

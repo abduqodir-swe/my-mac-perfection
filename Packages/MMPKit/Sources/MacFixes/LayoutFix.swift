@@ -28,12 +28,16 @@ struct KeyLayout {
 
     /// Символ клавиши в этой раскладке (без мёртвых клавиш).
     func character(_ code: UInt16, shift: Bool) -> String? {
+        character(code, modifiers: shift ? UInt32(shiftKey >> 8) & 0xFF : 0)
+    }
+
+    /// Символ клавиши с модификаторами Carbon (сдвинутыми на 8, как ждёт UCKeyTranslate).
+    func character(_ code: UInt16, modifiers mods: UInt32) -> String? {
         data.withUnsafeBytes { raw -> String? in
             guard let layout = raw.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return nil }
             var dead: UInt32 = 0
             var chars = [UniChar](repeating: 0, count: 4)
             var len = 0
-            let mods: UInt32 = shift ? UInt32(shiftKey >> 8) & 0xFF : 0
             let st = UCKeyTranslate(layout, code, UInt16(kUCKeyActionDown), mods, UInt32(LMGetKbdType()),
                                     OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, 4, &len, &chars)
             guard st == noErr, len > 0 else { return nil }
@@ -72,6 +76,52 @@ struct KeyLayout {
     }
 
     func select() { TISSelectInputSource(source) }
+}
+
+/// Какую букву даёт клавиша в сочетании с ⌘ в текущей раскладке: на AZERTY ⌘Q — другая физическая клавиша,
+/// а в кириллице ⌘ берёт латинскую букву. Если раскладка с ⌘ даёт не латиницу — букву берём из латинской
+/// раскладки, как это делают меню приложений.
+enum CommandKey {
+    private static var cachedID = ""
+    private static var letters: [UInt16: Character] = [:]
+    /// Если раскладку прочитать не удалось — привычные места на ANSI-клавиатуре.
+    private static let ansi: [UInt16: Character] = [12: "q", 13: "w", 7: "x", 8: "c", 9: "v"]
+
+    /// Строчная латинская буква клавиши с ⌘; nil — не буква.
+    static func letter(_ code: Int64) -> Character? {
+        guard (0..<128).contains(code) else { return nil }
+        refresh()
+        return letters[UInt16(code)]
+    }
+
+    /// Код клавиши, которая с ⌘ даёт эту букву в текущей раскладке.
+    static func code(for letter: Character) -> Int64? {
+        refresh()
+        return letters.filter { $0.value == letter }.keys.min().map(Int64.init)
+    }
+
+    private static func refresh() {
+        let cur = KeyLayout.current
+        let latin = TISCopyCurrentASCIICapableKeyboardLayoutInputSource().flatMap { KeyLayout($0.takeRetainedValue()) }
+        let id = (cur?.id ?? "-") + "|" + (latin?.id ?? "-")
+        guard id != cachedID else { return }
+        cachedID = id
+        let cmd = UInt32(cmdKey >> 8) & 0xFF
+        func latinLetter(_ s: String?) -> Character? {
+            guard let s, s.count == 1, let c = s.lowercased().first, c.isASCII, c.isLetter else { return nil }
+            return c
+        }
+        var map: [UInt16: Character] = [:]
+        for code in UInt16(0)..<128 {
+            let own = cur?.character(code, modifiers: cmd)
+            if let c = latinLetter(own) {
+                map[code] = c
+            } else if let own, own.unicodeScalars.contains(where: { !$0.isASCII }), let c = latinLetter(latin?.character(code, modifiers: cmd)) {
+                map[code] = c
+            }
+        }
+        letters = map.isEmpty ? ansi : map
+    }
 }
 
 /// «Исправить раскладку»: набрал «ghbdtn» не в той раскладке — двойной ⇧ (или своё сочетание) стирает

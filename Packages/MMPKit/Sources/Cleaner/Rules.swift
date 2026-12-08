@@ -117,7 +117,13 @@ nonisolated enum Rules {
         }
         out += appCaches(home: home)
         out += logs(home: home)
-        return out.filter { item in item.urls.allSatisfy(SafePaths.allowed) }
+        // Запрещённый путь убираем из строки, а не прячем всю строку; строку без путей — отбрасываем.
+        return out.compactMap { item in
+            let ok = item.urls.filter(SafePaths.allowed)
+            if ok.count == item.urls.count { return item }
+            guard !ok.isEmpty else { return nil }
+            return CleanItem(category: item.category, title: item.title, reason: item.reason, safety: item.safety, urls: ok, bundleID: item.bundleID)
+        }
     }
 
     /// По строке на приложение в ~/Library/Caches: папки по идентификатору и по имени («Vivaldi» и

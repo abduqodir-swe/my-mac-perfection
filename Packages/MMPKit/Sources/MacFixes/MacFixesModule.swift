@@ -32,6 +32,8 @@ public final class MacFixesModule: Module {
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         hub = context.input
+        // Метка «Вырезано», оставшаяся с прошлого запуска (приложение закрылось, пока файлы ждали вставки).
+        CutTag.cleanLeftovers()
         finder.configure(defaults: context.defaults, log: context.log)
         finderExtras.configure(defaults: context.defaults, log: context.log)
         emoji.configure(defaults: context.defaults, log: context.log)

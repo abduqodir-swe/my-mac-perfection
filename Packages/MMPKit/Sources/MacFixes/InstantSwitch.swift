@@ -21,6 +21,8 @@ final class InstantSwitch {
     private var globeDown = false
     private var globeClean = false
     private var rewritten = 0
+    /// Недавние источники ввода (id), самый свежий первым: «предыдущий источник» у macOS — второй в этом списке.
+    private var history: [String] = []
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
 
@@ -28,13 +30,23 @@ final class InstantSwitch {
 
     func start() {
         guard sourceObserver == nil else { return }
-        // Система переключилась — подмена больше не нужна (с запасом на то, чтобы приложение тоже успело).
+        history = Self.currentSourceID.map { [$0] } ?? []
         sourceObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil,
             queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let t = self.target, KeyLayout.current?.id == t.id else { return }
-                self.until = min(self.until, Date().addingTimeInterval(0.08))
+                guard let self else { return }
+                let now = Self.currentSourceID
+                if let now { self.history.removeAll { $0 == now }; self.history.insert(now, at: 0) }
+                guard let t = self.target else { return }
+                if now == t.id {
+                    // Система переключилась — подмена больше не нужна (с запасом на то, чтобы приложение тоже успело).
+                    self.until = min(self.until, Date().addingTimeInterval(0.08))
+                } else {
+                    // Система выбрала не ту раскладку, что мы угадали, — дальше буквы печатает она сама.
+                    self.log.info("Смена языка: система выбрала не «\(t.name, privacy: .public)» — подмену прекращаю")
+                    self.finish()
+                }
             }
         }
     }
@@ -43,6 +55,7 @@ final class InstantSwitch {
         if let o = sourceObserver { DistributedNotificationCenter.default().removeObserver(o) }
         sourceObserver = nil
         target = nil
+        history = []
     }
 
     private enum Key {
@@ -58,12 +71,13 @@ final class InstantSwitch {
     }
 
     /// Сочетания «Предыдущий / следующий источник ввода» (по умолчанию ⌃Пробел и ⌃⌥Пробел).
-    static var switchShortcuts: [(code: Int64, mods: CGEventFlags)] {
+    /// `previous` — «предыдущий» (60): недавний источник; иначе «следующий» (61) — по порядку в меню.
+    static var switchShortcuts: [(code: Int64, mods: CGEventFlags, previous: Bool)] {
         guard let hk = UserDefaults(suiteName: "com.apple.symbolichotkeys")?.dictionary(forKey: "AppleSymbolicHotKeys") else { return [] }
         return ["60", "61"].compactMap { id in
             guard let d = hk[id] as? [String: Any], (d["enabled"] as? Bool) ?? (d["enabled"] as? Int == 1),
                   let v = d["value"] as? [String: Any], let p = v["parameters"] as? [Int], p.count == 3 else { return nil }
-            return (Int64(p[1]), CGEventFlags(rawValue: UInt64(p[2])))
+            return (Int64(p[1]), CGEventFlags(rawValue: UInt64(p[2])), id == "60")
         }
     }
 
@@ -103,8 +117,8 @@ final class InstantSwitch {
         // Сочетание смены языка (⌃Пробел): система переключит сама, мы — сразу печатаем в новой раскладке.
         let mods = flags.intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand])
         if event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
-           Self.switchShortcuts.contains(where: { $0.code == code && $0.mods.intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand]) == mods }) {
-            arm("⌃Пробел")
+           let hit = Self.switchShortcuts.first(where: { $0.code == code && $0.mods.intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand]) == mods }) {
+            arm("⌃Пробел", previous: hit.previous)
             return .pass
         }
         guard let t = target else { return .pass }
@@ -139,21 +153,57 @@ final class InstantSwitch {
             globeClean = true
         } else if globeDown {
             globeDown = false
-            if globeClean { arm("🌐") }
+            if globeClean { arm("🌐", previous: true) }
             globeClean = false
         }
     }
 
     /// Нажали клавишу смены: до секунды (или пока система не переключится) буквы — в следующей раскладке.
-    private func arm(_ key: String) {
-        let all = KeyLayout.enabled
-        guard let cur = target ?? KeyLayout.current, all.count > 1 else { return }
-        let next = all.first { $0.id != cur.id && $0.isCyrillic != cur.isCyrillic } ?? all.first { $0.id != cur.id }
-        guard let next else { return }
+    private func arm(_ key: String, previous: Bool) {
+        guard let next = predict(previous: previous) else {
+            // Куда переключит система, не знаем (или это метод ввода) — буквы не трогаем.
+            target = nil
+            return
+        }
         target = next
         until = Date().addingTimeInterval(1.0)
         rewritten = 0
         log.info("Смена языка (\(key, privacy: .public)): сразу печатаем в «\(next.name, privacy: .public)»")
+    }
+
+    /// Куда переключит macOS: «предыдущий» (⌃Пробел, 🌐) — на недавний источник, «следующий» — на следующий в меню.
+    /// Пока история пуста (только запустились), — на первую раскладку с другим письмом, как раньше.
+    private func predict(previous: Bool) -> KeyLayout? {
+        let all = KeyLayout.enabled
+        guard all.count > 1 else { return nil }
+        // Система ещё не догнала прошлое нажатие — считаем, что она уже там, куда мы печатаем.
+        var h = history
+        if let t = target { h.removeAll { $0 == t.id }; h.insert(t.id, at: 0) }
+        if let curID = h.first {
+            if previous, h.count > 1 { return all.first { $0.id == h[1] } }
+            if !previous {
+                let ids = Self.selectableIDs
+                if let i = ids.firstIndex(of: curID) { return all.first { $0.id == ids[(i + 1) % ids.count] } }
+            }
+        }
+        guard let cur = target ?? KeyLayout.current else { return nil }
+        return all.first { $0.id != cur.id && $0.isCyrillic != cur.isCyrillic } ?? all.first { $0.id != cur.id }
+    }
+
+    /// Включённые источники ввода (с методами ввода) в порядке системы.
+    private static var selectableIDs: [String] {
+        let props = [kTISPropertyInputSourceCategory: kTISCategoryKeyboardInputSource!,
+                     kTISPropertyInputSourceIsSelectCapable: true] as CFDictionary
+        guard let list = TISCreateInputSourceList(props, false)?.takeRetainedValue() as? [TISInputSource] else { return [] }
+        return list.compactMap(sourceID)
+    }
+
+    private static var currentSourceID: String? {
+        TISCopyCurrentKeyboardInputSource().flatMap { sourceID($0.takeRetainedValue()) }
+    }
+
+    private static func sourceID(_ src: TISInputSource) -> String? {
+        TISGetInputSourceProperty(src, kTISPropertyInputSourceID).map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
     }
 
     private func finish() {

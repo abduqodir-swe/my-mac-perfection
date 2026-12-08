@@ -9,7 +9,6 @@ import os
 final class QuitGuard {
     enum Mode: String, CaseIterable { case hold, double }
 
-    private enum Key { static let q: Int64 = 12, w: Int64 = 13 }
     static let doubleWindow: Double = 0.6
     private static let excluded: Set<String> = ["com.apple.finder"]
 
@@ -17,6 +16,7 @@ final class QuitGuard {
     private var log = Log.logger("macfixes")
     private let hud = QuitGuardHUD()
 
+    /// Коды здесь — физические: отпускание приходит с тем же кодом, что и нажатие.
     private var holding: (key: Int64, app: NSRunningApplication)?
     private var holdWork: DispatchWorkItem?
     private var lastPress: (key: Int64, pid: pid_t, at: Date)?
@@ -51,7 +51,6 @@ final class QuitGuard {
 
     func handle(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
         let code = event.getIntegerValueField(.keyboardEventKeycode)
-        guard code == Key.q || code == Key.w else { return .pass }
 
         if type == .keyUp {
             guard swallowUp.remove(code) != nil else { return .pass }
@@ -66,16 +65,19 @@ final class QuitGuard {
 
         let mods = event.flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
         guard mods == [.maskCommand] else { return .pass }
-        let isQuit = code == Key.q
+        // Автоповтор при удержании: решение уже принято, повторы глушим — даже если впереди уже другое приложение.
+        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+            return swallowUp.contains(code) ? .swallow : .pass
+        }
+        // Клавишу узнаём по букве в текущей раскладке, а не по месту на клавиатуре.
+        let letter = CommandKey.letter(code)
+        guard letter == "q" || letter == "w" else { return .pass }
+        let isQuit = letter == "q"
         guard isQuit || closeEnabled else { return .pass }
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
               !Self.excluded.contains(app.bundleIdentifier ?? "") else { return .pass }
 
-        // Автоповтор при удержании: решение уже принято, повторы глушим.
-        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
-            return swallowUp.contains(code) ? .swallow : .pass
-        }
         swallowUp.insert(code)
         let mode = isQuit ? quitMode : closeMode
         let keyTitle = isQuit ? "⌘Q" : "⌘W"
@@ -93,7 +95,7 @@ final class QuitGuard {
                 guard let self, let h = self.holding, h.key == code else { return }
                 self.holding = nil
                 self.holdWork = nil
-                self.complete(isQuit: isQuit, app: h.app)
+                self.complete(isQuit: isQuit, app: h.app, code: code)
             }
             holdWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + holdSeconds, execute: work)
@@ -102,7 +104,7 @@ final class QuitGuard {
                Date().timeIntervalSince(last.at) < Self.doubleWindow {
                 lastPress = nil
                 // Побочная работа — после решения.
-                DispatchQueue.main.async { self.complete(isQuit: isQuit, app: app) }
+                DispatchQueue.main.async { self.complete(isQuit: isQuit, app: app, code: code) }
             } else {
                 lastPress = (code, app.processIdentifier, Date())
                 hud.showHint(key: keyTitle, text: againText, icon: app.icon)
@@ -118,18 +120,20 @@ final class QuitGuard {
 
     /// Самопроверка пути ⌘Q без отправки в систему: нажатие и отпускание через 0,5 с (раньше, чем удержание закроет).
     func debugPress() {
-        let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(Key.q), keyDown: true)!
+        let q = CGKeyCode(CommandKey.code(for: "q") ?? 12)
+        let down = CGEvent(keyboardEventSource: nil, virtualKey: q, keyDown: true)!
         down.flags = .maskCommand
         let d = handle(.keyDown, down)
         log.notice("quitsim: нажатие → \(d == .swallow ? "проглочено" : "пропущено", privacy: .public)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(Key.q), keyDown: false)!
+            let up = CGEvent(keyboardEventSource: nil, virtualKey: q, keyDown: false)!
             up.flags = .maskCommand
             _ = self?.handle(.keyUp, up)
         }
     }
 
-    private func complete(isQuit: Bool, app: NSRunningApplication) {
+    /// `code` — физическая клавиша, которую нажали: ⌘W повторяем ею же (на AZERTY код 13 — это Z).
+    private func complete(isQuit: Bool, app: NSRunningApplication, code: Int64) {
         Haptics.tap()
         hud.done()
         if isQuit {
@@ -137,7 +141,7 @@ final class QuitGuard {
             app.terminate()
         } else {
             log.info("⌘W подтверждён: закрываю окно в \(app.bundleIdentifier ?? "?", privacy: .public)")
-            InputHub.postKey(13, flags: .maskCommand)
+            InputHub.postKey(CGKeyCode(code), flags: .maskCommand)
         }
     }
 }

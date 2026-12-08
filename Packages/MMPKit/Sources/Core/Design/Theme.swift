@@ -91,8 +91,9 @@ public final class ThemeWindowBinder {
     private weak var window: NSWindow?
     private let apply: (NSWindow, AppTheme) -> Void
     private var last: AppTheme?
-    private var observer: NSObjectProtocol?
-    private var systemObserver: NSObjectProtocol?
+    // nonisolated(unsafe): токены читаются только в deinit, где обращений больше нет.
+    nonisolated(unsafe) private var observer: NSObjectProtocol?
+    nonisolated(unsafe) private var systemObserver: NSObjectProtocol?
     private var lastDark: Bool?
 
     public init(_ window: NSWindow, apply: @escaping (NSWindow, AppTheme) -> Void) {
@@ -110,6 +111,11 @@ public final class ThemeWindowBinder {
         }
     }
 
+    /// Наблюдатели снимаются вместе с привязкой: иначе каждое открытие окна оставляет два вечных.
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        if let systemObserver { DistributedNotificationCenter.default().removeObserver(systemObserver) }
+    }
 
     private func update() {
         let theme = AppTheme.current

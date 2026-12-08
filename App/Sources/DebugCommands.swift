@@ -159,7 +159,12 @@ enum DebugCommands {
             }
         case "clean":
             // clean open | close | scan | win | section <overview|dev|caches> | selftest
-            (ModuleRegistry.shared.module("cleaner") as? CleanerModule)?.debug(arg, log: log)
+            // clean keys — режим чистки клавиатуры (модуль «Ввод»)
+            if arg == "keys" {
+                (ModuleRegistry.shared.module("input") as? InputModule)?.startCleaning()
+            } else {
+                (ModuleRegistry.shared.module("cleaner") as? CleanerModule)?.debug(arg, log: log)
+            }
         case "win":
             // win zoom | at x y | frame | dock minimize|hide|cycle | restore | close — над передним приложением
             (ModuleRegistry.shared.module("windows") as? WindowsModule)?.debug(arg, log: log)
@@ -175,8 +180,6 @@ enum DebugCommands {
         case "knock":
             // knock <1|2|3> — как будто постучали; knock — состояние датчика
             if let m = ModuleRegistry.shared.module("input") as? InputModule { log.notice("knock: \(m.debugKnock(arg), privacy: .public)") }
-        case "clean":
-            (ModuleRegistry.shared.module("input") as? InputModule)?.startCleaning()
         case "type":
             // type <текст> — напечатать текст через систему (как с клавиатуры) в окно с фокусом.
             let src = CGEventSource(stateID: .hidSystemState)

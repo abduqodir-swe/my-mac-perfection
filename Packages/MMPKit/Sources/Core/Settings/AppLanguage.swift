@@ -58,9 +58,13 @@ public enum AppLanguage: String, CaseIterable, Sendable {
 
 /// Локаль для дат, дней недели и чисел — по языку интерфейса, регион из системы.
 nonisolated public enum AppLocale {
+    /// Регион (en_UZ, а не просто en) и системные переопределения (24 часа, календарь) сохраняются: от языка
+    /// интерфейса зависят только названия, а не 12/24 часа и единицы измерения.
     public static var current: Locale {
-        var c = Locale.Components(locale: .current)
-        c.languageComponents = .init(identifier: AppLanguage.current.rawValue)
+        let system = Locale.current
+        var c = Locale.Components(locale: system)
+        c.languageComponents = Locale.Language.Components(languageCode: Locale.LanguageCode(AppLanguage.current.rawValue),
+                                                          script: nil, region: system.region)
         return Locale(components: c)
     }
 }

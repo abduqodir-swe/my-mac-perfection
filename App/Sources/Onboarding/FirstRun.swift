@@ -16,6 +16,8 @@ final class OnboardingWindowController {
     private var monitors: [Any] = []
     private var pollTimer: Timer?
 
+    var isShown: Bool { card != nil }
+
     func show() {
         guard card == nil else { return }
         let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens[0]

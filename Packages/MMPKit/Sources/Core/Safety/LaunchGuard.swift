@@ -91,10 +91,12 @@ public final class LaunchGuard {
 
     public static func relaunch() {
         let url = Bundle.main.bundleURL
-        // Новый экземпляр стартует, когда этот уже завершается.
+        // Новый экземпляр стартует, когда этот уже вышел: ждём конец процесса (не дольше 15 с), потом open.
+        // Путь и номер процесса идут отдельными аргументами — без подстановки в текст сценария.
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "sleep 0.7; /usr/bin/open \"\(url.path)\""]
+        let script = "i=0; while kill -0 \"$1\" 2>/dev/null && [ \"$i\" -lt 150 ]; do sleep 0.1; i=$((i+1)); done; exec /usr/bin/open \"$2\""
+        task.arguments = ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), url.path]
         try? task.run()
         NSApp.terminate(nil)
     }

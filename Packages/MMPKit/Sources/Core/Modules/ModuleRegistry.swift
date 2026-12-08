@@ -70,6 +70,7 @@ import os
         if let missing = d.permissions.first(where: { !PermissionCenter.shared.isGranted($0) }) {
             statuses[d.id] = .limited(String(localized: "Нет разрешения «\(missing.title)»"), fix: .grant(missing))
             log.info("\(d.id, privacy: .public): ждёт разрешения \(missing.rawValue, privacy: .public)")
+            PermissionCenter.shared.wake()  // пока модуль ждёт, разрешения проверяются часто
             return
         }
         statuses[d.id] = .starting

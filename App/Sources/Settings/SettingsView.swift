@@ -14,6 +14,7 @@ final class SettingsWindowController {
         window.show()
     }
 
+    var isVisible: Bool { window.isVisible }
     func close() { window.close() }
     #if DEBUG
     func debugResize(height: CGFloat) { window.debugResize(height: height) }

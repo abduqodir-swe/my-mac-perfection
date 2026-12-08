@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if p == .accessibility { InputHub.shared.rebuild() }
             self?.registry.permissionChanged(p, state)
         }
+        permissions.isWatched = { SettingsWindowController.shared.isVisible || OnboardingWindowController.shared.isShown }
         permissions.start()
 
         InputHub.shared.onPanic = {
@@ -168,6 +169,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Применить импортированные настройки: перезапустить модули.
     func reloadModules() {
         registry.stopAll()
+        // В безопасном режиме модули не запускаются и после импорта: настройки применятся при обычном запуске.
+        if launchGuard.safeMode { return }
         Task { await registry.startAll(guard: nil) }
     }
 }

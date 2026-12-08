@@ -303,6 +303,16 @@
         }
       }
     },
+    "%@ снова на месте — хвосты не тронуты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is back — leftovers left untouched"
+          }
+        }
+      }
+    },
     "%@ удалено": {
       "localizations": {
         "en": {
@@ -1531,6 +1541,16 @@
         }
       }
     },
+    "Finder перезапущен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder restarted"
+          }
+        }
+      }
+    },
     "Finder перемещает файлы сам, ⌘Z возвращает их на место": {
       "extractionState": "stale",
       "localizations": {
@@ -2271,6 +2291,36 @@
         }
       }
     },
+    "«%@» не переключилась": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” did not switch"
+          }
+        }
+      }
+    },
+    "«%@» не переключилась: System Events не ответил": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” did not switch: System Events did not respond"
+          }
+        }
+      }
+    },
+    "«%@» не переключилась: нет доступа к управлению System Events": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” did not switch: no permission to control System Events"
+          }
+        }
+      }
+    },
     "«%@» сейчас открыто и не закрылось. Закрой его и попробуй ещё раз.": {
       "localizations": {
         "en": {
@@ -2721,6 +2771,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aura"
+          }
+        }
+      }
+    },
+    "База буфера была повреждена: начата новая, старый файл сохранён рядом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The clipboard database was corrupted: a new one was started, the old file was kept next to it"
           }
         }
       }
@@ -9913,6 +9973,26 @@
         }
       }
     },
+    "Не удалось прочитать картинку из буфера": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the image from the clipboard"
+          }
+        }
+      }
+    },
+    "Не удалось прочитать список simctl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read the simctl list"
+          }
+        }
+      }
+    },
     "Не удалось снять экран для линейки": {
       "localizations": {
         "en": {
@@ -12296,6 +12376,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restart"
+          }
+        }
+      }
+    },
+    "Перезапустить Finder?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart Finder?"
           }
         }
       }
@@ -19038,6 +19128,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "To replace them with the new version: %@. They’ll reopen after the update."
+          }
+        }
+      }
+    },
+    "Чтобы настройка вступила в силу, Finder перезапустится: его окна закроются и откроются снова.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To apply this setting Finder will restart: its windows will close and open again."
           }
         }
       }

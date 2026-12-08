@@ -3,7 +3,7 @@ import OSLog
 
 /// Отчёт о состоянии: модули и причины, разрешения, перехватчик, последние ошибки из лога.
 public enum Diagnostics {
-    public struct LogLine: Identifiable, Sendable {
+    public nonisolated struct LogLine: Identifiable, Sendable {
         public let id = UUID()
         public let date: Date
         public let category: String
@@ -12,7 +12,8 @@ public enum Diagnostics {
     }
 
     /// Записи нашего процесса за последние `minutes` минут. С `errorsOnly` — только ошибки и предупреждения.
-    public static func recentLog(minutes: Double = 60, errorsOnly: Bool = true) -> [LogLine] {
+    /// Чтение журнала медленное — вызывать вне главного потока (`Task.detached`).
+    public nonisolated static func recentLog(minutes: Double = 60, errorsOnly: Bool = true) -> [LogLine] {
         guard let store = try? OSLogStore(scope: .currentProcessIdentifier) else { return [] }
         let since = store.position(date: Date().addingTimeInterval(-minutes * 60))
         let predicate = NSPredicate(format: "subsystem == %@", Log.subsystem)
@@ -30,7 +31,8 @@ public enum Diagnostics {
         }
     }
 
-    public static func report(registry: ModuleRegistry, launchGuard: LaunchGuard?) -> String {
+    /// `log` читается заранее и вне главного потока (`recentLog(minutes: 60, errorsOnly: false)`).
+    public static func report(registry: ModuleRegistry, launchGuard: LaunchGuard?, log: [LogLine]) -> String {
         let info = Bundle.main.infoDictionary ?? [:]
         let df = ISO8601DateFormatter()
         var s = """
@@ -66,7 +68,7 @@ public enum Diagnostics {
 
         """
         let tf = DateFormatter(); tf.dateFormat = "HH:mm:ss.SSS"
-        for l in recentLog(minutes: 60, errorsOnly: false) {
+        for l in log {
             s += "  \(tf.string(from: l.date)) [\(l.category)] \(l.level): \(l.message)\n"
         }
         return s

@@ -323,9 +323,16 @@ struct DiagnosticsPage: View {
             }
         }
         .task {
+            // Журнал читается вне главного потока; обновляем раз в 10 с и только если он изменился.
             while !Task.isCancelled {
-                log = Diagnostics.recentLog(minutes: 60, errorsOnly: true).filter { $0.category != "Debug" }
-                try? await Task.sleep(for: .seconds(3))
+                let fresh = await Task.detached(priority: .utility) {
+                    Diagnostics.recentLog(minutes: 60, errorsOnly: true).filter { $0.category != "Debug" }
+                }.value
+                if Task.isCancelled { break }
+                if fresh.map({ "\($0.date.timeIntervalSince1970)\($0.message)" }) != log.map({ "\($0.date.timeIntervalSince1970)\($0.message)" }) {
+                    log = fresh
+                }
+                try? await Task.sleep(for: .seconds(10))
             }
         }
     }
@@ -395,12 +402,18 @@ struct DiagnosticsPage: View {
         panel.nameFieldStringValue = String(localized: "Отчёт \(Date().formatted(.iso8601.year().month().day())).txt")
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let text = Diagnostics.report(registry: registry, launchGuard: launchGuard)
-        do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            Toasts.shared.show(String(localized: "Отчёт сохранён"))
-        } catch {
-            Toasts.shared.show(String(localized: "Отчёт не сохранён: \(error.localizedDescription)"), symbol: "xmark.octagon.fill", tint: Palette.danger)
+        // Журнал читается вне главного потока, остальной отчёт собирается на нём.
+        Task {
+            let lines = await Task.detached(priority: .userInitiated) {
+                Diagnostics.recentLog(minutes: 60, errorsOnly: false)
+            }.value
+            let text = Diagnostics.report(registry: registry, launchGuard: launchGuard, log: lines)
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+                Toasts.shared.show(String(localized: "Отчёт сохранён"))
+            } catch {
+                Toasts.shared.show(String(localized: "Отчёт не сохранён: \(error.localizedDescription)"), symbol: "xmark.octagon.fill", tint: Palette.danger)
+            }
         }
     }
 }

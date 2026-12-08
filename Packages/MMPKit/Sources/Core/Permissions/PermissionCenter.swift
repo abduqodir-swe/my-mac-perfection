@@ -50,6 +50,9 @@ public enum PermissionState: Equatable, Sendable {
     /// Вызывается при любом изменении состояния разрешения.
     @ObservationIgnored public var onChange: ((Permission, PermissionState) -> Void)?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private var activationObserver: (any NSObjectProtocol)?
+    /// Открыто ли окно, где пользователь следит за разрешениями (настройки, знакомство): тогда опрос частый.
+    @ObservationIgnored public var isWatched: () -> Bool = { false }
     private let log = Log.logger("Permissions")
 
     private init() {
@@ -59,14 +62,45 @@ public enum PermissionState: Equatable, Sendable {
     public func state(_ p: Permission) -> PermissionState { states[p] ?? .unknown }
     public func isGranted(_ p: Permission) -> Bool { state(p) == .granted }
 
-    /// Перепроверка раз в 2 с: отзыв разрешения в Системных настройках не присылает уведомлений.
+    /// Перепроверка: отзыв разрешения в Системных настройках не присылает уведомлений. Часто (раз в 2 с) — пока
+    /// модуль ждёт разрешения или открыто окно настроек/знакомства, иначе раз в 30 с и при выходе приложения вперёд.
     public func start() {
+        observeActivation()
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                self?.refresh()
-                try? await Task.sleep(for: .seconds(2))
+                guard let self else { return }
+                refresh()
+                try? await Task.sleep(for: .seconds(needsFastPoll ? Self.fastInterval : Self.slowInterval))
             }
+        }
+    }
+
+    /// Проверить сейчас и пересчитать частоту опроса: приложение вышло вперёд, окно открылось, модуль ждёт разрешения.
+    public func wake() {
+        guard pollTask != nil else { return }
+        pollTask?.cancel()
+        pollTask = nil
+        start()
+    }
+
+    private static let fastInterval = 2.0
+    private static let slowInterval = 30.0
+
+    /// Нужен частый опрос: открыто окно, где видны разрешения, или у включённого модуля нет разрешения.
+    private var needsFastPoll: Bool {
+        if isWatched() { return true }
+        guard let registry = ModuleRegistry.shared else { return false }
+        return registry.modules.contains { m in
+            registry.isEnabled(m.descriptor.id) && m.descriptor.permissions.contains { !isGranted($0) }
+        }
+    }
+
+    private func observeActivation() {
+        guard activationObserver == nil else { return }
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.wake() }
         }
     }
 

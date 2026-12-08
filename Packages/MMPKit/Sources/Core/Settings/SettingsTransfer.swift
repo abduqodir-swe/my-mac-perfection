@@ -2,7 +2,8 @@ import AppKit
 import KeyboardShortcuts
 
 /// Экспорт, импорт и автобэкап настроек одним JSON-файлом.
-/// В файл попадают все наши ключи UserDefaults, кроме служебных (`internal.`) и системных (`NS…`, `Apple…`, `com.apple.`).
+/// В файл попадают все наши ключи UserDefaults, кроме служебных (`internal.`), системных (`NS…`, `Apple…`, `com.apple.`)
+/// и состояния обновлений (`SU…`, кроме выбора пользователя).
 @Observable public final class SettingsTransfer {
     public static let shared = SettingsTransfer()
 
@@ -14,10 +15,13 @@ import KeyboardShortcuts
     public private(set) var lastError: String?
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var pending: DispatchWorkItem?
+    /// Пишем свою отметку о бэкапе — уведомление об этом изменении не повод для нового бэкапа.
+    @ObservationIgnored private var writingOwn = false
     private let log = Log.logger("Settings")
 
     private init() {
         lastBackup = UserDefaults.standard.object(forKey: Self.lastBackupKey) as? Date
+        backupFolder = UserDefaults.standard.string(forKey: Self.backupFolderKey).map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
     // MARK: Экспорт
@@ -98,8 +102,26 @@ import KeyboardShortcuts
         }
     }
 
+    /// Ключи обновлений, которые выбирает пользователь. Остальные `SU…` — служебное состояние
+    /// (время последней проверки и т. п.): в бэкапе не нужны и меняются сами.
+    static let updaterChoices: Set<String> = ["SUEnableAutomaticChecks", "SUAutomaticallyUpdate", "SUScheduledCheckInterval"]
+
     static func isExportable(_ key: String) -> Bool {
-        !(key.hasPrefix("internal.") || key.hasPrefix("NS") || key.hasPrefix("Apple") || key.hasPrefix("com.apple."))
+        if key.hasPrefix("SU") { return updaterChoices.contains(key) }
+        return !(key.hasPrefix("internal.") || key.hasPrefix("NS") || key.hasPrefix("Apple") || key.hasPrefix("com.apple."))
+    }
+
+    static func encoder() -> JSONEncoder {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        enc.dateEncodingStrategy = .iso8601
+        return enc
+    }
+
+    static func decoder() -> JSONDecoder {
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+        return dec
     }
 
     func snapshot() -> [String: Value] {
@@ -113,10 +135,7 @@ import KeyboardShortcuts
                         app: info?["CFBundleName"] as? String ?? "My Mac Perfection",
                         version: info?["CFBundleShortVersionString"] as? String ?? "?",
                         exportedAt: Date(), settings: snapshot())
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        enc.dateEncodingStrategy = .iso8601
-        return try enc.encode(file)
+        return try Self.encoder().encode(file)
     }
 
     public func export(to url: URL) throws {
@@ -126,13 +145,12 @@ import KeyboardShortcuts
 
     // MARK: Импорт
 
-    /// Импорт: ключи из файла записываются поверх текущих. Возвращает число ключей.
+    /// Импорт заменяет настройки: ключи из файла записываются, а наших ключей, которых в файле нет
+    /// (в бэкапе они стояли по умолчанию), больше не будет. Возвращает число ключей.
     @discardableResult
     public func importSettings(from url: URL) throws -> Int {
-        let dec = JSONDecoder()
-        dec.dateDecodingStrategy = .iso8601
         let file: File
-        do { file = try dec.decode(File.self, from: Data(contentsOf: url)) }
+        do { file = try Self.decoder().decode(File.self, from: Data(contentsOf: url)) }
         catch { throw ModuleError(String(localized: "Файл не похож на экспорт настроек: \(error.localizedDescription)")) }
         guard file.format <= Self.format else {
             throw ModuleError(String(localized: "Файл из более новой версии приложения (формат \(file.format)). Обнови приложение."))
@@ -147,6 +165,19 @@ import KeyboardShortcuts
             .map { KeyboardShortcuts.Name(String($0.dropFirst(prefix.count))) }
         let live = names.filter { KeyboardShortcuts.isEnabled(for: $0) || Hotkeys.isLive($0) }
         KeyboardShortcuts.disable(names)
+        // Сочетание, которого нет в файле, в бэкапе стояло по умолчанию — его и записываем: само умолчание
+        // библиотека пишет только при первом обращении к имени, то есть до следующего запуска сочетания бы не было.
+        var defaults: [String: String] = [:]
+        for item in HotkeyConflicts.allItems() {
+            if let s = item.name.defaultShortcut, let data = try? JSONEncoder().encode(s), let json = String(data: data, encoding: .utf8) {
+                defaults[prefix + item.name.rawValue] = json
+            }
+        }
+        for k in stored where file.settings[k] == nil {
+            if let json = defaults[k] { d.set(json, forKey: k) } else { d.removeObject(forKey: k) }
+        }
+        let current = d.persistentDomain(forName: Log.subsystem)?.keys.filter { Self.isExportable($0) && !$0.hasPrefix(prefix) } ?? []
+        for k in current where file.settings[k] == nil { d.removeObject(forKey: k) }
         for (k, v) in file.settings where Self.isExportable(k) { d.set(v.any, forKey: k) }
         KeyboardShortcuts.enable(live)
         log.notice("Импортировано ключей: \(file.settings.count)")
@@ -155,11 +186,17 @@ import KeyboardShortcuts
 
     // MARK: Автобэкап
 
+    /// Папка автобэкапа; nil — автобэкап выключен. Хранимое свойство, чтобы страница настроек видела смену.
     public var backupFolder: URL? {
-        get { UserDefaults.standard.string(forKey: Self.backupFolderKey).map { URL(fileURLWithPath: $0, isDirectory: true) } }
-        set {
-            UserDefaults.standard.set(newValue?.path, forKey: Self.backupFolderKey)
-            if newValue != nil { backupNow() }
+        didSet {
+            UserDefaults.standard.set(backupFolder?.path, forKey: Self.backupFolderKey)
+            if backupFolder != nil {
+                backupNow()
+            } else {
+                pending?.cancel()
+                pending = nil
+                lastError = nil
+            }
         }
     }
 
@@ -172,7 +209,10 @@ import KeyboardShortcuts
     public func startAutoBackup() {
         guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.scheduleBackup() }
+            MainActor.assumeIsolated {
+                guard self?.writingOwn == false else { return }
+                self?.scheduleBackup()
+            }
         }
         backupIfChanged()
     }
@@ -194,16 +234,20 @@ import KeyboardShortcuts
         let russian = folder.appendingPathComponent("\(name) — настройки.json")
         let url = FileManager.default.fileExists(atPath: russian.path) ? russian : folder.appendingPathComponent(backupFileName)
         do {
-            // Сравниваем только настройки: дата экспорта меняется всегда.
-            if !force, let old = try? Data(contentsOf: url) {
-                let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
-                if let f = try? dec.decode(File.self, from: old), f.settings == snapshot() { return }
-            }
+            // Сравниваем только настройки: дата экспорта меняется всегда. И сравниваем в том виде, в каком они
+            // лежат в файле: даты там с точностью до секунды, поэтому значения из памяти сперва кодируем так же.
+            if !force, let old = try? Data(contentsOf: url),
+               let f = try? Self.decoder().decode(File.self, from: old),
+               let saved = try? Self.encoder().encode(f.settings),
+               let now = try? Self.encoder().encode(snapshot()),
+               saved == now { return }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try export(to: url)
             lastBackup = Date()
             lastError = nil
+            writingOwn = true
             UserDefaults.standard.set(lastBackup, forKey: Self.lastBackupKey)
+            writingOwn = false
         } catch {
             lastError = String(localized: "Бэкап не записан: \(error.localizedDescription)")
             log.error("\(self.lastError ?? "", privacy: .public)")

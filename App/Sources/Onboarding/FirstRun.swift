@@ -86,6 +86,18 @@ final class OnboardingWindowController {
         }
     }
 
+    /// Системный диалог (выбор файла, алерт) открывается на уровне модальных окон — ниже затемнения и острова,
+    /// и экран выглядит зависшим. На время диалога опускаем наши окна на обычный уровень, потом возвращаем.
+    func runDialog(_ body: () -> Void) {
+        let saved = backdrops.map(\.level)
+        let cardLevel = card?.level
+        backdrops.forEach { $0.level = .normal }
+        card?.level = .normal
+        body()
+        for (w, level) in zip(backdrops, saved) { w.level = level; w.orderFrontRegardless() }
+        if let card, let cardLevel { card.level = cardLevel; card.orderFrontRegardless(); card.makeKey() }
+    }
+
     private func trackMouse() {
         guard let card else { return }
         let p = NSEvent.mouseLocation
@@ -534,7 +546,7 @@ struct FinaleScene: View {
             }
             .padding(.top, 18)
             HStack {
-                Button("Импортировать настройки…") { Transfer.importFile() }
+                Button("Импортировать настройки…") { OnboardingWindowController.shared.runDialog { Transfer.importFile() } }
                     .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.accent)
                 Spacer()
                 Button("Поехали") { model.close() }

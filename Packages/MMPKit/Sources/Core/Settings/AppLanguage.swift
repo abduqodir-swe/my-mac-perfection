@@ -28,6 +28,19 @@ public enum AppLanguage: String, CaseIterable, Sendable {
         LaunchGuard.relaunch()
     }
 
+    /// «Как в системе» при системе без русского и английского: язык разработки русский, и система показала бы
+    /// русский — берём английский. Только на этот запуск (домен аргументов), выбор в настройках не трогаем.
+    /// Звать первым делом в main, до любой локализованной строки.
+    public static func applySystemFallback() {
+        guard selected == .system else { return }
+        let system = Locale.preferredLanguages
+        guard !system.contains(where: { $0.hasPrefix("ru") || $0.hasPrefix("en") }) else { return }
+        let d = UserDefaults.standard
+        var args = d.volatileDomain(forName: UserDefaults.argumentDomain)
+        args[key] = ["en"]
+        d.setVolatileDomain(args, forName: UserDefaults.argumentDomain)
+    }
+
     /// Язык, на котором сейчас показан интерфейс.
     nonisolated public static var current: AppLanguage {
         Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? .en : .ru

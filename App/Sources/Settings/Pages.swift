@@ -426,8 +426,13 @@ struct TransferPage: View {
                 Row(String(localized: "Папка"), subtitle: transfer.backupFolder?.path ?? String(localized: "Не выбрана")) {
                     EmptyView()
                 } trailing: {
-                    Button(transfer.backupFolder == nil ? String(localized: "Выбрать…") : String(localized: "Сменить…")) { chooseFolder() }
-                        .buttonStyle(.secondary)
+                    HStack(spacing: Spacing.s) {
+                        if transfer.backupFolder != nil {
+                            Button("Выключить") { transfer.backupFolder = nil }.buttonStyle(.secondary)
+                        }
+                        Button(transfer.backupFolder == nil ? String(localized: "Выбрать…") : String(localized: "Сменить…")) { chooseFolder() }
+                            .buttonStyle(.secondary)
+                    }
                 }
                 if transfer.backupFolder != nil {
                     Row(String(localized: "Последний бэкап"),

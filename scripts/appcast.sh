@@ -15,11 +15,15 @@ BIN=build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin
 
 # Версии берём из самого приложения внутри DMG.
 MNT=$(hdiutil attach -nobrowse -noautoopen -readonly "$DMG" 2>/dev/null | awk -F'\t' '/\/Volumes\// {print $NF}')
+[[ -n $MNT ]] || { echo "Не удалось подключить $DMG"; exit 1; }
+# Ошибка ниже (нет плиста, нет ключа) не должна оставить диск подключённым.
+trap 'hdiutil detach "$MNT" -quiet || true' EXIT
 PLIST=$(ls -d "$MNT"/*.app/Contents/Info.plist | head -1)
 SHORT=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$PLIST")
 BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$PLIST")
 MINOS=$(/usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "$PLIST")
 hdiutil detach "$MNT" -quiet
+trap - EXIT
 
 SIG=$($BIN/sign_update "$DMG")   # sparkle:edSignature="…" length="…"
 FILE=${DMG:t}

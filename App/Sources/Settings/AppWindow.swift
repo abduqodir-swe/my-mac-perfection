@@ -79,7 +79,16 @@ final class AppWindow {
         if let o = closeObserver { NotificationCenter.default.removeObserver(o) }
         closeObserver = nil
         themeBinder = nil
+        let closing = window
         window?.contentViewController = nil
         window = nil
+        // Иконку в Dock включает редактор снимков или окно «Приложения»; если после настроек
+        // обычных окон не осталось — снова прячемся в строку меню.
+        DispatchQueue.main.async {
+            let open = NSApp.windows.contains { w in
+                w !== closing && w.styleMask.contains(.titled) && !(w is NSPanel) && (w.isVisible || w.isMiniaturized)
+            }
+            if !open, NSApp.activationPolicy() == .regular { NSApp.setActivationPolicy(.accessory) }
+        }
     }
 }

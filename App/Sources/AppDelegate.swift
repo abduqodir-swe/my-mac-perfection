@@ -17,6 +17,7 @@ enum AppMain {
     static let delegate = AppDelegate()
 
     static func main() {
+        AppLanguage.applySystemFallback()
         let app = NSApplication.shared
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
@@ -46,6 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotkeyConflicts.allItems = { [weak self] in
             Hotkeys.app + (self?.registry.modules.flatMap(\.hotkeys) ?? [])
         }
+        // Первое обращение к имени с сочетанием по умолчанию сохраняет и регистрирует это сочетание (на свежей
+        // установке) — иначе его отобрал бы у других приложений любой экран, где имя впервые упомянуто.
+        // Трогаем все имена сразу и отпускаем: модули держат свои сочетания, только пока работают.
+        Hotkeys.settle(registry.modules.flatMap(\.hotkeys).map(\.name))
         if let crashed = launchGuard.crashedModule {
             registry.disableByGuard(crashed, reason: String(localized: "Выключен: приложение дважды подряд упало при его запуске"))
             let name = registry.module(crashed)?.descriptor.name ?? crashed

@@ -184,7 +184,13 @@ public final class DMGInstaller {
     /// По кнопке пользователя: «Установить всё равно» после предупреждения (или в обход проверки).
     func copy() {
         guard phase == .offer || { if case .warning = phase { return true }; return false }() else { return }
-        if staged != nil { commit(); return }
+        // Подпись не проверена или не прошла: копию кладём с карантином, чтобы Gatekeeper спросил при первом запуске
+        // (`stage` карантин снимает — это для проверенных приложений).
+        if let staged {
+            guard Quarantine.mark(staged) else { return failQuarantine() }
+            commit()
+            return
+        }
         phase = .working(String(localized: "Копирую из образа"))
         let app = self.app
         DispatchQueue.global(qos: .userInitiated).async {
@@ -197,10 +203,18 @@ public final class DMGInstaller {
                 case .success(let (dir, copy)):
                     self.stagingDir = dir
                     self.staged = copy
+                    guard Quarantine.mark(copy) else { return self.failQuarantine() }
                     self.commit()
                 }
             }
         }
+    }
+
+    /// Карантин поставить не удалось — неподписанное приложение без него не ставим.
+    private func failQuarantine() {
+        log.error("Установка: не удалось поставить карантин на непроверенное приложение")
+        discard()
+        phase = .failed(String(localized: "Не получилось установить «\(name)». Открой образ ещё раз и повтори."))
     }
 
     /// Перенос проверенной копии в «Программы» — переименование на том же диске, мгновенно.
@@ -361,13 +375,34 @@ nonisolated enum Shell {
         let out = Pipe(), err = Pipe()
         p.standardOutput = out; p.standardError = err
         try p.run()
+        // stderr читаем параллельно со stdout: заполненный буфер одной трубы иначе вешает процесс, а нас вместе с ним.
+        let errBox = DataBox()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            errBox.data = err.fileHandleForReading.readDataToEndOfFile()
+            group.leave()
+        }
         let data = out.fileHandleForReading.readDataToEndOfFile()
-        let errData = err.fileHandleForReading.readDataToEndOfFile()
+        group.wait()
+        let errData = errBox.data
         p.waitUntilExit()
         guard p.terminationStatus == 0 else {
             throw Failure(message: String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? String(localized: "код \(p.terminationStatus)"))
         }
         return String(data: data, encoding: .utf8) ?? ""
+    }
+}
+
+/// Результат чтения трубы из фонового потока (читает один поток, второй ждёт группу).
+private nonisolated final class DataBox: @unchecked Sendable { var data = Data() }
+
+nonisolated enum Quarantine {
+    /// Пометить приложение карантином, как браузер: Gatekeeper проверит его при первом запуске.
+    static func mark(_ app: URL) -> Bool {
+        let value = "0081;\(String(Int(Date().timeIntervalSince1970), radix: 16));\(ProcessInfo.processInfo.processName);"
+        let bytes = Array(value.utf8)
+        return setxattr(app.path, "com.apple.quarantine", bytes, bytes.count, 0, XATTR_NOFOLLOW) == 0
     }
 }
 

@@ -99,20 +99,11 @@ final class DockPreview {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 
-    /// Иконка приложения в Dock под курсором. AX спрашиваем, только когда курсор в полосе Dock.
+    /// Иконка приложения в Dock под курсором. AX спрашиваем, только когда курсор в полосе Dock,
+    /// и только у процесса Dock: чужое приложение под курсором (при скрытом Dock) не трогаем.
     private func dockItem(at m: NSPoint, ax p: CGPoint) -> (pid: pid_t, frame: CGRect)? {
-        guard let s = NSScreen.screens.first(where: { NSMouseInRect(m, $0.frame, false) }) else { return nil }
-        // Полоса Dock у его края: размер иконки (с увеличением) и запас. Dock может прятаться — тогда
-        // visibleFrame его не учитывает, поэтому считаем по настройкам Dock, а не по visibleFrame.
-        let band = Self.dockBand
-        let f = s.frame
-        let inDock: Bool = switch UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation") ?? "bottom" {
-        case "left": m.x <= f.minX + band
-        case "right": m.x >= f.maxX - band
-        default: m.y <= f.minY + band
-        }
-        guard inDock else { return nil }
-        guard let e = AX.element(at: p), AX.string(e, kAXSubroleAttribute) == "AXApplicationDockItem" else { return nil }
+        guard DockStrip.contains(m) else { return nil }
+        guard let e = DockStrip.element(at: p), AX.string(e, kAXSubroleAttribute) == "AXApplicationDockItem" else { return nil }
         var v2: CFTypeRef?
         AXUIElementCopyAttributeValue(e, kAXURLAttribute as CFString, &v2)
         guard let url = v2 as? URL, let bid = Bundle(url: url)?.bundleIdentifier,
@@ -133,10 +124,10 @@ final class DockPreview {
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(center, $0.frame, false) }) else { return }
         let v = screen.visibleFrame
         // Сторона — из настроек Dock: когда он прячется, visibleFrame его не вычитает, и по ней не понять.
-        let edge: Edge = switch UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation") ?? "bottom" {
-        case "left": .leading
-        case "right": .trailing
-        default: .bottom
+        let edge: Edge = switch DockStrip.side {
+        case .left: .leading
+        case .right: .trailing
+        case .bottom: .bottom
         }
 
         var t = Transaction()
@@ -192,12 +183,7 @@ final class DockPreview {
     }
 
     /// Толщина полосы Dock: иконка (с увеличением при наведении) и поля.
-    static var dockBand: CGFloat {
-        let d = UserDefaults(suiteName: "com.apple.dock")
-        let tile = CGFloat(d?.double(forKey: "tilesize") ?? 0).nonZero ?? 48
-        let large = (d?.bool(forKey: "magnification") ?? false) ? (CGFloat(d?.double(forKey: "largesize") ?? 0).nonZero ?? 64) : tile
-        return max(tile, large) + 24
-    }
+    static var dockBand: CGFloat { DockStrip.band }
 
     static func size(for items: [SwitcherItem], maxWidth: CGFloat) -> CGSize {
         let w = items.reduce(CGFloat(0)) { $0 + thumbSize($1, height: thumbHeight).width + 12 } + CGFloat(items.count - 1) * 4
@@ -287,4 +273,65 @@ struct DockPreviewCard: View {
 
 private extension CGFloat {
     var nonZero: CGFloat? { self > 0 ? self : nil }
+}
+
+/// Полоса Dock у края экрана — по настройкам Dock (при скрытом Dock его рамки нет, а курсор у края всё равно
+/// означает «возможно, Dock»). Настройки читаются не чаще раза в 3 с: вызывается на каждый клик и движение мыши.
+enum DockStrip {
+    enum Side { case bottom, left, right }
+
+    private static var cache: (side: Side, band: CGFloat, at: TimeInterval)?
+    private static var dock: (pid: pid_t, element: AXUIElement)?
+
+    private static var config: (side: Side, band: CGFloat) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let c = cache, now - c.at < 3 { return (c.side, c.band) }
+        let d = UserDefaults(suiteName: "com.apple.dock")
+        let tile = CGFloat(d?.double(forKey: "tilesize") ?? 0)
+        let base: CGFloat = tile > 0 ? tile : 48
+        let large = (d?.bool(forKey: "magnification") ?? false) ? CGFloat(d?.double(forKey: "largesize") ?? 0) : base
+        let side: Side = switch d?.string(forKey: "orientation") ?? "bottom" {
+        case "left": .left
+        case "right": .right
+        default: .bottom
+        }
+        let band = max(base, large > 0 ? large : 64) + 24
+        cache = (side, band, now)
+        return (side, band)
+    }
+
+    static var side: Side { config.side }
+    static var band: CGFloat { config.band }
+
+    /// Точка (координаты Cocoa) в полосе Dock у края своего экрана.
+    static func contains(_ m: NSPoint) -> Bool {
+        guard let s = NSScreen.screens.first(where: { NSMouseInRect(m, $0.frame, false) }) else { return false }
+        let c = config, f = s.frame
+        return switch c.side {
+        case .left: m.x <= f.minX + c.band
+        case .right: m.x >= f.maxX - c.band
+        case .bottom: m.y <= f.minY + c.band
+        }
+    }
+
+    /// Точка в координатах AX (начало в левом верхнем углу главного экрана) в полосе Dock.
+    static func contains(ax p: CGPoint) -> Bool {
+        guard let top = NSScreen.screens.first?.frame.maxY else { return false }
+        return contains(NSPoint(x: p.x, y: top - p.y))
+    }
+
+    /// Элемент Dock под точкой: спрашиваем только процесс Dock, а не приложение под курсором.
+    static func element(at p: CGPoint) -> AXUIElement? {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return nil }
+        let pid = app.processIdentifier
+        if dock?.pid != pid {
+            let e = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(e, 0.15)
+            dock = (pid, e)
+        }
+        guard let dock else { return nil }
+        var e: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(dock.element, Float(p.x), Float(p.y), &e) == .success else { return nil }
+        return e
+    }
 }

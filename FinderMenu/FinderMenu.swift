@@ -65,6 +65,9 @@ final class FinderMenu: FIFinderSync {
         let t0 = Date()
         defer { log.notice("меню \(kind.rawValue): \(Int(Date().timeIntervalSince(t0) * 1000)) мс") }
         actions = [:]
+        // Настроек ещё не было (приложение не присылало их) или приложение закрылось/упало: команды некому
+        // исполнять, а сохранённые настройки могли устареть («Вставить сюда» при пустой очереди) — пунктов нет.
+        guard !config.isEmpty, !NSRunningApplication.runningApplications(withBundleIdentifier: appID).isEmpty else { return nil }
         let menu = NSMenu(title: "")
         let ctl = FIFinderSyncController.default()
         let target = ctl.targetedURL()

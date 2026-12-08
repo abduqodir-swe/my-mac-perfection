@@ -272,13 +272,21 @@ final class LayoutMap {
             let presets: [WindowLayout] = [.leftHalf, .rightHalf, .topLeft, .topRight, .bottomLeft, .bottomRight,
                                            .leftThird, .centerThird, .rightThird, .maximize]
             let all = presets.map(LayoutTarget.preset) + mine.prefix(6)
-            let rowW = CGFloat(all.count) * (tile.width + gap) - gap + (mine.isEmpty ? 0 : 10)
+            let extra: CGFloat = mine.isEmpty ? 0 : 10
+            let n = CGFloat(all.count)
+            // Окно карты не шире `size`: при 3+ своих зонах плитки и промежутки сужаем, иначе лента вылезает за края.
+            var tw = tile.width, gp = gap
+            if n * (tw + gp) - gp + extra + 2 * 22 + 28 > W {
+                gp = 4
+                tw = ((W - 2 * 22 - 28 - extra - (n - 1) * gp) / n).rounded(.down)
+            }
+            let rowW = n * (tw + gp) - gp + extra
             let y = nh + 12
             var x = cx - rowW / 2
             m.tiles = all.enumerated().map { i, t in
                 if i == presets.count { x += 10 }
-                defer { x += tile.width + gap }
-                return MapTile(target: t, rect: CGRect(x: x, y: y, width: tile.width, height: tile.height))
+                defer { x += tw + gp }
+                return MapTile(target: t, rect: CGRect(x: x, y: y, width: tw, height: tile.height))
             }
             m.label = CGRect(x: cx - 200, y: y + tile.height + 6, width: 400, height: labelHeight)
             m.body = CGSize(width: max(rowW + 2 * 22 + 28, nw + 140), height: m.label.maxY + 10)

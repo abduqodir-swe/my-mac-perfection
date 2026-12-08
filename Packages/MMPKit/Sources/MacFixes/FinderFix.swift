@@ -198,16 +198,24 @@ final class FinderFix {
             swallowVUp = true
             return .swallow
         }
-        if !state.pending, imagePasteEnabled, !FinderFocus(pid: pid).isText,
-           let png = ClipboardImage.png(from: NSPasteboard.general) {
+        if !state.pending, imagePasteEnabled, !FinderFocus(pid: pid).isText, ClipboardImage.hasImage(NSPasteboard.general) {
             // В буфере картинка, а не файлы: сохраняем её PNG-файлом в открытую папку.
             let folder = FinderFocus.frontFolder(pid: pid)
             swallowVUp = true
-            // Вопрос к Finder идёт в фоне: при первом запуске macOS спрашивает разрешение,
-            // и ожидание ответа не должно держать главный поток с перехватчиком.
+            // В перехватчике только дешёвая проверка типов. Данные картинки (источник может рендерить её по запросу),
+            // PNG-кодирование и вопрос к Finder идут в фоне: при первом запуске macOS спрашивает разрешение,
+            // и ожидание не должно держать главный поток с перехватчиком.
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let dir = folder ?? FinderScript.insertionFolder()
-                DispatchQueue.main.async { self?.saveImage(png, to: dir) }
+                let png = ClipboardImage.png(from: NSPasteboard.general)
+                let dir = png == nil ? nil : (folder ?? FinderScript.insertionFolder())
+                DispatchQueue.main.async {
+                    guard let png else {
+                        self?.log.error("Картинка из буфера не прочитана")
+                        Toasts.shared.show(String(localized: "Не удалось прочитать картинку из буфера"), symbol: "xmark.octagon.fill", tint: Palette.danger)
+                        return
+                    }
+                    self?.saveImage(png, to: dir)
+                }
             }
             return .swallow
         }
@@ -344,6 +352,8 @@ struct FinderFocus {
         guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &v) == .success,
               let raw = v, CFGetTypeID(raw) == AXUIElementGetTypeID() else { return }
         let el = raw as! AXUIElement
+        // Таймаут на приложении сфокусированный элемент не наследует — ставим и на нём.
+        AXUIElementSetMessagingTimeout(el, 0.08)
         role = Self.string(el, kAXRoleAttribute)
         subrole = Self.string(el, kAXSubroleAttribute)
         var settable = DarwinBoolean(false)
@@ -367,6 +377,7 @@ struct FinderFocus {
         guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &w) == .success,
               let win = w, CFGetTypeID(win) == AXUIElementGetTypeID() else { return nil }
         let window = win as! AXUIElement
+        AXUIElementSetMessagingTimeout(window, 0.1)
         // У окон Finder AXDocument пуст (macOS 27.3), путь есть у иконки в заголовке: AXProxy → AXURL.
         var doc: CFTypeRef?
         if AXUIElementCopyAttributeValue(window, kAXDocumentAttribute as CFString, &doc) == .success,
@@ -375,6 +386,7 @@ struct FinderFocus {
         guard AXUIElementCopyAttributeValue(window, "AXProxy" as CFString, &proxy) == .success,
               let p = proxy, CFGetTypeID(p) == AXUIElementGetTypeID() else { return nil }
         var u: CFTypeRef?
+        AXUIElementSetMessagingTimeout(p as! AXUIElement, 0.1)
         guard AXUIElementCopyAttributeValue(p as! AXUIElement, kAXURLAttribute as CFString, &u) == .success else { return nil }
         if let url = u as? URL, url.isFileURL { return url }
         if let s = u as? String, let url = URL(string: s), url.isFileURL { return url }
@@ -409,10 +421,17 @@ nonisolated enum FinderScript {
 
 // MARK: - Картинка в буфере
 
-enum ClipboardImage {
-    private static let fileOnly: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+nonisolated enum ClipboardImage {
+    private static var fileOnly: [NSPasteboard.ReadingOptionKey: Any] { [.urlReadingFileURLsOnly: true] }
 
-    /// PNG картинки из буфера, если там картинка, а не файлы.
+    /// Дешёвая проверка по типам, без чтения данных: в буфере картинка, а не файлы. Годится для перехватчика.
+    static func hasImage(_ pb: NSPasteboard) -> Bool {
+        if pb.canReadObject(forClasses: [NSURL.self], options: fileOnly) { return false }
+        let types = pb.types ?? []
+        return types.contains(.png) || types.contains(.tiff)
+    }
+
+    /// PNG картинки (читает и кодирует — только вне перехватчика) из буфера, если там картинка, а не файлы.
     static func png(from pb: NSPasteboard) -> Data? {
         if pb.canReadObject(forClasses: [NSURL.self], options: fileOnly) { return nil }
         if let png = pb.data(forType: .png) { return png }

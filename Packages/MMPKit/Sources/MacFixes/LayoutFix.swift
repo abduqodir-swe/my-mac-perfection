@@ -27,8 +27,12 @@ struct KeyLayout {
     }
 
     /// Символ клавиши в этой раскладке (без мёртвых клавиш).
-    func character(_ code: UInt16, shift: Bool) -> String? {
-        character(code, modifiers: shift ? UInt32(shiftKey >> 8) & 0xFF : 0)
+    /// `caps` — Caps Lock: раскладка сама решает, что он меняет (буквы), цифры и знаки остаются как есть.
+    func character(_ code: UInt16, shift: Bool, caps: Bool = false) -> String? {
+        var m = 0
+        if shift { m |= shiftKey }
+        if caps { m |= alphaLock }
+        return character(code, modifiers: UInt32(m >> 8) & 0xFF)
     }
 
     /// Символ клавиши с модификаторами Carbon (сдвинутыми на 8, как ждёт UCKeyTranslate).
@@ -140,8 +144,8 @@ final class LayoutFix {
     static let tag: Int64 = 0x4D4D_4C46
 
     private var log = Log.logger("macfixes")
-    /// Набранные клавиши текущего места: код и ⇧. Сброс — щелчок, смена приложения, стрелки, Return.
-    private var typed: [(code: UInt16, shift: Bool)] = []
+    /// Набранные клавиши текущего места: код, ⇧ и Caps Lock. Сброс — щелчок, смена приложения, стрелки, Return.
+    private var typed: [(code: UInt16, shift: Bool, caps: Bool)] = []
     private var mouseMonitor: Any?
     private var appObserver: NSObjectProtocol?
     private var swallowUp: Int64?
@@ -221,7 +225,7 @@ final class LayoutFix {
             typed = []
         default:
             if Self.printable(event) {
-                typed.append((code, flags.contains(.maskShift) || flags.contains(.maskAlphaShift)))
+                typed.append((code, flags.contains(.maskShift), flags.contains(.maskAlphaShift)))
                 if typed.count > 200 { typed.removeFirst(typed.count - 200) }
             }
         }
@@ -306,7 +310,7 @@ final class LayoutFix {
             return
         }
         let keys = Array(typed[start..<typed.count])
-        let text = keys.map { target.character($0.code, shift: $0.shift) ?? "" }.joined()
+        let text = keys.map { target.character($0.code, shift: $0.shift, caps: $0.caps) ?? "" }.joined()
         Self.erase(keys.count)
         Self.type(text)
         target.select()
@@ -386,7 +390,10 @@ final class LayoutFix {
         var v: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &v) == .success,
               let raw = v, CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
-        return (raw as! AXUIElement)
+        // Таймаут на приложении сфокусированный элемент не наследует — ставим и на нём.
+        let el = raw as! AXUIElement
+        AXUIElementSetMessagingTimeout(el, 0.1)
+        return el
     }
 
     /// Заменить выделение: сначала через «Универсальный доступ», не вышло — напечатать поверх выделения.

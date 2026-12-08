@@ -125,8 +125,9 @@ final class InstantSwitch {
         guard Date() < until else { finish(); return .pass }
         // Сочетания с ⌘/⌃/⌥ — не буквы, их не трогаем.
         if !flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty { return .pass }
-        let shift = flags.contains(.maskShift) || flags.contains(.maskAlphaShift)
-        guard Self.printable(event), let s = t.character(UInt16(code), shift: shift) else { return .pass }
+        // Caps Lock меняет только буквы (раскладка знает это сама), цифры и знаки он не сдвигает.
+        guard Self.printable(event),
+              let s = t.character(UInt16(code), shift: flags.contains(.maskShift), caps: flags.contains(.maskAlphaShift)) else { return .pass }
         // Та же клавиша, но с символом новой раскладки: код клавиши остаётся (его видят «Исправить раскладку» и игры).
         let src = CGEventSource(stateID: .hidSystemState)
         let units = Array(s.utf16)

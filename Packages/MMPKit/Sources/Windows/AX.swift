@@ -56,10 +56,11 @@ enum AX {
         var pos: CFTypeRef?, size: CFTypeRef?
         guard AXUIElementCopyAttributeValue(w, kAXPositionAttribute as CFString, &pos) == .success,
               AXUIElementCopyAttributeValue(w, kAXSizeAttribute as CFString, &size) == .success,
-              let pos, let size else { return nil }
+              let pos, let size,
+              CFGetTypeID(pos) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
         var p = CGPoint.zero, s = CGSize.zero
-        AXValueGetValue(pos as! AXValue, .cgPoint, &p)
-        AXValueGetValue(size as! AXValue, .cgSize, &s)
+        // Приложение может отдать значение другого типа — тогда рамки нет.
+        guard AXValueGetValue(pos as! AXValue, .cgPoint, &p), AXValueGetValue(size as! AXValue, .cgSize, &s) else { return nil }
         return CGRect(origin: p, size: s)
     }
 

@@ -91,6 +91,15 @@ final class Snapping {
             dropFromMap(candidate.window, frame: f, original: candidate.frame, target: target, visible: v)
             return
         }
+        // Последние сдвиги могли пропасть в ограничении частоты — зону на отпускании считаем заново по месту мыши.
+        // У выреза (карта раскладок) зону не трогаем: там решает карта.
+        if dragging, let (screen, v) = Self.screen(at: p), !(LayoutMap.isEnabled && LayoutMap.triggers(p, on: screen)) {
+            let fresh = Self.zone(at: p, screen: screen)
+            if fresh != zone {
+                zone = fresh
+                if let fresh { overlay.show(fresh.rect(in: v, current: candidate?.frame ?? v), on: screen) }
+            }
+        }
         guard dragging, let zone, let candidate, let f = AX.frame(candidate.window) else { hideZone(); return }
         let target = overlay.zoneRect
         overlay.snap()

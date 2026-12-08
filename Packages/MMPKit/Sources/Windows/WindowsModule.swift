@@ -270,12 +270,17 @@ public final class WindowsModule: Module {
         default:
             break
         }
-        if zoom?.mouseDown(event) == true {
+        // Один AX-хит-тест на клик: его делят зелёная кнопка и Dock (зависшее приложение держит ввод до 0,15 с).
+        // Dock спрашиваем только в его полосе; нужен ли хит-тест вообще — решают сами обработчики.
+        let wantZoom = zoom?.wants(event) ?? false
+        let wantDock = dock?.wants(event) ?? false
+        let hit = (wantZoom || wantDock) ? AX.element(at: p) : nil
+        if zoom?.mouseDown(event, hit: hit) == true {
             swallowUp = true
             return .swallow
         }
         // Клик по Dock не забираем: действие — на отпускании (см. DockClick).
-        dock?.mouseDown(event)
+        dock?.mouseDown(event, hit: hit)
         DispatchQueue.main.async { [weak self] in self?.snapping?.mouseDown(at: p, flags: flags) }
         return .pass
     }

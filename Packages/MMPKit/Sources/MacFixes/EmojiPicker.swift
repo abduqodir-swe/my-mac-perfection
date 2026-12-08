@@ -317,11 +317,13 @@ enum EmojiIndex {
         guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &v) == .success,
               let raw = v, CFGetTypeID(raw) == AXUIElementGetTypeID() else { return fallback }
         let el = raw as! AXUIElement
+        // Таймаут на приложении сфокусированный элемент не наследует — ставим и на нём.
+        AXUIElementSetMessagingTimeout(el, 0.06)
         var rangeRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
               let rv = rangeRef, CFGetTypeID(rv) == AXValueGetTypeID() else { return fallback }
         var range = CFRange()
-        AXValueGetValue(rv as! AXValue, .cfRange, &range)
+        guard AXValueGetValue(rv as! AXValue, .cfRange, &range) else { return fallback }
         // Рамка последнего набранного символа: у пустого выделения своей рамки часто нет.
         var r = CFRange(location: max(range.location - 1, 0), length: 1)
         guard let arg = AXValueCreate(.cfRange, &r) else { return fallback }
@@ -329,7 +331,7 @@ enum EmojiIndex {
         guard AXUIElementCopyParameterizedAttributeValue(el, kAXBoundsForRangeParameterizedAttribute as CFString, arg, &boundsRef) == .success,
               let bv = boundsRef, CFGetTypeID(bv) == AXValueGetTypeID() else { return fallback }
         var rect = CGRect.zero
-        AXValueGetValue(bv as! AXValue, .cgRect, &rect)
+        guard AXValueGetValue(bv as! AXValue, .cgRect, &rect) else { return fallback }
         guard rect.width >= 0, rect.height > 0, rect.height < 200 else { return fallback }
         // AX — от левого верхнего угла главного экрана; Cocoa — от левого нижнего.
         let mainH = NSScreen.screens.first?.frame.height ?? 0

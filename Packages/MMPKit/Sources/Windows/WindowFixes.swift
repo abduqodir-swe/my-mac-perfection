@@ -14,12 +14,17 @@ final class GreenZoom {
 
     init(log: Logger) { self.log = log }
 
+    /// Нужен ли этому клику хит-тест (включено и нет ⌥).
+    func wants(_ event: CGEvent) -> Bool { isEnabled && !event.flags.contains(.maskAlternate) }
+
     /// Нажатие мыши: если это зелёная кнопка — забираем клик и разворачиваем сами.
-    func mouseDown(_ event: CGEvent) -> Bool {
-        guard isEnabled, !event.flags.contains(.maskAlternate),
-              let e = AX.element(at: event.location),
+    /// `hit` — элемент под курсором (один хит-тест на клик делает вызывающий).
+    func mouseDown(_ event: CGEvent, hit: AXUIElement?) -> Bool {
+        guard wants(event), let e = hit,
               AX.string(e, kAXSubroleAttribute) == kAXFullScreenButtonSubrole,
               let w = AX.element(e, kAXWindowAttribute) ?? AX.element(e, kAXParentAttribute) else { return false }
+        // Окно уже на полном экране macOS: зелёная кнопка выводит из него — клик не трогаем.
+        if AX.bool(w, "AXFullScreen") { return false }
         // Окно, которому нельзя менять размер, — клик не трогаем: пусть решает macOS.
         var settable: DarwinBoolean = false
         guard AXUIElementIsAttributeSettable(w, kAXSizeAttribute as CFString, &settable) == .success, settable.boolValue else {
@@ -94,10 +99,16 @@ final class DockClick {
     private static let maxDistance: CGFloat = 4
     private static let maxHold: TimeInterval = 0.3
 
-    func mouseDown(_ event: CGEvent) {
+    /// Нужен ли этому клику хит-тест: включено, нет модификаторов и курсор в полосе Dock.
+    func wants(_ event: CGEvent) -> Bool {
+        isEnabled && event.flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
+            && DockStrip.contains(ax: event.location)
+    }
+
+    /// `hit` — элемент под курсором (один хит-тест на клик делает вызывающий).
+    func mouseDown(_ event: CGEvent, hit: AXUIElement?) {
         pending = nil
-        guard isEnabled, event.flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty,
-              let e = AX.element(at: event.location),
+        guard wants(event), let e = hit,
               AX.string(e, kAXRoleAttribute) == "AXDockItem",
               AX.string(e, kAXSubroleAttribute) == "AXApplicationDockItem",
               let url = Self.url(e), let bid = Bundle(url: url)?.bundleIdentifier,

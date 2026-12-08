@@ -97,6 +97,8 @@ final class ClipboardMonitor {
 
     private func poll() {
         let pb = NSPasteboard.general
+        // Картинка ещё читается в фоне: новую копию подхватим следующим опросом.
+        guard !reading else { return }
         guard pb.changeCount != lastChange else { return }
         lastChange = pb.changeCount
         if pb.changeCount == ownChange { return }
@@ -118,27 +120,58 @@ final class ClipboardMonitor {
         capture(pb, app: app)
     }
 
+    /// Тяжёлые данные картинки читаются в фоне (источник может рендерить её по запросу); результат принимаем,
+    /// только если буфер с тех пор не менялся.
+    private var reading = false
+
+    private struct ImageRead: Sendable {
+        let png: Data
+        let size: CGSize?
+    }
+
+    nonisolated private static func readImage() -> ImageRead? {
+        let pb = NSPasteboard.general
+        let direct = pb.data(forType: .png)
+        guard let image = direct ?? pb.data(forType: .tiff), image.count < 20_000_000 else { return nil }
+        let rep = NSBitmapImageRep(data: image)
+        let png = direct ?? rep?.representation(using: .png, properties: [:]) ?? image
+        return ImageRead(png: png, size: rep.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) })
+    }
+
+    private func captureImage(app: String?, change: Int) {
+        reading = true
+        Task { [weak self] in
+            let read = await Task.detached(priority: .utility) { Self.readImage() }.value
+            guard let self else { return }
+            self.reading = false
+            // Монитор остановили или в буфер уже легло другое — эту копию не пишем, следующий опрос возьмёт новую.
+            guard self.task != nil, NSPasteboard.general.changeCount == change, let read else { return }
+            let size = read.size
+            let title = size.map { String(localized: "Картинка \(Int($0.width))×\(Int($0.height))") } ?? String(localized: "Картинка")
+            self.finish(title: title, kind: .image, app: app,
+                        contents: [ClipContent(type: NSPasteboard.PasteboardType.png.rawValue, data: read.png)], imageSize: size)
+        }
+    }
+
     private func capture(_ pb: NSPasteboard, app: String?) {
         var contents: [ClipContent] = []
         var title = ""
         var kind = ClipItem.Kind.text
-        var imageSize: CGSize?
 
         let files = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        // Сначала строка (она нужна и для текста), потом уже решаем, нужна ли картинка: тяжёлые данные не трогаем зря.
+        let types = pb.types ?? []
+        let string: String? = types.contains(.string) ? pb.string(forType: .string) : nil
         if !files.isEmpty {
             guard ClipPrefs.storeFiles else { return }
             for f in files { contents.append(ClipContent(type: NSPasteboard.PasteboardType.fileURL.rawValue, data: Data(f.absoluteString.utf8))) }
             title = files.map(\.lastPathComponent).joined(separator: ", ")
             kind = .file
-        } else if let image = pb.data(forType: .png) ?? pb.data(forType: .tiff), pb.string(forType: .string) == nil {
-            guard ClipPrefs.storeImages, image.count < 20_000_000 else { return }
-            let rep = NSBitmapImageRep(data: image)
-            let png = pb.data(forType: .png) ?? rep?.representation(using: .png, properties: [:]) ?? image
-            contents.append(ClipContent(type: NSPasteboard.PasteboardType.png.rawValue, data: png))
-            imageSize = rep.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }
-            title = imageSize.map { String(localized: "Картинка \(Int($0.width))×\(Int($0.height))") } ?? String(localized: "Картинка")
-            kind = .image
-        } else if var text = pb.string(forType: .string), !text.isEmpty {
+        } else if string == nil, types.contains(.png) || types.contains(.tiff) {
+            guard ClipPrefs.storeImages else { return }
+            captureImage(app: app, change: pb.changeCount)
+            return
+        } else if var text = string, !text.isEmpty {
             guard ClipPrefs.storeText else { return }
             if ClipPrefs.ignoredRegexps.contains(where: { (try? Regex($0)).map { text.contains($0) } ?? false }) {
                 log.info("Копия пропущена: совпало с исключением")
@@ -162,6 +195,10 @@ final class ClipboardMonitor {
         } else {
             return
         }
+        finish(title: title, kind: kind, app: app, contents: contents, imageSize: nil)
+    }
+
+    private func finish(title: String, kind: ClipItem.Kind, app: String?, contents: [ClipContent], imageSize: CGSize?) {
         guard let item = store.add(title: title, kind: kind, app: app, contents: contents, imageSize: imageSize) else { return }
         store.trim(to: ClipPrefs.historySize)
         if ClipPrefs.copyToast { toast(for: item, app: app) }

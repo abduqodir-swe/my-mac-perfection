@@ -32,18 +32,63 @@ nonisolated struct ClipContent: Sendable {
     @ObservationIgnored private var db: DatabaseQueue?
     private let log = Log.logger("clipboard")
 
+    /// Если база была повреждена: куда переехал старый файл. Модуль показывает тост и сбрасывает.
+    @ObservationIgnored var recoveredFrom: URL?
+    /// Общий объём картинок (без закреплённых) — больше не храним, самые старые уходят.
+    nonisolated static let imageBytesLimit = 400_000_000
+    @ObservationIgnored private var compacting = false
+
     init() {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(Log.subsystem, isDirectory: true)
+        let file = dir.appendingPathComponent("clipboard.sqlite")
         do {
-            let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent(Log.subsystem, isDirectory: true)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let queue = try DatabaseQueue(path: dir.appendingPathComponent("clipboard.sqlite").path)
-            try Self.migrator.migrate(queue)
-            db = queue
-            try reload()
+            try open(file)
         } catch {
             log.error("Хранилище буфера не открылось: \(error.localizedDescription, privacy: .public)")
+            // Битый файл: не удаляем, а переименовываем (история может пригодиться) и начинаем с чистой базы.
+            guard Self.isCorruption(error) else { return }
+            db = nil
+            if let moved = Self.moveAside(file) {
+                log.error("База буфера повреждена, перенесена: \(moved.lastPathComponent, privacy: .public)")
+                do {
+                    try open(file)
+                    recoveredFrom = moved
+                } catch {
+                    db = nil
+                    log.error("Новая база буфера не создалась: \(error.localizedDescription, privacy: .public)")
+                }
+            }
         }
+    }
+
+    private func open(_ file: URL) throws {
+        let queue = try DatabaseQueue(path: file.path)
+        try Self.migrator.migrate(queue)
+        db = queue
+        try reload()
+    }
+
+    /// SQLite говорит «файл не база» или «база испорчена» — только такие ошибки лечим переименованием.
+    private static func isCorruption(_ error: Error) -> Bool {
+        guard let e = error as? DatabaseError else { return false }
+        return e.extendedResultCode.primaryResultCode == .SQLITE_CORRUPT || e.extendedResultCode.primaryResultCode == .SQLITE_NOTADB
+    }
+
+    /// Переименовать файл базы (и -wal/-shm рядом) в clipboard.corrupt-<дата>.sqlite. nil — не вышло.
+    private static func moveAside(_ file: URL) -> URL? {
+        let fm = FileManager.default
+        let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "")
+        let target = file.deletingLastPathComponent().appendingPathComponent("clipboard.corrupt-\(stamp).sqlite")
+        do {
+            try fm.moveItem(at: file, to: target)
+        } catch { return nil }
+        for ext in ["-wal", "-shm"] {
+            let side = URL(fileURLWithPath: file.path + ext)
+            if fm.fileExists(atPath: side.path) { try? fm.moveItem(at: side, to: URL(fileURLWithPath: target.path + ext)) }
+        }
+        return target
     }
 
     /// Буквы закрепов, которые не заняты клавишами панели (⌘ + буква): без a, c, d, f, p, q, v, w, x, z.
@@ -187,6 +232,7 @@ nonisolated struct ClipContent: Sendable {
     func delete(_ item: ClipItem) {
         try? db?.write { try $0.execute(sql: "DELETE FROM item WHERE id = ?", arguments: [item.id]) }
         try? reload()
+        compactIfNeeded()
     }
 
     /// Закрепить со свободной буквой или открепить.
@@ -204,20 +250,62 @@ nonisolated struct ClipContent: Sendable {
             try db.execute(sql: includingPinned ? "DELETE FROM item" : "DELETE FROM item WHERE pin IS NULL")
         }
         try? reload()
+        compactIfNeeded()
     }
 
-    /// Оставить не больше `limit` незакреплённых записей — самые старые уходят.
+    /// Оставить не больше `limit` незакреплённых записей — самые старые уходят; картинки — в пределах общего объёма.
     func trim(to limit: Int) {
-        guard limit > 0 else { return }
         try? db?.write { try Self.trim($0, to: limit) }
         try? reload()
+        compactIfNeeded()
     }
 
     nonisolated static func trim(_ db: Database, to limit: Int) throws {
-        guard limit > 0 else { return }
-        try db.execute(sql: """
-            DELETE FROM item WHERE pin IS NULL AND id NOT IN
-            (SELECT id FROM item WHERE pin IS NULL ORDER BY lastCopiedAt DESC LIMIT ?)
-            """, arguments: [limit])
+        if limit > 0 {
+            try db.execute(sql: """
+                DELETE FROM item WHERE pin IS NULL AND id NOT IN
+                (SELECT id FROM item WHERE pin IS NULL ORDER BY lastCopiedAt DESC LIMIT ?)
+                """, arguments: [limit])
+        }
+        try trimImages(db)
+    }
+
+    /// Незакреплённые картинки занимают больше лимита — убираем самые старые, пока не уложимся. Закрепы не трогаем.
+    nonisolated static func trimImages(_ db: Database, maxBytes: Int = imageBytesLimit) throws {
+        let sizes = try GRDB.Row.fetchAll(db, sql: """
+            SELECT i.id AS id, COALESCE(SUM(LENGTH(c.value)), 0) AS bytes FROM item i
+            LEFT JOIN content c ON c.itemId = i.id
+            WHERE i.kind = 'image' AND i.pin IS NULL GROUP BY i.id ORDER BY i.lastCopiedAt DESC
+            """).map { (id: $0["id"] as Int64, bytes: $0["bytes"] as Int) }
+        var total = sizes.reduce(0) { $0 + $1.bytes }
+        guard total > maxBytes else { return }
+        // Самые старые — с конца списка.
+        for entry in sizes.reversed() where total > maxBytes {
+            try db.execute(sql: "DELETE FROM item WHERE id = ?", arguments: [entry.id])
+            total -= entry.bytes
+        }
+    }
+
+    /// После крупных удалений файл сам не худеет: если свободных страниц много — VACUUM, в фоне и не чаще одного за раз.
+    private func compactIfNeeded() {
+        guard let db, !compacting else { return }
+        compacting = true
+        Task { [log] in
+            do {
+                let vacuumed = try await db.writeWithoutTransaction { db -> Bool in
+                    let free = try Int.fetchOne(db, sql: "PRAGMA freelist_count") ?? 0
+                    let pages = try Int.fetchOne(db, sql: "PRAGMA page_count") ?? 0
+                    let pageSize = try Int.fetchOne(db, sql: "PRAGMA page_size") ?? 4096
+                    // Меньше 8 МБ свободного или меньше четверти файла — не стоит того.
+                    guard free * pageSize > 8_000_000, free * 4 > pages else { return false }
+                    try db.execute(sql: "VACUUM")
+                    return true
+                }
+                if vacuumed { log.info("База буфера ужата (VACUUM)") }
+            } catch {
+                log.error("VACUUM базы буфера не удался: \(error.localizedDescription, privacy: .public)")
+            }
+            self.compacting = false
+        }
     }
 }

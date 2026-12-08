@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import ImageIO
 import SwiftUI
 import os
 
@@ -75,7 +76,7 @@ final class ClipboardPanelController {
                 prev.activate()
                 delay = 0.2
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { InputHub.postKey(9, flags: .maskCommand) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { InputHub.postKey(PasteKey.code, flags: .maskCommand) }
         }
     }
 
@@ -557,13 +558,27 @@ enum AppNames {
 }
 
 enum Thumbnails {
-    private static let cache = NSCache<NSNumber, NSImage>()
+    /// Миниатюра — не больше этого по длинной стороне (строка списка 28 пт, превью до 150 пт по высоте и ширине панели).
+    private static let maxPixel = 720
+    private static let cache: NSCache<NSNumber, NSImage> = {
+        let c = NSCache<NSNumber, NSImage>()
+        c.countLimit = 150
+        c.totalCostLimit = 48_000_000     // байт пикселей; полноразмерные PNG в кеше не держим
+        return c
+    }()
 
     static func image(for item: ClipItem, store: ClipboardStore) -> NSImage? {
         if let i = cache.object(forKey: NSNumber(value: item.id)) { return i }
         guard let data = store.contents(of: item).first(where: { $0.type == NSPasteboard.PasteboardType.png.rawValue })?.data,
-              let img = NSImage(data: data) else { return nil }
-        cache.setObject(img, forKey: NSNumber(value: item.id))
+              let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceShouldCacheImmediately: true,
+                  kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+              ] as CFDictionary) else { return nil }
+        let img = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        cache.setObject(img, forKey: NSNumber(value: item.id), cost: cg.width * cg.height * 4)
         return img
     }
 

@@ -30,6 +30,12 @@ public final class ClipboardModule: Module {
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         running = true
         monitor.start()
+        // История не открылась из-за повреждённой базы: старый файл сохранён, начата новая — говорим об этом.
+        if store.recoveredFrom != nil {
+            store.recoveredFrom = nil
+            Toasts.shared.show(String(localized: "База буфера была повреждена: начата новая, старый файл сохранён рядом"),
+                               symbol: "exclamationmark.triangle.fill", tint: Palette.warning)
+        }
         if !Self.hotkeysRegistered {
             Self.hotkeysRegistered = true
             KeyboardShortcuts.onKeyDown(for: .clipboardHistory) { [weak self] in
@@ -87,8 +93,11 @@ public final class ClipboardModule: Module {
         pb.clearContents()
         pb.setString(text, forType: .string)
         monitor.markOwnWrite()
-        InputHub.postKey(9, flags: .maskCommand)
+        let mine = pb.changeCount
+        InputHub.postKey(PasteKey.code, flags: .maskCommand)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            // За полсекунды пользователь мог скопировать своё — его копию не затираем.
+            guard pb.changeCount == mine else { return }
             pb.clearContents()
             pb.writeObjects(saved)
             self?.monitor.markOwnWrite()

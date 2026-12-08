@@ -33,6 +33,8 @@ enum SwitcherStyle: String, CaseIterable, Identifiable {
     @ObservationIgnored var onCancel: () -> Void = {}
 
     var current: SwitcherItem? { items.indices.contains(selected) ? items[selected] : nil }
+    /// Окно по индексу или nil: после W/Q список короче, а SwiftUI ещё может перерисовать старую карточку.
+    func item(_ i: Int) -> SwitcherItem? { items.indices.contains(i) ? items[i] : nil }
 
     /// Окна по приложениям (вид «Сетка»): индексы в `items`, порядок — по первому окну приложения.
     var groups: [[Int]] {

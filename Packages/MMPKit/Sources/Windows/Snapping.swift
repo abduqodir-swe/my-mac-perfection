@@ -21,7 +21,7 @@ final class Snapping {
     /// Карта раскладок у выреза и плитка под курсором.
     private let map = LayoutMap.shared
     private var mapTarget: LayoutTarget?
-    private var lastCheck = Date.distantPast
+    private var lastCheck: TimeInterval = 0
 
     init(log: Logger) { self.log = log }
 
@@ -55,6 +55,8 @@ final class Snapping {
         guard let w = role == kAXWindowRole ? e : AX.element(e, kAXWindowAttribute),
               AX.string(w, kAXSubroleAttribute) == kAXStandardWindowSubrole,
               let f = AX.frame(w) else { candidate = nil; return }
+        // Окно взяли, пока оно ещё едет после прилипания или раскладки, — останавливаем движение.
+        WindowMotion.cancel(w)
         candidate = (w, f, p)
         dragging = false
         zone = nil
@@ -64,8 +66,9 @@ final class Snapping {
         guard let candidate else { return }
         if flags.contains(.maskAlternate) { hideZone(); closeMap(); return }
         // AX дорогой — не чаще 40 раз в секунду.
-        guard Date().timeIntervalSince(lastCheck) > 0.025 else { return }
-        lastCheck = Date()
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastCheck > 0.025 else { return }
+        lastCheck = now
         if !dragging {
             guard hypot(p.x - candidate.mouse.x, p.y - candidate.mouse.y) > 6,
                   let f = AX.frame(candidate.window),
@@ -96,7 +99,8 @@ final class Snapping {
         // Сразу — размер и положение по второй оси; анимируется только движение к краю, по одной линии.
         let v = AX.visibleFrame(containing: target) ?? target
         let (start, back) = Self.magnetPath(for: zone, from: f.origin, to: target, visible: v)
-        MagnetMove.run(candidate.window, size: target.size, from: start, to: target.origin, back: back)
+        MagnetMove.run(candidate.window, size: target.size, from: start, to: target.origin, back: back,
+                       done: LayoutEngine.shared.track(candidate.window, target))
         DispatchQueue.main.asyncAfter(deadline: .now() + SnapStyle.current.hapticDelay) { Haptics.tap() }
         log.info("Окна: прилипание \(zone.rawValue, privacy: .public)")
     }
@@ -111,7 +115,7 @@ final class Snapping {
         let d = CGVector(dx: rect.minX - start.x, dy: rect.minY - start.y)
         let len = hypot(d.dx, d.dy)
         let back = len > 1 ? CGVector(dx: -d.dx / len * 31, dy: -d.dy / len * 31) : CGVector(dx: 0, dy: 31)
-        MagnetMove.run(w, size: rect.size, from: start, to: rect.origin, back: back)
+        MagnetMove.run(w, size: rect.size, from: start, to: rect.origin, back: back, done: LayoutEngine.shared.track(w, rect))
         DispatchQueue.main.asyncAfter(deadline: .now() + SnapStyle.current.hapticDelay) { Haptics.tap() }
         log.info("Окна: с карты \(target.id, privacy: .public)")
     }

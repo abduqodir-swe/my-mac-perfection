@@ -33,7 +33,7 @@ final class DockPreview {
     private var item: (pid: pid_t, frame: CGRect)?
     private var showWork: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
-    private var lastCheck = Date.distantPast
+    private var lastCheck: TimeInterval = 0
     private var debugNoThumbs = false
 
     init(log: Logger) {
@@ -75,8 +75,9 @@ final class DockPreview {
             hideWork?.cancel(); hideWork = nil
             return
         }
-        guard Date().timeIntervalSince(lastCheck) > 0.04 else { return }
-        lastCheck = Date()
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastCheck > 0.04 else { return }
+        lastCheck = now
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         let p = CGPoint(x: m.x, y: top - m.y)
         guard let hit = dockItem(at: m, ax: p) else { leave(); return }

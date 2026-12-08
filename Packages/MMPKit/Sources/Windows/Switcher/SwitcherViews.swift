@@ -78,8 +78,13 @@ struct SwitcherCard: View {
     static let ring: CGFloat = 2
 
     var body: some View {
-        let item = model.items[index], on = index == model.selected
-        VStack(spacing: 7) {
+        // Окно закрыли (W/Q) — список уже короче, а эта карточка ещё может перерисоваться.
+        if let item = model.item(index) { card(item) }
+    }
+
+    private func card(_ item: SwitcherItem) -> some View {
+        let on = index == model.selected
+        return VStack(spacing: 7) {
             WindowThumb(item: item, image: model.thumbs[item.id], size: size)
             if titled {
                 HStack(spacing: 5) {
@@ -134,7 +139,9 @@ struct RowSwitcher: View {
             }
             ForEach(rows, id: \.self) { row in
                 HStack(spacing: 6) {
-                    ForEach(row, id: \.self) { i in SwitcherCard(model: model, index: i, size: thumbSize(model.items[i], height: h)) }
+                    ForEach(row, id: \.self) { i in
+                        if let it = model.item(i) { SwitcherCard(model: model, index: i, size: thumbSize(it, height: h)) }
+                    }
                 }
             }
             SwitcherHints().padding(.top, 2)
@@ -180,7 +187,9 @@ struct IslandSwitcher: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(model.items.indices, id: \.self) { i in
-                                SwitcherCard(model: model, index: i, size: thumbSize(model.items[i], height: h), titled: false).id(i)
+                                if let it = model.item(i) {
+                                    SwitcherCard(model: model, index: i, size: thumbSize(it, height: h), titled: false).id(i)
+                                }
                             }
                         }
                         .padding(.horizontal, 20)
@@ -227,24 +236,26 @@ struct GridSwitcher: View {
                 Text("Окон нет").font(Typo.body).foregroundStyle(Palette.textSecondary).padding(Spacing.xl)
             }
             ForEach(visibleGroups(groups, h: h), id: \.self) { g in
-                let item = model.items[g[0]], on = g.contains(model.selected)
-                HStack(alignment: .center, spacing: Spacing.m) {
-                    VStack(spacing: 6) {
-                        Image(nsImage: item.icon).resizable().frame(width: 40, height: 40)
-                        Text(item.appName).font(Typo.caption).foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
-                            .lineLimit(1)
-                    }
-                    .frame(width: 104)
-                    HStack(spacing: 6) {
-                        ForEach(visibleInRow(g, h: h), id: \.self) { i in
-                            SwitcherCard(model: model, index: i, size: thumbSize(model.items[i], height: h))
+                if let item = g.first.flatMap(model.item) {
+                    let on = g.contains(model.selected)
+                    HStack(alignment: .center, spacing: Spacing.m) {
+                        VStack(spacing: 6) {
+                            Image(nsImage: item.icon).resizable().frame(width: 40, height: 40)
+                            Text(item.appName).font(Typo.caption).foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
+                                .lineLimit(1)
                         }
+                        .frame(width: 104)
+                        HStack(spacing: 6) {
+                            ForEach(visibleInRow(g, h: h), id: \.self) { i in
+                                if let it = model.item(i) { SwitcherCard(model: model, index: i, size: thumbSize(it, height: h)) }
+                            }
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, Spacing.s)
+                    .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(on ? Palette.fill : .clear))
                 }
-                .padding(.vertical, 4)
-                .padding(.horizontal, Spacing.s)
-                .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(on ? Palette.fill : .clear))
             }
             SwitcherHints().padding(.leading, Spacing.s)
         }
@@ -267,7 +278,7 @@ extension GridSwitcher {
 
     /// Окна строки, что помещаются по ширине, — вокруг выбранного.
     func visibleInRow(_ g: [Int], h: CGFloat) -> [Int] {
-        var widths = g.map { thumbSize(model.items[$0], height: h).width + 22 }
+        var widths = g.map { i in model.item(i).map { thumbSize($0, height: h).width + 22 } ?? 0 }
         let maxW = model.size.width * 0.8 - 160
         guard widths.reduce(0, +) > maxW else { return g }
         let center = g.firstIndex(of: model.selected) ?? 0
@@ -296,10 +307,10 @@ struct CarouselSwitcher: View {
         ZStack {
             ForEach(model.items.indices, id: \.self) { i in
                 let k = i - sel, a = abs(k)
-                if a <= 4 {
-                    let s = thumbSize(model.items[i], height: hc)
+                if a <= 4, let item = model.item(i) {
+                    let s = thumbSize(item, height: hc)
                     let sign: CGFloat = k == 0 ? 0 : (k > 0 ? 1 : -1)
-                    WindowThumb(item: model.items[i], image: model.thumbs[model.items[i].id], size: s, radius: Radius.card, badge: false)
+                    WindowThumb(item: item, image: model.thumbs[item.id], size: s, radius: Radius.card, badge: false)
                         .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                             .strokeBorder(k == 0 ? Palette.accent : Palette.panelBorder, lineWidth: k == 0 ? SwitcherCard.ring : 1))
                         .shadow(color: .black.opacity(0.55), radius: 24, y: 14)

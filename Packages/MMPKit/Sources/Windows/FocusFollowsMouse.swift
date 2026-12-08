@@ -28,6 +28,8 @@ final class FocusFollowsMouse {
 
     private let log: Logger
     private var monitor: Any?
+    /// Пока активно наше приложение, движения мыши приходят ему, а не в глобальный монитор.
+    private var localMonitor: Any?
     private var pending: DispatchWorkItem?
     private var lastPoint: CGPoint = .zero
     /// Окно, над которым ждём, — чтобы не перезапускать задержку на каждом движении внутри него.
@@ -41,11 +43,17 @@ final class FocusFollowsMouse {
     func start() {
         guard monitor == nil else { return }
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in self?.moved() }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
+            self?.moved()
+            return event
+        }
     }
 
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
+        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         monitor = nil
+        localMonitor = nil
         pending?.cancel()
         target = 0
     }
@@ -70,23 +78,35 @@ final class FocusFollowsMouse {
     }
 
     /// Верхнее чужое окно под точкой (AX-координаты). Над Dock, менюбаром, меню и всплывающими окнами — nil.
-    static func window(at p: CGPoint, own: pid_t) -> (id: CGWindowID, pid: pid_t)? {
-        for w in onScreen() where w.pid != own && w.rect.contains(p) {
+    /// Над своим окном, которое ловит мышь (настройки, остров), — тоже nil; прозрачные слои пропускаем.
+    /// `fresh` — список окон прямо сейчас, без кеша.
+    static func window(at p: CGPoint, own: pid_t, fresh: Bool = false) -> (id: CGWindowID, pid: pid_t)? {
+        for w in onScreen(fresh: fresh) where w.rect.contains(p) {
+            if w.pid == own {
+                if catchesMouse(w.id) { return nil }
+                continue
+            }
             guard w.layer == 0 else { return nil }
             return (w.id, w.pid)
         }
         return nil
     }
 
+    /// Своё окно видно и принимает мышь (не слой эффектов и не подсветка зоны).
+    private static func catchesMouse(_ id: CGWindowID) -> Bool {
+        guard let w = NSApp.window(withWindowNumber: Int(id)) else { return false }
+        return w.isVisible && !w.ignoresMouseEvents
+    }
+
     private struct Shown { let id: CGWindowID; let pid: pid_t; let layer: Int; let rect: CGRect }
     private static var cache: [Shown] = []
-    private static var cachedAt = Date.distantPast
+    private static var cachedAt: TimeInterval = -1
 
     /// Список окон на экране. Мышь шлёт до 120 событий в секунду, а запрос к оконному серверу дорогой:
-    /// берём свежий не чаще раза в 0,15 с — за это время окна почти никогда не меняются.
-    private static func onScreen() -> [Shown] {
-        let now = Date()
-        if now.timeIntervalSince(cachedAt) < 0.15 { return cache }
+    /// на движениях берём свежий не чаще раза в 0,15 с — за это время окна почти никогда не меняются.
+    private static func onScreen(fresh: Bool = false) -> [Shown] {
+        let now = ProcessInfo.processInfo.systemUptime
+        if !fresh, cachedAt >= 0, now - cachedAt < 0.15 { return cache }
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         cache = info.compactMap { w in
             guard let pid = w[kCGWindowOwnerPID as String] as? pid_t,
@@ -102,8 +122,9 @@ final class FocusFollowsMouse {
 
     private func focus(_ hit: (id: CGWindowID, pid: pid_t), at p: CGPoint) {
         guard Self.isEnabled, target == hit.id, NSEvent.pressedMouseButtons == 0, !paused() else { return }
-        // Курсор всё ещё над этим окном, и меню нигде не открыто.
-        guard Self.window(at: lastPoint, own: own)?.id == hit.id, !Self.menuOpen() else { return }
+        // Курсор всё ещё над этим окном, и меню нигде не открыто. Список — свежий: за задержку
+        // под курсором могло появиться другое окно.
+        guard Self.window(at: lastPoint, own: own, fresh: true)?.id == hit.id, !Self.menuOpen() else { return }
         guard let app = NSRunningApplication(processIdentifier: hit.pid), app.activationPolicy == .regular else { return }
         let axApp = AXUIElementCreateApplication(hit.pid)
         AXUIElementSetMessagingTimeout(axApp, 0.2)

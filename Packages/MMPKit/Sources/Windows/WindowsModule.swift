@@ -61,7 +61,12 @@ public final class WindowsModule: Module {
             }
         }
         // Раскладки выключены тумблером — их сочетания не держим (иначе они глотают клавиши впустую).
-        if UserDefaults.standard.object(forKey: Self.layoutsKey) as? Bool ?? true { Hotkeys.enable(hotkeys.map(\.name)) }
+        // onKeyDown выше сам регистрирует сочетания, поэтому при выключенном тумблере их явно отпускаем.
+        if UserDefaults.standard.object(forKey: Self.layoutsKey) as? Bool ?? true {
+            Hotkeys.enable(hotkeys.map(\.name))
+        } else {
+            Hotkeys.disable(hotkeys.map(\.name))
+        }
         hub = context.input
         // Переключатель окон — раньше всех (⌘Q и ⌘W внутри него не должны уйти защите выхода).
         keyToken = context.input.register(owner: descriptor.id, priority: 300, events: [.keyDown, .keyUp, .flagsChanged]) { type, event in
@@ -254,19 +259,23 @@ public final class WindowsModule: Module {
         // Прилипание ничего не решает в перехватчике — только наблюдает, работа идёт следом на главной очереди.
         switch type {
         case .leftMouseDragged:
+            dock?.mouseDragged(event)
             DispatchQueue.main.async { [weak self] in self?.snapping?.mouseDragged(at: p, flags: flags) }
             return .pass
         case .leftMouseUp:
             if swallowUp { swallowUp = false; return .swallow }
+            dock?.mouseUp(event)
             DispatchQueue.main.async { [weak self] in self?.snapping?.mouseUp(at: p) }
             return .pass
         default:
             break
         }
-        if zoom?.mouseDown(event) == true || dock?.mouseDown(event) == true {
+        if zoom?.mouseDown(event) == true {
             swallowUp = true
             return .swallow
         }
+        // Клик по Dock не забираем: действие — на отпускании (см. DockClick).
+        dock?.mouseDown(event)
         DispatchQueue.main.async { [weak self] in self?.snapping?.mouseDown(at: p, flags: flags) }
         return .pass
     }

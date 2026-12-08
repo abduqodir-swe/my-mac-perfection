@@ -128,8 +128,11 @@ enum WindowLayout: String, CaseIterable, Identifiable {
 final class LayoutEngine {
     static let shared = LayoutEngine()
     private var history: [(window: AXUIElement, frame: CGRect)] = []
-    /// Последняя раскладка: какое окно, какая доля, когда. Узнаём по окну, а не по рамке:
-    /// приложения ужимают окна по своим минимумам, и рамка может не совпасть с заказанной.
+    /// Последняя рамка, которую окну поставили мы (раскладка, прилипание, перенос), — фактическая,
+    /// после поправок приложения. Пока окно в ней, исходная рамка в истории остаётся прежней.
+    private var placed: [(window: AXUIElement, frame: CGRect)] = []
+    /// Последняя раскладка: какое окно, какая доля, когда — только для перебора долей. Узнаём по окну,
+    /// а не по рамке: приложения ужимают окна по своим минимумам, и рамка может не совпасть с заказанной.
     private var last: (window: AXUIElement, layout: WindowLayout, step: Int, at: Date)?
     var log = Log.logger("windows")
 
@@ -147,40 +150,59 @@ final class LayoutEngine {
     }
 
     func apply(_ layout: WindowLayout, to w: AXUIElement, from f: CGRect) {
+        // Окно ещё едет после прошлой раскладки — считаем от рамки, куда оно едет, а анимацию ведём от текущей.
+        let current = WindowMotion.target(of: w) ?? f
         switch layout {
         case .restore:
             guard let i = history.lastIndex(where: { CFEqual($0.window, w) }) else { return }
             WindowAnimator.animate(w, from: f, to: history[i].frame)
             history.remove(at: i)
+            placed.removeAll { CFEqual($0.window, w) }
             last = nil
             return
         case .nextDisplay, .previousDisplay:
-            move(w, from: f, forward: layout == .nextDisplay)
+            move(w, from: f, current: current, forward: layout == .nextDisplay)
             return
         default: break
         }
-        guard let v = AX.visibleFrame(containing: f) else { return }
+        guard let v = AX.visibleFrame(containing: current) else { return }
         var step = 0
         if layout.cycles, let last, CFEqual(last.window, w), last.layout == layout, Date().timeIntervalSince(last.at) < 4 {
             step = (last.step + 1) % Self.fractions.count
         }
-        let target = layout.rect(in: v, current: f, fraction: Self.fractions[step]).integral
-        remember(w, f)
-        WindowAnimator.animate(w, from: f, to: target)
+        let target = layout.rect(in: v, current: current, fraction: Self.fractions[step]).integral
+        remember(w, current)
+        WindowAnimator.animate(w, from: f, to: target, done: track(w, target))
         last = (w, layout, step, Date())
         log.info("Окна: раскладка \(layout.rawValue, privacy: .public)")
     }
 
-    /// Запомнить рамку до первой раскладки: пока раскладками двигают то же окно, исходную рамку не трогаем.
+    /// Запомнить рамку до первой раскладки: пока окно стоит там, куда его поставили мы (или едет туда),
+    /// исходную рамку не трогаем. Окно сдвинули руками — исходной становится новая рамка.
     func remember(_ w: AXUIElement, _ f: CGRect) {
-        if let last, CFEqual(last.window, w), history.contains(where: { CFEqual($0.window, w) }) { return }
+        if history.contains(where: { CFEqual($0.window, w) }),
+           WindowMotion.target(of: w) != nil
+            || placed.contains(where: { CFEqual($0.window, w) && Self.close($0.frame, f) }) { return }
         history.removeAll { CFEqual($0.window, w) }
         history.append((w, f))
         if history.count > 60 { history.removeFirst() }
     }
 
+    /// Окну поставили рамку `target`: запомнить её сразу, а в конце анимации — фактическую.
+    func track(_ w: AXUIElement, _ target: CGRect) -> @MainActor @Sendable (CGRect?) -> Void {
+        setPlaced(w, target)
+        let box = UncheckedAX(w)
+        return { [weak self] actual in self?.setPlaced(box.element, actual ?? target) }
+    }
+
+    private func setPlaced(_ w: AXUIElement, _ r: CGRect) {
+        placed.removeAll { CFEqual($0.window, w) }
+        placed.append((w, r))
+        if placed.count > 60 { placed.removeFirst() }
+    }
+
     /// Перенести окно на соседний экран, сохранив долю и положение.
-    private func move(_ w: AXUIElement, from f: CGRect, forward: Bool) {
+    private func move(_ w: AXUIElement, from actual: CGRect, current f: CGRect, forward: Bool) {
         let screens = NSScreen.screens
         guard screens.count > 1, let primary = screens.first, let current = AX.visibleFrame(containing: f) else { return }
         let frames = screens.map { s -> CGRect in
@@ -193,7 +215,7 @@ final class LayoutEngine {
         let rw = f.width / current.width, rh = f.height / current.height
         let target = CGRect(x: next.minX + rx * next.width, y: next.minY + ry * next.height,
                             width: rw * next.width, height: rh * next.height).integral
-        WindowAnimator.animate(w, from: f, to: target)
+        WindowAnimator.animate(w, from: actual, to: target, done: track(w, target))
     }
 
     static func close(_ a: CGRect, _ b: CGRect) -> Bool {

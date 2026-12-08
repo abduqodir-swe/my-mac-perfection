@@ -34,25 +34,29 @@ final class GreenZoom {
     func debugToggle(_ w: AXUIElement) { toggle(w) }
 
     private func toggle(_ w: AXUIElement) {
-        guard let f = AX.frame(w), let target = AX.visibleFrame(containing: f) else { return }
+        guard let actual = AX.frame(w) else { return }
+        // Окно ещё едет после прошлого клика (двойной клик) — решаем по рамке, куда оно едет,
+        // иначе в прежний размер запишется промежуточная рамка.
+        let f = WindowMotion.target(of: w) ?? actual
+        guard let target = AX.visibleFrame(containing: f) else { return }
         let i = saved.firstIndex { CFEqual($0.window, w) }
         let zoomed = abs(f.minX - target.minX) < 8 && abs(f.minY - target.minY) < 8
             && abs(f.width - target.width) < 16 && abs(f.height - target.height) < 16
         let app = NSRunningApplication(processIdentifier: AX.pid(w))?.bundleIdentifier ?? "?"
         if zoomed, let i {
-            WindowAnimator.animate(w, from: f, to: saved[i].frame)
+            WindowAnimator.animate(w, from: actual, to: saved[i].frame)
             saved.remove(at: i)
             log.info("Окна: \(app, privacy: .public) — прежний размер")
         } else if zoomed {
             // Окно уже на весь экран, а прежнего размера нет — уменьшаем до 75 % по центру.
             let r = target.insetBy(dx: target.width * 0.125, dy: target.height * 0.125)
-            WindowAnimator.animate(w, from: f, to: r)
+            WindowAnimator.animate(w, from: actual, to: r)
             log.info("Окна: \(app, privacy: .public) — уже было на весь экран, уменьшено до 75 %")
         } else {
             if let i { saved.remove(at: i) }
             saved.append((w, f))
             if saved.count > 50 { saved.removeFirst() }
-            WindowAnimator.animate(w, from: f, to: target)
+            WindowAnimator.animate(w, from: actual, to: target)
             log.info("Окна: \(app, privacy: .public) — на весь экран \(Int(f.width))×\(Int(f.height)) → \(Int(target.width))×\(Int(target.height))")
         }
         Haptics.tap()
@@ -83,18 +87,41 @@ final class DockClick {
     private let log: Logger
     init(log: Logger) { self.log = log }
 
-    func mouseDown(_ event: CGEvent) -> Bool {
+    /// Нажатие по значку активного приложения: действие ждёт отпускания. Нажатие не забираем —
+    /// иначе Dock не покажет меню по удержанию и не даст перетащить значок.
+    private var pending: (location: CGPoint, at: TimeInterval, pid: pid_t)?
+    /// Сдвиг больше этого — перетаскивание значка, удержание дольше — меню Dock: действие не выполняем.
+    private static let maxDistance: CGFloat = 4
+    private static let maxHold: TimeInterval = 0.3
+
+    func mouseDown(_ event: CGEvent) {
+        pending = nil
         guard isEnabled, event.flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty,
               let e = AX.element(at: event.location),
               AX.string(e, kAXRoleAttribute) == "AXDockItem",
               AX.string(e, kAXSubroleAttribute) == "AXApplicationDockItem",
               let url = Self.url(e), let bid = Bundle(url: url)?.bundleIdentifier,
               let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == bid,
-              !AX.windows(of: front.processIdentifier, visibleOnly: true).isEmpty else { return false }
-        let pid = front.processIdentifier
+              !AX.windows(of: front.processIdentifier, visibleOnly: true).isEmpty else { return }
+        pending = (event.location, ProcessInfo.processInfo.systemUptime, front.processIdentifier)
+    }
+
+    func mouseDragged(_ event: CGEvent) {
+        guard let p = pending else { return }
+        if hypot(event.location.x - p.location.x, event.location.y - p.location.y) > Self.maxDistance { pending = nil }
+    }
+
+    /// Отпускание: короткий клик на месте — выполняем действие (после того как Dock обработал клик сам).
+    func mouseUp(_ event: CGEvent) {
+        guard let p = pending else { return }
+        pending = nil
+        guard hypot(event.location.x - p.location.x, event.location.y - p.location.y) <= Self.maxDistance,
+              ProcessInfo.processInfo.systemUptime - p.at <= Self.maxHold else { return }
+        let pid = p.pid
         let action = self.action
-        DispatchQueue.main.async { [weak self] in self?.perform(action, pid: pid) }
-        return true
+        // Клик доходит и до Dock: он активирует приложение и шлёт ему «открыть снова». Ждём, пока это
+        // отработает, иначе приложение без видимых окон тут же развернёт свёрнутое.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.perform(action, pid: pid) }
     }
 
     private static func url(_ e: AXUIElement) -> URL? {

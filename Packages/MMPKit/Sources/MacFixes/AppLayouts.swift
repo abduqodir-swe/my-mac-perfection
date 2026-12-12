@@ -18,7 +18,7 @@ import os
     /// Только что сами включили раскладку при смене приложения — это не выбор пользователя.
     @ObservationIgnored private var switching = false
 
-    var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
 
     func configure(log: Logger) { self.log = log }
 

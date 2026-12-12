@@ -155,7 +155,7 @@ final class LayoutFix {
     private var lastShiftUp: Date?
     private var carbonFired: Date?
 
-    var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
     static var trigger: Trigger { Trigger(rawValue: UserDefaults.standard.string(forKey: triggerKey) ?? "") ?? .doubleShift }
 
     func configure(log: Logger) { self.log = log }

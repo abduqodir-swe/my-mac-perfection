@@ -35,12 +35,20 @@ struct SettingsView: View {
     let launchGuard: LaunchGuard
     @Bindable var nav: SettingsNavigation
     @Environment(\.themeStyle) private var style
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
 
     /// Модули в боковой панели: тестовые живут только в диагностике.
     private var modules: [any Module] { registry.modules.filter { !$0.descriptor.id.hasPrefix("test.") } }
+    private var hits: [SearchEntry] { SettingsSearch.match(query, registry: registry) }
 
     var body: some View {
-        if style == .native { native } else { own }
+        Group {
+            if style == .native { native } else { own }
+        }
+        .background {
+            Button("") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).hidden()
+        }
     }
 
     // MARK: Системный вид
@@ -48,21 +56,47 @@ struct SettingsView: View {
     private var native: some View {
         NavigationSplitView {
             List(selection: Binding(get: { Optional(nav.page) }, set: { if let p = $0 { nav.page = p } })) {
-                Section {
-                    nativeItem(.overview, String(localized: "Обзор"), "gearshape", .gray)
-                    nativeItem(.permissions, String(localized: "Разрешения"), "hand.raised.fill", .blue)
-                    nativeItem(.hotkeys, String(localized: "Хоткеи"), "command", .gray)
-                    nativeItem(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right", .gray)
-                    nativeItem(.diagnostics, String(localized: "Диагностика"), "stethoscope", .gray)
-                }
-                Section(String(localized: "Модули")) {
-                    ForEach(modules, id: \.descriptor.id) { m in
-                        nativeItem(.module(m.descriptor.id), m.descriptor.name, m.descriptor.symbol, m.descriptor.color.color,
-                                   problem: problem(m.descriptor.id))
+                if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if hits.isEmpty {
+                        Text("Ничего не найдено").foregroundStyle(.secondary)
+                    } else {
+                        Section(String(localized: "Результаты")) {
+                            ForEach(hits) { hit in
+                                Button {
+                                    nav.page = hit.page
+                                    query = ""
+                                } label: {
+                                    Label {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(hit.title)
+                                            Text(hit.section).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    } icon: {
+                                        IconTile(hit.symbol, color: hit.color ?? .gray, size: 20)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                } else {
+                    Section {
+                        nativeItem(.overview, String(localized: "Обзор"), "gearshape", .gray)
+                        nativeItem(.permissions, String(localized: "Разрешения"), "hand.raised.fill", .blue)
+                        nativeItem(.hotkeys, String(localized: "Хоткеи"), "command", .gray)
+                        nativeItem(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right", .gray)
+                        nativeItem(.diagnostics, String(localized: "Диагностика"), "stethoscope", .gray)
+                    }
+                    Section(String(localized: "Модули")) {
+                        ForEach(modules, id: \.descriptor.id) { m in
+                            nativeItem(.module(m.descriptor.id), m.descriptor.name, m.descriptor.symbol, m.descriptor.color.color,
+                                       problem: problem(m.descriptor.id))
+                        }
                     }
                 }
             }
             .listStyle(.sidebar)
+            .searchable(text: $query, placement: .sidebar, prompt: Text("Поиск"))
             .navigationSplitViewColumnWidth(220)
         } detail: {
             content
@@ -111,20 +145,82 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Spacer().frame(height: 44)
-            item(.overview, String(localized: "Обзор"), "square.grid.2x2")
-            item(.permissions, String(localized: "Разрешения"), "lock.shield")
-            item(.hotkeys, String(localized: "Хоткеи"), "command")
-            item(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right")
-            item(.diagnostics, String(localized: "Диагностика"), "stethoscope")
-            SectionLabel(String(localized: "Модули")).padding(.horizontal, Spacing.s).padding(.top, Spacing.l).padding(.bottom, 4)
-            ForEach(modules, id: \.descriptor.id) { m in
-                item(.module(m.descriptor.id), m.descriptor.name, m.descriptor.symbol, m.descriptor.color.color,
-                     dimmed: !registry.isEnabled(m.descriptor.id), problem: problem(m.descriptor.id))
+            Spacer().frame(height: 36)
+            searchField.padding(.bottom, Spacing.s)
+            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if hits.isEmpty {
+                            Text("Ничего не найдено")
+                                .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                                .padding(.horizontal, Spacing.s).padding(.top, Spacing.s)
+                        } else {
+                            ForEach(hits) { hit in searchRow(hit) }
+                        }
+                    }
+                }
+            } else {
+                item(.overview, String(localized: "Обзор"), "square.grid.2x2")
+                item(.permissions, String(localized: "Разрешения"), "lock.shield")
+                item(.hotkeys, String(localized: "Хоткеи"), "command")
+                item(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right")
+                item(.diagnostics, String(localized: "Диагностика"), "stethoscope")
+                SectionLabel(String(localized: "Модули")).padding(.horizontal, Spacing.s).padding(.top, Spacing.l).padding(.bottom, 4)
+                ForEach(modules, id: \.descriptor.id) { m in
+                    item(.module(m.descriptor.id), m.descriptor.name, m.descriptor.symbol, m.descriptor.color.color,
+                         dimmed: !registry.isEnabled(m.descriptor.id), problem: problem(m.descriptor.id))
+                }
+                Spacer()
             }
-            Spacer()
         }
         .padding(.horizontal, Spacing.s)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
+            TextField("Поиск", text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .focused($searchFocused)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(Palette.textSecondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .background(Palette.fill, in: RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+    }
+
+    private func searchRow(_ hit: SearchEntry) -> some View {
+        let basic = style == .basic
+        return Button {
+            nav.page = hit.page
+            query = ""
+        } label: {
+            HStack(spacing: Spacing.s) {
+                if let color = hit.color {
+                    IconTile(hit.symbol, color: color, size: 20)
+                } else {
+                    Image(systemName: hit.symbol).font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(basic ? Color.secondary : Palette.textSecondary)
+                        .frame(width: 20)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(hit.title).font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(basic ? Color.primary : Palette.textPrimary).lineLimit(1)
+                    Text(hit.section).font(.system(size: 10))
+                        .foregroundStyle(basic ? Color.secondary : Palette.textSecondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Spacing.s).padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// Точка у модуля — только когда что-то не так: включён, но не работает в полную силу.

@@ -38,8 +38,8 @@ final class NotificationMirror {
 
     init(log: Logger) {
         self.log = log
-        // Скрытие баннера по умолчанию выключено; сохранённый выбор пользователя остаётся как был.
-        UserDefaults.standard.register(defaults: [Self.enabledKey: true, Self.dismissKey: false])
+        // По умолчанию зеркало уведомлений и скрытие баннеров выключены; сохранённый выбор пользователя остаётся как был.
+        UserDefaults.standard.register(defaults: [Self.enabledKey: false, Self.dismissKey: false])
     }
 
     func start() {

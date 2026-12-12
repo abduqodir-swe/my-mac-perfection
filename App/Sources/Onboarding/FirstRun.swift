@@ -20,9 +20,9 @@ final class OnboardingWindowController {
 
     func show() {
         guard card == nil else { return }
-        let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens[0]
+        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main ?? NSScreen.screens.first else { return }
         model.configure(screen: screen, registry: AppDelegate.shared.registry)
-        model.onFinish = { [weak self] in self?.finish() }
+        model.onFinish = { [weak self] openSettings in self?.finish(openSettings: openSettings) }
 
         // Затемнение на всех экранах — ниже острова, клики не ловит.
         for s in NSScreen.screens {
@@ -108,7 +108,7 @@ final class OnboardingWindowController {
         card.ignoresMouseEvents = !r.insetBy(dx: -4, dy: -4).contains(p)
     }
 
-    private func finish() {
+    private func finish(openSettings: Bool) {
         UserDefaults.standard.set(true, forKey: Self.doneKey)
         pollTimer?.invalidate()
         pollTimer = nil
@@ -120,8 +120,12 @@ final class OnboardingWindowController {
             self.card = nil
             self.backdrops.forEach { $0.orderOut(nil) }
             self.backdrops = []
-            Toasts.shared.show(String(localized: "Всё готово"), symbol: "checkmark.circle.fill", tint: Palette.success,
-                               wings: ToastWings(String(localized: "Всё готово")))
+            if openSettings {
+                SettingsWindowController.shared.show()
+            } else {
+                Toasts.shared.show(String(localized: "Всё готово"), symbol: "checkmark.circle.fill", tint: Palette.success,
+                                   wings: ToastWings(String(localized: "Всё готово")))
+            }
         }
     }
 }
@@ -159,17 +163,23 @@ struct FirstRunModule: Identifiable {
     var lit = 0
     /// Модули, которые сейчас вспыхивают (только что выдали их разрешение).
     var flashing: Set<String> = []
+    /// Какие модули включены пользователем в знакомстве.
+    var enabled: Set<String> = []
     var modules: [FirstRunModule] = []
     var notchRect: NSRect = .zero
     var screenTop: CGFloat = 0
-    @ObservationIgnored var onFinish: (() -> Void)?
+    var hasRealNotch = false
+    @ObservationIgnored var onFinish: ((Bool) -> Void)?
     @ObservationIgnored private var granted: Set<Permission> = []
+    @ObservationIgnored private weak var registry: ModuleRegistry?
 
     var notch: CGSize { notchRect.size }
 
     func configure(screen: NSScreen, registry: ModuleRegistry) {
+        self.registry = registry
         let f = screen.frame
         screenTop = f.maxY
+        hasRealNotch = screen.safeAreaInsets.top > 0
         if screen.safeAreaInsets.top > 0, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
             notchRect = NSRect(x: f.minX + l.width, y: f.maxY - screen.safeAreaInsets.top,
                                width: f.width - l.width - r.width, height: screen.safeAreaInsets.top)
@@ -181,14 +191,23 @@ struct FirstRunModule: Identifiable {
         modules = registry.modules.map(\.descriptor).filter { !$0.id.hasPrefix("test.") }.map {
             FirstRunModule(id: $0.id, name: $0.name, symbol: $0.symbol, color: $0.color.color, ready: true, permissions: $0.permissions)
         }
+        enabled = Set(modules.map(\.id).filter { registry.isEnabled($0) })
         granted = Set(Permission.allCases.filter { PermissionCenter.shared.isGranted($0) })
         scene = .notch
         lit = 0
     }
 
-    /// Разрешения, нужные уже готовым модулям.
+    /// Включить или выключить модуль прямо на ленте приветствия.
+    func toggle(_ id: String) {
+        let on = !enabled.contains(id)
+        if on { enabled.insert(id) } else { enabled.remove(id) }
+        registry?.setEnabled(id, on)
+        Haptics.tap()
+    }
+
+    /// Разрешения, нужные включённым модулям.
     var permissions: [Permission] {
-        Permission.allCases.filter { p in modules.contains { $0.ready && $0.permissions.contains(p) } }
+        Permission.allCases.filter { p in modules.contains { $0.ready && enabled.contains($0.id) && $0.permissions.contains(p) } }
     }
 
     /// Хронометраж вступления: затемнение → рост острова → приветствие → модули по одному.
@@ -229,13 +248,15 @@ struct FirstRunModule: Identifiable {
         after(0.9) { self.flashing.subtract(ids) }
     }
 
-    func close() {
+    func close(openSettings: Bool = false) {
         scene = .closing
-        onFinish?()
+        onFinish?(openSettings)
     }
 
-    private func after(_ t: Double, _ f: @escaping () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f)
+    private func after(_ t: Double, _ f: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+            MainActor.assumeIsolated(f)
+        }
     }
 
     // MARK: Размер острова по сцене
@@ -244,13 +265,13 @@ struct FirstRunModule: Identifiable {
         let w = notch.width, h = notch.height
         switch scene {
         case .notch, .closing: return CGSize(width: w - 2, height: h - 1)
-        case .greeting: return CGSize(width: 680, height: h + 244)
+        case .greeting: return CGSize(width: 680, height: h + 266)
         case .permissions: return CGSize(width: 620, height: h + 112 + CGFloat(permissions.count) * 58)
         case .waiting(let p):
             let text = String(localized: "Жду «\(p.title)»") as NSString
             let tw = text.size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width
             return CGSize(width: max(w + 140, tw + 120), height: h + 40)
-        case .finale: return CGSize(width: 620, height: h + 250)
+        case .finale: return CGSize(width: 620, height: h + 256)
         }
     }
 
@@ -360,8 +381,13 @@ struct GreetingScene: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Palette.textSecondary)
                 .padding(.top, 4)
-            ModuleStrip(model: model, tile: 44)
-                .padding(.top, 26)
+            ModuleStrip(model: model, tile: 44, interactive: true)
+                .padding(.top, 24)
+            Text("Нажми на модуль, чтобы выключить лишнее")
+                .font(Typo.caption)
+                .foregroundStyle(Palette.textSecondary.opacity(model.lit >= model.modules.count ? 0.85 : 0))
+                .padding(.top, 10)
+                .animation(.easeOut(duration: 0.25), value: model.lit >= model.modules.count)
             HStack {
                 Button("Пропустить") { model.close() }
                     .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.textSecondary)
@@ -370,25 +396,36 @@ struct GreetingScene: View {
                 Button("Начать") { model.next() }
                     .buttonStyle(.primary)
                     .keyboardShortcut(.defaultAction)
+                    .disabled(model.lit < model.modules.count)
                     .opacity(model.lit >= model.modules.count ? 1 : 0)
                     .animation(Springs.island, value: model.lit >= model.modules.count)
             }
             .padding(.horizontal, Spacing.xxl)
-            .padding(.top, 24)
+            .padding(.top, 18)
         }
     }
 }
 
-/// Лента модулей: готовые зажигаются своим цветом с коротким свечением, будущие — приглушённо.
+/// Лента модулей: готовые зажигаются своим цветом с коротким свечением, выключенные — приглушённо.
 struct ModuleStrip: View {
     let model: FirstRunModel
     let tile: CGFloat
+    var interactive = false
 
     var body: some View {
         HStack(alignment: .top, spacing: tile < 40 ? 10 : 2) {
             ForEach(Array(model.modules.enumerated()), id: \.element.id) { i, m in
-                ModuleLamp(module: m, lit: i < model.lit, flashing: model.flashing.contains(m.id), size: tile,
-                           showName: tile >= 40)
+                let enabled = model.enabled.contains(m.id)
+                let lamp = ModuleLamp(module: m, lit: i < model.lit, enabled: enabled,
+                                      flashing: model.flashing.contains(m.id), size: tile, showName: tile >= 40)
+                if interactive {
+                    Button { model.toggle(m.id) } label: { lamp }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(m.name)
+                        .accessibilityAddTraits(enabled ? .isSelected : [])
+                } else {
+                    lamp
+                }
             }
         }
     }
@@ -397,21 +434,22 @@ struct ModuleStrip: View {
 struct ModuleLamp: View {
     let module: FirstRunModule
     let lit: Bool
+    let enabled: Bool
     let flashing: Bool
     let size: CGFloat
     let showName: Bool
     @State private var pulse = false
 
     var body: some View {
-        let on = lit && module.ready
+        let on = lit && module.ready && enabled
         VStack(spacing: 6) {
             ZStack {
                 Circle().fill(on ? module.color.opacity(0.22) : Color.white.opacity(lit ? 0.06 : 0.03))
                 Circle().strokeBorder(on ? module.color.opacity(flashing ? 1 : 0.5) : Color.white.opacity(lit ? 0.12 : 0.05),
-                                      style: StrokeStyle(lineWidth: 1.5, dash: module.ready ? [] : [3, 3]))
+                                      style: StrokeStyle(lineWidth: 1.5, dash: enabled && module.ready ? [] : [3, 3]))
                 Image(systemName: module.symbol)
                     .font(.system(size: size * 0.4, weight: .semibold))
-                    .foregroundStyle(on ? module.color : Color.white.opacity(lit ? 0.35 : 0.12))
+                    .foregroundStyle(on ? module.color : Color.white.opacity(lit ? 0.3 : 0.12))
             }
             .frame(width: size, height: size)
             .shadow(color: on ? module.color.opacity(pulse || flashing ? 0.85 : 0) : .clear, radius: flashing ? 18 : 12)
@@ -420,14 +458,16 @@ struct ModuleLamp: View {
                 // Девять модулей в строку: под плиткой колонка фиксированной ширины, длинное имя — в две строки.
                 Text(module.name).font(.system(size: 11, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
                     .minimumScaleFactor(0.8).frame(width: size + 26).fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary.opacity(lit ? 0.7 : 0.3))
+                    .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary.opacity(lit ? 0.5 : 0.3))
             }
         }
+        .contentShape(Rectangle())
         .animation(.spring(response: 0.35, dampingFraction: 0.55), value: pulse)
         .animation(.spring(response: 0.35, dampingFraction: 0.55), value: flashing)
+        .animation(.easeOut(duration: 0.25), value: enabled)
         .animation(.easeOut(duration: 0.3), value: lit)
         .onChange(of: lit) { _, now in
-            guard now, module.ready else { return }
+            guard now, module.ready, enabled else { return }
             pulse = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { pulse = false }
         }
@@ -542,15 +582,18 @@ struct FinaleScene: View {
             Text("Всё готово").font(.system(size: 22, weight: .bold)).foregroundStyle(Palette.textPrimary)
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 10) {
-                tip(keys: String(localized: "Нажми на вырез"), String(localized: "плеер и полка"))
+                tip(keys: model.hasRealNotch ? String(localized: "Нажми на вырез") : String(localized: "Нажми на остров"),
+                    String(localized: "плеер и полка"))
                 tip(keys: "⇧⌘C", String(localized: "история буфера"))
                 tip(keys: InputHub.panicTitle, String(localized: "отключить все перехваты"))
             }
             .padding(.top, 18)
-            HStack {
+            HStack(spacing: Spacing.s) {
                 Button("Импортировать настройки…") { OnboardingWindowController.shared.runDialog { Transfer.importFile() } }
                     .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.accent)
                 Spacer()
+                Button("Настройки") { model.close(openSettings: true) }
+                    .buttonStyle(.secondary)
                 Button("Поехали") { model.close() }
                     .buttonStyle(.primary)
                     .keyboardShortcut(.defaultAction)

@@ -34,6 +34,14 @@ public final class NotchModule: Module {
 
     public init() {}
 
+    /// Отключить хуки AI-агентов (используется при полном удалении приложения).
+    public static func removeAgentHooks() {
+        AgentHooks.markRunning(false)
+        for agent in AgentHooks.Agent.allCases where AgentHooks.isInstalled(agent) {
+            try? AgentHooks.uninstall(agent)
+        }
+    }
+
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         UserDefaults.standard.register(defaults: [Self.toastsKey: true, Self.liveKey: true])
         IslandPrefs.registerDefaults()
@@ -69,7 +77,7 @@ public final class NotchModule: Module {
             Haptics.tap()
         }
         cal.start()
-        UserDefaults.standard.register(defaults: [Self.agentsKey: true])
+        UserDefaults.standard.register(defaults: [Self.agentsKey: false])
         let ag = AgentTracker(log: context.log)
         c.agents = ag
         agents = ag
@@ -454,8 +462,8 @@ struct NotchSettings: View {
     @AppStorage(NotchModule.liveKey) private var liveOn = true
     @AppStorage(NotchModule.downloadsKey) private var downloadsOn = true
     @AppStorage(NotchModule.liveEQKey) private var liveEQ = true
-    @AppStorage(NotchModule.agentsKey) private var agentsOn = true
-    @AppStorage(NotificationMirror.enabledKey) private var notesOn = true
+    @AppStorage(NotchModule.agentsKey) private var agentsOn = false
+    @AppStorage(NotificationMirror.enabledKey) private var notesOn = false
     @AppStorage(NotificationMirror.dismissKey) private var notesDismiss = false
     @AppStorage(AgentTracker.waitKey) private var agentWait = true
     @AppStorage(AgentTracker.doneKey) private var agentDone = true

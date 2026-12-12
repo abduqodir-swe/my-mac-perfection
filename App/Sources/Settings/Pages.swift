@@ -320,6 +320,11 @@ struct DiagnosticsPage: View {
                         Button("Перезапустить") { LaunchGuard.relaunchInSafeMode() }.buttonStyle(.secondary)
                     }
                 }
+                Row(String(localized: "Удалить приложение"), subtitle: String(localized: "Убрать автозапуск, хуки, заставку и данные в Корзину")) {
+                    EmptyView()
+                } trailing: {
+                    Button("Удалить…") { SelfUninstall.prompt() }.buttonStyle(.secondary)
+                }
             }
         }
         .task {

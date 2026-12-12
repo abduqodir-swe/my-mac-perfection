@@ -7,6 +7,7 @@ struct MainMenuView: View {
     let registry: ModuleRegistry
     let launchGuard: LaunchGuard
     private let hub = InputHub.shared
+    private let updater = AppUpdater.shared
     /// Список модулей свёрнут — меню короче (сводка и так в шапке).
     @AppStorage("mainMenu.modulesOpen") private var modulesOpen = false
 
@@ -41,6 +42,13 @@ struct MainMenuView: View {
     }
 
     @ViewBuilder private var notices: some View {
+        if let ver = updater.availableVersion {
+            Notice(symbol: "arrow.down.circle.fill", tint: Palette.accent,
+                   text: String(localized: "Доступна версия \(ver)"), action: String(localized: "Обновить")) {
+                FloatingPanelController.current?.close()
+                updater.check()
+            }
+        }
         if launchGuard.safeMode {
             Notice(symbol: "exclamationmark.triangle.fill", tint: Palette.warning,
                    text: launchGuard.safeModeReason ?? String(localized: "Модули не запущены"), action: String(localized: "Выйти")) {
@@ -120,12 +128,8 @@ struct MainMenuView: View {
             Spacer()
             Button("Выйти") { NSApp.terminate(nil) }
                 .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.textSecondary)
-            KeyHint("⌘Q")
         }
         .padding(.horizontal, Spacing.xs)
-        .background {
-            Button("") { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command).hidden()
-        }
     }
 }
 
@@ -169,20 +173,42 @@ struct PressScale: ButtonStyle {
 struct ModuleRow: View {
     let module: any Module
     let registry: ModuleRegistry
+    @State private var hover = false
 
     var body: some View {
         let d = module.descriptor
         let status = registry.status(d.id)
         let on = registry.isEnabled(d.id)
-        // Подпись — только у выключенного или проблемного модуля.
-        Row(d.name, subtitle: on ? status.reason : String(localized: "Выключен")) {
-            IconTile(d.symbol, color: d.color.color, size: 26)
-        } trailing: {
+        // Подпись — только у выключенного или проблемного модуля. Щелчок по имени открывает страницу модуля.
+        HStack(spacing: Spacing.s) {
+            Button {
+                FloatingPanelController.current?.close()
+                SettingsWindowController.shared.show(.module(d.id))
+            } label: {
+                HStack(spacing: Spacing.s) {
+                    IconTile(d.symbol, color: d.color.color, size: 26)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(d.name).font(Typo.body).foregroundStyle(Palette.textPrimary).lineLimit(1)
+                        if let sub = on ? status.reason : String(localized: "Выключен") {
+                            Text(sub).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Palette.textSecondary.opacity(hover ? 0.8 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
             Toggle("", isOn: Binding(get: { registry.isEnabled(d.id) }, set: { registry.setEnabled(d.id, $0) }))
                 .toggleStyle(TintedToggleStyle())
                 .labelsHidden()
                 .accessibilityLabel(d.name)
         }
+        .padding(.horizontal, Spacing.m)
+        .frame(minHeight: 44)
     }
 }
 

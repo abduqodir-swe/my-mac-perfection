@@ -86,7 +86,7 @@ final class DockClick {
 
     static let enabledKey = ModuleDefaults(moduleID: "windows").key("dock.enabled")
     static let actionKey = ModuleDefaults(moduleID: "windows").key("dock.action")
-    var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
     var action: Action { Action(rawValue: UserDefaults.standard.string(forKey: Self.actionKey) ?? "") ?? .minimize }
 
     private let log: Logger
@@ -165,7 +165,7 @@ final class DockClick {
 final class QuitOnLastWindow {
     static let enabledKey = ModuleDefaults(moduleID: "windows").key("quit.enabled")
     static let exceptionsKey = ModuleDefaults(moduleID: "windows").key("quit.exceptions")
-    var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
 
     /// По умолчанию не закрываем: Finder, мессенджеры, музыку, почту — им положено жить без окон.
     static let defaultExceptions = [

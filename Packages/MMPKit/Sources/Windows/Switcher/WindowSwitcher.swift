@@ -59,7 +59,7 @@ final class WindowSwitcher {
     static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     static var style: SwitcherStyle { SwitcherStyle(rawValue: UserDefaults.standard.string(forKey: styleKey) ?? "") ?? .row }
     /// Вместо системного ⌘Tab; иначе — ⌥Tab.
-    static var replacesCommandTab: Bool { UserDefaults.standard.object(forKey: commandTabKey) as? Bool ?? true }
+    static var replacesCommandTab: Bool { UserDefaults.standard.bool(forKey: commandTabKey) }
 
     static let showDelay: TimeInterval = 0.12
     static let level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)

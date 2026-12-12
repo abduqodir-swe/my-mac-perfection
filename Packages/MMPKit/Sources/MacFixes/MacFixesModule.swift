@@ -180,9 +180,9 @@ struct MacFixesSettings: View {
     @AppStorage(MusicBlock.enabledKey) private var musicOn = true
     @AppStorage(DMGInstaller.enabledKey) private var dmgOn = true
     @AppStorage(EmojiPicker.enabledKey) private var emojiOn = true
-    @AppStorage(LayoutFix.enabledKey) private var layoutOn = true
-    @AppStorage(AppLayouts.enabledKey) private var appLayoutOn = true
-    @AppStorage(InstantSwitch.enabledKey) private var instantOn = true
+    @AppStorage(LayoutFix.enabledKey) private var layoutOn = false
+    @AppStorage(AppLayouts.enabledKey) private var appLayoutOn = false
+    @AppStorage(InstantSwitch.enabledKey) private var instantOn = false
 
     var body: some View {
         Group {

@@ -12,6 +12,8 @@ final class AppUpdater: NSObject {
     /// Стабильная сборка: только у неё есть лента обновлений.
     let isAvailable = Bundle.main.bundleIdentifier?.hasSuffix(".dev") == false
     private(set) var canCheck = false
+    /// Версия, найденная фоновой проверкой — показывается плашкой в главном меню.
+    private(set) var availableVersion: String?
     private var controller: SPUStandardUpdaterController?
     private var watch: AnyCancellable?
 
@@ -43,6 +45,11 @@ extension AppUpdater: SPUStandardUserDriverDelegate {
 
     func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
         guard handleShowingUpdate, !state.userInitiated else { return }
+        availableVersion = update.displayVersionString
         Toasts.shared.show(String(localized: "Доступна версия \(update.displayVersionString)"), symbol: "arrow.down.circle.fill", tint: Palette.accent)
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        availableVersion = nil
     }
 }

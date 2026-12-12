@@ -138,6 +138,7 @@ import Observation
     /// Первый раз спрашиваем: Finder перезапустится, его окна закроются и откроются снова.
     private static func confirmFinderRestart() -> Bool {
         if UserDefaults.standard.bool(forKey: finderOKKey) { return true }
+        FloatingPanelController.current?.close()
         let alert = NSAlert()
         alert.messageText = String(localized: "Перезапустить Finder?")
         alert.informativeText = String(localized: "Чтобы настройка вступила в силу, Finder перезапустится: его окна закроются и откроются снова.")

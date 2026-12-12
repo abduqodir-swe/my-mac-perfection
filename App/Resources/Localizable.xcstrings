@@ -3040,6 +3040,16 @@
         }
       }
     },
+    "Блокировка Apple Music": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Block Apple Music"
+          }
+        }
+      }
+    },
     "Большая — герой": {
       "extractionState": "stale",
       "localizations": {
@@ -3169,6 +3179,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quick toggles in the main menu"
+          }
+        }
+      }
+    },
+    "Быстрые тумблеры, микрофон и порты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick toggles, microphone, and ports"
           }
         }
       }
@@ -3577,6 +3597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Widgets in a Row"
+          }
+        }
+      }
+    },
+    "Виджеты: погода, валюты, часы, заметка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widgets: weather, exchange rates, clocks, note"
           }
         }
       }
@@ -4298,6 +4328,16 @@
         }
       }
     },
+    "Выбор эмодзи": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emoji picker"
+          }
+        }
+      }
+    },
     "Выбрано %@ из %@": {
       "localizations": {
         "en": {
@@ -4780,6 +4820,16 @@
         }
       }
     },
+    "Вырезать ⌘X и вставка картинок в Finder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut with ⌘X and paste images in Finder"
+          }
+        }
+      }
+    },
     "Высокая": {
       "localizations": {
         "en": {
@@ -5124,6 +5174,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume, brightness and other bars in the island's wings"
+          }
+        }
+      }
+    },
+    "Громкость, яркость и зарядка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume, brightness, and power"
           }
         }
       }
@@ -6762,6 +6822,16 @@
         }
       }
     },
+    "Заставка экрана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Saver"
+          }
+        }
+      }
+    },
     "Захват": {
       "extractionState": "stale",
       "localizations": {
@@ -6780,6 +6850,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Built into the app, can't be changed"
+          }
+        }
+      }
+    },
+    "Защита от случайного ⌘Q и ⌘W": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accidental ⌘Q and ⌘W protection"
           }
         }
       }
@@ -6922,6 +7002,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Green button"
+          }
+        }
+      }
+    },
+    "Зелёная кнопка, выход по окну, фокус": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green button, quit on last window, focus"
           }
         }
       }
@@ -7344,12 +7434,32 @@
         }
       }
     },
+    "Исключения буфера и ссылки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clipboard exclusions and links"
+          }
+        }
+      }
+    },
     "Исправить раскладку": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Fix Keyboard Layout"
+          }
+        }
+      }
+    },
+    "Исправить раскладку и смена языка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix layout and language switching"
           }
         }
       }
@@ -7401,6 +7511,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clipboard history without system prompts"
+          }
+        }
+      }
+    },
+    "История буфера и лимит": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clipboard history and limit"
           }
         }
       }
@@ -7683,6 +7803,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calendar"
+          }
+        }
+      }
+    },
+    "Календарь и встречи": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar and meetings"
           }
         }
       }
@@ -8625,6 +8755,16 @@
         }
       }
     },
+    "Маскоты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mascots"
+          }
+        }
+      }
+    },
     "Матовый": {
       "localizations": {
         "en": {
@@ -8703,6 +8843,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "App Menu"
+          }
+        }
+      }
+    },
+    "Меню приложений и жест щипка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Menu and pinch gesture"
           }
         }
       }
@@ -9357,6 +9507,26 @@
         }
       }
     },
+    "Нажми на модуль, чтобы выключить лишнее": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a module to turn off what you don’t need"
+          }
+        }
+      }
+    },
+    "Нажми на остров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click the island"
+          }
+        }
+      }
+    },
     "Найденные терминалы и редакторы": {
       "extractionState": "stale",
       "localizations": {
@@ -9855,6 +10025,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep Awake · %@"
+          }
+        }
+      }
+    },
+    "Не спать и мониторинг системы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake and system monitoring"
           }
         }
       }
@@ -11375,6 +11555,26 @@
         }
       }
     },
+    "Отключатся автозапуск и хуки AI-агентов, а настройки, база буфера и заставка переместятся в Корзину. Dev-сборка на диске останется.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Login item and AI agent hooks will be turned off, and your settings, clipboard database, and screen saver will move to the Trash. The dev build will stay on disk."
+          }
+        }
+      }
+    },
+    "Отключатся автозапуск и хуки AI-агентов, а настройки, база буфера, заставка и само приложение переместятся в Корзину.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Login item and AI agent hooks will be turned off, and your settings, clipboard database, screen saver, and the app itself will move to the Trash."
+          }
+        }
+      }
+    },
     "Отключить": {
       "localizations": {
         "en": {
@@ -11990,6 +12190,16 @@
         }
       }
     },
+    "Очистка кешей, больших файлов и дубликатов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean caches, large files, and duplicates"
+          }
+        }
+      }
+    },
     "Очистка места": {
       "localizations": {
         "en": {
@@ -12436,6 +12646,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Window switcher"
+          }
+        }
+      }
+    },
+    "Переключатель окон и ⌘Tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window switcher and ⌘Tab"
           }
         }
       }
@@ -12928,6 +13148,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Player and Widget"
+          }
+        }
+      }
+    },
+    "Плеер и эквалайзер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player and equalizer"
           }
         }
       }
@@ -13616,6 +13846,16 @@
         }
       }
     },
+    "Полка файлов и загрузки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File Shelf and downloads"
+          }
+        }
+      }
+    },
     "Полнолуние": {
       "localizations": {
         "en": {
@@ -14089,6 +14329,16 @@
         }
       }
     },
+    "Превью и клик по значку в Dock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock previews and Dock icon click"
+          }
+        }
+      }
+    },
     "Превью окон": {
       "localizations": {
         "en": {
@@ -14177,6 +14427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Edge snapping"
+          }
+        }
+      }
+    },
+    "Прилипание окон и анимации": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Window snapping and animations"
           }
         }
       }
@@ -14951,6 +15211,16 @@
         }
       }
     },
+    "Распознавание текста, QR, закреп, линейка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text recognition, QR, pins, ruler"
+          }
+        }
+      }
+    },
     "Распознанное сразу в буфере": {
       "localizations": {
         "en": {
@@ -15052,6 +15322,16 @@
         }
       }
     },
+    "Режим чистки клавиатуры и трекпада": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning Mode for keyboard and trackpad"
+          }
+        }
+      }
+    },
     "Режим чистки не включился: нужен «Универсальный доступ»": {
       "localizations": {
         "en": {
@@ -15088,6 +15368,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cleaning Mode ended: secure input turned on"
+          }
+        }
+      }
+    },
+    "Результаты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Results"
           }
         }
       }
@@ -16456,6 +16746,16 @@
         }
       }
     },
+    "Снимки области, окна и прокрутки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Area, window, and scrolling screenshots"
+          }
+        }
+      }
+    },
     "Снимки экрана": {
       "comment": "Default folder name for saved screenshots, inside ~/Pictures",
       "localizations": {
@@ -17393,6 +17693,16 @@
         }
       }
     },
+    "Таймер и Помодоро": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timer and Pomodoro"
+          }
+        }
+      }
+    },
     "Таймер и помодоро": {
       "localizations": {
         "en": {
@@ -17937,6 +18247,16 @@
         }
       }
     },
+    "Убрать автозапуск, хуки, заставку и данные в Корзину": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off login item and hooks, move screen saver and data to the Trash"
+          }
+        }
+      }
+    },
     "Убрать из исключений": {
       "localizations": {
         "en": {
@@ -18108,6 +18428,16 @@
         }
       }
     },
+    "Удаление приложений, хвосты и обновления": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall apps, leftovers, and updates"
+          }
+        }
+      }
+    },
     "Удалено": {
       "localizations": {
         "en": {
@@ -18154,6 +18484,16 @@
         }
       }
     },
+    "Удалить My Mac Perfection?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall My Mac Perfection?"
+          }
+        }
+      }
+    },
     "Удалить зону": {
       "localizations": {
         "en": {
@@ -18180,6 +18520,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uninstall App"
+          }
+        }
+      }
+    },
+    "Удалить…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall…"
           }
         }
       }
@@ -18406,6 +18756,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Installed: %lld"
+          }
+        }
+      }
+    },
+    "Установщик DMG": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DMG installer"
           }
         }
       }

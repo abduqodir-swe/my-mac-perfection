@@ -291,9 +291,9 @@ public final class WindowsModule: Module {
 struct WindowsSettings: View {
     let module: WindowsModule
     @AppStorage(GreenZoom.enabledKey) private var zoomOn = true
-    @AppStorage(DockClick.enabledKey) private var dockOn = true
+    @AppStorage(DockClick.enabledKey) private var dockOn = false
     @AppStorage(DockClick.actionKey) private var dockAction = DockClick.Action.minimize.rawValue
-    @AppStorage(QuitOnLastWindow.enabledKey) private var quitOn = true
+    @AppStorage(QuitOnLastWindow.enabledKey) private var quitOn = false
     @State private var exceptions = QuitOnLastWindow.exceptions
     @AppStorage(WindowsModule.layoutsKey) private var layoutsOn = true
     @AppStorage(Snapping.enabledKey) private var snapOn = true
@@ -302,7 +302,7 @@ struct WindowsSettings: View {
     @AppStorage(LayoutMap.styleKey) private var mapStyle = LayoutMapStyle.columns.rawValue
     @AppStorage(WindowSwitcher.enabledKey) private var switcherOn = true
     @AppStorage(WindowSwitcher.styleKey) private var switcherStyle = SwitcherStyle.row.rawValue
-    @AppStorage(WindowSwitcher.commandTabKey) private var commandTab = true
+    @AppStorage(WindowSwitcher.commandTabKey) private var commandTab = false
     @AppStorage(FocusFollowsMouse.enabledKey) private var focusOn = false
     @AppStorage(FocusFollowsMouse.modeKey) private var focusMode = FocusFollowsMouse.Mode.raise.rawValue
     @AppStorage(FocusFollowsMouse.delayKey) private var focusDelay = 0.18

@@ -26,6 +26,11 @@ nonisolated final class MotionSensor: @unchecked Sendable {
     private var saved: [(io_object_t, String, CFTypeRef?)] = []
     var onSample: ((Sample, Double) -> Void)?
 
+    deinit {
+        stop()
+        buffer.deallocate()
+    }
+
     static var available: Bool {
         var it: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleSPUHIDDevice"), &it) == KERN_SUCCESS else { return false }
@@ -178,6 +183,7 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         lock.lock(); quietUntil = max(quietUntil, until); lock.unlock()
     }
 
+    #if DEBUG
     /// Сырые данные за последнюю минуту — для подбора распознавания (выгрузка отладочной командой).
     private var ring = [(Double, Double, Double, Double, Bool)](repeating: (0, 0, 0, 0, false), count: 13_000)
     private var ringPos = 0
@@ -193,6 +199,7 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         try? out.write(toFile: path, atomically: true, encoding: .utf8)
         return items.count
     }
+    #endif
 
     func feed(_ s: MotionSensor.Sample, at t: Double) {
         let base = ema ?? (s.x, s.y, s.z)
@@ -215,9 +222,11 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         }
         lock.lock()
         let quiet = t < quietUntil || t < movedUntil
+        #if DEBUG
         ring[ringPos] = (t, s.x, s.y, s.z, quiet)
         ringPos += 1
         if ringPos == ring.count { ringPos = 0; ringFull = true }
+        #endif
         lock.unlock()
         if d > threshold * 0.6, t - lastSpike > 0.08 { lastSpike = t; onSpike?(d, quiet) }
         if quiet {
@@ -351,7 +360,9 @@ nonisolated final class KnockDetector: @unchecked Sendable {
     }
 
     func debugGesture(_ n: Int) { gesture(n) }
+    #if DEBUG
     func debugDump(_ path: String) -> Int { detector.dump(to: path) }
+    #endif
 
     private func gesture(_ n: Int) {
         lastGesture = (n, Date())

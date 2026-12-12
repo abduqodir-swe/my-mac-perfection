@@ -44,6 +44,7 @@ nonisolated struct ClipContent: Sendable {
         let file = dir.appendingPathComponent("clipboard.sqlite")
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
             try open(file)
         } catch {
             log.error("Хранилище буфера не открылось: \(error.localizedDescription, privacy: .public)")
@@ -66,8 +67,22 @@ nonisolated struct ClipContent: Sendable {
     private func open(_ file: URL) throws {
         let queue = try DatabaseQueue(path: file.path)
         try Self.migrator.migrate(queue)
+        Self.harden(file)
         db = queue
         try reload()
+    }
+
+    /// История буфера может содержать чувствительный текст: доступ только владельцу и без бэкапа в Time Machine.
+    private static func harden(_ file: URL) {
+        let fm = FileManager.default
+        for ext in ["", "-wal", "-shm"] {
+            var url = URL(fileURLWithPath: file.path + ext)
+            guard fm.fileExists(atPath: url.path) else { continue }
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? url.setResourceValues(values)
+        }
     }
 
     /// SQLite говорит «файл не база» или «база испорчена» — только такие ошибки лечим переименованием.

@@ -389,6 +389,8 @@ final class SelectionSession {
         windows = []
         resetPress()
         pendingSpace = false
+        // На живом экране приложение не активировалось, но меняло курсор в фоне — возвращаем стрелку явно.
+        NSCursor.arrow.set()
         // Фокус — обратно тому, кто был впереди, если сами его забрали.
         if activated, let previous, previous != NSRunningApplication.current { previous.activate() }
         previous = nil

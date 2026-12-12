@@ -55,7 +55,9 @@ public final class InputModule: Module {
     /// Самопроверка: knock <n> — как будто постучали n раз; knock level — уровень дрожи сейчас.
     public func debugKnock(_ arg: String) -> String {
         if let n = Int(arg) { knocks.debugGesture(n); return "стук ×\(n)" }
+        #if DEBUG
         if arg.hasPrefix("dump ") { return "записано \(knocks.debugDump(String(arg.dropFirst(5)))) отсчётов" }
+        #endif
         return "датчик \(Knocks.available ? "есть" : "нет"), запущен \(knocks.running), уровень \(String(format: "%.3f", knocks.level)) g, последний \(knocks.lastGesture.map { "×\($0.count)" } ?? "-")"
     }
 

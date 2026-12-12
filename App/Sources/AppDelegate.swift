@@ -169,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Применить импортированные настройки: перезапустить модули.
     func reloadModules() {
         registry.stopAll()
+        registry.syncEnabledFromDefaults()
         // В безопасном режиме модули не запускаются и после импорта: настройки применятся при обычном запуске.
         if launchGuard.safeMode { return }
         Task { await registry.startAll(guard: nil) }

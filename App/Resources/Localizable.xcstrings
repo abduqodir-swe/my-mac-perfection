@@ -1541,6 +1541,16 @@
         }
       }
     },
+    "Esc — закрыть": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esc to close"
+          }
+        }
+      }
+    },
     "Finder перезапущен": {
       "localizations": {
         "en": {
@@ -2710,6 +2720,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adapter not found in the app"
+          }
+        }
+      }
+    },
+    "Активные хоткеи": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active Shortcuts"
           }
         }
       }
@@ -9626,6 +9646,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enjoy your free time!"
+          }
+        }
+      }
+    },
+    "Настроить…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Customize…"
           }
         }
       }
@@ -18165,6 +18195,16 @@
         }
       }
     },
+    "У включённых модулей пока не назначено ни одного сочетания.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enabled modules don’t have any shortcuts assigned yet."
+          }
+        }
+      }
+    },
     "У курсора": {
       "localizations": {
         "en": {
@@ -19611,6 +19651,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wide"
+          }
+        }
+      }
+    },
+    "Шпаргалка хоткеев": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts Cheat Sheet"
+          }
+        }
+      }
+    },
+    "Шпаргалка хоткеев (⌘/)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts Cheat Sheet (⌘/)"
           }
         }
       }

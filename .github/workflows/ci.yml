@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  l10n:
+    name: Localization Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for missing English translations
+        run: |
+          out=$(python3 scripts/l10n/missing.py)
+          echo "$out"
+          echo "$out" | grep -q "^# 0 keys$"
+
+  tests:
+    name: MMPKit Unit Tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Swift tests
+        run: swift test --package-path Packages/MMPKit

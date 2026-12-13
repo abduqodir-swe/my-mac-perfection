@@ -126,6 +126,16 @@ struct MainMenuView: View {
             .keyboardShortcut(",", modifiers: .command)
             if let s = KeyboardShortcuts.getShortcut(for: .openSettings) { KeyHint(s.description) }
             Spacer()
+            Button {
+                FloatingPanelController.current?.close()
+                HotkeysSheetController.shared.toggle(registry: registry)
+            } label: {
+                Image(systemName: "keyboard").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .help("Шпаргалка хоткеев (⌘/)")
+            .keyboardShortcut("/", modifiers: .command)
+            .padding(.trailing, Spacing.s)
             Button("Выйти") { NSApp.terminate(nil) }
                 .buttonStyle(.plain).font(Typo.caption).foregroundStyle(Palette.textSecondary)
         }

@@ -8,6 +8,8 @@ extension KeyboardShortcuts.Name {
     public static let toggleMainMenu = Self("app.toggleMainMenu")
     /// Открыть настройки.
     public static let openSettings = Self("app.openSettings")
+    /// Показать шпаргалку активных хоткеев.
+    public static let showHotkeys = Self("app.showHotkeys")
 }
 
 /// Описание хоткея для экрана «Хоткеи».
@@ -26,6 +28,7 @@ public enum Hotkeys {
     public static let app: [HotkeyItem] = [
         HotkeyItem(.toggleMainMenu, String(localized: "Главное меню")),
         HotkeyItem(.openSettings, String(localized: "Настройки")),
+        HotkeyItem(.showHotkeys, String(localized: "Шпаргалка хоткеев")),
     ]
 
     // MARK: Кто держит сочетание

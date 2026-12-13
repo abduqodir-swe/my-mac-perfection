@@ -34,5 +34,11 @@
   "Быстрые тумблеры, микрофон и порты": "Quick toggles, microphone, and ports",
   "Заставка экрана": "Screen Saver",
   "Режим чистки клавиатуры и трекпада": "Cleaning Mode for keyboard and trackpad",
-  "Результаты": "Results"
+  "Результаты": "Results",
+  "Активные хоткеи": "Active Shortcuts",
+  "Настроить…": "Customize…",
+  "У включённых модулей пока не назначено ни одного сочетания.": "Enabled modules don’t have any shortcuts assigned yet.",
+  "Esc — закрыть": "Esc to close",
+  "Шпаргалка хоткеев (⌘/)": "Shortcuts Cheat Sheet (⌘/)",
+  "Шпаргалка хоткеев": "Shortcuts Cheat Sheet"
 }

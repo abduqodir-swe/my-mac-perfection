@@ -407,12 +407,12 @@ struct DiagnosticsPage: View {
         panel.nameFieldStringValue = String(localized: "Отчёт \(Date().formatted(.iso8601.year().month().day())).txt")
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        // Журнал читается вне главного потока, остальной отчёт собирается на нём.
+        // Журнал и краш-логи читаются вне главного потока, остальной отчёт собирается на нём.
         Task {
-            let lines = await Task.detached(priority: .userInitiated) {
-                Diagnostics.recentLog(minutes: 60, errorsOnly: false)
+            let (lines, crashes) = await Task.detached(priority: .userInitiated) {
+                (Diagnostics.recentLog(minutes: 60, errorsOnly: false), Diagnostics.recentCrashes())
             }.value
-            let text = Diagnostics.report(registry: registry, launchGuard: launchGuard, log: lines)
+            let text = Diagnostics.report(registry: registry, launchGuard: launchGuard, log: lines, crashes: crashes)
             do {
                 try text.write(to: url, atomically: true, encoding: .utf8)
                 Toasts.shared.show(String(localized: "Отчёт сохранён"))

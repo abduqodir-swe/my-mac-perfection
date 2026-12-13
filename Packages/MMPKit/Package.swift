@@ -88,6 +88,18 @@ let package = Package(
             dependencies: ["Core"],
             swiftSettings: isolation
         ),
+        .testTarget(
+            name: "MMPKitTests",
+            dependencies: [
+                "Core",
+                "Cleaner",
+                "Clipboard",
+                "Windows",
+                "Input",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ],
+            swiftSettings: isolation
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

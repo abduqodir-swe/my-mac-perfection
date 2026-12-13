@@ -20,6 +20,19 @@ One menu-bar app for macOS that replaces a dozen small utilities. Everything liv
 
 The interface is available in English and Russian. Settings come in six looks, including a native macOS one.
 
+## Privacy & Permissions
+
+My Mac Perfection has **zero telemetry, zero analytics, and no account**. Your clipboard history, screenshots, and settings stay on your Mac (`clipboard.sqlite` is stored with `0600` permissions and excluded from Time Machine backups). The only outbound network requests are optional widgets (weather, exchange rates) and checking for app updates.
+
+| Permission | Why it's needed | Optional? |
+|---|---|---|
+| Accessibility | Global shortcuts, window layouts/snapping, Finder ⌘X cut, ⌘Q protection | Asked on first launch |
+| Screen Recording | Area, window, and scrolling screenshots, OCR, ruler | Asked on first launch |
+| Full Disk Access | Scanning caches and app leftovers in Apps cleanup | Optional (only if you use cleanup) |
+| Calendar & Reminders | Showing upcoming meetings and reminders in the Island | Optional (only if enabled) |
+| Bluetooth | Quick Bluetooth toggle and turning Bluetooth off on sleep | Optional (only if enabled) |
+| System Audio | Live equalizer bars reacting to playing music (nothing is recorded) | Optional (only if enabled) |
+
 ## Download
 
 Runs on macOS 15 Sequoia or later, on Apple silicon and Intel Macs.
@@ -52,6 +65,12 @@ Without a team ID the app is signed ad-hoc. It runs, but macOS asks for permissi
 
 On first launch the island walks you through the permissions: Accessibility (key handling and windows) and Screen Recording (screenshots). Full Disk Access, Calendar, Reminders, Bluetooth and system audio are optional and asked for only when you turn on the feature that needs them.
 
+## Tests
+
+```bash
+swift test --package-path Packages/MMPKit
+```
+
 ## Translations
 
 Russian is the source language. All strings live in `App/Resources/Localizable.xcstrings`; English translations are kept in `scripts/l10n/en/*.json`. The workflow for new strings is in `scripts/l10n/RULES.md` and `scripts/l10n/TRANSLATE.md`. New languages are welcome.
@@ -67,6 +86,8 @@ GPL-3.0, see [LICENSE](LICENSE). `Vendor/MediaRemoteAdapter` is under its own BS
 Одно приложение в строке меню вместо десятка мелких утилит для Mac: остров в вырезе экрана, история буфера, доработки Finder, управление окнами, снимки экрана, очистка и обновление приложений, меню приложений, системные тумблеры и мониторинг, стуки по корпусу. Каждый модуль можно выключить. Интерфейс на русском и английском.
 
 Работает на macOS 15 Sequoia и новее. Скачать: последний `.dmg` на странице [Releases](https://github.com/abduqodir-swe/my-mac-perfection/releases), перетащи приложение в «Программы». Сейчас это предварительная версия без нотаризации Apple, поэтому при первом запуске macOS его заблокирует: дважды щёлкни приложение и закрой предупреждение, затем «Системные настройки → Конфиденциальность и безопасность» → «Всё равно открыть» рядом с My Mac Perfection и подтверди паролем.
+
+**Приватность:** никакой телеметрии, аналитики и облаков — история буфера, снимки и настройки хранятся только локально (база буфера закрыта правами `0600` и исключена из Time Machine). В сеть приложение ходит только за погодой, курсами валют и проверкой обновлений. Доступ к диску, Календарю, Bluetooth и системному звуку запрашивается только при включении соответствующих функций.
 
 Сборка из исходников: нужны macOS 27, Xcode 27 и XcodeGen (`brew install xcodegen`), затем `scripts/build.sh run`. ID команды разработчика можно положить в файл `.team`.
 

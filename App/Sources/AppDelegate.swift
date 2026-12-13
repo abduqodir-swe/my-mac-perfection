@@ -72,6 +72,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(registry: registry, launchGuard: launchGuard)
         KeyboardShortcuts.onKeyUp(for: .toggleMainMenu) { [weak self] in self?.statusItem.toggleMenu() }
         KeyboardShortcuts.onKeyUp(for: .openSettings) { SettingsWindowController.shared.show() }
+        KeyboardShortcuts.onKeyUp(for: .showHotkeys) { [weak self] in
+            if let r = self?.registry { HotkeysSheetController.shared.toggle(registry: r) }
+        }
         // Шестерёнка в шапке острова.
         NotificationCenter.default.addObserver(forName: .mmpOpenSettings, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { SettingsWindowController.shared.show() }

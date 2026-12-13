@@ -55,6 +55,10 @@ struct NowPlayingInfo: Equatable {
     @ObservationIgnored var onUpdate: (() -> Void)?
 
     @ObservationIgnored private var process: Process?
+    /// Пишущий конец stdin адаптера. Держим открытым, пока поток нужен: когда приложение
+    /// завершается (даже по kill -9), ядро закрывает его, сторож видит EOF и гасит адаптер.
+    @ObservationIgnored private var lifeline: Pipe?
+    @ObservationIgnored nonisolated(unsafe) private var quitObserver: NSObjectProtocol?
     @ObservationIgnored private var payload: [String: Any] = [:]
     @ObservationIgnored private var buffer = Data()
     @ObservationIgnored private var output: Pipe?
@@ -68,7 +72,23 @@ struct NowPlayingInfo: Equatable {
     @ObservationIgnored private var generation = 0
     private let log: Logger
 
-    init(log: Logger) { self.log = log }
+    init(log: Logger) {
+        self.log = log
+        quitObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.wantsRunning = false
+                self.process?.terminate()
+                self.closeLifeline()
+            }
+        }
+    }
+
+    deinit {
+        if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
+    }
 
     nonisolated private static var adapterDir: URL? {
         Bundle.main.url(forResource: "MediaRemoteAdapter", withExtension: nil)
@@ -138,6 +158,7 @@ struct NowPlayingInfo: Equatable {
         closeOutput()
         process?.terminate()
         process = nil
+        closeLifeline()
         payload = [:]
         buffer = Data()
         update(nil)
@@ -148,6 +169,35 @@ struct NowPlayingInfo: Equatable {
     private func closeOutput() {
         output?.fileHandleForReading.readabilityHandler = nil
         output = nil
+    }
+
+    /// Обёртка для долгого потока: отделяет сторожа и через `exec` становится адаптером (тот же PID,
+    /// так что `terminate()` и код выхода работают как прежде). Сторож — отдельный perl с чистой
+    /// командной строкой: раз в секунду проверяет, жив ли адаптер, и ждёт EOF на stdin.
+    /// EOF значит, что приложения больше нет, — тогда шлёт адаптеру TERM. Без этого после
+    /// падения или `pkill` приложения адаптер оставался сиротой (PPID 1) навсегда.
+    private static let guardedLaunch = #"""
+        my $watch = q{
+          my $adapter = shift; my $rin = ''; vec($rin, 0, 1) = 1;
+          while (getppid() == $adapter) {
+            next unless select(my $r = $rin, undef, undef, 1) > 0;
+            last unless sysread(STDIN, my $buf, 512);
+          }
+          kill 'TERM', $adapter if getppid() == $adapter;
+        };
+        my $adapter = $$;
+        my $pid = fork;
+        if (defined $pid && $pid == 0) {
+            open STDOUT, '>', '/dev/null';
+            exec '/usr/bin/perl', '-e', $watch, $adapter; exit 0;
+        }
+        open STDIN, '<', '/dev/null';
+        exec '/usr/bin/perl', @ARGV or exit 127;
+        """#
+
+    private func closeLifeline() {
+        try? lifeline?.fileHandleForWriting.close()
+        lifeline = nil
     }
 
     nonisolated private static func run(_ dir: URL, _ command: [String]) -> Int32 {
@@ -168,7 +218,10 @@ struct NowPlayingInfo: Equatable {
         payload = [:]
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-        p.arguments = Self.arguments(dir, ["stream", "--micros", "--debounce=120"])
+        p.arguments = ["-e", Self.guardedLaunch] + Self.arguments(dir, ["stream", "--micros", "--debounce=120"])
+        closeLifeline()
+        let life = Pipe()
+        p.standardInput = life
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
@@ -184,6 +237,7 @@ struct NowPlayingInfo: Equatable {
         do {
             try p.run()
             process = p
+            lifeline = life
             output = out
             streamStart = Date()
             state = .running
@@ -200,6 +254,7 @@ struct NowPlayingInfo: Equatable {
         guard let current = process, ObjectIdentifier(current) == id else { return }
         process = nil
         closeOutput()
+        closeLifeline()
         guard wantsRunning else { return }
         // Поток проработал минуту — это не череда падений: счёт и паузы заново.
         if Date().timeIntervalSince(streamStart) > 60 {

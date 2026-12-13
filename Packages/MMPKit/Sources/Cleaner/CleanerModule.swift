@@ -60,11 +60,12 @@ public final class CleanerModule: Module {
     /// Приложение выкинули в Корзину сами: найти хвосты и предложить их убрать (в острове).
     private func offerCleanup(_ k: AppWatcher.Known) {
         let fda = PermissionCenter.shared.states[.fullDiskAccess] == .granted
-        Task {
+        Task { [weak self] in
             let found = await Task.detached(priority: .utility) {
                 // Общие с другими приложениями группы — не предлагаем.
                 Leftovers.find(for: k.app, fullDiskAccess: fda, groups: k.groups).filter { $0.kind != .app && $0.exact && !$0.locked && !$0.shared }
             }.value
+            guard let self else { return }
             let size = found.reduce(0) { $0 + $1.size }
             guard self.running, !found.isEmpty, size >= 512 * 1024 else {
                 self.log.notice("clean: хвостов почти нет — не предлагаем (\(found.count))")

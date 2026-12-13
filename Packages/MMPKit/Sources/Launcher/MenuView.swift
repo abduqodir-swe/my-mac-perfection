@@ -165,8 +165,8 @@ private struct Pager: View {
                 }
                 .frame(height: 16)
             }
-            .onGeometryChange(for: CGRect.self) { _ in
-                let f = g.frame(in: .named("menu"))
+            .onGeometryChange(for: CGRect.self) { proxy in
+                let f = proxy.frame(in: .named("menu"))
                 return CGRect(x: f.minX, y: f.minY, width: f.width, height: f.height - 30)
             } action: { model.gridFrame = $0 }
         }

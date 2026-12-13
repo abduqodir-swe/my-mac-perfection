@@ -198,7 +198,7 @@ final class RulerSession {
             if NSMouseInRect(mouse, s.frame, false) { view.showHint(Self.hint) }
             // Таблица пикселей — не в главном потоке: на большом экране это десятки миллисекунд.
             let frame = UncheckedImage(img)
-            DispatchQueue.global(qos: .userInteractive).async {
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
                 let map = PixelMap(frame.image)
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.running, i < self.entries.count else { return }

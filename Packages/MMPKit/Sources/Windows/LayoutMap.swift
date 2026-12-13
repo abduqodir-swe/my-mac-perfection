@@ -168,7 +168,7 @@ final class LayoutMap {
     func close(dropped: Bool = false) {
         guard isOpen else { return }
         isOpen = false
-        let shrink = { [weak self] in
+        let shrink: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
             withAnimation(Springs.island) {
                 self.model.open = false

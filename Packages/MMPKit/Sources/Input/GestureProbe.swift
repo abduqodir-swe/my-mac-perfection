@@ -111,13 +111,13 @@ public enum GestureProbe {
     enum MT {
         typealias Callback = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int32, Double, Int32) -> Int32
         nonisolated(unsafe) static let lib = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_LAZY)
-        nonisolated(unsafe) static let list = lib.flatMap { dlsym($0, "MTDeviceCreateList") }
+        nonisolated static let list = lib.flatMap { dlsym($0, "MTDeviceCreateList") }
             .map { unsafeBitCast($0, to: (@convention(c) () -> Unmanaged<CFArray>).self) }
-        nonisolated(unsafe) static let register = lib.flatMap { dlsym($0, "MTRegisterContactFrameCallback") }
+        nonisolated static let register = lib.flatMap { dlsym($0, "MTRegisterContactFrameCallback") }
             .map { unsafeBitCast($0, to: (@convention(c) (UnsafeMutableRawPointer, Callback) -> Void).self) }
-        nonisolated(unsafe) static let startDev = lib.flatMap { dlsym($0, "MTDeviceStart") }
+        nonisolated static let startDev = lib.flatMap { dlsym($0, "MTDeviceStart") }
             .map { unsafeBitCast($0, to: (@convention(c) (UnsafeMutableRawPointer, Int32) -> Void).self) }
-        nonisolated(unsafe) static let stop = lib.flatMap { dlsym($0, "MTDeviceStop") }
+        nonisolated static let stop = lib.flatMap { dlsym($0, "MTDeviceStop") }
             .map { unsafeBitCast($0, to: (@convention(c) (UnsafeMutableRawPointer) -> Void).self) }
     }
 

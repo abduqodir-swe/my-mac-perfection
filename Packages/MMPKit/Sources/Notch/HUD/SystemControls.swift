@@ -31,13 +31,13 @@ enum AudioOutput {
         var v = Float32(0)
         var size = UInt32(MemoryLayout<Float32>.size)
         var addr = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyScopeOutput)
-        return AudioHardwareServiceGetPropertyData(device, &addr, 0, nil, &size, &v) == noErr ? v : nil
+        return AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &v) == noErr ? v : nil
     }
 
     static func setVolume(_ v: Float) {
         var x = Float32(min(max(v, 0), 1))
         var addr = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyScopeOutput)
-        AudioHardwareServiceSetPropertyData(device, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &x)
+        AudioObjectSetPropertyData(device, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &x)
     }
 
     static var muted: Bool {

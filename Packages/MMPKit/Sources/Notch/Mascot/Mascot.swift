@@ -678,7 +678,7 @@ enum BulkRender {
                         ctx.clip(to: Path(CGRect(origin: .zero, size: size)))
                         ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0x24283A)))
                         let home = CGPoint(x: size.width * (left ? 0.38 : 0.62), y: 16 * k)
-                        var isl = ctx
+                        let isl = ctx
                         isl.fill(Path(roundedRect: CGRect(x: left ? home.x - 30 * k : home.x - 150 * k, y: -20, width: 150 * k + 30 * k, height: 32 * k + 20),
                                       cornerRadius: 12 * k), with: .color(.black))
                         var world = ctx

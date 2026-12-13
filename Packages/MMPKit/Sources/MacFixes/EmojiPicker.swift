@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import Combine
 import Core
 import SwiftUI
 import os
@@ -471,7 +472,10 @@ enum SecureInput {
             }
             if let pid = user["kCGSSessionSecureInputPID"] as? Int {
                 var buf = [CChar](repeating: 0, count: 1024)
-                if proc_pidpath(Int32(pid), &buf, 1024) > 0 { return URL(fileURLWithPath: String(cString: buf)).deletingPathExtension().lastPathComponent }
+                if proc_pidpath(Int32(pid), &buf, 1024) > 0 {
+                    let path = String(decoding: buf.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+                    return URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+                }
             }
         }
         return nil

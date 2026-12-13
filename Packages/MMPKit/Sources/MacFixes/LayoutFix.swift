@@ -65,8 +65,8 @@ struct KeyLayout {
 
     /// Раскладки, включённые в системе (только сами раскладки, без методов ввода вроде китайского).
     static var enabled: [KeyLayout] {
-        let props = [kTISPropertyInputSourceCategory: kTISCategoryKeyboardInputSource,
-                     kTISPropertyInputSourceIsSelectCapable: true] as CFDictionary
+        let props = [kTISPropertyInputSourceCategory as CFString: kTISCategoryKeyboardInputSource as CFString,
+                     kTISPropertyInputSourceIsSelectCapable as CFString: true as CFBoolean] as CFDictionary
         guard let list = TISCreateInputSourceList(props, false)?.takeRetainedValue() as? [TISInputSource] else { return [] }
         return list.compactMap { src in
             guard let t = TISGetInputSourceProperty(src, kTISPropertyInputSourceType),

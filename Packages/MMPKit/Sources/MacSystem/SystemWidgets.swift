@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Виджеты «Системы» для «Главной» острова.
 enum SystemWidgets {
-    static func register(metrics: Metrics, awake: KeepAwake, toggles: QuickToggles) {
+    static func register(metrics: Metrics, awake: KeepAwake, toggles: QuickToggles, ports: Ports) {
+        registerDock(ports: ports)
         let tint = ModuleColor.system.color
         let x = IslandExtras.shared
         x.addWidget(.init(id: "system.metrics", symbol: "gauge.with.dots.needle.67percent", title: String(localized: "Процессор и память"), tint: tint, tab: "system",
@@ -45,6 +46,87 @@ enum SystemWidgets {
 
     static func unregister() {
         for id in ["system.metrics", "system.devices", "system.awake", "system.toggles"] { IslandExtras.shared.removeWidget(id) }
+        DockExtras.shared.remove("system.ports")
+        portsTimer?.invalidate()
+        portsTimer = nil
+    }
+}
+
+// MARK: Серверы в Доке
+
+extension SystemWidgets {
+    nonisolated(unsafe) static var portsTimer: Timer?
+
+    /// Порты разработки: кто слушает на этом Mac (свои процессы), открыть в браузере или остановить.
+    static func registerDock(ports: Ports) {
+        DockExtras.shared.add(.init(
+            id: "system.ports", title: String(localized: "Серверы"), symbol: "server.rack", tint: .green, group: .developer,
+            cardSize: CGSize(width: 320, height: 220),
+            watch: { on in
+                portsTimer?.invalidate()
+                portsTimer = nil
+                guard on else { return }
+                ports.refresh()
+                let t = Timer(timeInterval: 10, repeats: true) { _ in MainActor.assumeIsolated { ports.refresh() } }
+                RunLoop.main.add(t, forMode: .common)
+                portsTimer = t
+            },
+            face: {
+                let l = devPorts(ports)
+                return .init(symbol: "server.rack", tint: .green,
+                             value: l.isEmpty ? String(localized: "Серверов нет") : String(localized: "Запущено: \(l.count)"),
+                             label: l.isEmpty ? String(localized: "Порты свободны") : l.prefix(3).map { "localhost:\($0.port)" }.joined(separator: " · "),
+                             active: !l.isEmpty)
+            },
+            card: { AnyView(PortsDockCard(ports: ports)) }))
+    }
+
+    /// Службы macOS, которые слушают порты сами (AirPlay и т. п.): не серверы разработки, останавливать нельзя.
+    static let systemCommands: Set<String> = ["ControlCenter", "rapportd", "sharingd", "identityservicesd", "remoted", "launchd",
+                                               "UserEventAgent", "AirPlayXPCHelper", "mDNSResponder"]
+
+    /// Порты, похожие на серверы разработки: свои процессы, без системных служб.
+    static func devPorts(_ ports: Ports) -> [ListeningPort] {
+        var seen = Set<Int>()
+        return ports.list.filter {
+            $0.port >= 1024 && $0.port < 49152 && !systemCommands.contains($0.command)
+                && !(ports.app(for: $0)?.bundleIdentifier?.hasPrefix("com.apple.") ?? false)
+                && seen.insert($0.port).inserted
+        }.sorted { $0.port < $1.port }
+    }
+}
+
+private struct PortsDockCard: View {
+    let ports: Ports
+
+    var body: some View {
+        let l = SystemWidgets.devPorts(ports)
+        if l.isEmpty {
+            Text(String(localized: "Ничего не слушает порты разработки"))
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(l) { p in
+                        HStack(spacing: 8) {
+                            Circle().fill(Color.green).frame(width: 7, height: 7)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: "localhost:\(p.port)").font(.system(size: 12, weight: .medium, design: .monospaced))
+                                Text(ports.name(for: p)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            Button { if let u = URL(string: "http://localhost:\(p.port)") { NSWorkspace.shared.open(u) } } label: {
+                                Image(systemName: "safari")
+                            }
+                            .buttonStyle(.plain).help(String(localized: "Открыть в браузере"))
+                            Button { ports.terminate(p) } label: { Image(systemName: "stop.fill") }
+                                .buttonStyle(.plain).help(String(localized: "Остановить"))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

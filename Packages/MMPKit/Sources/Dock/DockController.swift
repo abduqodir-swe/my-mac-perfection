@@ -20,6 +20,8 @@ final class DockController: DockActions {
     private lazy var card = DockCardController(model: model)
     /// Виджеты, которым уже сказали «тебя видно».
     private var watching = Set<String>()
+    /// Виджет, которому замеры включены только на время открытой карточки.
+    private var tempWatch: String?
 
     // MARK: Запуск и остановка
 
@@ -81,6 +83,7 @@ final class DockController: DockActions {
 
         card.onClose = { [weak self] in
             guard let self else { return }
+            if let id = self.tempWatch { DockCatalog.widget(id)?.watch?(false); self.tempWatch = nil }
             DispatchQueue.main.async { self.track(NSEvent.mouseLocation) }
         }
         observeWidgets()
@@ -356,6 +359,10 @@ final class DockController: DockActions {
         // Виджет не в полосе (из стопки) или сама стопка — карточка растёт над кнопкой стопки.
         let anchor = model.shownWidgets.contains(w.id) ? w.id : "control"
         card.open(w, from: panel, anchor: anchor)
+        if !watching.contains(w.id), w.watch != nil {
+            w.watch?(true)
+            tempWatch = w.id
+        }
     }
 
     // MARK: DockActions

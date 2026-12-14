@@ -4,6 +4,16 @@
     "": {
       "localizations": {}
     },
+    "%@ #%lld%@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ #%2$lld%3$@"
+          }
+        }
+      }
+    },
     "%@ %@": {
       "localizations": {
         "ru": {
@@ -20,6 +30,16 @@
           "stringUnit": {
             "state": "new",
             "value": "%1$@ 1 %2$@"
+          }
+        }
+      }
+    },
+    "%@ · %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ · %2$@"
           }
         }
       }
@@ -564,6 +584,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld characters"
+          }
+        }
+      }
+    },
+    "%lld знаков · %lld слов · %lld строк": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld characters · %lld words · %lld lines"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld знаков · %2$lld слов · %3$lld строк"
           }
         }
       }
@@ -1469,6 +1505,9 @@
         }
       }
     },
+    "Claude Code": {
+      "localizations": {}
+    },
     "Claude Code и Codex у челки: думает, ждёт ответа, готово": {
       "extractionState": "stale",
       "localizations": {
@@ -1476,6 +1515,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code and Codex by the notch: thinking, waiting for your reply, done"
+          }
+        }
+      }
+    },
+    "Claude Code сегодня не запускался": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code hasn't run today"
+          }
+        }
+      }
+    },
+    "Claude · сброс %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude · resets %@"
           }
         }
       }
@@ -1489,6 +1548,9 @@
           }
         }
       }
+    },
+    "Codex": {
+      "localizations": {}
     },
     "Codex один раз попросит доверять новым хукам": {
       "extractionState": "stale",
@@ -1564,6 +1626,36 @@
         }
       }
     },
+    "Docker выключен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker is off"
+          }
+        }
+      }
+    },
+    "Docker не запущен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker isn't running"
+          }
+        }
+      }
+    },
+    "Docker не установлен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker isn't installed"
+          }
+        }
+      }
+    },
     "Esc нет": {
       "localizations": {
         "en": {
@@ -1583,6 +1675,9 @@
           }
         }
       }
+    },
+    "Finder": {
+      "localizations": {}
     },
     "Finder перезапущен": {
       "localizations": {
@@ -1621,6 +1716,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gatekeeper doesn’t recognize the developer: the app isn’t notarized by Apple."
+          }
+        }
+      }
+    },
+    "GitHub не ответил": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub didn't respond"
           }
         }
       }
@@ -1803,6 +1908,9 @@
         }
       }
     },
+    "PR: %lld": {
+      "localizations": {}
+    },
     "Play больше не открывает «Музыку»": {
       "extractionState": "stale",
       "localizations": {
@@ -1840,6 +1948,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Poetry: package cache"
+          }
+        }
+      }
+    },
+    "QR-код": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR Code"
           }
         }
       }
@@ -3034,6 +3152,16 @@
         }
       }
     },
+    "Без повторов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unique lines"
+          }
+        }
+      }
+    },
     "Без превью окон": {
       "localizations": {
         "en": {
@@ -3390,6 +3518,16 @@
         }
       }
     },
+    "В одну строку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join lines"
+          }
+        }
+      }
+    },
     "В острове только главный. Щелчок по острову (или наведение, если остров открывается наведением) — вниз выпадает список процессов, выбираешь главный; щелчок по полоске сверху — открыть остров": {
       "extractionState": "stale",
       "localizations": {
@@ -3449,6 +3587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In the bottom-right corner"
+          }
+        }
+      }
+    },
+    "В словарях macOS нет «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” isn't in the macOS dictionaries"
           }
         }
       }
@@ -3544,12 +3692,48 @@
         }
       }
     },
+    "Ваших открытых PR нет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have no open pull requests"
+          }
+        }
+      }
+    },
+    "Введите слово и нажмите Return": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a word and press Return"
+          }
+        }
+      }
+    },
     "Ввод": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Input"
+          }
+        }
+      }
+    },
+    "Ввод %@ · ответ %@ · кеш %@ запись, %@ чтение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input %@ · output %@ · cache %@ write, %@ read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Ввод %1$@ · ответ %2$@ · кеш %3$@ запись, %4$@ чтение"
           }
         }
       }
@@ -3632,6 +3816,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Top half"
+          }
+        }
+      }
+    },
+    "Вес": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weight"
           }
         }
       }
@@ -4053,6 +4247,16 @@
         }
       }
     },
+    "Войдите в gh: gh auth login": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to gh: gh auth login"
+          }
+        }
+      }
+    },
     "Войти": {
       "localizations": {
         "en": {
@@ -4410,6 +4614,16 @@
         }
       }
     },
+    "Всё закоммичено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All committed"
+          }
+        }
+      }
+    },
     "Всё обновлено": {
       "localizations": {
         "en": {
@@ -4478,6 +4692,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose toggles"
+          }
+        }
+      }
+    },
+    "Выберите репозиторий": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a repository"
           }
         }
       }
@@ -4596,6 +4820,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Select All"
+          }
+        }
+      }
+    },
+    "Выбрать репозиторий…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Repository…"
           }
         }
       }
@@ -5433,6 +5667,16 @@
         }
       }
     },
+    "Данные": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data"
+          }
+        }
+      }
+    },
     "Данные в песочнице видны только с «Полным доступом к диску»": {
       "extractionState": "stale",
       "localizations": {
@@ -5675,6 +5919,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mac Speakers"
+          }
+        }
+      }
+    },
+    "Длина": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length"
+          }
+        }
+      }
+    },
+    "Длина, вес…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length, weight…"
           }
         }
       }
@@ -6050,6 +6314,16 @@
         }
       }
     },
+    "Другой…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another…"
+          }
+        }
+      }
+    },
     "Дубай": {
       "localizations": {
         "en": {
@@ -6420,6 +6694,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Download ↓"
+          }
+        }
+      }
+    },
+    "Загрузка…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading…"
           }
         }
       }
@@ -6973,6 +7257,26 @@
         }
       }
     },
+    "Запущенных контейнеров нет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No running containers"
+          }
+        }
+      }
+    },
+    "Запущено: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running: %lld"
+          }
+        }
+      }
+    },
     "Заряд": {
       "localizations": {
         "en": {
@@ -7501,6 +7805,16 @@
         }
       }
     },
+    "ИИ-агенты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Usage"
+          }
+        }
+      }
+    },
     "Игриво": {
       "localizations": {
         "en": {
@@ -7578,6 +7892,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Words"
+          }
+        }
+      }
+    },
+    "Изменений: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes: %lld"
           }
         }
       }
@@ -8038,6 +8362,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "How fast widgets fly in when the island opens"
+          }
+        }
+      }
+    },
+    "Как в предложении": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sentence case"
           }
         }
       }
@@ -8611,6 +8945,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Comet"
+          }
+        }
+      }
+    },
+    "Конвертер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Converter"
+          }
+        }
+      }
+    },
+    "Контейнеров нет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No containers"
+          }
+        }
+      }
+    },
+    "Контейнеры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Containers"
           }
         }
       }
@@ -9979,6 +10343,16 @@
         }
       }
     },
+    "Найти слово": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look up a word"
+          }
+        }
+      }
+    },
     "Найти формулу или программу": {
       "localizations": {
         "en": {
@@ -10390,12 +10764,32 @@
         }
       }
     },
+    "Не прошли проверки: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks failing: %lld"
+          }
+        }
+      }
+    },
     "Не распаковалось: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Unpacking failed: %@"
+          }
+        }
+      }
+    },
+    "Не репозиторий": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not a repository"
           }
         }
       }
@@ -11119,6 +11513,16 @@
         }
       }
     },
+    "Ничего не слушает порты разработки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is listening on development ports"
+          }
+        }
+      }
+    },
     "Новая зона": {
       "localizations": {
         "en": {
@@ -11217,6 +11621,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Night / sleep"
+          }
+        }
+      }
+    },
+    "Нужен GitHub CLI: brew install gh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs GitHub CLI: brew install gh"
           }
         }
       }
@@ -11555,6 +11969,16 @@
         }
       }
     },
+    "Объём": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
     "Обычно": {
       "localizations": {
         "en": {
@@ -11665,6 +12089,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Window not found"
+          }
+        }
+      }
+    },
+    "Окно не начато": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No window yet"
           }
         }
       }
@@ -11889,6 +12323,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Other modes are in the System card in the main menu"
+          }
+        }
+      }
+    },
+    "Остановить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
           }
         }
       }
@@ -12221,12 +12665,32 @@
         }
       }
     },
+    "Открытых нет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None open"
+          }
+        }
+      }
+    },
     "Открыть": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Open"
+          }
+        }
+      }
+    },
+    "Открыть Docker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Docker"
           }
         }
       }
@@ -12248,6 +12712,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open in App Store"
+          }
+        }
+      }
+    },
+    "Открыть в «Словаре»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Dictionary"
           }
         }
       }
@@ -12926,6 +13400,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folder unavailable, disk disconnected"
+          }
+        }
+      }
+    },
+    "Папка репозитория Git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git repository folder"
           }
         }
       }
@@ -13705,6 +14189,16 @@
         }
       }
     },
+    "Площадь": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Area"
+          }
+        }
+      }
+    },
     "По 3": {
       "localizations": {
         "en": {
@@ -14265,6 +14759,16 @@
         }
       }
     },
+    "Покажу, что в репозитории не закоммичено, и на какой вы ветке.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows what's uncommitted in a repository and which branch you're on."
+          }
+        }
+      }
+    },
     "Показаны только твои процессы": {
       "localizations": {
         "en": {
@@ -14554,6 +15058,16 @@
         }
       }
     },
+    "Поменять": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swap"
+          }
+        }
+      }
+    },
     "Пометки пропадут.": {
       "localizations": {
         "en": {
@@ -14600,6 +15114,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Port or app"
+          }
+        }
+      }
+    },
+    "Порты свободны": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ports are free"
           }
         }
       }
@@ -14962,6 +15486,16 @@
         }
       }
     },
+    "Преобразовать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transform"
+          }
+        }
+      }
+    },
     "При выделении отмена только правым щелчком, автопрокрутка недоступна.": {
       "localizations": {
         "en": {
@@ -15181,6 +15715,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signature check failed"
+          }
+        }
+      }
+    },
+    "Проверки идут": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks running"
+          }
+        }
+      }
+    },
+    "Проверки прошли": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks passing"
           }
         }
       }
@@ -15707,6 +16261,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Developer Tools"
+          }
+        }
+      }
+    },
+    "Разработчику": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer"
           }
         }
       }
@@ -16454,6 +17018,16 @@
         }
       }
     },
+    "Сегодня: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today: %@"
+          }
+        }
+      }
+    },
     "Сейчас": {
       "localizations": {
         "en": {
@@ -16568,6 +17142,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gray"
+          }
+        }
+      }
+    },
+    "Серверов нет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No servers"
+          }
+        }
+      }
+    },
+    "Серверы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dev Servers"
           }
         }
       }
@@ -17037,6 +17631,26 @@
         }
       }
     },
+    "Скопировать картинку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Image"
+          }
+        }
+      }
+    },
+    "Скорость": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed"
+          }
+        }
+      }
+    },
     "Скорость появления": {
       "extractionState": "stale",
       "localizations": {
@@ -17319,6 +17933,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Words"
+          }
+        }
+      }
+    },
+    "Словарь": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictionary"
+          }
+        }
+      }
+    },
+    "Слово": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Word"
           }
         }
       }
@@ -17737,6 +18371,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "App messages come out of the notch. They're read through Accessibility"
+          }
+        }
+      }
+    },
+    "Сортировать строки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort lines"
           }
         }
       }
@@ -18537,12 +19181,32 @@
         }
       }
     },
+    "Текст или ссылка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text or a link"
+          }
+        }
+      }
+    },
     "Текст не найден": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No text found"
+          }
+        }
+      }
+    },
+    "Текст скопирован": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text copied"
           }
         }
       }
@@ -18617,6 +19281,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Current folder in a terminal or editor"
+          }
+        }
+      }
+    },
+    "Температура": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temperature"
+          }
+        }
+      }
+    },
+    "Терминал": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal"
           }
         }
       }
@@ -18720,6 +19404,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only a firm knock; ignores typing and the desk"
+          }
+        }
+      }
+    },
+    "Только счётчики токенов из файлов агентов на этом Mac — без текстов и входа.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only token counts from the agents' files on this Mac — no prompts and no sign-in."
           }
         }
       }
@@ -19044,6 +19738,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove from summary"
+          }
+        }
+      }
+    },
+    "Убрать лишние пробелы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trim spaces"
           }
         }
       }
@@ -21421,6 +22125,16 @@
         }
       }
     },
+    "окно закрыто": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "window closed"
+          }
+        }
+      }
+    },
     "она станет главной карточкой": {
       "localizations": {
         "en": {
@@ -21678,6 +22392,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "move right a space"
+          }
+        }
+      }
+    },
+    "сброс %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "resets %@"
           }
         }
       }
@@ -21968,6 +22692,16 @@
         }
       }
     },
+    "токенов в окне · сообщений %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tokens in window · %lld messages"
+          }
+        }
+      }
+    },
     "только что": {
       "localizations": {
         "en": {
@@ -22117,7 +22851,6 @@
       }
     },
     "через %lld ч %lld мин": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -22129,6 +22862,16 @@
           "stringUnit": {
             "state": "new",
             "value": "через %1$lld ч %2$lld мин"
+          }
+        }
+      }
+    },
+    "черновик": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "draft"
           }
         }
       }
@@ -22174,6 +22917,9 @@
         }
       }
     },
+    "↑%lld": {
+      "localizations": {}
+    },
     "↑%lld° ↓%lld°": {
       "localizations": {
         "ru": {
@@ -22183,6 +22929,9 @@
           }
         }
       }
+    },
+    "↓%lld": {
+      "localizations": {}
     },
     "↩ да": {
       "localizations": {

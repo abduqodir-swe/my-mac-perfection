@@ -50,7 +50,7 @@ public final class SystemModule: Module {
         IslandExtras.shared.addTab(IslandExtras.Tab(id: "system", symbol: "gauge.with.dots.needle.67percent", title: String(localized: "Система"), height: 112) {
             AnyView(SystemIslandTab(metrics: m, awake: a))
         })
-        SystemWidgets.register(metrics: metrics, awake: awake, toggles: toggles)
+        SystemWidgets.register(metrics: metrics, awake: awake, toggles: toggles, ports: ports)
         SaverConfig.syncLanguage()
         // Установленная заставка старее той, что внутри приложения (например, без английских слов), —
         // обновить сразу, чтобы она говорила на языке приложения без кнопки «Обновить».

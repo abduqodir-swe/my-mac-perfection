@@ -27,6 +27,8 @@ public final class DockModule: Module {
         controller = c
         SystemDock.hide()
         DockBuiltins.register()
+        ToolWidgets.register()
+        DevWidgets.register()
         c.start()
         log.notice("dock: запущен, системный Dock спрятан")
         if !AXIsProcessTrusted() {
@@ -39,6 +41,8 @@ public final class DockModule: Module {
         controller?.stop()
         controller = nil
         DockBuiltins.unregister()
+        ToolWidgets.unregister()
+        DevWidgets.unregister()
         SystemDock.restore()
         log.notice("dock: остановлен, системный Dock возвращён")
     }

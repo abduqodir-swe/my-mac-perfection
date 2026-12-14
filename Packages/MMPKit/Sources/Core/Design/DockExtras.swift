@@ -9,7 +9,7 @@ import SwiftUI
 
     /// Раздел в списке виджетов.
     public enum Group: String, CaseIterable, Sendable {
-        case time, focus, media, mac, tools
+        case time, focus, media, mac, tools, developer
 
         public var title: String {
             switch self {
@@ -18,6 +18,7 @@ import SwiftUI
             case .media: String(localized: "Музыка")
             case .mac: String(localized: "Ваш Mac")
             case .tools: String(localized: "Инструменты")
+            case .developer: String(localized: "Разработчику")
             }
         }
     }

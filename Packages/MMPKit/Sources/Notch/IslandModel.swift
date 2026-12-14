@@ -271,8 +271,17 @@ enum IslandContent: Equatable {
         var s = baseSize(for: content)
         // Клякса: внизу открытого острова — полоска-лужица, где она сидит.
         if klyaksaFloorOn { s.height += Self.klyaksaFloor }
+        // Шапка раскрытого острова (вкладки, быстрые действия, заряд) не сжимается: если ей тесно, остров
+        // всё равно раздвинется до её ширины. Учитываем это здесь, иначе наведение и «щелчок мимо»
+        // считали бы края острова пустым местом.
+        if content.isExpanded, !(content == .home && homeEditing) {
+            s.width = max(s.width, headerWidth + 2 * Spacing.s)
+        }
         return s
     }
+
+    /// Наименьшая ширина шапки раскрытого острова — замеряется в виде (IslandRootView).
+    var headerWidth: CGFloat = 0
 
     func baseSize(for content: IslandContent) -> CGSize {
         let w = notch.width, h = notch.height, top = bannerTop

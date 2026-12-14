@@ -44,6 +44,18 @@ struct IslandRootView: View {
                 }
             }
             .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
+            // Невидимая копия шапки в естественную ширину: модель узнаёт, сколько ей нужно места.
+            .background(alignment: .top) {
+                Group {
+                    if IslandHeaderStyle.current == .icons { IslandIconHeader(model: model) } else { IslandTabs(model: model) }
+                }
+                .fixedSize()
+                .hidden()
+                .allowsHitTesting(false)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                    if abs(model.headerWidth - w) > 0.5 { model.headerWidth = w }
+                }
+            }
             .coordinateSpace(.named("island"))
             // Бульк: в правом крыле или каплей под островом; щелчки проходят насквозь.
             .overlay(alignment: .topTrailing) {

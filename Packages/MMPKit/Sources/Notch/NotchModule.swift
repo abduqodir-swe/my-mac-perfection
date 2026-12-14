@@ -271,6 +271,9 @@ public final class NotchModule: Module {
             MicState.shared.changedAt = Date()
         case "hover": c.window(for: screen)?.model.hovering.toggle()
         case "player": c.window(for: screen)?.openPlayer()
+        case "player hold": c.window(for: screen)?.openHeld(.player)
+        case "rect":
+            if let w = c.window(for: screen) { log?.notice("island rect: тело \(NSStringFromRect(w.bodyRect), privacy: .public), окно \(NSStringFromRect(w.panel.frame), privacy: .public), ухо \(w.model.earRadius), экран \(NSStringFromRect(w.model.geometry.screenFrame), privacy: .public), вырез \(NSStringFromRect(w.model.geometry.notch), privacy: .public)") }
         case "close": c.window(for: screen)?.closePlayer()
         case "devlist": c.window(for: screen)?.model.setDevicesOpen(true)
         case "shelf": c.window(for: screen)?.open(.shelf)

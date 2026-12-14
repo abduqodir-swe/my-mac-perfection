@@ -1125,6 +1125,9 @@
     "%lld°": {
       "localizations": {}
     },
+    "+%lld": {
+      "localizations": {}
+    },
     "+1 мин": {
       "localizations": {
         "en": {
@@ -3446,6 +3449,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "In the bottom-right corner"
+          }
+        }
+      }
+    },
+    "В стопке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a stack"
+          }
+        }
+      }
+    },
+    "В стопке над Доком; перетащите виджет, чтобы поменять местами": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a stack above the Dock; drag a widget to swap it in"
           }
         }
       }
@@ -6145,6 +6168,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld more"
+          }
+        }
+      }
+    },
+    "Ещё виджеты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More widgets"
           }
         }
       }
@@ -10347,6 +10380,7 @@
       }
     },
     "Не поместились по ширине экрана: %@. Уменьшите значки или уберите лишнее.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12278,6 +12312,16 @@
         }
       }
     },
+    "Открыть карточку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open card"
+          }
+        }
+      }
+    },
     "Открыть меню": {
       "localizations": {
         "en": {
@@ -13423,6 +13467,16 @@
         }
       }
     },
+    "Перетащите виджет на Док, чтобы поставить его в ряд": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag a widget onto the Dock to put it in the row"
+          }
+        }
+      }
+    },
     "Перетащите строку сюда": {
       "extractionState": "stale",
       "localizations": {
@@ -13707,6 +13761,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "By name, utilities in “Other”"
+          }
+        }
+      }
+    },
+    "По несколько, кнопка в конце ряда листает дальше": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A set at a time, with a button at the end of the row for the next"
           }
         }
       }
@@ -14641,6 +14705,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "We’ll install it in the system; then choose “My Mac Perfection” in System Settings → Screen Saver"
+          }
+        }
+      }
+    },
+    "Поставить в Док": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put in the Dock"
           }
         }
       }
@@ -17187,6 +17261,16 @@
         }
       }
     },
+    "Следующие виджеты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next widgets"
+          }
+        }
+      }
+    },
     "Следующий трек": {
       "localizations": {
         "en": {
@@ -18124,6 +18208,16 @@
         }
       }
     },
+    "Страницами": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On pages"
+          }
+        }
+      }
+    },
     "Страховка, если что-то пошло не так": {
       "extractionState": "stale",
       "localizations": {
@@ -18900,6 +18994,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn off login item and hooks, move screen saver and data to the Trash"
+          }
+        }
+      }
+    },
+    "Убрать в стопку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to the stack"
           }
         }
       }
@@ -20220,6 +20324,16 @@
         }
       }
     },
+    "Что не поместилось": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widgets that don't fit"
+          }
+        }
+      }
+    },
     "Что нового": {
       "localizations": {
         "en": {
@@ -20415,7 +20529,18 @@
         }
       }
     },
+    "Щелчок по виджету — быстрое действие, нажать и подержать — карточка. Виджеты встают в порядке включения, переставить можно перетаскиванием прямо в Доке.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a widget for its quick action, press and hold to open its card. Widgets line up in the order you turn them on; drag them in the Dock to rearrange."
+          }
+        }
+      }
+    },
     "Щелчок по виджету — быстрое действие, нажать и подержать — карточка. Виджеты встают в порядке включения.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {

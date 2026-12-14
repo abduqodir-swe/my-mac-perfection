@@ -33,9 +33,13 @@ struct DockWidgetFace: View {
     @Bindable var model: DockModel
     let id: String
     let actions: DockActions
+    /// Лицо в карточке стопки, а не в полосе.
+    var inStack = false
 
     @State private var pressed = false
     @State private var held = false
+    @State private var dragging = false
+    @State private var offset: CGSize = .zero
     @State private var holdWork: DispatchWorkItem?
 
     var body: some View {
@@ -59,11 +63,34 @@ struct DockWidgetFace: View {
             RoundedRectangle(cornerRadius: t * 0.27, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
         )
-        .scaleEffect(pressed && !held ? 0.95 : 1)
+        .scaleEffect(dragging ? 1.04 : (pressed && !held ? 0.95 : 1))
+        .shadow(color: .black.opacity(dragging ? 0.35 : 0), radius: 10, y: 4)
+        .offset(offset)
+        .zIndex(dragging ? 2 : 0)
         .animation(.spring(duration: 0.22), value: pressed)
         .contentShape(Rectangle())
         .gesture(press)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.widgetFrames[id] = $0 }
+        .contextMenu { menu }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in
+            if !inStack { model.widgetFrames[id] = r }
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        if DockCatalog.widget(id)?.card != nil {
+            Button(String(localized: "Открыть карточку")) { actions.widgetHold(id) }
+        }
+        if model.overflow == .stack {
+            if inStack {
+                Button(String(localized: "Поставить в Док")) {
+                    model.moveWidget(id, before: model.shownWidgets.first)
+                }
+            } else if model.control != nil {
+                Button(String(localized: "Убрать в стопку")) { model.moveWidget(id, before: nil) }
+            }
+        }
+        Divider()
+        Button(String(localized: "Убрать из Дока")) { actions.removeWidget(id) }
     }
 
     private func content(_ f: DockExtras.Face, t: CGFloat) -> some View {
@@ -111,7 +138,18 @@ struct DockWidgetFace: View {
     /// Нажатие: отпустил быстро — быстрое действие; подержал — карточка открывается, не дожидаясь отпускания.
     private var press: some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { _ in
+            .onChanged { v in
+                if pressed, !held, !dragging, hypot(v.translation.width, v.translation.height) > 8 {
+                    // Сдвинули — это перетаскивание, а не нажатие.
+                    holdWork?.cancel()
+                    holdWork = nil
+                    dragging = true
+                }
+                if dragging {
+                    offset = v.translation
+                    if !inStack { model.widgetDrag = (id, v.translation.width, v.translation.height) }
+                    return
+                }
                 guard !pressed else { return }
                 pressed = true
                 let work = DispatchWorkItem {
@@ -121,12 +159,23 @@ struct DockWidgetFace: View {
                 holdWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.38, execute: work)
             }
-            .onEnded { _ in
+            .onEnded { v in
                 holdWork?.cancel()
                 holdWork = nil
-                if !held { actions.widgetTap(id) }
+                if dragging {
+                    let p = NSEvent.mouseLocation
+                    if inStack {
+                        if !actions.dropFromStack(id, at: p) { withAnimation(.spring(duration: 0.3)) { offset = .zero } }
+                    } else {
+                        actions.widgetDragEnded(id, to: p, up: v.translation.height < -CGFloat(model.tile))
+                    }
+                    withAnimation(.spring(duration: 0.3)) { offset = .zero }
+                } else if !held {
+                    actions.widgetTap(id)
+                }
                 pressed = false
                 held = false
+                dragging = false
             }
     }
 }
@@ -148,13 +197,13 @@ final class DockCardController {
 
     var isOpen: Bool { panel != nil }
 
-    func open(_ w: DockExtras.Widget, from dock: NSWindow) {
+    func open(_ w: DockExtras.Widget, from dock: NSWindow, anchor: String? = nil) {
         close(animated: false)
         guard let card = w.card, let screen = dock.screen ?? NSScreen.screens.first else { return }
         let pad: CGFloat = 14, header: CGFloat = 30, margin: CGFloat = 24
         let size = NSSize(width: w.cardSize.width + 2 * pad + 2 * margin,
                           height: w.cardSize.height + 2 * pad + header + 2 * margin)
-        let face = model.widgetFrames[w.id] ?? .zero
+        let face = model.widgetFrames[anchor ?? w.id] ?? model.widgetFrames[w.id] ?? .zero
         // Рамка лица — в координатах окна Дока сверху вниз; переводим в экранные.
         let midX = dock.frame.minX + face.midX
         let top = dock.frame.maxY - face.minY
@@ -263,4 +312,79 @@ private struct CardView: View {
 private final class CardPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+}
+
+/// Кнопка в конце ряда виджетов: листание (стрелка и точки страниц) или стопка (+N).
+struct DockControlButton: View {
+    @Bindable var model: DockModel
+    let actions: DockActions
+    @State private var pressed = false
+
+    var body: some View {
+        let t = CGFloat(model.tile)
+        Group {
+            switch model.control {
+            case .pager(let pages, let page):
+                VStack(spacing: t * 0.12) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: t * 0.26, weight: .bold))
+                    HStack(spacing: 3) {
+                        ForEach(0..<min(pages, 5), id: \.self) { i in
+                            Circle().fill(Color.primary.opacity(i == page ? 0.9 : 0.3)).frame(width: 4, height: 4)
+                        }
+                    }
+                }
+            case .stack(let n):
+                ZStack {
+                    RoundedRectangle(cornerRadius: t * 0.22, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                        .frame(width: t * 0.62, height: t * 0.62)
+                        .offset(x: -t * 0.07, y: -t * 0.07)
+                    RoundedRectangle(cornerRadius: t * 0.22, style: .continuous)
+                        .fill(Color.white.opacity(model.cardOpen == "dock.stack" ? 0.28 : 0.16))
+                        .frame(width: t * 0.62, height: t * 0.62)
+                        .offset(x: t * 0.05, y: t * 0.05)
+                    Text("+\(n)")
+                        .font(.system(size: t * 0.24, weight: .semibold, design: .rounded))
+                        .offset(x: t * 0.05, y: t * 0.05)
+                }
+            case nil:
+                EmptyView()
+            }
+        }
+        .foregroundStyle(.primary)
+        .frame(width: model.controlWidth, height: t)
+        .background(
+            RoundedRectangle(cornerRadius: t * 0.27, style: .continuous)
+                .fill(Color.white.opacity(pressed ? 0.15 : 0.06))
+        )
+        .scaleEffect(pressed ? 0.94 : 1)
+        .animation(.spring(duration: 0.2), value: pressed)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in pressed = true }
+            .onEnded { _ in pressed = false; actions.controlTap() })
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.widgetFrames["control"] = $0 }
+        .help(model.control.map { if case .pager = $0 { String(localized: "Следующие виджеты") } else { String(localized: "Ещё виджеты") } } ?? "")
+    }
+}
+
+/// Карточка стопки: лица виджетов, которые не поместились. Щелчок и удержание — как в полосе;
+/// перетащить на Док — поставить в полосу.
+struct StackCard: View {
+    @Bindable var model: DockModel
+    let actions: DockActions
+
+    var body: some View {
+        let cols = [GridItem(.fixed(model.widgetWidth), spacing: 10), GridItem(.fixed(model.widgetWidth), spacing: 10)]
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: cols, alignment: .leading, spacing: 10) {
+                ForEach(model.overflowWidgets, id: \.self) { id in
+                    DockWidgetFace(model: model, id: id, actions: actions, inStack: true)
+                }
+            }
+            Text(String(localized: "Перетащите виджет на Док, чтобы поставить его в ряд"))
+                .font(.system(size: 10)).foregroundStyle(.tertiary)
+        }
+    }
 }

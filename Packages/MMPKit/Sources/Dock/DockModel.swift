@@ -71,6 +71,7 @@ import SwiftUI
         pinned = p
         d.set(p, forKey: Self.key("pinned"))
         widgetIDs = d.stringArray(forKey: Self.key("widgets")) ?? Self.defaultWidgets
+        overflow = Overflow(rawValue: d.string(forKey: Self.key("overflow")) ?? "") ?? .pages
         shown = !autohide
         rebuild()
     }
@@ -212,12 +213,18 @@ import SwiftUI
         case widget(String)
         case separator(String)
         case trash(Item)
+        /// Пустое место на неполной странице: кнопка листания не сдвигается из-под указателя.
+        case placeholder(Int)
+        /// Кнопка листания или стопки.
+        case control
 
         var id: String {
             switch self {
             case .app(let i), .trash(let i): i.id
             case .widget(let w): "widget:" + w
             case .separator(let s): "sep:" + s
+            case .placeholder(let n): "gap:\(n)"
+            case .control: "control"
             }
         }
 
@@ -235,8 +242,48 @@ import SwiftUI
     }
     /// Какие из выбранных виджетов сейчас есть (модуль, который их даёт, работает). Задаёт контроллер.
     var shownWidgets: [String] = []
-    /// Выбранные, но не поместившиеся по ширине экрана.
+    /// Выбранные, но не поместившиеся по ширине экрана (в режиме стопки — те, что в стопке).
     var overflowWidgets: [String] = []
+
+    /// Что делать с виджетами, которые не помещаются.
+    enum Overflow: String, CaseIterable { case pages, stack }
+    var overflow: Overflow {
+        didSet { UserDefaults.standard.set(overflow.rawValue, forKey: Self.key("overflow")); page = 0 }
+    }
+    /// Кнопка в конце ряда виджетов: листание (страниц, текущая) или стопка (сколько в ней).
+    enum Control: Equatable { case pager(pages: Int, page: Int), stack(count: Int) }
+    var control: Control?
+    /// Пустых мест на текущей странице.
+    var placeholders = 0
+    /// Текущая страница виджетов.
+    var page = 0
+    /// Перетаскиваемый виджет: id и сдвиг.
+    var widgetDrag: (id: String, dx: CGFloat, dy: CGFloat)?
+
+    /// Переставить виджет в общем порядке (перед `before`; nil — в конец).
+    func moveWidget(_ id: String, before: String?) {
+        guard id != before else { return }
+        var l = widgetIDs.filter { $0 != id }
+        if let before, let i = l.firstIndex(of: before) { l.insert(id, at: i) } else { l.append(id) }
+        widgetIDs = l
+    }
+
+    var controlWidth: CGFloat {
+        switch control {
+        case .pager: (CGFloat(tile) * 0.6).rounded()
+        case .stack: CGFloat(tile)
+        case nil: 0
+        }
+    }
+
+    /// Ширина полосы при `k` виджетах и кнопке шириной `control` (nil — без кнопки).
+    func barWidth(widgets k: Int, control c: CGFloat?) -> CGFloat {
+        let icons = apps.count + 1
+        let seps = (k > 0 || c != nil) ? 2 : 1
+        let n = icons + seps + k + (c != nil ? 1 : 0)
+        return 2 * padH + CGFloat(icons) * CGFloat(tile) + CGFloat(seps) * Self.separatorWidth
+            + CGFloat(k) * widgetWidth + (c ?? 0) + CGFloat(n - 1) * gap
+    }
 
     func toggleWidget(_ id: String) {
         if widgetIDs.contains(id) { widgetIDs.removeAll { $0 == id } } else { widgetIDs.append(id) }
@@ -249,9 +296,11 @@ import SwiftUI
     /// Элементы полосы по порядку: приложения | виджеты | корзина.
     var slots: [Slot] {
         var out = apps.map(Slot.app)
-        if !shownWidgets.isEmpty {
+        if !shownWidgets.isEmpty || control != nil {
             out.append(.separator("apps"))
             out += shownWidgets.map(Slot.widget)
+            out += (0..<placeholders).map(Slot.placeholder)
+            if control != nil { out.append(.control) }
         }
         out.append(.separator("trash"))
         out.append(.trash(trashItem))
@@ -264,8 +313,9 @@ import SwiftUI
     private func baseWidth(of s: Slot) -> CGFloat {
         switch s {
         case .app, .trash: CGFloat(tile)
-        case .widget: widgetWidth
+        case .widget, .placeholder: widgetWidth
         case .separator: Self.separatorWidth
+        case .control: controlWidth
         }
     }
 

@@ -22,6 +22,10 @@ struct DockView: View {
                                  actions: actions)
                     case .widget(let id):
                         DockWidgetFace(model: model, id: id, actions: actions)
+                    case .placeholder:
+                        Color.clear.frame(width: model.widgetWidth, height: CGFloat(model.tile))
+                    case .control:
+                        DockControlButton(model: model, actions: actions)
                     case .separator:
                         Rectangle()
                             .fill(Color.primary.opacity(0.22))
@@ -63,6 +67,10 @@ struct DockView: View {
     func dragEnded(_ item: DockModel.Item)
     func widgetTap(_ id: String)
     func widgetHold(_ id: String)
+    func controlTap()
+    func dropFromStack(_ id: String, at p: NSPoint) -> Bool
+    func widgetDragEnded(_ id: String, to p: NSPoint, up: Bool)
+    func removeWidget(_ id: String)
 }
 
 /// Один значок: нажатие, перетаскивание, правый щелчок, приём файлов.

@@ -133,7 +133,7 @@ final class DockController: DockActions {
     private func track(_ p: NSPoint) {
         guard let panel, let screen else { return }
         let f = screen.frame
-        let dragging = model.drag != nil
+        let dragging = model.drag != nil || model.widgetDrag != nil
 
         if model.autohide, !model.shown {
             let bar = barRect(expanded: false)
@@ -228,31 +228,114 @@ final class DockController: DockActions {
         let ids = withObservationTracking {
             _ = DockExtras.shared.widgets.count
             _ = IslandExtras.shared.widgets.count
+            _ = (model.overflow, model.page, model.apps.count, model.tile)
             return model.widgetIDs.filter { DockCatalog.widget($0) != nil }
         } onChange: { [weak self] in
             DispatchQueue.main.async { self?.observeWidgets() }
         }
         guard panel != nil else { return }
-        // Не помещается по ширине экрана — последние выбранные ждут (позже — страницы и стопка).
-        var fit = ids
-        let limit = (screen?.frame.width ?? 1400) - 24
-        let saved = model.shownWidgets
-        model.shownWidgets = fit
-        while !fit.isEmpty, model.baseWidth > limit {
-            fit.removeLast()
-            model.shownWidgets = fit
-        }
-        model.shownWidgets = saved
-        model.overflowWidgets = Array(ids.dropFirst(fit.count))
-        if fit != model.shownWidgets {
-            withAnimation(.spring(duration: 0.3)) { model.shownWidgets = fit }
-        }
-        let now = Set(fit)
+        layoutWidgets(ids)
+        // Замеры — у всех выбранных: виджеты из стопки и с других страниц тоже бывают на виду.
+        let now = Set(ids)
         for id in now.subtracting(watching) { DockCatalog.widget(id)?.watch?(true) }
         for id in watching.subtracting(now) { DockCatalog.widget(id)?.watch?(false) }
         watching = now
         DispatchQueue.main.async { [weak self] in self?.track(NSEvent.mouseLocation) }
     }
+
+    /// Сколько виджетов влезает по ширине экрана; остальные — на следующих страницах или в стопке.
+    private func layoutWidgets(_ ids: [String]) {
+        let m = model
+        let limit = (screen?.frame.width ?? 1400) - 24
+        var visible = ids
+        var control: DockModel.Control?
+        var gaps = 0
+        var rest: [String] = []
+        if m.barWidth(widgets: ids.count, control: nil) > limit {
+            let cw = m.overflow == .pages ? (CGFloat(m.tile) * 0.6).rounded() : CGFloat(m.tile)
+            var k = ids.count
+            while k > 1, m.barWidth(widgets: k, control: cw) > limit { k -= 1 }
+            switch m.overflow {
+            case .pages:
+                let pages = Int((Double(ids.count) / Double(k)).rounded(.up))
+                let page = min(m.page, pages - 1)
+                if page != m.page { m.page = page }
+                visible = Array(ids[(page * k)..<min((page + 1) * k, ids.count)])
+                gaps = k - visible.count
+                control = .pager(pages: pages, page: page)
+            case .stack:
+                visible = Array(ids.prefix(k))
+                rest = Array(ids.dropFirst(k))
+                control = .stack(count: rest.count)
+            }
+        } else if m.page != 0 {
+            m.page = 0
+        }
+        guard visible != m.shownWidgets || control != m.control || gaps != m.placeholders || rest != m.overflowWidgets else { return }
+        withAnimation(.spring(duration: 0.3)) {
+            m.shownWidgets = visible
+            m.control = control
+            m.placeholders = gaps
+            m.overflowWidgets = rest
+        }
+        if m.cardOpen == "dock.stack", rest.isEmpty { card.close() }
+    }
+
+    /// Кнопка в конце ряда: следующая страница или стопка.
+    func controlTap() {
+        switch model.control {
+        case .pager(let pages, let page):
+            withAnimation(.spring(duration: 0.3)) { model.page = (page + 1) % pages }
+        case .stack:
+            if model.cardOpen == "dock.stack" { card.close(); return }
+            if let j = card.justClosed, j.id == "dock.stack", Date().timeIntervalSince(j.at) < 0.4 { return }
+            openCard(stackWidget)
+        case nil: break
+        }
+    }
+
+    /// Стопка как карточка: лица лишних виджетов сеткой.
+    private var stackWidget: DockExtras.Widget {
+        let n = model.overflowWidgets.count
+        let rows = (n + 1) / 2
+        let w = model.widgetWidth * 2 + 10
+        return DockExtras.Widget(
+            id: "dock.stack", title: String(localized: "Ещё виджеты"), symbol: "square.stack.fill",
+            tint: ModuleColor.dock.color, group: .tools,
+            cardSize: CGSize(width: w, height: CGFloat(rows) * CGFloat(model.tile) + CGFloat(max(rows - 1, 0)) * 10 + 22),
+            face: { .init(symbol: "square.stack.fill", tint: .secondary, value: "", label: "") },
+            card: { [model, unowned self] in AnyView(StackCard(model: model, actions: self)) })
+    }
+
+    /// Виджет из стопки брошен на Док: встаёт перед тем виджетом, над которым отпустили.
+    func dropFromStack(_ id: String, at p: NSPoint) -> Bool {
+        guard let panel, barRect(expanded: true).insetBy(dx: 0, dy: -30).contains(p) else { return false }
+        let x = p.x - panel.frame.minX
+        let target = model.shownWidgets.first { (model.widgetFrames[$0]?.midX ?? .infinity) > x }
+        model.moveWidget(id, before: target ?? model.overflowWidgets.first { $0 != id })
+        return true
+    }
+
+    /// Виджет из Дока утащен вверх: в стопку (в конец), в страницах — без изменений.
+    func widgetDragEnded(_ id: String, to p: NSPoint, up: Bool) {
+        defer { withAnimation(.spring(duration: 0.3)) { model.widgetDrag = nil } }
+        if up, model.overflow == .stack {
+            model.moveWidget(id, before: nil)
+            return
+        }
+        guard let panel else { return }
+        let x = p.x - panel.frame.minX
+        let others = model.shownWidgets.filter { $0 != id }
+        let target = others.first { (model.widgetFrames[$0]?.midX ?? .infinity) > x }
+        if let target { model.moveWidget(id, before: target) } else if let last = others.last,
+            let i = model.widgetIDs.firstIndex(of: last) {
+            // Правее всех видимых: сразу после последнего видимого.
+            let after = i + 1 < model.widgetIDs.count ? model.widgetIDs[i + 1] : nil
+            model.moveWidget(id, before: after == id ? nil : after)
+        }
+    }
+
+    func removeWidget(_ id: String) { model.widgetIDs.removeAll { $0 == id } }
 
     func widgetTap(_ id: String) {
         guard let w = DockCatalog.widget(id) else { return }
@@ -270,7 +353,9 @@ final class DockController: DockActions {
         guard w.card != nil, let panel else { return }
         hideWork?.cancel()
         hideWork = nil
-        card.open(w, from: panel)
+        // Виджет не в полосе (из стопки) или сама стопка — карточка растёт над кнопкой стопки.
+        let anchor = model.shownWidgets.contains(w.id) ? w.id : "control"
+        card.open(w, from: panel, anchor: anchor)
     }
 
     // MARK: DockActions

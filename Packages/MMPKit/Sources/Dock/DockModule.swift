@@ -64,6 +64,8 @@ public final class DockModule: Module {
             // card <id> — открыть карточку виджета (как долгое нажатие); card off — закрыть
             if p.count > 1, p[1] == "off" { DockExtras.shared.closeCard() } else if p.count > 1 { m.shown = true; c.widgetHold(p[1]) }
         case "tap": if p.count > 1 { c.widgetTap(p[1]) }
+        case "overflow": if p.count > 1, let o = DockModel.Overflow(rawValue: p[1]) { m.overflow = o }
+        case "next": c.controlTap()
         case "widgets":
             // widgets a,b,c — набор виджетов; widgets — список доступных
             if p.count > 1 { m.widgetIDs = p[1].split(separator: ",").map(String.init) }
@@ -140,10 +142,17 @@ private struct DockWidgetsSection: View {
 
     var body: some View {
         let all = DockCatalog.all
-        let footer = model.overflowWidgets.isEmpty
-            ? String(localized: "Щелчок по виджету — быстрое действие, нажать и подержать — карточка. Виджеты встают в порядке включения.")
-            : String(localized: "Не поместились по ширине экрана: \(model.overflowWidgets.compactMap { DockCatalog.widget($0)?.title }.joined(separator: ", ")). Уменьшите значки или уберите лишнее.")
+        let footer = String(localized: "Щелчок по виджету — быстрое действие, нажать и подержать — карточка. Виджеты встают в порядке включения, переставить можно перетаскиванием прямо в Доке.")
         SettingsSection(String(localized: "Виджеты"), footer: footer) {
+            Row(String(localized: "Что не поместилось"),
+                subtitle: model.overflow == .pages ? String(localized: "По несколько, кнопка в конце ряда листает дальше")
+                                                   : String(localized: "В стопке над Доком; перетащите виджет, чтобы поменять местами")) { EmptyView() } trailing: {
+                Picker("", selection: $model.overflow) {
+                    Text(String(localized: "Страницами")).tag(DockModel.Overflow.pages)
+                    Text(String(localized: "В стопке")).tag(DockModel.Overflow.stack)
+                }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
+            }
             ForEach(DockExtras.Group.allCases, id: \.self) { g in
                 let list = all.filter { $0.group == g }
                 if !list.isEmpty {

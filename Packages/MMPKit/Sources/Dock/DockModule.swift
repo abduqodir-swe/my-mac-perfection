@@ -69,6 +69,14 @@ public final class DockModule: Module {
             if p.count > 1, p[1] == "off" { DockExtras.shared.closeCard() } else if p.count > 1 { m.shown = true; c.widgetHold(p[1]) }
         case "tap": if p.count > 1 { c.widgetTap(p[1]) }
         case "folder": m.shown = true; c.folderTap()
+        case "inline":
+            // inline <id> <n> — виджет среди значков перед n-й видимой записью; inline <id> off — вернуть
+            guard p.count > 2 else { return }
+            if p[2] == "off" { m.returnWidgetToGroup(p[1]) } else if let n = Int(p[2]) {
+                let v = m.pinnedVisible
+                m.placeWidgetInline(p[1], before: n < v.count ? v[n] : nil)
+            }
+            log.notice("dock: среди значков \(m.inlineEntries.joined(separator: ","), privacy: .public)")
         case "overflow": if p.count > 1, let o = DockModel.Overflow(rawValue: p[1]) { m.overflow = o }
         case "position":
             // position bottom|left|right

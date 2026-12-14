@@ -86,7 +86,12 @@ struct DockWidgetFace: View {
         if DockCatalog.widget(id)?.card != nil {
             Button(String(localized: "Открыть карточку")) { actions.widgetHold(id) }
         }
-        if model.overflow == .stack {
+        if model.inlineWidgets.contains(id) {
+            Button(String(localized: "Вернуть к виджетам")) { model.returnWidgetToGroup(id) }
+        } else {
+            Button(String(localized: "Поставить среди значков")) { model.placeWidgetInline(id, before: nil) }
+        }
+        if model.overflow == .stack, !model.inlineWidgets.contains(id) {
             if inStack {
                 Button(String(localized: "Поставить в Док")) {
                     model.moveWidget(id, before: model.shownWidgets.first)

@@ -279,19 +279,34 @@ final class DockController: DockActions {
     private func layoutIfWidthChanged() { track(NSEvent.mouseLocation) }
 
     /// Раз в 3 с: метки на значках (из системного Dock через Универсальный доступ) и полна ли корзина.
+    /// Опрос идёт в фоне: Универсальный доступ у только что перезапущенного Dock отвечает медленно.
+    private var polling = false
+
     private func pollSlow() {
-        model.setBadges(Self.systemBadges())
-        pollMinimized()
-        let trash = (try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/.Trash")) ?? []
-        model.setTrashFull(trash.contains { $0 != ".DS_Store" && $0 != ".localized" })
+        SystemDock.ensureRecord()
+        guard !polling else { return }
+        polling = true
+        let mini = model.showMinimized
+        Task {
+            let (badges, full, minis) = await Task.detached {
+                let trash = (try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/.Trash")) ?? []
+                return (Self.systemBadges(), trash.contains { $0 != ".DS_Store" && $0 != ".localized" },
+                        mini ? Self.readMinimized() : [])
+            }.value
+            polling = false
+            model.setBadges(badges)
+            model.setTrashFull(full)
+            applyMinimized(minis)
+        }
     }
 
     /// Метки непрочитанного, которые приложения ставят на свой значок: системный Dock (спрятанный)
     /// продолжает их получать и отдаёт через Универсальный доступ — AXStatusLabel у элемента с AXURL.
-    static func systemBadges() -> [String: String] {
+    nonisolated static func systemBadges() -> [String: String] {
         guard AXIsProcessTrusted(),
               let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return [:] }
         let app = AXUIElementCreateApplication(dock.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.3)
         var out: [String: String] = [:]
         for list in children(app) {
             for el in children(list) {
@@ -339,12 +354,26 @@ final class DockController: DockActions {
     @ObservationIgnored private var miniElements: [String: AXUIElement] = [:]
 
     private func pollMinimized() {
-        guard model.showMinimized, AXIsProcessTrusted() else {
-            if !model.minimized.isEmpty { model.minimized = [] }
-            return
+        guard model.showMinimized else { applyMinimized([]); return }
+        Task {
+            let minis = await Task.detached { Self.readMinimized() }.value
+            applyMinimized(minis)
         }
-        var list: [DockModel.Mini] = []
-        var els: [String: AXUIElement] = [:]
+    }
+
+    private func applyMinimized(_ found: [FoundMini]) {
+        miniElements = Dictionary(found.map { ($0.id, $0.el) }, uniquingKeysWith: { a, _ in a })
+        let list = found.map { DockModel.Mini(id: $0.id, pid: $0.pid, title: $0.title, appPath: $0.path) }
+        if list != model.minimized {
+            withAnimation(.spring(duration: 0.3)) { model.minimized = list }
+            DispatchQueue.main.async { [weak self] in self?.observeWidgets() }
+        }
+    }
+
+    /// Свёрнутые окна запущенных приложений (в фоне, с коротким таймаутом на приложение).
+    nonisolated static func readMinimized() -> [FoundMini] {
+        guard AXIsProcessTrusted() else { return [] }
+        var out: [FoundMini] = []
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
             guard let path = app.bundleURL?.standardizedFileURL.path else { continue }
             let ax = AXUIElementCreateApplication(app.processIdentifier)
@@ -360,15 +389,10 @@ final class DockController: DockActions {
                 AXUIElementCopyAttributeValue(w, kAXTitleAttribute as CFString, &t)
                 let title = t as? String ?? ""
                 let id = "\(app.processIdentifier):\(title.hashValue):\(n)"
-                list.append(.init(id: id, pid: app.processIdentifier, title: title, appPath: path))
-                els[id] = w
+                out.append(FoundMini(id: id, pid: app.processIdentifier, title: title, path: path, el: w))
             }
         }
-        miniElements = els
-        if list != model.minimized {
-            withAnimation(.spring(duration: 0.3)) { model.minimized = list }
-            DispatchQueue.main.async { [weak self] in self?.observeWidgets() }
-        }
+        return out
     }
 
     func restore(_ mini: DockModel.Mini) {
@@ -381,7 +405,7 @@ final class DockController: DockActions {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.pollMinimized() }
     }
 
-    private static func children(_ el: AXUIElement) -> [AXUIElement] {
+    nonisolated private static func children(_ el: AXUIElement) -> [AXUIElement] {
         var v: CFTypeRef?
         guard AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &v) == .success else { return [] }
         return v as? [AXUIElement] ?? []
@@ -394,13 +418,15 @@ final class DockController: DockActions {
         let ids = withObservationTracking {
             _ = DockExtras.shared.widgets.count
             _ = IslandExtras.shared.widgets.count
-            _ = (model.overflow, model.page, model.apps.count, model.tile)
+            _ = (model.overflow, model.page, model.apps.count, model.tile, model.pinned)
             return model.widgetIDs.filter { DockCatalog.widget($0) != nil }
         } onChange: { [weak self] in
             DispatchQueue.main.async { self?.observeWidgets() }
         }
         guard panel != nil else { return }
-        layoutWidgets(ids)
+        let inline = model.inlineEntries.filter { ids.contains($0) }
+        if inline != model.inlineWidgets { model.inlineWidgets = inline }
+        layoutWidgets(ids.filter { !inline.contains($0) })
         // Замеры — у всех выбранных: виджеты из стопки и с других страниц тоже бывают на виду.
         let now = Set(ids)
         for id in now.subtracting(watching) { DockCatalog.widget(id)?.watch?(true) }
@@ -413,17 +439,11 @@ final class DockController: DockActions {
     private func layoutWidgets(_ ids: [String]) {
         let m = model
         let limit = (model.vertical ? (screen?.visibleFrame.height ?? 800) : (screen?.frame.width ?? 1400)) - 24
-        // Значки без виджетов не помещаются — уменьшаем, как системный Dock.
+        // Значки без виджетов не помещаются — уменьшаем, как системный Dock. Пробуем размеры
+        // без записи в модель: запись запустила бы пересчёт снова.
         var fit = m.baseTile
-        let saved = m.fitTile
-        m.fitTile = fit
-        // Место под кнопку стопки, если виджеты есть, — чтобы хоть она поместилась.
-        while fit > 24, m.barWidth(widgets: 0, control: ids.isEmpty ? nil : CGFloat(fit)) > limit {
-            fit -= 1
-            m.fitTile = fit
-        }
+        while fit > 24, m.barWidth(widgets: 0, control: ids.isEmpty ? nil : CGFloat(fit), tile: fit) > limit { fit -= 1 }
         let newFit = fit >= m.baseTile ? Double.infinity : fit
-        m.fitTile = saved
         if newFit != m.fitTile {
             m.fitTile = newFit
             layout()
@@ -501,23 +521,56 @@ final class DockController: DockActions {
     /// Виджет из Дока утащен вверх: в стопку (в конец), в страницах — без изменений.
     func widgetDragEnded(_ id: String, to p: NSPoint, up: Bool) {
         defer { withAnimation(.spring(duration: 0.3)) { model.widgetDrag = nil } }
+        let inline = model.inlineWidgets.contains(id)
         if up, model.overflow == .stack {
+            if inline { model.returnWidgetToGroup(id) }
             model.moveWidget(id, before: nil)
             return
         }
         guard let panel else { return }
-        let x = p.x - panel.frame.minX
+        // Точка вдоль Дока в координатах окна (сверху вниз, как рамки значков).
+        let pos = model.vertical ? panel.frame.maxY - p.y : p.x - panel.frame.minX
+        func mid(_ r: CGRect) -> CGFloat { model.vertical ? r.midY : r.midX }
+        func end(_ r: CGRect) -> CGFloat { model.vertical ? r.maxY : r.maxX }
+
+        // Область значков: Finder, закреплённые с виджетами среди них, запущенные незакреплённые.
+        var area: [(entry: String?, frame: CGRect)] = []
+        for slot in model.slots {
+            switch slot {
+            case .app(let it):
+                if let r = model.tileFrames[it.id] { area.append((it.pinned && it.id != DockModel.finderPath ? it.id : nil, r)) }
+            case .widget(let w) where model.inlineWidgets.contains(w):
+                if w != id, let r = model.widgetFrames[w] { area.append((DockModel.widgetEntry(w), r)) }
+            case .widget, .placeholder, .control, .separator, .folder, .mini, .trash:
+                break
+            }
+            if case .separator = slot { break }
+        }
+        let groupStart = (model.shownWidgets.filter { $0 != id }.first.flatMap { model.widgetFrames[$0] } ?? model.widgetFrames["control"])
+            .map { model.vertical ? $0.minY : $0.minX }
+        let areaEnd = area.last.map { end($0.frame) } ?? 0
+        let border = groupStart.map { (areaEnd + $0) / 2 } ?? areaEnd + CGFloat(model.tile)
+
+        if pos < border {
+            // Между значками: перед первой закреплённой записью правее точки (Finder всегда первый).
+            let before = area.first { $0.entry != nil && mid($0.frame) > pos }?.entry
+            let lastPinned = area.last { $0.entry != nil }
+            // Правее всех закреплённых (среди запущенных) — в конец закреплённых.
+            model.placeWidgetInline(id, before: lastPinned.map { mid($0.frame) > pos } == true ? before : nil)
+            return
+        }
+        if inline { model.returnWidgetToGroup(id) }
         let others = model.shownWidgets.filter { $0 != id }
-        let target = others.first { (model.widgetFrames[$0]?.midX ?? .infinity) > x }
+        let target = others.first { (model.widgetFrames[$0].map(mid) ?? .infinity) > pos }
         if let target { model.moveWidget(id, before: target) } else if let last = others.last,
             let i = model.widgetIDs.firstIndex(of: last) {
-            // Правее всех видимых: сразу после последнего видимого.
+            // Дальше всех видимых: сразу после последнего видимого.
             let after = i + 1 < model.widgetIDs.count ? model.widgetIDs[i + 1] : nil
             model.moveWidget(id, before: after == id ? nil : after)
         }
     }
 
-    func removeWidget(_ id: String) { model.widgetIDs.removeAll { $0 == id } }
+    func removeWidget(_ id: String) { model.toggleWidget(id) }
 
     func widgetTap(_ id: String) {
         guard let w = DockCatalog.widget(id) else { return }
@@ -536,7 +589,8 @@ final class DockController: DockActions {
         hideWork?.cancel()
         hideWork = nil
         // Виджет не в полосе (из стопки) или сама стопка — карточка растёт над кнопкой стопки.
-        let anchor = model.overflowWidgets.contains(w.id) || w.id == "dock.stack" || !model.shownWidgets.contains(w.id) && w.id != "dock.downloads" ? "control" : w.id
+        let inRow = model.shownWidgets.contains(w.id) || model.inlineWidgets.contains(w.id) || w.id == "dock.downloads"
+        let anchor = inRow ? w.id : "control"
         card.open(w, from: panel, anchor: anchor)
         if !watching.contains(w.id), w.watch != nil {
             w.watch?(true)
@@ -621,4 +675,13 @@ private final class DockPanel: NSPanel {
 /// Первый щелчок по неактивной панели сразу срабатывает, без «щелчка для фокуса».
 private final class FirstMouseHost<V: View>: NSHostingView<V> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// Свёрнутое окно, найденное в фоне (элемент AX передаём на главный поток как есть).
+nonisolated struct FoundMini: @unchecked Sendable {
+    let id: String
+    let pid: pid_t
+    let title: String
+    let path: String
+    let el: AXUIElement
 }

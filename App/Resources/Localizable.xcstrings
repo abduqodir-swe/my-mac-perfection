@@ -3831,6 +3831,16 @@
         }
       }
     },
+    "Вернуть к виджетам": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move back to widgets"
+          }
+        }
+      }
+    },
     "Вернуть порядок по имени, утилиты — в папке «Другие»": {
       "extractionState": "stale",
       "localizations": {
@@ -15381,6 +15391,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Set as Icon"
+          }
+        }
+      }
+    },
+    "Поставить среди значков": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put among the icons"
           }
         }
       }

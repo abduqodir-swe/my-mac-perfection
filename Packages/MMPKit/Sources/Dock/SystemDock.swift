@@ -43,6 +43,14 @@ nonisolated enum SystemDock {
     // MARK: Спрятать и вернуть
 
     nonisolated(unsafe) private static var watchdog: Process?
+    /// Исходные значения в памяти: если файл восстановления кто-то удалил, пока Dock спрятан, — записать снова.
+    nonisolated(unsafe) private static var memory: Saved?
+
+    /// Пока наш Док работает, запись о спрятанном системном Dock должна лежать на диске (её читает сторож).
+    static func ensureRecord() {
+        guard let m = memory, !hiddenByUs, let data = try? JSONEncoder().encode(m) else { return }
+        try? data.write(to: restoreFile, options: .atomic)
+    }
 
     /// Спрятать системный Dock и поставить сторожа. Повторный вызов не трогает сохранённые значения.
     static func hide() {
@@ -50,6 +58,7 @@ nonisolated enum SystemDock {
         // сохраняются прежние, меняется только владелец.
         var saved = hiddenByUs ? original : current()
         saved.owner = ProcessInfo.processInfo.processIdentifier
+        memory = saved
         if let data = try? JSONEncoder().encode(saved) { try? data.write(to: restoreFile, options: .atomic) }
         run("/usr/bin/defaults", ["write", domain, "autohide", "-bool", "true"])
         run("/usr/bin/defaults", ["write", domain, "autohide-delay", "-float", "1000"])
@@ -60,6 +69,7 @@ nonisolated enum SystemDock {
     /// Вернуть системный Dock, если его прятали мы.
     static func restore() {
         stopWatchdog()
+        memory = nil
         guard hiddenByUs else { return }
         let s = original
         run("/bin/sh", ["-c", restoreScript(s)])
@@ -93,7 +103,7 @@ nonisolated enum SystemDock {
         let file = restoreFile.path.replacingOccurrences(of: "'", with: "'\\''")
         let script = """
         while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 2; done
-        if /usr/bin/grep -q '"owner":\(pid)[,}]' '\(file)' 2>/dev/null; then \(restoreScript(original)); /bin/rm -f '\(file)'; fi
+        if /usr/bin/grep -q '"owner":\(pid)[,}]' '\(file)' 2>/dev/null; then \(restoreScript(original)); /usr/bin/grep -q '"owner":\(pid)[,}]' '\(file)' 2>/dev/null && /bin/rm -f '\(file)'; fi
         """
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")

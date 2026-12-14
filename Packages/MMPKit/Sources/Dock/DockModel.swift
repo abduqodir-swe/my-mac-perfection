@@ -155,7 +155,7 @@ import SwiftUI
     private func rebuild() {
         var list: [Item] = []
         var seen = Set<String>()
-        for path in [Self.finderPath] + pinned where !seen.contains(path) {
+        for path in [Self.finderPath] + pinned where !seen.contains(path) && !Self.isWidgetEntry(path) {
             seen.insert(path)
             list.append(item(path, pinned: true))
         }
@@ -209,6 +209,54 @@ import SwiftUI
     }
 
     func unpin(_ path: String) { pinned.removeAll { $0 == path } }
+
+    // MARK: Виджеты среди значков
+
+    /// Запись виджета в общем порядке значков: «widget:<id>».
+    static let widgetPrefix = "widget:"
+    static func isWidgetEntry(_ e: String) -> Bool { e.hasPrefix(widgetPrefix) }
+    static func widgetEntry(_ id: String) -> String { widgetPrefix + id }
+
+    /// Виджеты, поставленные среди значков, — те, что сейчас доступны (задаёт контроллер).
+    var inlineWidgets: [String] = []
+    /// Все записи виджетов среди значков (доступные и нет).
+    var inlineEntries: [String] { pinned.filter(Self.isWidgetEntry).map { String($0.dropFirst(Self.widgetPrefix.count)) } }
+
+    /// Закреплённые записи, которые видно в полосе: приложения и доступные виджеты, по порядку.
+    var pinnedVisible: [String] {
+        pinned.filter { !Self.isWidgetEntry($0) || inlineWidgets.contains(String($0.dropFirst(Self.widgetPrefix.count))) }
+    }
+
+    /// Поставить виджет среди значков перед записью `before` (nil — в конец закреплённых).
+    func placeWidgetInline(_ id: String, before: String?) {
+        let entry = Self.widgetEntry(id)
+        var p = pinned.filter { $0 != entry }
+        if let before, let i = p.firstIndex(of: before) { p.insert(entry, at: i) } else { p.append(entry) }
+        if !widgetIDs.contains(id) { widgetIDs.append(id) }
+        withAnimation(.spring(duration: 0.3)) {
+            pinned = p
+            if !inlineWidgets.contains(id) { inlineWidgets.append(id) }
+        }
+    }
+
+    /// Вернуть виджет из ряда значков к остальным виджетам.
+    func returnWidgetToGroup(_ id: String) {
+        withAnimation(.spring(duration: 0.3)) {
+            pinned.removeAll { $0 == Self.widgetEntry(id) }
+            inlineWidgets.removeAll { $0 == id }
+        }
+    }
+
+    /// Переставить запись (значок или виджет среди значков) на место видимой записи номер `index`.
+    func movePinned(_ entry: String, toVisibleIndex index: Int) {
+        let vis = pinnedVisible
+        guard index >= 0, index < vis.count, let from = pinned.firstIndex(of: entry), vis[index] != entry,
+              let to = pinned.firstIndex(of: vis[index]) else { return }
+        var p = pinned
+        p.remove(at: from)
+        p.insert(entry, at: to)
+        withAnimation(.spring(duration: 0.25)) { pinned = p }
+    }
 
     /// Переставить закреплённый значок на место другого (живое перетаскивание).
     func move(_ path: String, toPinnedIndex index: Int) {
@@ -321,17 +369,29 @@ import SwiftUI
     }
 
     /// Ширина полосы при `k` виджетах и кнопке шириной `control` (nil — без кнопки).
-    func barWidth(widgets k: Int, control c: CGFloat?) -> CGFloat {
+    /// `tile` — пробный размер значков (подбор размера, чтобы всё влезло), без записи в модель.
+    func barWidth(widgets k: Int, control c: CGFloat?, tile t0: Double? = nil) -> CGFloat {
+        let t = CGFloat(t0 ?? tile)
+        let g = max(4, (t * 0.12).rounded())
+        let pad = (t * 0.16).rounded()
+        let wl = vertical ? t : (t * 2.75).rounded()
         let icons = apps.count + 1
+        let inline = inlineWidgets.count
         let seps = (k > 0 || c != nil) ? 2 : 1
-        let n = icons + seps + k + (c != nil ? 1 : 0)
-        return 2 * padH + CGFloat(icons) * CGFloat(tile) + CGFloat(seps) * Self.separatorWidth
-            + CGFloat(k) * widgetLength + (c ?? 0) + CGFloat(n - 1) * gap
-            + CGFloat((showMinimized ? minimized.count : 0) + (hasFolder ? 1 : 0)) * (CGFloat(tile) + gap)
+        let n = icons + inline + seps + k + (c != nil ? 1 : 0)
+        return 2 * pad + CGFloat(icons) * t + CGFloat(seps) * Self.separatorWidth
+            + CGFloat(k + inline) * wl + (c ?? 0) + CGFloat(n - 1) * g
+            + CGFloat((showMinimized ? minimized.count : 0) + (hasFolder ? 1 : 0)) * (t + g)
     }
 
     func toggleWidget(_ id: String) {
-        if widgetIDs.contains(id) { widgetIDs.removeAll { $0 == id } } else { widgetIDs.append(id) }
+        if widgetIDs.contains(id) {
+            widgetIDs.removeAll { $0 == id }
+            pinned.removeAll { $0 == Self.widgetEntry(id) }
+            inlineWidgets.removeAll { $0 == id }
+        } else {
+            widgetIDs.append(id)
+        }
     }
 
     static let defaultWidgets = ["notch.player", "notch.timer", "dock.battery"]
@@ -340,7 +400,14 @@ import SwiftUI
 
     /// Элементы полосы по порядку: приложения | виджеты | корзина.
     var slots: [Slot] {
-        var out = apps.map(Slot.app)
+        // Finder, затем закреплённые значки вперемешку с виджетами, затем запущенные незакреплённые.
+        let byID = Dictionary(apps.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var out: [Slot] = byID[Self.finderPath].map { [.app($0)] } ?? []
+        for e in pinnedVisible {
+            if Self.isWidgetEntry(e) { out.append(.widget(String(e.dropFirst(Self.widgetPrefix.count)))) }
+            else if let it = byID[e] { out.append(.app(it)) }
+        }
+        out += apps.filter { !$0.pinned }.map(Slot.app)
         if !shownWidgets.isEmpty || control != nil {
             out.append(.separator("apps"))
             out += shownWidgets.map(Slot.widget)

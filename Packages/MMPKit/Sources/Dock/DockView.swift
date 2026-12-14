@@ -294,16 +294,17 @@ private struct DockTile: View {
 
     /// Живая перестановка: значок встаёт на место того, над чьим центром оказался указатель.
     private func reorder(to x: CGFloat) {
-        guard !model.dragRemove, let from = model.pinned.firstIndex(of: item.id) else { return }
+        let vis = model.pinnedVisible
+        guard !model.dragRemove, !vis.isEmpty, let from = vis.firstIndex(of: item.id) else { return }
         let centers = model.baseCenters
-        // Слот 0 — Finder, закреплённые идут с 1.
-        let pinnedSlots = 1...model.pinned.count
+        // Слот 0 — Finder, дальше видимые закреплённые записи (значки и виджеты среди них).
+        let pinnedSlots = 1...vis.count
         guard let nearest = pinnedSlots.min(by: { abs(centers[$0] - x) < abs(centers[$1] - x) }) else { return }
         let to = nearest - 1
         guard to != from, abs(centers[nearest] - x) < CGFloat(model.tile) / 2 else { return }
         // Значок переехал: сдвиг считаем от его нового места, чтобы он остался под указателем.
         let shift = centers[nearest] - centers[from + 1]
-        model.move(item.id, toPinnedIndex: to)
+        model.movePinned(item.id, toVisibleIndex: to)
         if let d = model.drag { model.drag = model.vertical ? (d.id, d.dx, d.dy - shift) : (d.id, d.dx - shift, d.dy) }
     }
 
@@ -346,9 +347,11 @@ private struct BarDrop: DropDelegate {
         let x = model.along(info.location)
         let centers = model.baseCenters
         // Место среди закреплённых: сколько их центров левее точки броска (Finder в слоте 0).
-        let index = (1...max(1, model.pinned.count)).filter { $0 < centers.count && centers[$0] < x }.count
+        let vis = model.pinnedVisible
+        let index = vis.isEmpty ? 0 : (1...vis.count).filter { $0 < centers.count && centers[$0] < x }.count
+        let pinnedIndex = index < vis.count ? (model.pinned.firstIndex(of: vis[index]) ?? model.pinned.count) : model.pinned.count
         loadURLs(info.itemProviders(for: [.fileURL])) { urls in
-            var at = index
+            var at = pinnedIndex
             for u in urls where u.pathExtension == "app" {
                 model.pin(u.standardizedFileURL.path, at: at)
                 at += 1

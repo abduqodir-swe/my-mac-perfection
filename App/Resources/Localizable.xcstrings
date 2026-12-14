@@ -162,6 +162,22 @@
         }
       }
     },
+    "%@ · свободно %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ available"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ · свободно %2$@"
+          }
+        }
+      }
+    },
     "%@ В %@": {
       "localizations": {
         "en": {
@@ -3493,6 +3509,16 @@
         }
       }
     },
+    "В «Загрузках» пусто": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads is empty"
+          }
+        }
+      }
+    },
     "В Корзину, как ⌘⌫": {
       "localizations": {
         "en": {
@@ -4646,6 +4672,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Everything is up to date"
+          }
+        }
+      }
+    },
+    "Вчера": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yesterday"
           }
         }
       }
@@ -12015,6 +12051,16 @@
         }
       }
     },
+    "Объектов: %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items: %lld"
+          }
+        }
+      }
+    },
     "Объём": {
       "localizations": {
         "en": {
@@ -12762,6 +12808,16 @@
         }
       }
     },
+    "Открыть в Finder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Finder"
+          }
+        }
+      }
+    },
     "Открыть в «Словаре»": {
       "localizations": {
         "en": {
@@ -13419,6 +13475,16 @@
         }
       }
     },
+    "Папка «Загрузки»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads folder"
+          }
+        }
+      }
+    },
     "Папка для сохранения": {
       "localizations": {
         "en": {
@@ -13729,6 +13795,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partly Cloudy"
+          }
+        }
+      }
+    },
+    "Переместить в корзину": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Trash"
           }
         }
       }
@@ -16803,6 +16879,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pinch with 4–5 fingers"
+          }
+        }
+      }
+    },
+    "Свежие файлы стопкой, полоска идущей загрузки; щелчок — все файлы по дням": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newest files in a stack and a progress bar while downloading; click for every file by day"
           }
         }
       }

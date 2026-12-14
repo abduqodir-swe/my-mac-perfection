@@ -105,6 +105,8 @@ final class DockController: DockActions {
         pollTimer = nil
         hideWork?.cancel()
         card.close(animated: false)
+        model.folder?.stop()
+        folderRunning = false
         DockExtras.shared.ownDockActive = false
         DockExtras.shared.hoveredApp = nil
         for id in watching { DockCatalog.widget(id)?.watch?(false) }
@@ -140,6 +142,7 @@ final class DockController: DockActions {
         case .right: NSRect(x: f.maxX - h, y: screen.visibleFrame.minY, width: h, height: screen.visibleFrame.height)
         }
         panel.setFrame(r, display: true)
+        syncFolder()
         DispatchQueue.main.async { [weak self] in self?.observeWidgets() }
     }
 
@@ -302,6 +305,30 @@ final class DockController: DockActions {
             }
         }
         return out
+    }
+
+    // MARK: Папка «Загрузки»
+
+    private var folderRunning = false
+
+    /// Следить за «Загрузками», только пока папка в Доке.
+    private func syncFolder() {
+        if model.folder == nil { model.folder = DownloadsFolder(log: log ?? Logger(subsystem: "dock", category: "dock")) }
+        let want = model.showDownloads && panel != nil
+        guard want != folderRunning, let f = model.folder else { return }
+        folderRunning = want
+        want ? f.start() : f.stop()
+    }
+
+    func folderTap() {
+        guard let f = model.folder else { return }
+        if model.cardOpen == "dock.downloads" { card.close(); return }
+        if let j = card.justClosed, j.id == "dock.downloads", Date().timeIntervalSince(j.at) < 0.4 { return }
+        openCard(DockExtras.Widget(
+            id: "dock.downloads", title: String(localized: "Загрузки"), symbol: "arrow.down.circle.fill", tint: .blue, group: .tools,
+            cardSize: CGSize(width: 340, height: 400),
+            face: { .init(symbol: "arrow.down.circle.fill", tint: .blue, value: "", label: "") },
+            card: { AnyView(DownloadsCard(folder: f)) }))
     }
 
     // MARK: Свёрнутые окна
@@ -507,7 +534,7 @@ final class DockController: DockActions {
         hideWork?.cancel()
         hideWork = nil
         // Виджет не в полосе (из стопки) или сама стопка — карточка растёт над кнопкой стопки.
-        let anchor = model.shownWidgets.contains(w.id) ? w.id : "control"
+        let anchor = model.overflowWidgets.contains(w.id) || w.id == "dock.stack" || !model.shownWidgets.contains(w.id) && w.id != "dock.downloads" ? "control" : w.id
         card.open(w, from: panel, anchor: anchor)
         if !watching.contains(w.id), w.watch != nil {
             w.watch?(true)

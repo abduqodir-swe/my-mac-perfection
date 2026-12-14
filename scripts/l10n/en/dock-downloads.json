@@ -1,0 +1,10 @@
+{
+  "Вчера": "Yesterday",
+  "Открыть в Finder": "Open in Finder",
+  "В «Загрузках» пусто": "Downloads is empty",
+  "Объектов: %lld": "Items: %lld",
+  "%@ · свободно %@": "%@ · %@ available",
+  "Переместить в корзину": "Move to Trash",
+  "Папка «Загрузки»": "Downloads folder",
+  "Свежие файлы стопкой, полоска идущей загрузки; щелчок — все файлы по дням": "Newest files in a stack and a progress bar while downloading; click for every file by day"
+}

@@ -30,6 +30,10 @@ struct DockView: View {
                     case .mini(let m):
                         MiniTile(model: model, mini: m, size: model.size(at: i, centers: centers), labelled: hovered == i,
                                  actions: actions)
+                    case .folder:
+                        if let f = model.folder {
+                            DockFolderTile(model: model, folder: f, size: model.size(at: i, centers: centers), labelled: hovered == i, actions: actions)
+                        }
                     case .widget(let id):
                         DockWidgetFace(model: model, id: id, actions: actions, compact: model.vertical)
                     case .placeholder:
@@ -184,6 +188,7 @@ private struct MiniTile: View {
     func widgetDragEnded(_ id: String, to p: NSPoint, up: Bool)
     func removeWidget(_ id: String)
     func restore(_ mini: DockModel.Mini)
+    func folderTap()
 }
 
 /// Один значок: нажатие, перетаскивание, правый щелчок, приём файлов.
@@ -207,8 +212,8 @@ private struct DockTile: View {
             .frame(width: size, height: size)
             .brightness(pressed && !dragging ? -0.28 : (targeted ? 0.12 : 0))
             .scaleEffect(targeted ? 1.08 : 1)
-            .keyframeAnimator(initialValue: 0.0, trigger: item.launching) { v, y in
-                v.offset(model.outward(-y))
+            .keyframeAnimator(initialValue: 0.0, trigger: item.launching) { [dir = model.outward(1)] v, y in
+                v.offset(x: -dir.width * y, y: -dir.height * y)
             } keyframes: { _ in
                 // Запуск — четыре прыжка; конец запуска — просто на место.
                 KeyframeTrack {

@@ -68,6 +68,7 @@ public final class DockModule: Module {
             // card <id> — открыть карточку виджета (как долгое нажатие); card off — закрыть
             if p.count > 1, p[1] == "off" { DockExtras.shared.closeCard() } else if p.count > 1 { m.shown = true; c.widgetHold(p[1]) }
         case "tap": if p.count > 1 { c.widgetTap(p[1]) }
+        case "folder": m.shown = true; c.folderTap()
         case "overflow": if p.count > 1, let o = DockModel.Overflow(rawValue: p[1]) { m.overflow = o }
         case "position":
             // position bottom|left|right
@@ -144,6 +145,10 @@ private struct DockSettingsContent: View {
                         .pickerStyle(.menu).labelsHidden().fixedSize()
                     }
                 }
+                Row(String(localized: "Папка «Загрузки»"),
+                    subtitle: String(localized: "Свежие файлы стопкой, полоска идущей загрузки; щелчок — все файлы по дням")) { EmptyView() } trailing: {
+                    Toggle("", isOn: $model.showDownloads).toggleStyle(TintedToggleStyle()).labelsHidden()
+                }
                 Row(String(localized: "Свёрнутые окна у корзины"),
                     subtitle: String(localized: "Щелчок по окну разворачивает его")) { EmptyView() } trailing: {
                     Toggle("", isOn: $model.showMinimized).toggleStyle(TintedToggleStyle()).labelsHidden()
@@ -166,6 +171,7 @@ private struct DockSettingsContent: View {
         .onChange(of: model.large) { _, _ in relayout() }
         .onChange(of: model.magnify) { _, _ in relayout() }
         .onChange(of: model.position) { _, _ in relayout() }
+        .onChange(of: model.showDownloads) { _, _ in relayout() }
         .onChange(of: model.screenMode) { _, _ in relayout() }
     }
 }

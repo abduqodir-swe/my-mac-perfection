@@ -64,6 +64,10 @@ import SwiftUI
     enum ScreenMode: String, CaseIterable { case main, follow }
     var screenMode: ScreenMode { didSet { UserDefaults.standard.set(screenMode.rawValue, forKey: Self.key("screen")) } }
 
+    /// Папка «Загрузки» у корзины.
+    var showDownloads: Bool { didSet { UserDefaults.standard.set(showDownloads, forKey: Self.key("downloads")) } }
+    @ObservationIgnored var folder: DownloadsFolder?
+
     /// Показывать свёрнутые окна у корзины.
     var showMinimized: Bool { didSet { UserDefaults.standard.set(showMinimized, forKey: Self.key("minimized")) } }
 
@@ -94,6 +98,7 @@ import SwiftUI
             ?? Position(rawValue: sys?.string(forKey: "orientation") ?? "") ?? .bottom
         screenMode = ScreenMode(rawValue: d.string(forKey: Self.key("screen")) ?? "") ?? .main
         showMinimized = d.object(forKey: Self.key("minimized")) as? Bool ?? true
+        showDownloads = d.object(forKey: Self.key("downloads")) as? Bool ?? true
         shown = !autohide
         rebuild()
     }
@@ -244,6 +249,7 @@ import SwiftUI
     enum Slot: Identifiable, Equatable {
         case app(Item)
         case mini(Mini)
+        case folder
         case widget(String)
         case separator(String)
         case trash(Item)
@@ -259,6 +265,7 @@ import SwiftUI
             case .separator(let s): "sep:" + s
             case .placeholder(let n): "gap:\(n)"
             case .mini(let m): "mini:" + m.id
+            case .folder: "folder:downloads"
             case .control: "control"
             }
         }
@@ -320,7 +327,7 @@ import SwiftUI
         let n = icons + seps + k + (c != nil ? 1 : 0)
         return 2 * padH + CGFloat(icons) * CGFloat(tile) + CGFloat(seps) * Self.separatorWidth
             + CGFloat(k) * widgetLength + (c ?? 0) + CGFloat(n - 1) * gap
-            + CGFloat(showMinimized ? minimized.count : 0) * (CGFloat(tile) + gap)
+            + CGFloat((showMinimized ? minimized.count : 0) + (hasFolder ? 1 : 0)) * (CGFloat(tile) + gap)
     }
 
     func toggleWidget(_ id: String) {
@@ -341,10 +348,13 @@ import SwiftUI
             if control != nil { out.append(.control) }
         }
         out.append(.separator("trash"))
+        if hasFolder { out.append(.folder) }
         if showMinimized { out += minimized.map(Slot.mini) }
         out.append(.trash(trashItem))
         return out
     }
+
+    var hasFolder: Bool { showDownloads && folder != nil }
 
     /// Ширина лица виджета (в полосе снизу и в стопке).
     var widgetWidth: CGFloat { (CGFloat(tile) * 2.75).rounded() }
@@ -353,7 +363,7 @@ import SwiftUI
 
     private func baseWidth(of s: Slot) -> CGFloat {
         switch s {
-        case .app, .trash, .mini: CGFloat(tile)
+        case .app, .trash, .mini, .folder: CGFloat(tile)
         case .widget, .placeholder: widgetLength
         case .separator: Self.separatorWidth
         case .control: controlWidth
@@ -395,7 +405,7 @@ import SwiftUI
         var w = 2 * padH + CGFloat(sl.count - 1) * gap
         for (i, s) in sl.enumerated() {
             switch s {
-            case .app, .trash, .mini: w += size(at: i, centers: c)
+            case .app, .trash, .mini, .folder: w += size(at: i, centers: c)
             default: w += baseWidth(of: s)
             }
         }
@@ -407,7 +417,7 @@ import SwiftUI
         guard let mx = mouseX else { return nil }
         let c = baseCenters
         let sl = slots
-        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }), sl[i].item != nil || sl[i].isMini,
+        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }), sl[i].item != nil || sl[i].isMini || sl[i] == .folder,
               abs(c[i] - mx) <= (CGFloat(tile) + gap) / 2 else { return nil }
         return i
     }

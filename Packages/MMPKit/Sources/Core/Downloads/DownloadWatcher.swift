@@ -2,16 +2,16 @@ import AppKit
 import os
 
 /// Загрузка в процессе.
-struct Download: Identifiable, Equatable {
+public struct Download: Identifiable, Equatable {
     /// Путь к недокачанному файлу (.crdownload / .part / .download).
-    let id: String
-    var name: String
-    var bytes: Int64
-    var total: Int64?
+    public let id: String
+    public var name: String
+    public var bytes: Int64
+    public var total: Int64?
     /// Байт в секунду, сглажено.
-    var speed: Double
+    public var speed: Double
 
-    var progress: Double? {
+    public var progress: Double? {
         guard let total, total > 0 else { return nil }
         return min(Double(bytes) / Double(total), 1)
     }
@@ -23,12 +23,16 @@ struct Download: Identifiable, Equatable {
 /// Брошенный недокачанный файл (не растёт дольше `staleAfter`) загрузкой не считается; такие проверяем раз в 10 с.
 /// Полный размер знает только Safari (Info.plist пакета). Chromium (Vivaldi, Chrome) держит незавершённую
 /// загрузку в памяти и пишет её в историю лишь в конце (проверено 15.11.2026) — для них объём и дуга без процентов.
-@Observable final class DownloadWatcher {
-    private(set) var active: [Download] = []
+@Observable public final class DownloadWatcher {
+    public private(set) var active: [Download] = []
     /// Файл скачался.
-    @ObservationIgnored var onFinish: ((URL) -> Void)?
+    @ObservationIgnored public var onFinish: ((URL) -> Void)?
     /// Список загрузок изменился.
-    @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored public var onChange: (() -> Void)?
+    /// В папке что-то поменялось (появился, пропал, переименован файл).
+    @ObservationIgnored public var onFolderChange: (() -> Void)?
+    /// Папка «Загрузки».
+    public var folderURL: URL { folder }
 
     @ObservationIgnored private let log: Logger
     @ObservationIgnored private let folder: URL
@@ -41,16 +45,16 @@ struct Download: Identifiable, Equatable {
     /// Когда недокачанный файл последний раз менялся (размер или дата изменения).
     @ObservationIgnored private var lastChange: [String: Date] = [:]
 
-    static let suffixes = ["crdownload", "part", "download"]
+    nonisolated public static let suffixes = ["crdownload", "part", "download"]
     /// Сколько файл может не расти и считаться загрузкой.
     static let staleAfter: TimeInterval = 90
 
-    init(log: Logger) {
+    public init(log: Logger) {
         self.log = log
         folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     }
 
-    func start() {
+    public func start() {
         guard source == nil else { return }
         fd = open(folder.path, O_EVTONLY)
         guard fd >= 0 else {
@@ -66,7 +70,7 @@ struct Download: Identifiable, Equatable {
         scan()
     }
 
-    func stop() {
+    public func stop() {
         source?.cancel()
         source = nil
         fd = -1
@@ -80,6 +84,7 @@ struct Download: Identifiable, Equatable {
     // MARK: Замер
 
     private func scan() {
+        onFolderChange?()
         let fm = FileManager.default
         let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
         let temps = names.filter { Self.suffixes.contains(($0 as NSString).pathExtension.lowercased()) }
@@ -185,7 +190,7 @@ struct Download: Identifiable, Equatable {
 
 extension Int64 {
     /// «120 МБ», «1,4 ГБ».
-    var humanBytes: String {
+    public var humanBytes: String {
         let f = ByteCountFormatter()
         f.countStyle = .file
         f.allowedUnits = [.useKB, .useMB, .useGB]

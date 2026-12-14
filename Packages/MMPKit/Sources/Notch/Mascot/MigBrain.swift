@@ -581,7 +581,11 @@ import SwiftUI
             || !blinks.isEmpty || T > nextBlink - 0.4 || T > nextKnock - 0.4 || T > nextZ - 0.4
             || (mood == .idle && T > nextAct - 0.4) || mood == .music || T - sh0 < 1.3 || T - kn < 0.6 || T - nod0 < 0.7 || zip.moving
         let gentle = mood == .think && !calm
-        let want = quick ? 1.0 / 60 : gentle ? 1.0 / 30 : 0.25
+        // 60 к/с — только настоящие движения и само моргание; пружины после них, ожидание моргания,
+        // музыка и раздумье — ровные, глаз не различит на 30 и 60 кадрах.
+        let lively60 = reactionEnd != nil || !queue.isEmpty || !particles.isEmpty || fileAt != nil || zip.moving
+            || !blinks.isEmpty || T - sh0 < 1.3 || T - kn < 0.6 || T - nod0 < 0.7
+        let want = quick && lively60 ? 1.0 / 60 : quick || gentle ? 1.0 / 30 : 0.25
         if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
         let gone = place == .hidden && S.face.t < 0.01 && S.face.v < 0.01
         if vanished != gone { DispatchQueue.main.async { [weak self] in if self?.vanished != gone { self?.vanished = gone } } }

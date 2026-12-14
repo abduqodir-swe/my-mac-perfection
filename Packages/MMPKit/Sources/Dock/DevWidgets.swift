@@ -454,12 +454,20 @@ private struct DockerCard: View {
     private(set) var loaded = false
     @ObservationIgnored lazy var poll = Poller(every: 60) { [weak self] in self?.refresh() }
 
+    @ObservationIgnored private var running = false
+    @ObservationIgnored private var codexAt = Date.distantPast
+
     func refresh() {
+        guard !running else { return }
+        running = true
+        // Codex меняется редко, а распаковка его журналов дорогая — раз в 10 мин.
+        let wantCodex = Date().timeIntervalSince(codexAt) > 600
         Task {
-            let (b, c) = await Task.detached { (Self.readClaude(), Self.readCodex()) }.value
+            let (b, c) = await Task.detached { (Self.readClaude(), wantCodex ? Self.readCodex() : nil) }.value
             claude = b
-            codex = c
+            if wantCodex { codex = c; codexAt = Date() }
             loaded = true
+            running = false
         }
     }
 
@@ -495,40 +503,20 @@ private struct DockerCard: View {
     }
 
     nonisolated static func readClaude() -> Block? {
-        let root = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude/projects")
-        let since = Date().addingTimeInterval(-24 * 3600)
-        guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return nil }
-        var seen = Set<String>()
-        var msgs: [(Date, Int, Int, Int, Int)] = []
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        for case let u as URL in e where u.pathExtension == "jsonl" {
-            guard let d = try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, d > since,
-                  let text = try? String(contentsOf: u, encoding: .utf8) else { continue }
-            for line in text.split(separator: "\n") where line.contains("\"usage\"") {
-                guard let j = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                      let ts = (j["timestamp"] as? String).flatMap(iso.date(from:)), ts > since,
-                      let m = j["message"] as? [String: Any], let usage = m["usage"] as? [String: Any] else { continue }
-                let key = (m["id"] as? String ?? "") + (j["requestId"] as? String ?? "")
-                guard !key.isEmpty, seen.insert(key).inserted else { continue }
-                msgs.append((ts, usage["input_tokens"] as? Int ?? 0, usage["output_tokens"] as? Int ?? 0,
-                             usage["cache_creation_input_tokens"] as? Int ?? 0, usage["cache_read_input_tokens"] as? Int ?? 0))
-            }
-        }
+        let msgs = ClaudeLog.shared.messages(since: Date().addingTimeInterval(-24 * 3600))
         guard !msgs.isEmpty else { return nil }
-        msgs.sort { $0.0 < $1.0 }
         // Окна по 5 ч: начинаются с часа первого сообщения после конца прошлого окна.
         var b = Block()
         var start: Date?
         let cal = Calendar.current
         let dayStart = cal.startOfDay(for: Date())
         for m in msgs {
-            if m.0 >= dayStart { b.today += m.1 + m.2 + m.3 }
-            if start == nil || m.0 >= start!.addingTimeInterval(5 * 3600) {
-                start = cal.dateInterval(of: .hour, for: m.0)?.start ?? m.0
+            if m.at >= dayStart { b.today += m.input + m.output + m.cacheWrite }
+            if start == nil || m.at >= start!.addingTimeInterval(5 * 3600) {
+                start = cal.dateInterval(of: .hour, for: m.at)?.start ?? m.at
                 b.input = 0; b.output = 0; b.cacheWrite = 0; b.cacheRead = 0; b.messages = 0
             }
-            b.input += m.1; b.output += m.2; b.cacheWrite += m.3; b.cacheRead += m.4; b.messages += 1
+            b.input += m.input; b.output += m.output; b.cacheWrite += m.cacheWrite; b.cacheRead += m.cacheRead; b.messages += 1
         }
         b.start = start
         b.end = start?.addingTimeInterval(5 * 3600)
@@ -617,5 +605,80 @@ private struct AICard: View {
             Text(String(localized: "Только счётчики токенов из файлов агентов на этом Mac — без текстов и входа."))
                 .font(.system(size: 9)).foregroundStyle(.tertiary)
         }
+    }
+}
+
+/// Журналы Claude Code (~/.claude/projects/**/*.jsonl), прочитанные по кусочкам: каждый файл дочитывается
+/// с места, где остановились в прошлый раз, а из строки достаются только время, номер сообщения и счётчики
+/// токенов (простым поиском, без разбора всего JSON: строки бывают в мегабайты).
+nonisolated final class ClaudeLog: @unchecked Sendable {
+    static let shared = ClaudeLog()
+
+    struct Message { let at: Date; let input, output, cacheWrite, cacheRead: Int }
+
+    private struct FileState { var offset: UInt64 = 0; var messages: [Message] = [] }
+
+    private let lock = NSLock()
+    private var files: [String: FileState] = [:]
+    private var seen = Set<String>()
+
+    func messages(since: Date) -> [Message] {
+        lock.lock(); defer { lock.unlock() }
+        let root = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude/projects")
+        guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
+                                                     options: [.skipsHiddenFiles]) else { return [] }
+        var alive = Set<String>()
+        for case let u as URL in e where u.pathExtension == "jsonl" {
+            guard let v = try? u.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+                  let mod = v.contentModificationDate, mod > since else { continue }
+            alive.insert(u.path)
+            var st = files[u.path] ?? FileState()
+            let size = UInt64(v.fileSize ?? 0)
+            if size < st.offset { st = FileState() }   // файл переписан
+            if size > st.offset { read(u, into: &st) }
+            st.messages.removeAll { $0.at < since }
+            files[u.path] = st
+        }
+        for k in files.keys where !alive.contains(k) { files[k] = nil }
+        return files.values.flatMap(\.messages).sorted { $0.at < $1.at }
+    }
+
+    private func read(_ u: URL, into st: inout FileState) {
+        guard let h = try? FileHandle(forReadingFrom: u) else { return }
+        defer { try? h.close() }
+        try? h.seek(toOffset: st.offset)
+        guard let data = try? h.readToEnd(), !data.isEmpty else { return }
+        // Дочитываем только до последнего перевода строки: хвост ещё пишется.
+        guard let lastNL = data.lastIndex(of: 0x0A) else { return }
+        let chunk = data[data.startIndex...lastNL]
+        st.offset += UInt64(chunk.count)
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let marker = Data("\"usage\":{\"input_tokens\"".utf8)
+        for lineData in chunk.split(separator: 0x0A) where lineData.range(of: marker) != nil {
+            guard let line = String(data: lineData, encoding: .utf8),
+                  let u = line.range(of: "\"usage\":{\"input_tokens\"") else { continue }
+            let usage = line[u.lowerBound...].prefix(800)
+            guard let ts = Self.string(after: "\"timestamp\":\"", in: line).flatMap({ iso.date(from: String($0)) }) else { continue }
+            let id = (Self.string(after: "\"id\":\"msg_", in: line).map(String.init) ?? "")
+                + (Self.string(after: "\"requestId\":\"", in: line).map(String.init) ?? "")
+            guard !id.isEmpty, seen.insert(id).inserted else { continue }
+            st.messages.append(Message(at: ts,
+                                       input: Self.int(after: "\"input_tokens\":", in: usage),
+                                       output: Self.int(after: "\"output_tokens\":", in: usage),
+                                       cacheWrite: Self.int(after: "\"cache_creation_input_tokens\":", in: usage),
+                                       cacheRead: Self.int(after: "\"cache_read_input_tokens\":", in: usage)))
+        }
+    }
+
+    private static func string(after key: String, in s: some StringProtocol) -> Substring? {
+        guard let r = s.range(of: key) else { return nil }
+        let rest = s[r.upperBound...]
+        return Substring(rest.prefix { $0 != "\"" })
+    }
+
+    private static func int(after key: String, in s: Substring) -> Int {
+        guard let r = s.range(of: key) else { return 0 }
+        return Int(s[r.upperBound...].prefix { $0.isNumber }) ?? 0
     }
 }

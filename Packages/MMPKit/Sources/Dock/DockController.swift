@@ -91,7 +91,11 @@ final class DockController: DockActions {
         refreshRunning()
         pollSlow()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pollSlow() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // Спрятанный Док не опрашивает другие приложения: обновится, когда покажется.
+                if self.model.shown { self.pollSlow() } else { SystemDock.ensureRecord() }
+            }
         }
     }
 
@@ -212,6 +216,7 @@ final class DockController: DockActions {
             if near {
                 hideWork?.cancel()
                 model.shown = true
+                pollSlow()
             }
         }
 

@@ -26,6 +26,7 @@ public final class DockModule: Module {
         c.log = log
         controller = c
         SystemDock.hide()
+        DockBuiltins.register()
         c.start()
         log.notice("dock: запущен, системный Dock спрятан")
         if !AXIsProcessTrusted() {
@@ -37,6 +38,7 @@ public final class DockModule: Module {
     public func deactivate() {
         controller?.stop()
         controller = nil
+        DockBuiltins.unregister()
         SystemDock.restore()
         log.notice("dock: остановлен, системный Dock возвращён")
     }
@@ -58,6 +60,14 @@ public final class DockModule: Module {
         case "show": m.shown = true
         case "hide": m.shown = false
         case "layout": c.layout()
+        case "card":
+            // card <id> — открыть карточку виджета (как долгое нажатие); card off — закрыть
+            if p.count > 1, p[1] == "off" { DockExtras.shared.closeCard() } else if p.count > 1 { m.shown = true; c.widgetHold(p[1]) }
+        case "tap": if p.count > 1 { c.widgetTap(p[1]) }
+        case "widgets":
+            // widgets a,b,c — набор виджетов; widgets — список доступных
+            if p.count > 1 { m.widgetIDs = p[1].split(separator: ",").map(String.init) }
+            log.notice("dock: виджеты \(m.widgetIDs.joined(separator: ","), privacy: .public) показаны \(m.shownWidgets.joined(separator: ","), privacy: .public) не влезли \(m.overflowWidgets.joined(separator: ","), privacy: .public) доступны \(DockCatalog.all.map(\.id).joined(separator: ","), privacy: .public)")
         default:
             log.notice("dock: значков \(m.apps.count) закреплено \(m.pinned.count) запущено \(m.apps.filter(\.running).count) метки \(m.apps.compactMap { it in it.badge.map { "\(it.name)=\($0)" } }.joined(separator: ","), privacy: .public) показан=\(m.shown) автоскрытие=\(m.autohide) ширина=\(Int(m.baseWidth)) системный спрятан=\(SystemDock.hiddenByUs)")
             log.notice("dock: \(m.apps.map(\.name).joined(separator: " · "), privacy: .public)")
@@ -101,6 +111,7 @@ private struct DockSettingsContent: View {
                     }
                 }
             }
+            DockWidgetsSection(model: model)
             SettingsSection(String(localized: "Поведение"),
                             footer: String(localized: "Пока модуль работает, системный Dock спрятан. Выключите модуль или закройте приложение — системный вернётся как был, даже после сбоя.")) {
                 Row(String(localized: "Автоматически скрывать"),
@@ -120,5 +131,36 @@ private struct DockSettingsContent: View {
         .onChange(of: model.tile) { _, _ in relayout() }
         .onChange(of: model.large) { _, _ in relayout() }
         .onChange(of: model.magnify) { _, _ in relayout() }
+    }
+}
+
+/// Выбор виджетов: по разделам, порядок — порядок включения.
+private struct DockWidgetsSection: View {
+    @Bindable var model: DockModel
+
+    var body: some View {
+        let all = DockCatalog.all
+        let footer = model.overflowWidgets.isEmpty
+            ? String(localized: "Щелчок по виджету — быстрое действие, нажать и подержать — карточка. Виджеты встают в порядке включения.")
+            : String(localized: "Не поместились по ширине экрана: \(model.overflowWidgets.compactMap { DockCatalog.widget($0)?.title }.joined(separator: ", ")). Уменьшите значки или уберите лишнее.")
+        SettingsSection(String(localized: "Виджеты"), footer: footer) {
+            ForEach(DockExtras.Group.allCases, id: \.self) { g in
+                let list = all.filter { $0.group == g }
+                if !list.isEmpty {
+                    Text(g.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.top, 6)
+                    ForEach(list) { w in
+                        let n = model.widgetIDs.firstIndex(of: w.id)
+                        Row(w.title, subtitle: n.map { String(localized: "\($0 + 1)-й") }) {
+                            IconTile(w.symbol, color: w.tint, size: 26)
+                        } trailing: {
+                            Toggle("", isOn: Binding(get: { n != nil }, set: { _ in model.toggleWidget(w.id) }))
+                                .toggleStyle(TintedToggleStyle()).labelsHidden()
+                        }
+                    }
+                }
+            }
+        }
     }
 }

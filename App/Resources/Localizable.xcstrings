@@ -323,6 +323,16 @@
         }
       }
     },
+    "%@ – %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ – %2$@"
+          }
+        }
+      }
+    },
     "%@ — %@": {
       "localizations": {
         "ru": {
@@ -544,6 +554,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld знаков": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld characters"
           }
         }
       }
@@ -913,6 +933,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld слов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld words"
           }
         }
       }
@@ -1833,6 +1863,19 @@
     },
     "USD, EUR": {
       "localizations": {}
+    },
+    "UUID": {
+      "localizations": {}
+    },
+    "UUID скопирован": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UUID copied"
+          }
+        }
+      }
     },
     "Xcode пересоберёт их при следующей сборке": {
       "localizations": {
@@ -3099,6 +3142,16 @@
         }
       }
     },
+    "Ближайшее": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up Next"
+          }
+        }
+      }
+    },
     "Блик": {
       "localizations": {
         "en": {
@@ -3458,6 +3511,16 @@
         }
       }
     },
+    "Ваш Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Mac"
+          }
+        }
+      }
+    },
     "Ввод": {
       "localizations": {
         "en": {
@@ -3580,6 +3643,16 @@
         }
       }
     },
+    "Взять цвет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a color"
+          }
+        }
+      }
+    },
     "Вид": {
       "localizations": {
         "en": {
@@ -3671,7 +3744,6 @@
       }
     },
     "Виджеты": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4016,6 +4088,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temporarily stop recording copies"
+          }
+        }
+      }
+    },
+    "Время": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time"
           }
         }
       }
@@ -5001,6 +5083,16 @@
         }
       }
     },
+    "Генератор": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generator"
+          }
+        }
+      }
+    },
     "Герой в центре": {
       "localizations": {
         "en": {
@@ -5667,6 +5759,32 @@
         }
       }
     },
+    "До конца дня": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the rest of the day"
+          }
+        }
+      }
+    },
+    "До полного заряда %lld ч %lld мин": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full in %lld h %lld min"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "До полного заряда %1$lld ч %2$lld мин"
+          }
+        }
+      }
+    },
     "До полной": {
       "localizations": {
         "en": {
@@ -5895,6 +6013,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Other"
+          }
+        }
+      }
+    },
+    "Другой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another one"
           }
         }
       }
@@ -7370,6 +7498,16 @@
         }
       }
     },
+    "Идёт сейчас": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Happening now"
+          }
+        }
+      }
+    },
     "Из «%@»": {
       "localizations": {
         "en": {
@@ -7397,6 +7535,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "From your previous clipboard manager"
+          }
+        }
+      }
+    },
+    "Из слов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words"
           }
         }
       }
@@ -7570,6 +7718,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Indicators"
+          }
+        }
+      }
+    },
+    "Инструменты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tools"
           }
         }
       }
@@ -7984,6 +8142,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calendar shows the date and the day's events; the others show as a widget card"
+          }
+        }
+      }
+    },
+    "Калькулятор": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculator"
           }
         }
       }
@@ -8584,6 +8752,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep Pinned"
+          }
+        }
+      }
+    },
+    "Круг": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lap"
+          }
+        }
+      }
+    },
+    "Круг %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lap %lld"
           }
         }
       }
@@ -9613,6 +9801,16 @@
         }
       }
     },
+    "Надёжный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strong"
+          }
+        }
+      }
+    },
     "Нажал смену языка — сразу печатай: буквы идут на новом языке, не дожидаясь, пока macOS доиграет переключение": {
       "extractionState": "stale",
       "localizations": {
@@ -10148,6 +10346,16 @@
         }
       }
     },
+    "Не поместились по ширине экрана: %@. Уменьшите значки или уберите лишнее.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Didn't fit the screen width: %@. Make the icons smaller or remove something."
+          }
+        }
+      }
+    },
     "Не распаковалось: %@": {
       "localizations": {
         "en": {
@@ -10533,6 +10741,16 @@
         }
       }
     },
+    "Нет встреч": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No events"
+          }
+        }
+      }
+    },
     "Нет городов": {
       "localizations": {
         "en": {
@@ -10914,6 +11132,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New copies aren’t recorded"
+          }
+        }
+      }
+    },
+    "Новый пароль": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New password"
           }
         }
       }
@@ -11705,6 +11933,16 @@
         }
       }
     },
+    "От": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From"
+          }
+        }
+      }
+    },
     "От %@": {
       "localizations": {
         "en": {
@@ -12298,6 +12536,16 @@
         }
       }
     },
+    "Очень надёжный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Very strong"
+          }
+        }
+      }
+    },
     "Очистить": {
       "localizations": {
         "en": {
@@ -12664,6 +12912,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Password"
+          }
+        }
+      }
+    },
+    "Пароль скопирован": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password copied"
           }
         }
       }
@@ -13305,6 +13563,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "A pill of warm light"
+          }
+        }
+      }
+    },
+    "Пипетка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color Picker"
           }
         }
       }
@@ -15795,6 +16063,16 @@
         }
       }
     },
+    "Сброс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        }
+      }
+    },
     "Сбросить": {
       "localizations": {
         "en": {
@@ -16071,6 +16349,16 @@
         }
       }
     },
+    "Сегодня больше встреч нет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No more events today"
+          }
+        }
+      }
+    },
     "Сегодня встреч нет": {
       "localizations": {
         "en": {
@@ -16122,6 +16410,16 @@
         }
       }
     },
+    "Сейчас играет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now Playing"
+          }
+        }
+      }
+    },
     "Сейчас играет · щелчок — пауза": {
       "extractionState": "stale",
       "localizations": {
@@ -16144,7 +16442,6 @@
       }
     },
     "Сейчас ничего не играет": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16167,6 +16464,16 @@
           "stringUnit": {
             "state": "new",
             "value": "Сейчас стоит %1$@, в образе %2$@. Старая версия уйдёт в Корзину."
+          }
+        }
+      }
+    },
+    "Секундомер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopwatch"
           }
         }
       }
@@ -16636,6 +16943,16 @@
         }
       }
     },
+    "Скопировать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        }
+      }
+    },
     "Скопировать localhost:%lld": {
       "localizations": {
         "en": {
@@ -16798,6 +17115,16 @@
         }
       }
     },
+    "Слабый": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weak"
+          }
+        }
+      }
+    },
     "Слева": {
       "localizations": {
         "en": {
@@ -16919,6 +17246,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "An accidental press doesn’t close the app"
+          }
+        }
+      }
+    },
+    "Случайный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Random"
+          }
+        }
+      }
+    },
+    "Случайный UUID версии 4": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Random version 4 UUID"
           }
         }
       }
@@ -17601,6 +17948,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Medium"
+          }
+        }
+      }
+    },
+    "Средний": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fair"
           }
         }
       }
@@ -18897,6 +19254,16 @@
         }
       }
     },
+    "Удерживайте": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold to open"
+          }
+        }
+      }
+    },
     "Удобства": {
       "extractionState": "stale",
       "localizations": {
@@ -19401,6 +19768,22 @@
         }
       }
     },
+    "Хватит на %lld ч %lld мин": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h %lld min left"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Хватит на %1$lld ч %2$lld мин"
+          }
+        }
+      }
+    },
     "Хоткеи": {
       "localizations": {
         "en": {
@@ -19459,6 +19842,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Color"
+          }
+        }
+      }
+    },
+    "Цвет %@ скопирован": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color %@ copied"
           }
         }
       }
@@ -19637,6 +20030,16 @@
         }
       }
     },
+    "Часы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clock"
+          }
+        }
+      }
+    },
     "Часы мира": {
       "localizations": {
         "en": {
@@ -19757,6 +20160,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "As chips above the list, ⌘ + letter"
+          }
+        }
+      }
+    },
+    "Число": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number"
+          }
+        }
+      }
+    },
+    "Число %lld–%lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number %lld–%lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Число %1$lld–%2$lld"
+          }
+        }
+      }
+    },
+    "Число скопировано": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number copied"
           }
         }
       }
@@ -19976,6 +20415,16 @@
         }
       }
     },
+    "Щелчок по виджету — быстрое действие, нажать и подержать — карточка. Виджеты встают в порядке включения.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a widget for its quick action, press and hold to open its card. Widgets line up in the order you turn them on."
+          }
+        }
+      }
+    },
     "Щелчок по острову открывает список процессов, выбери главный. Сам остров открывается щелчком по полоске сверху.": {
       "localizations": {
         "en": {
@@ -20030,6 +20479,16 @@
         }
       }
     },
+    "Щелчок — скопировать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to copy"
+          }
+        }
+      }
+    },
     "Щелчок: замер  ·  протяни: рамка  ·  ⇧: от точки к точке  ·  ⌘C: копировать  ·  esc: выход": {
       "localizations": {
         "en": {
@@ -20076,6 +20535,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click to write"
+          }
+        }
+      }
+    },
+    "Щёлкните «Взять цвет» и укажите точку на экране": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Pick a color and point at the screen"
           }
         }
       }
@@ -20482,6 +20951,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "next"
+          }
+        }
+      }
+    },
+    "до": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to"
           }
         }
       }

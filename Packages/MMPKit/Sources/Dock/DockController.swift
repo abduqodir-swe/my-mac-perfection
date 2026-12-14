@@ -1,5 +1,7 @@
 import AppKit
 import ApplicationServices
+import Core
+import Observation
 import SwiftUI
 import os
 
@@ -15,6 +17,9 @@ final class DockController: DockActions {
     private var hideWork: DispatchWorkItem?
     private var menuOpen = false
     private var pollTimer: Timer?
+    private lazy var card = DockCardController(model: model)
+    /// Виджеты, которым уже сказали «тебя видно».
+    private var watching = Set<String>()
 
     // MARK: Запуск и остановка
 
@@ -74,6 +79,11 @@ final class DockController: DockActions {
             return e
         }) { monitors.append(l) }
 
+        card.onClose = { [weak self] in
+            guard let self else { return }
+            DispatchQueue.main.async { self.track(NSEvent.mouseLocation) }
+        }
+        observeWidgets()
         refreshRunning()
         pollSlow()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
@@ -90,6 +100,9 @@ final class DockController: DockActions {
         pollTimer?.invalidate()
         pollTimer = nil
         hideWork?.cancel()
+        card.close(animated: false)
+        for id in watching { DockCatalog.widget(id)?.watch?(false) }
+        watching = []
         panel?.orderOut(nil)
         panel = nil
     }
@@ -147,12 +160,12 @@ final class DockController: DockActions {
         }
         panel.ignoresMouseEvents = !inside && !menuOpen
 
-        if model.autohide, model.shown, !inside, !menuOpen {
+        if model.autohide, model.shown, !inside, !menuOpen, model.cardOpen == nil {
             if hideWork == nil {
                 let w = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     self.hideWork = nil
-                    if self.model.mouseX == nil, !self.menuOpen { self.model.shown = false }
+                    if self.model.mouseX == nil, !self.menuOpen, self.model.cardOpen == nil { self.model.shown = false }
                 }
                 hideWork = w
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: w)
@@ -206,6 +219,58 @@ final class DockController: DockActions {
         var v: CFTypeRef?
         guard AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &v) == .success else { return [] }
         return v as? [AXUIElement] ?? []
+    }
+
+    // MARK: Виджеты
+
+    /// Какие из выбранных виджетов сейчас доступны; следит за реестрами и выбором и пересчитывает.
+    private func observeWidgets() {
+        let ids = withObservationTracking {
+            _ = DockExtras.shared.widgets.count
+            _ = IslandExtras.shared.widgets.count
+            return model.widgetIDs.filter { DockCatalog.widget($0) != nil }
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { self?.observeWidgets() }
+        }
+        guard panel != nil else { return }
+        // Не помещается по ширине экрана — последние выбранные ждут (позже — страницы и стопка).
+        var fit = ids
+        let limit = (screen?.frame.width ?? 1400) - 24
+        let saved = model.shownWidgets
+        model.shownWidgets = fit
+        while !fit.isEmpty, model.baseWidth > limit {
+            fit.removeLast()
+            model.shownWidgets = fit
+        }
+        model.shownWidgets = saved
+        model.overflowWidgets = Array(ids.dropFirst(fit.count))
+        if fit != model.shownWidgets {
+            withAnimation(.spring(duration: 0.3)) { model.shownWidgets = fit }
+        }
+        let now = Set(fit)
+        for id in now.subtracting(watching) { DockCatalog.widget(id)?.watch?(true) }
+        for id in watching.subtracting(now) { DockCatalog.widget(id)?.watch?(false) }
+        watching = now
+        DispatchQueue.main.async { [weak self] in self?.track(NSEvent.mouseLocation) }
+    }
+
+    func widgetTap(_ id: String) {
+        guard let w = DockCatalog.widget(id) else { return }
+        if model.cardOpen == id { card.close(); return }
+        if let j = card.justClosed, j.id == id, Date().timeIntervalSince(j.at) < 0.4 { return }
+        if let tap = w.tap { tap() } else { openCard(w) }
+    }
+
+    func widgetHold(_ id: String) {
+        guard let w = DockCatalog.widget(id), model.cardOpen != id else { return }
+        openCard(w)
+    }
+
+    private func openCard(_ w: DockExtras.Widget) {
+        guard w.card != nil, let panel else { return }
+        hideWork?.cancel()
+        hideWork = nil
+        card.open(w, from: panel)
     }
 
     // MARK: DockActions

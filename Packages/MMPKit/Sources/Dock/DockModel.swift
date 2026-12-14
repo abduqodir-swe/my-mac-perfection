@@ -67,12 +67,10 @@ import SwiftUI
         large = d.object(forKey: Self.key("large")) as? Double ?? (sys?.object(forKey: "largesize") as? Double).map { min(max($0, 32), 128) } ?? 80
         magnify = d.object(forKey: Self.key("magnify")) as? Bool ?? (sys?.object(forKey: "magnification") as? Bool ?? true)
         autohide = d.object(forKey: Self.key("autohide")) as? Bool ?? (saved.autohide ?? false)
-        if let p = d.stringArray(forKey: Self.key("pinned")) {
-            pinned = p
-        } else {
-            pinned = Self.systemPinned()
-            d.set(pinned, forKey: Self.key("pinned"))
-        }
+        let p = d.stringArray(forKey: Self.key("pinned")) ?? Self.systemPinned()
+        pinned = p
+        d.set(p, forKey: Self.key("pinned"))
+        widgetIDs = d.stringArray(forKey: Self.key("widgets")) ?? Self.defaultWidgets
         shown = !autohide
         rebuild()
     }
@@ -208,15 +206,75 @@ import SwiftUI
     /// Место над увеличенными значками под подпись с именем.
     static let labelRoom: CGFloat = 40
 
-    /// Элементы полосы по порядку: приложения, разделитель (nil), корзина.
-    var slots: [Item?] { apps.map { Optional($0) } + [nil, Item(id: "trash", kind: .trash, name: String(localized: "Корзина"), pinned: true)] }
+    /// Элемент полосы.
+    enum Slot: Identifiable, Equatable {
+        case app(Item)
+        case widget(String)
+        case separator(String)
+        case trash(Item)
+
+        var id: String {
+            switch self {
+            case .app(let i), .trash(let i): i.id
+            case .widget(let w): "widget:" + w
+            case .separator(let s): "sep:" + s
+            }
+        }
+
+        var item: Item? {
+            switch self {
+            case .app(let i), .trash(let i): i
+            default: nil
+            }
+        }
+    }
+
+    /// Выбранные виджеты по порядку (id из каталога).
+    var widgetIDs: [String] {
+        didSet { UserDefaults.standard.set(widgetIDs, forKey: Self.key("widgets")) }
+    }
+    /// Какие из выбранных виджетов сейчас есть (модуль, который их даёт, работает). Задаёт контроллер.
+    var shownWidgets: [String] = []
+    /// Выбранные, но не поместившиеся по ширине экрана.
+    var overflowWidgets: [String] = []
+
+    func toggleWidget(_ id: String) {
+        if widgetIDs.contains(id) { widgetIDs.removeAll { $0 == id } } else { widgetIDs.append(id) }
+    }
+
+    static let defaultWidgets = ["notch.player", "notch.timer", "dock.battery"]
+
+    var trashItem: Item { Item(id: "trash", kind: .trash, name: String(localized: "Корзина"), pinned: true) }
+
+    /// Элементы полосы по порядку: приложения | виджеты | корзина.
+    var slots: [Slot] {
+        var out = apps.map(Slot.app)
+        if !shownWidgets.isEmpty {
+            out.append(.separator("apps"))
+            out += shownWidgets.map(Slot.widget)
+        }
+        out.append(.separator("trash"))
+        out.append(.trash(trashItem))
+        return out
+    }
+
+    /// Ширина лица виджета в полосе.
+    var widgetWidth: CGFloat { (CGFloat(tile) * 2.75).rounded() }
+
+    private func baseWidth(of s: Slot) -> CGFloat {
+        switch s {
+        case .app, .trash: CGFloat(tile)
+        case .widget: widgetWidth
+        case .separator: Self.separatorWidth
+        }
+    }
 
     /// Центры элементов при обычном размере, от левого края полосы.
     var baseCenters: [CGFloat] {
         var x = padH
         var out: [CGFloat] = []
         for s in slots {
-            let w = s == nil ? Self.separatorWidth : CGFloat(tile)
+            let w = baseWidth(of: s)
             out.append(x + w / 2)
             x += w + gap
         }
@@ -225,11 +283,11 @@ import SwiftUI
 
     /// Ширина полосы при обычном размере значков.
     var baseWidth: CGFloat {
-        let n = CGFloat(slots.count)
-        return 2 * padH + CGFloat(apps.count + 1) * CGFloat(tile) + Self.separatorWidth + (n - 1) * gap
+        let sl = slots
+        return 2 * padH + sl.reduce(0) { $0 + baseWidth(of: $1) } + CGFloat(sl.count - 1) * gap
     }
 
-    /// Размер значка в слоте с учётом увеличения под указателем.
+    /// Размер значка в слоте с учётом увеличения под указателем (виджеты не увеличиваются).
     func size(at index: Int, centers: [CGFloat]) -> CGFloat {
         let b = CGFloat(tile)
         guard magnify, let mx = mouseX, index < centers.count else { return b }
@@ -242,17 +300,31 @@ import SwiftUI
     /// Текущая ширина полосы (с увеличением).
     var currentWidth: CGFloat {
         let c = baseCenters
-        var w = 2 * padH + Self.separatorWidth + CGFloat(slots.count - 1) * gap
-        for (i, s) in slots.enumerated() where s != nil { w += size(at: i, centers: c) }
+        let sl = slots
+        var w = 2 * padH + CGFloat(sl.count - 1) * gap
+        for (i, s) in sl.enumerated() {
+            switch s {
+            case .app, .trash: w += size(at: i, centers: c)
+            default: w += baseWidth(of: s)
+            }
+        }
         return w
     }
 
-    /// Слот под указателем (для подписи).
+    /// Значок под указателем (для подписи); виджеты подписи не показывают.
     var hoveredIndex: Int? {
         guard let mx = mouseX else { return nil }
         let c = baseCenters
-        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }),
-              abs(c[i] - mx) <= (CGFloat(tile) + gap) / 2, slots[i] != nil else { return nil }
+        let sl = slots
+        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }), sl[i].item != nil,
+              abs(c[i] - mx) <= (CGFloat(tile) + gap) / 2 else { return nil }
         return i
     }
+
+    // MARK: Карточка виджета
+
+    /// Открытая карточка: id виджета. Пока открыта, Док не прячется.
+    var cardOpen: String?
+    /// Рамки лиц виджетов в окне Дока (для места карточки).
+    @ObservationIgnored var widgetFrames: [String: CGRect] = [:]
 }

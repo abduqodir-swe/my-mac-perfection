@@ -123,6 +123,7 @@ public final class NotchModule: Module {
         }
         np.start()
         nowPlaying = np
+        NotchDockWidgets.register(player: np, timer: t, calendar: cal)
         // Живой эквалайзер: перехват звука только пока играет музыка (остановка — через 3 с паузы).
         UserDefaults.standard.register(defaults: [Self.liveEQKey: true])
         audioTap = SystemAudioTap(log: context.log)
@@ -141,6 +142,7 @@ public final class NotchModule: Module {
     }
 
     public func deactivate() {
+        NotchDockWidgets.unregister()
         hud?.stop()
         hud = nil
         nowPlaying?.stop()

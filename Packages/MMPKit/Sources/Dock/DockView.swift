@@ -14,12 +14,15 @@ struct DockView: View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             HStack(alignment: .bottom, spacing: model.gap) {
-                ForEach(Array(model.slots.enumerated()), id: \.element?.id) { i, slot in
-                    if let item = slot {
+                ForEach(Array(model.slots.enumerated()), id: \.element.id) { i, slot in
+                    switch slot {
+                    case .app(let item), .trash(let item):
                         let s = model.size(at: i, centers: centers)
                         DockTile(model: model, item: item, size: s, labelled: hovered == i && model.drag == nil,
                                  actions: actions)
-                    } else {
+                    case .widget(let id):
+                        DockWidgetFace(model: model, id: id, actions: actions)
+                    case .separator:
                         Rectangle()
                             .fill(Color.primary.opacity(0.22))
                             .frame(width: DockModel.separatorWidth, height: CGFloat(model.tile) * 0.78)
@@ -58,6 +61,8 @@ struct DockView: View {
     func reveal(_ item: DockModel.Item)
     func emptyTrash()
     func dragEnded(_ item: DockModel.Item)
+    func widgetTap(_ id: String)
+    func widgetHold(_ id: String)
 }
 
 /// Один значок: нажатие, перетаскивание, правый щелчок, приём файлов.

@@ -76,7 +76,7 @@ public nonisolated enum LidAwake {
     @discardableResult
     static func set(_ on: Bool, wait: Bool = false) -> Bool {
         guard ruleInstalled else { return false }
-        let work = {
+        let work: @Sendable () -> Void = {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
             p.arguments = ["-n"] + (on ? onCommand : offCommand)

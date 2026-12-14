@@ -2644,6 +2644,16 @@
         }
       }
     },
+    "Автоматически скрывать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide automatically"
+          }
+        }
+      }
+    },
     "Автоматически скрывать Dock": {
       "localizations": {
         "en": {
@@ -2902,6 +2912,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Without “Screen Recording”, app icons are shown instead of window previews."
+          }
+        }
+      }
+    },
+    "Без Универсального доступа на значках не будет счётчиков непрочитанного": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without Accessibility, icons won't show unread badges"
           }
         }
       }
@@ -3550,6 +3570,16 @@
         }
       }
     },
+    "Взять": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        }
+      }
+    },
     "Вид": {
       "localizations": {
         "en": {
@@ -3762,6 +3792,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn on the Finder extension"
+          }
+        }
+      }
+    },
+    "Включите модуль, чтобы настроить Док": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn the module on to set up the Dock"
           }
         }
       }
@@ -5738,6 +5778,16 @@
         }
       }
     },
+    "Док": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock"
+          }
+        }
+      }
+    },
     "Документ Word": {
       "localizations": {
         "en": {
@@ -6538,6 +6588,26 @@
         }
       }
     },
+    "Заменить закреплённые значки набором системного Dock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the kept icons with the system Dock's set"
+          }
+        }
+      }
+    },
+    "Заменить закреплённые значки?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the kept icons?"
+          }
+        }
+      }
+    },
     "Заменить на более старую": {
       "localizations": {
         "en": {
@@ -7107,6 +7177,16 @@
         }
       }
     },
+    "Значки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icons"
+          }
+        }
+      }
+    },
     "Значки в менюбаре": {
       "extractionState": "stale",
       "localizations": {
@@ -7134,6 +7214,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Icons and Quick Buttons"
+          }
+        }
+      }
+    },
+    "Значки из системного Dock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icons from the system Dock"
           }
         }
       }
@@ -8401,6 +8491,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy"
+          }
+        }
+      }
+    },
+    "Корзина": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trash"
           }
         }
       }
@@ -11450,6 +11550,16 @@
         }
       }
     },
+    "Оставить в Доке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep in Dock"
+          }
+        }
+      }
+    },
     "Оставляемая копия тоже выбрана к удалению — группа пропущена": {
       "localizations": {
         "en": {
@@ -12266,6 +12376,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear history? Pinned items will stay"
+          }
+        }
+      }
+    },
+    "Очистить корзину…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty Trash…"
           }
         }
       }
@@ -13395,6 +13515,16 @@
         }
       }
     },
+    "Поведение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behavior"
+          }
+        }
+      }
+    },
     "Повторное нажатие возвращает прежний размер. С ⌥ кнопка работает как в macOS.": {
       "localizations": {
         "en": {
@@ -13718,6 +13848,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "While music plays, the artwork and an equalizer show by the notch. Click the island to open the player"
+          }
+        }
+      }
+    },
+    "Пока модуль работает, системный Dock спрятан. Выключите модуль или закройте приложение — системный вернётся как был, даже после сбоя.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While this module runs, the system Dock is hidden. Turn the module off or quit the app and the system Dock comes back as it was, even after a crash."
           }
         }
       }
@@ -14284,6 +14424,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Streams"
+          }
+        }
+      }
+    },
+    "Появляется, когда указатель у нижнего края экрана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows up when the pointer reaches the bottom edge of the screen"
           }
         }
       }
@@ -15168,6 +15318,26 @@
         }
       }
     },
+    "Размер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
+          }
+        }
+      }
+    },
+    "Размер при увеличении": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnified size"
+          }
+        }
+      }
+    },
     "Размытие": {
       "localizations": {
         "en": {
@@ -15764,6 +15934,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your own templates"
+          }
+        }
+      }
+    },
+    "Свой Dock вместо системного": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own Dock instead of the system one"
+          }
+        }
+      }
+    },
+    "Свой Dock со стеклом вместо системного": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A glass Dock of your own instead of the system one"
           }
         }
       }
@@ -18357,6 +18547,16 @@
         }
       }
     },
+    "Убрать из Дока": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Dock"
+          }
+        }
+      }
+    },
     "Убрать из исключений": {
       "localizations": {
         "en": {
@@ -18483,6 +18683,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notifications in the island"
+          }
+        }
+      }
+    },
+    "Увеличение под указателем": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnify under the pointer"
           }
         }
       }

@@ -121,6 +121,9 @@ enum SettingsSearch {
         add("sys.toggles", String(localized: "Быстрые тумблеры, микрофон и порты"), "system", "тёмная night shift bluetooth wifi скрытые dock mic ports")
         add("sys.saver", String(localized: "Заставка экрана"), "system", "часы стили screen saver clock")
 
+        // Док
+        add("d.dock", String(localized: "Свой Dock вместо системного"), "dock", "док панель значки увеличение автоскрытие корзина dock magnification autohide trash")
+
         // Ввод
         add("i.knock", String(localized: "Стуки по корпусу"), "input", "акселерометр датчик движения knock accelerometer tap")
         add("i.clean", String(localized: "Режим чистки клавиатуры и трекпада"), "input", "блокировка протереть cleaning mode lock keyboard")

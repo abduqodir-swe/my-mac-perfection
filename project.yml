@@ -77,6 +77,8 @@ targets:
         product: Launcher
       - package: MMPKit
         product: MacSystem
+      - package: MMPKit
+        product: Dock
     info:
       path: App/Resources/Info.plist
       properties:

@@ -1,0 +1,23 @@
+{
+  "Свой Dock вместо системного": "Your own Dock instead of the system one",
+  "Корзина": "Trash",
+  "Док": "Dock",
+  "Свой Dock со стеклом вместо системного": "A glass Dock of your own instead of the system one",
+  "Без Универсального доступа на значках не будет счётчиков непрочитанного": "Without Accessibility, icons won't show unread badges",
+  "Пока модуль работает, системный Dock спрятан. Выключите модуль или закройте приложение — системный вернётся как был, даже после сбоя.": "While this module runs, the system Dock is hidden. Turn the module off or quit the app and the system Dock comes back as it was, even after a crash.",
+  "Включите модуль, чтобы настроить Док": "Turn the module on to set up the Dock",
+  "Размер": "Size",
+  "Значки": "Icons",
+  "Увеличение под указателем": "Magnify under the pointer",
+  "Размер при увеличении": "Magnified size",
+  "Поведение": "Behavior",
+  "Автоматически скрывать": "Hide automatically",
+  "Появляется, когда указатель у нижнего края экрана": "Shows up when the pointer reaches the bottom edge of the screen",
+  "Значки из системного Dock": "Icons from the system Dock",
+  "Заменить закреплённые значки набором системного Dock": "Replace the kept icons with the system Dock's set",
+  "Взять": "Import",
+  "Заменить закреплённые значки?": "Replace the kept icons?",
+  "Очистить корзину…": "Empty Trash…",
+  "Убрать из Дока": "Remove from Dock",
+  "Оставить в Доке": "Keep in Dock"
+}

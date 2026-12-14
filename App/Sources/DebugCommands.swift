@@ -5,6 +5,7 @@ import Capture
 import Cleaner
 import Launcher
 import MacSystem
+import Dock
 import Clipboard
 import Core
 import Input
@@ -147,6 +148,9 @@ enum DebugCommands {
         case "sys":
             // sys sample | awake <мин|app id|busy|off> | screen on|off
             (ModuleRegistry.shared.module("system") as? SystemModule)?.debug(arg, log: log)
+        case "dock":
+            // dock state | hover <x> | leave | show | hide | layout
+            (ModuleRegistry.shared.module("dock") as? DockModule)?.debug(arg, log: log)
         case "appmenu":
             // appmenu open | close | style <classic|glass|recent> | page <n> | search <текст> | pinch <ход> | settle [cancel] | folder | win | state
             (ModuleRegistry.shared.module("launcher") as? LauncherModule)?.debug(arg, log: log)

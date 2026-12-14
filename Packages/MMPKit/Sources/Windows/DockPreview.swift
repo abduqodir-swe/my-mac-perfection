@@ -40,7 +40,8 @@ final class DockPreview {
 
     init(log: Logger) {
         self.log = log
-        thumbs = ThumbnailStore(log: log)
+        // Превью копятся с каждым наведением — держим не больше 40 снимков.
+        thumbs = ThumbnailStore(log: log, limit: 40)
         model.onClick = { [weak self] it in
             self?.hide()
             WindowCatalog.focus(it)
@@ -129,6 +130,8 @@ final class DockPreview {
         guard Self.isEnabled, let item else { return }
         let items = WindowCatalog.list(only: item.pid)
         guard !items.isEmpty else { hide(); return }
+        // Снимки закрытых окон этого приложения и завершённых приложений больше не нужны.
+        thumbs.prune(pid: item.pid, keeping: Set(items.map(\.id)))
         let first = NSScreen.screens.first?.frame.maxY ?? 0
         let center = NSPoint(x: item.frame.midX, y: first - item.frame.midY)
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(center, $0.frame, false) }) else { return }
@@ -145,7 +148,7 @@ final class DockPreview {
         t.disablesAnimations = !model.visible
         withTransaction(t) {
             model.items = items
-            model.thumbs = thumbs.cache.filter { id, _ in items.contains { $0.id == id } }
+            model.thumbs = thumbs.images(for: items.map(\.id))
             model.appName = items[0].appName
             model.edge = edge
         }
@@ -170,8 +173,9 @@ final class DockPreview {
         withAnimation(Springs.panel) { model.visible = true }
         DockExtras.shared.previewVisible = true
         guard !debugNoThumbs else { return }
-        thumbs.refresh(items, maxPixel: 420) { [weak self] id, img in
-            guard let self, self.model.items.contains(where: { $0.id == id }) else { return }
+        // Снятые за последние секунды окна не переснимаем: ведёшь вдоль Dock и обратно — снимки те же.
+        thumbs.refresh(items, maxPixel: 420, maxAge: 5) { [weak self] id, img in
+            guard let self, self.model.visible, self.model.items.contains(where: { $0.id == id }) else { return }
             withAnimation(.easeOut(duration: 0.15)) { self.model.thumbs[id] = img }
         }
     }
@@ -186,6 +190,7 @@ final class DockPreview {
         hideWork?.cancel(); hideWork = nil
         item = nil
         debugNoThumbs = false
+        thumbs.cancel()
         guard model.visible else { return }
         DockExtras.shared.previewVisible = false
         withAnimation(.easeOut(duration: 0.12)) { model.visible = false }

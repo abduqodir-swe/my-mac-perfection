@@ -53,7 +53,8 @@ nonisolated final class MotionSensor: @unchecked Sendable {
         current = r
         let t = Thread { [weak self] in self?.run(r) }
         t.name = "mmp.motion"
-        t.qualityOfService = .userInitiated
+        // Фоновый датчик: P-ядра ему не нужны.
+        t.qualityOfService = .utility
         t.start()
     }
 
@@ -115,29 +116,40 @@ nonisolated final class MotionSensor: @unchecked Sendable {
         onSample?(Sample(x: i32(6), y: i32(10), z: i32(14)), ProcessInfo.processInfo.systemUptime)
     }
 
-    /// Включить отчёты, питание и частоту (~200 Гц — для стуков хватает) у всех драйверов SPU.
+    /// Драйвер SPU именно акселерометра (Product == "accel" или страница 0xFF00, usage 3).
+    /// Остальные (гироскоп, угол крышки, освещённость…) не трогаем: им незачем слать отчёты.
+    private static func isAccel(_ svc: io_object_t) -> Bool {
+        func prop(_ k: String) -> Any? { IORegistryEntryCreateCFProperty(svc, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() }
+        if (prop("Product") as? String) == "accel" { return true }
+        return (prop("PrimaryUsagePage") as? Int) == 0xFF00 && (prop("PrimaryUsage") as? Int) == 3
+    }
+
+    /// Включить отчёты, питание и частоту (~200 Гц — для стуков хватает) у драйвера акселерометра.
     private func wake(save: Bool) {
         var it: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleSPUHIDDriver"), &it) == KERN_SUCCESS else { return }
         defer { IOObjectRelease(it) }
         var svc = IOIteratorNext(it)
         while svc != 0 {
-            for (k, v) in [("SensorPropertyReportingState", 1), ("SensorPropertyPowerState", 1), ("ReportInterval", 5000)] {
-                if save {
-                    let old = IORegistryEntryCreateCFProperty(svc, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
-                    IOObjectRetain(svc)
-                    saved.append((svc, k, old))
+            if Self.isAccel(svc) {
+                for (k, v) in [("SensorPropertyReportingState", 1), ("SensorPropertyPowerState", 1), ("ReportInterval", 5000)] {
+                    if save {
+                        let old = IORegistryEntryCreateCFProperty(svc, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+                        IOObjectRetain(svc)
+                        saved.append((svc, k, old))
+                    }
+                    IORegistryEntrySetCFProperty(svc, k as CFString, v as CFNumber)
                 }
-                IORegistryEntrySetCFProperty(svc, k as CFString, v as CFNumber)
             }
             IOObjectRelease(svc)
             svc = IOIteratorNext(it)
         }
     }
 
+    /// Реестр не отдаёт эти свойства назад (читаются как nil) — тогда явно выключаем: 0 — значение в покое.
     private func restore() {
         for (svc, k, old) in saved {
-            if let old { IORegistryEntrySetCFProperty(svc, k as CFString, old) }
+            IORegistryEntrySetCFProperty(svc, k as CFString, old ?? NSNumber(value: 0))
             IOObjectRelease(svc)
         }
         saved = []
@@ -165,6 +177,12 @@ nonisolated final class KnockDetector: @unchecked Sendable {
     private var tapPeak = 0.0
     private let lock = NSLock()
     private var quietUntil = 0.0
+    /// Сбросить фон перед следующим отсчётом (датчик стоял на паузе — старый фон дал бы ложный «стук»).
+    private var resetPending = false
+    /// Шкала на экране — только тогда уровень отправляется наружу.
+    private var levelWanted = false
+    /// Последний уровень дрожи — всегда, без шкалы (для отладочной проверки).
+    private var lastLevel = 0.0
     /// Порог всплеска, g.
     var threshold = 0.12
 
@@ -181,6 +199,19 @@ nonisolated final class KnockDetector: @unchecked Sendable {
     func quiet(for seconds: Double) {
         let until = ProcessInfo.processInfo.systemUptime + seconds
         lock.lock(); quietUntil = max(quietUntil, until); lock.unlock()
+    }
+
+    func reset() {
+        lock.lock(); resetPending = true; lock.unlock()
+    }
+
+    func wantLevel(_ on: Bool) {
+        lock.lock(); levelWanted = on; lock.unlock()
+    }
+
+    var currentLevel: Double {
+        lock.lock(); defer { lock.unlock() }
+        return lastLevel
     }
 
     #if DEBUG
@@ -202,6 +233,16 @@ nonisolated final class KnockDetector: @unchecked Sendable {
     #endif
 
     func feed(_ s: MotionSensor.Sample, at t: Double) {
+        lock.lock()
+        let doReset = resetPending
+        resetPending = false
+        let sendLevel = levelWanted
+        let quietTyping = t < quietUntil
+        lock.unlock()
+        if doReset {
+            ema = nil; slow = nil; taps = 0; peak = 0
+            armed = true; calmSince = 0; tapPeak = 0; movedUntil = 0
+        }
         let base = ema ?? (s.x, s.y, s.z)
         // Медленный фон (наклон и сила тяжести) — за ~1 с; всплеск — отклонение от него.
         let a = 0.02
@@ -216,18 +257,20 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         let d = ((s.x - e.0) * (s.x - e.0) + (s.y - e.1) * (s.y - e.1) + (s.z - e.2) * (s.z - e.2)).squareRoot()
         peak = max(peak, d)
         if t - lastPublish > 0.05 {
-            onLevel?(peak)
+            // Никто не смотрит на шкалу — главный поток не будим.
+            if sendLevel { onLevel?(peak) }
+            lock.lock(); lastLevel = peak; lock.unlock()
             peak = 0
             lastPublish = t
         }
-        lock.lock()
-        let quiet = t < quietUntil || t < movedUntil
+        let quiet = quietTyping || t < movedUntil
         #if DEBUG
+        lock.lock()
         ring[ringPos] = (t, s.x, s.y, s.z, quiet)
         ringPos += 1
         if ringPos == ring.count { ringPos = 0; ringFull = true }
-        #endif
         lock.unlock()
+        #endif
         if d > threshold * 0.6, t - lastSpike > 0.08 { lastSpike = t; onSpike?(d, quiet) }
         if quiet {
             // Во время печати начатый жест сбрасывается.
@@ -300,7 +343,12 @@ nonisolated final class KnockDetector: @unchecked Sendable {
     @ObservationIgnored private let sensor = MotionSensor()
     @ObservationIgnored private let detector = KnockDetector()
     @ObservationIgnored private var monitors: [Any] = []
-    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    /// Почему датчик сейчас на паузе: экран заблокирован, сеанс неактивен, Mac засыпает.
+    private enum Pause { case locked, inactive, asleep }
+    @ObservationIgnored private var pauses: Set<Pause> = []
+    @ObservationIgnored private var sensorOn = false
+    @ObservationIgnored private var meters = 0
     @ObservationIgnored private var log = Log.logger("input")
     @ObservationIgnored private(set) var running = false
 
@@ -323,7 +371,9 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         detector.onSpike = { d, quiet in spikeLog.debug("Стуки: всплеск \(String(format: "%.3f", d), privacy: .public) g\(quiet ? " (печать)" : "", privacy: .public)") }
         let det = detector
         sensor.onSample = { s, t in det.feed(s, at: t) }
-        sensor.start()
+        pauses = []
+        det.wantLevel(meters > 0)
+        updateSensor()
         // Печать, щелчки и отдача трекпада тоже трясут корпус — на это время стуки не считаем.
         // flagsChanged — Shift, ⌘, ⌥, Fn: их нажатия тоже стучат по корпусу, а keyDown они не дают.
         let quietEvents: NSEvent.EventTypeMask = [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp,
@@ -335,10 +385,21 @@ nonisolated final class KnockDetector: @unchecked Sendable {
             det.quiet(for: 0.3); return e
         }) { monitors.append(m) }
         Haptics.onTap = { det.quiet(for: 0.25) }
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sensor.rewake() }
+        // Пока экран заблокирован, сеанс неактивен или Mac спит, стучать некому — датчик выключаем.
+        let ws = NSWorkspace.shared.notificationCenter
+        let dist = DistributedNotificationCenter.default()
+        observe(ws, NSWorkspace.willSleepNotification) { $0.pause(.asleep, true) }
+        observe(ws, NSWorkspace.didWakeNotification) { k in
+            // Сон без willSleep: датчик не останавливали — после сна свойства драйвера сброшены, будим заново.
+            if k.sensorOn { k.sensor.rewake() }
+            k.pause(.asleep, false)
         }
+        observe(ws, NSWorkspace.sessionDidResignActiveNotification) { $0.pause(.inactive, true) }
+        observe(ws, NSWorkspace.sessionDidBecomeActiveNotification) { $0.pause(.inactive, false) }
+        observe(dist, Notification.Name("com.apple.screenIsLocked")) { $0.pause(.locked, true) }
+        observe(dist, Notification.Name("com.apple.screenIsUnlocked")) { $0.pause(.locked, false) }
+        // При выходе вернуть драйвер в покой.
+        observe(NotificationCenter.default, NSApplication.willTerminateNotification) { $0.stop() }
         log.notice("Стуки: датчик запущен, порог \(String(format: "%.2f", self.detector.threshold), privacy: .public) g")
     }
 
@@ -346,12 +407,51 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         guard running else { return }
         running = false
         sensor.stop()
+        sensorOn = false
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors = []
         Haptics.onTap = nil
-        if let o = wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(o) }
-        wakeObserver = nil
+        for (c, o) in observers { c.removeObserver(o) }
+        observers = []
+        pauses = []
         level = 0
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ body: @escaping @MainActor (Knocks) -> Void) {
+        let o = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { body(self) } }
+        }
+        observers.append((center, o))
+    }
+
+    private func pause(_ reason: Pause, _ on: Bool) {
+        guard running else { return }
+        if on { pauses.insert(reason) } else { pauses.remove(reason) }
+        updateSensor()
+    }
+
+    /// Датчик работает, только когда стуки включены и паузы нет.
+    private func updateSensor() {
+        let want = running && pauses.isEmpty
+        guard want != sensorOn else { return }
+        sensorOn = want
+        if want {
+            // Фон до паузы устарел — начинаем распознавание заново.
+            detector.reset()
+            sensor.start()
+        } else {
+            sensor.stop()
+        }
+    }
+
+    /// Шкала в настройках появилась или ушла: уровень шлём в главный поток только пока она видна.
+    /// Уровень дрожи прямо от датчика — не зависит от того, видна ли шкала.
+    var rawLevel: Double { running ? detector.currentLevel : 0 }
+
+    func meterVisible(_ on: Bool) {
+        meters = max(0, meters + (on ? 1 : -1))
+        detector.wantLevel(meters > 0)
+        if meters == 0 { level = 0 }
     }
 
     func setLevel(_ l: Level) {
@@ -491,6 +591,8 @@ struct KnockMeter: View {
                 }
             }
             .frame(height: 8)
+            .onAppear { knocks.meterVisible(true) }
+            .onDisappear { knocks.meterVisible(false) }
             Text(fresh ? Knocks.word(knocks.lastGesture!.count) : String(localized: "Постучи"))
                 .font(Typo.caption.weight(.semibold))
                 .foregroundStyle(fresh ? tint : Palette.textSecondary)

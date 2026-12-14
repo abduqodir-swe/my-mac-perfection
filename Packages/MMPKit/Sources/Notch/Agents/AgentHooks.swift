@@ -42,10 +42,22 @@ nonisolated enum AgentHooks {
     AGENT="$1"; EVENT="$2"
     BASE="$HOME/Library/Application Support/MyMacPerfection"
     DIR="$BASE/agent-events"
-    PID=$(cat "$BASE/agent-app.pid" 2>/dev/null)
+    PID=
+    read -r PID 2>/dev/null < "$BASE/agent-app.pid"
     case "$PID" in ''|*[!0-9]*) cat >/dev/null 2>&1; exit 0 ;; esac
     kill -0 "$PID" 2>/dev/null || { cat >/dev/null 2>&1; exit 0; }
-    mkdir -p "$DIR" 2>/dev/null
+    [ -d "$DIR" ] || mkdir -p "$DIR" 2>/dev/null
+    if [ -x /usr/bin/jq ]; then
+      # Один jq на событие: нужные поля, время и приложение — вместо десятка процессов.
+      OUT=$(/usr/bin/jq -Rsr --arg a "$AGENT" --arg e "$EVENT" --arg app "${__CFBundleIdentifier:-}" '(fromjson? // {}) as $raw | (if ($raw|type) == "object" then $raw else {} end) as $p | (["session_id","sessionId","cwd"] + (if $e == "PreToolUse" or $e == "PostToolUse" or $e == "PermissionRequest" then ["tool_name"] elif $e == "Notification" then ["message"] else [] end)) as $keys | (reduce $keys[] as $k ({}; ($p[$k] | type) as $t | if $t == "string" or $t == "number" or $t == "boolean" then . + {($k): ($p[$k] | tostring)} else . end)) as $pl | (now | floor) as $t | "\($t) " + ({agent: $a, event: $e, at: $t, app: ($app | explode | map(select((. >= 48 and . <= 57) or (. >= 65 and . <= 90) or (. >= 97 and . <= 122) or . == 46 or . == 45)) | implode), payload: $pl} | tojson)' 2>/dev/null)
+      TS=${OUT%% *}
+      JSON=${OUT#* }
+      case "$TS" in ''|*[!0-9]*) exit 0 ;; esac
+      TMP="$DIR/.$TS.$$.tmp"
+      printf '%s' "$JSON" > "$TMP" 2>/dev/null || exit 0
+      mv "$TMP" "$DIR/$TS.$$.json" 2>/dev/null
+      exit 0
+    fi
     PAYLOAD=$(cat 2>/dev/null)
     TS=$(date +%s)
     TMP="$DIR/.$TS.$$.tmp"

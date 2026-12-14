@@ -73,6 +73,8 @@ enum IslandContent: Equatable {
 @Observable final class IslandModel {
     var geometry: IslandGeometry
     var content: IslandContent = .idle {
+        // Героя «Главной» в закрытом острове не считаем — пересчитать до открытия (ещё без «курсор на острове держит героя»).
+        willSet { if newValue == .home, content != .home { updateHero() } }
         didSet { if content != oldValue { syncDrop(from: oldValue) } }
     }
     /// Капля всплывающего острова: падает, поднимается или вливается.

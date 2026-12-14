@@ -44,6 +44,7 @@ public final class LauncherModule: Module {
         window.model.log = { [log] in log.notice("\($0, privacy: .public)") }
         // Список приложений готовим заранее: первое открытие меню не ждёт обхода папок.
         window.model.refresh()
+        window.startWatching()
         window.onVisibility = { [weak self] open in self?.pinch.setMenuOpen(open) }
         pinch.onGesture = { [weak self] p, phase, v in self?.gesture(p, phase, v) }
         if !Self.hotkeyRegistered {
@@ -61,6 +62,7 @@ public final class LauncherModule: Module {
         pinch.stop()
         Hotkeys.disable(hotkeys.map(\.name))
         window.close()
+        window.stopWatching()
     }
 
     func setGesture(_ on: Bool) {

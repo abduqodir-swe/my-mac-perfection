@@ -69,7 +69,7 @@ extension IslandModel {
     }
 
     /// Вид виджета по имени (свой или модульный).
-    func entry(_ id: String) -> WidgetEntry? { WidgetEntry.all.first { $0.id == id } }
+    func entry(_ id: String) -> WidgetEntry? { WidgetEntry.entry(id) }
 
     /// Сводки выбранных виджетов в порядке пользователя.
     var glances: [WidgetGlance] { homeIDs.compactMap { glance($0) } }
@@ -236,5 +236,29 @@ enum HomeAnim {
 
     static func ease(_ duration: Double, delay: Double = 0) -> Animation {
         .easeOut(duration: max(duration * k, 0.08)).delay(delay * k)
+    }
+}
+
+/// Что под курсором острова. Курсор (model.pointer) читает только этот невидимый вид,
+/// а наружу уходит лишь смена ключа — «Главная» не пересчитывается на каждое движение мыши.
+struct PointerKeyProbe: View {
+    let model: IslandModel
+    let frames: [String: CGRect]
+    /// Насколько расширить рамки для попадания.
+    var grow: CGFloat = 0
+    @Binding var key: String?
+
+    var body: some View {
+        let k = Self.key(model.pointer, frames: frames, grow: grow)
+        Color.clear
+            .allowsHitTesting(false)
+            .onChange(of: k, initial: true) { _, new in
+                if key != new { key = new }
+            }
+    }
+
+    static func key(_ p: CGPoint?, frames: [String: CGRect], grow: CGFloat) -> String? {
+        guard let p else { return nil }
+        return frames.first { $0.value.insetBy(dx: -grow, dy: -grow).contains(p) }?.key
     }
 }

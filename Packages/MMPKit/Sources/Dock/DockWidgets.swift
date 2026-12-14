@@ -49,7 +49,8 @@ struct DockWidgetFace: View {
         let open = model.cardOpen == id
         Group {
             if let w = DockCatalog.widget(id) {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                // Раз в секунду, пока лицо видно: спрятанный Док и спящий Mac лица не перерисовывают.
+                TimelineView(FaceTick(paused: !model.active || !(inStack || model.shown))) { _ in
                     if compact {
                         badge(w.face(), d: t * 0.7)
                     } else {
@@ -188,6 +189,25 @@ struct DockWidgetFace: View {
                 held = false
                 dragging = false
             }
+    }
+}
+
+/// Расписание лиц: раз в секунду, а на паузе — ни одного обновления (свежие данные — при показе).
+private nonisolated struct FaceTick: TimelineSchedule {
+    let paused: Bool
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> Entries {
+        Entries(date: paused ? nil : startDate)
+    }
+
+    nonisolated struct Entries: Sequence, IteratorProtocol {
+        var date: Date?
+
+        mutating func next() -> Date? {
+            guard let d = date else { return nil }
+            date = d.addingTimeInterval(1)
+            return d
+        }
     }
 }
 

@@ -117,6 +117,29 @@ enum MigGeometry {
         return p
     }
 
+    /// Ключ кэша формы глаза: размеры и срезы, округлённые до сотых долей пункта.
+    private struct EyeKey: Hashable { let w, h, lid, tilt, smile, side: Int }
+    private static var eyeCache: [EyeKey: Path] = [:]
+
+    /// Тот же глаз, но из кэша: в большинстве поз форма не меняется, а булевы операции над контурами дороги.
+    static func cachedEye(_ e: MigEyeDraw) -> Path {
+        let lid = BlikGeometry.clamp(e.lid, 0, 1.05), sm = BlikGeometry.clamp(e.smile, 0, 1.05)
+        let key = EyeKey(w: Int((e.w * 100).rounded()), h: Int((e.h * 100).rounded()),
+                         lid: lid > 0.002 ? Int((lid * 500).rounded()) : 0,
+                         tilt: abs(e.tilt) > 0.002 ? Int((e.tilt * 500).rounded()) : 0,
+                         smile: sm > 0.01 ? Int((sm * 500).rounded()) : 0, side: e.side < 0 ? -1 : 1)
+        if let p = eyeCache[key] { return p }
+        // Форма строится из округлённых значений — одна и та же для одного ключа.
+        var q = e
+        q.w = CGFloat(key.w) / 100; q.h = CGFloat(key.h) / 100
+        q.lid = CGFloat(key.lid) / 500; q.tilt = CGFloat(key.tilt) / 500; q.smile = CGFloat(key.smile) / 500
+        let p = shapedEye(q)
+        // Пока глаз в движении, ключи каждый кадр новые — кэш не растёт без предела.
+        if eyeCache.count >= 48 { eyeCache.removeAll(keepingCapacity: true) }
+        eyeCache[key] = p
+        return p
+    }
+
     /// Знаки в единичном квадрате (±1 — половина высоты глаза): линия и заливка.
     static func glyph(_ g: MigGlyph) -> (stroke: Path, fill: Path) {
         var s = Path(), f = Path()
@@ -274,8 +297,10 @@ enum MigPainter {
         }
 
         // Глаза: сначала мягкое свечение 1 pt, потом сами капли и знаки.
+        // Контур глаза считается один раз на кадр — для свечения и для чёткого слоя.
+        let eyePaths: [Path?] = f.eyes.map { e in e.alpha > 0.01 && e.glyph == nil ? MigGeometry.cachedEye(e) : nil }
         func paintEyes(_ c: inout GraphicsContext) {
-            for e in f.eyes where e.alpha > 0.01 {
+            for (i, e) in f.eyes.enumerated() where e.alpha > 0.01 {
                 var g = c
                 g.opacity = Double(BlikGeometry.clamp(e.alpha, 0, 1))
                 g.translateBy(x: e.x, y: e.y)
@@ -289,7 +314,7 @@ enum MigPainter {
                     g.stroke(p.stroke, with: .color(col), style: StrokeStyle(lineWidth: max(1.8, e.h * 0.15) / gs, lineCap: .round, lineJoin: .round))
                     g.fill(p.fill, with: .color(col))
                 } else {
-                    g.fill(MigGeometry.shapedEye(e), with: .color(col))
+                    if let p = eyePaths[i] { g.fill(p, with: .color(col)) }
                 }
             }
         }

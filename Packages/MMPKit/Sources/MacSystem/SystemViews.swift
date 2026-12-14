@@ -39,22 +39,26 @@ enum Fmt {
 }
 
 /// Живой график: история за минуту плавно едет влево между замерами (без рывков раз в секунду).
+/// Линия строится раз на замер; секундный сдвиг на шаг — анимация смещения, без перерисовки холста каждый кадр.
 struct Sparkline: View {
     let values: [Double]
     let sampledAt: Date
     let color: Color
     /// Масштаб: nil — по максимуму истории (сеть), иначе 0…max.
     var maxValue: Double? = 1
+    @Environment(\.panelVisible) private var visible
+    /// Счётчик замеров: каждый замер — сдвиг на шаг за секунду.
+    @State private var tick: CGFloat = 0
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+        GeometryReader { geo in
+            let n = Metrics.historyLength
+            let dx = geo.size.width / CGFloat(n - 2)
+            // Холст шире на шаг: самая новая точка сначала за правым краем и въезжает за секунду.
             Canvas { g, size in
                 guard values.count > 1 else { return }
-                let n = Metrics.historyLength
                 let top = maxValue ?? max(values.max() ?? 1, 1)
-                let dx = size.width / CGFloat(n - 2)
-                let phase = CGFloat(min(max(ctx.date.timeIntervalSince(sampledAt), 0), 1))
-                let start = CGFloat(n - values.count) * dx - phase * dx
+                let start = CGFloat(n - values.count) * dx
                 func pt(_ i: Int) -> CGPoint {
                     let v = min(max(values[i] / top, 0), 1)
                     return CGPoint(x: start + CGFloat(i) * dx, y: size.height - 2 - CGFloat(v) * (size.height - 4))
@@ -75,8 +79,30 @@ struct Sparkline: View {
                                                      startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
                 g.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
             }
+            .frame(width: geo.size.width + dx, height: geo.size.height)
+            .modifier(SparkSlide(tick: tick, target: tick, dx: dx))
         }
         .clipped()
+        .onChange(of: sampledAt) {
+            // Невидимый график (меню спрятано) не анимируем.
+            if visible { withAnimation(.linear(duration: 1)) { tick += 1 } } else { tick += 1 }
+        }
+    }
+}
+
+/// Сдвиг графика: сразу после замера — на месте, за секунду — на шаг влево.
+private struct SparkSlide: GeometryEffect {
+    var tick: CGFloat
+    /// Куда идёт анимация (не анимируется): сколько шага ещё осталось проехать.
+    let target: CGFloat
+    let dx: CGFloat
+    nonisolated var animatableData: CGFloat {
+        get { tick }
+        set { tick = newValue }
+    }
+    nonisolated func effectValue(size: CGSize) -> ProjectionTransform {
+        let left = min(max(target - tick, 0), 1)
+        return ProjectionTransform(CGAffineTransform(translationX: -(1 - left) * dx, y: 0))
     }
 }
 
@@ -109,8 +135,8 @@ struct MetricTile: View {
         .buttonStyle(PressScaleStyle())
         .popover(isPresented: $details, arrowEdge: .trailing) {
             MetricDetails(metrics: metrics, kind: kind).frame(width: 260).padding(Spacing.m)
-                .onAppear { metrics.retainDetails() }
-                .onDisappear { metrics.releaseDetails() }
+                .onAppear { metrics.retainDetails(); if kind == .battery { metrics.retainDevices() } }
+                .onDisappear { metrics.releaseDetails(); if kind == .battery { metrics.releaseDevices() } }
         }
     }
 
@@ -320,8 +346,8 @@ struct SystemIslandTab: View {
                 }
             }
         }
-        .onAppear { metrics.retain() }
-        .onDisappear { metrics.release() }
+        .onAppear { metrics.retain(); metrics.retainDevices() }
+        .onDisappear { metrics.release(); metrics.releaseDevices() }
     }
 
     private func hist(_ k: MetricKind) -> [Double] {

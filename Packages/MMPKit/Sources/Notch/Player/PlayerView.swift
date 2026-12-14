@@ -272,7 +272,9 @@ struct MarqueeText: View {
         GeometryReader { g in
             let overflow = textWidth > g.size.width + 1
             let scrolling = overflow && running
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !scrolling)) { ctx in
+            // Во время прокрутки 60 кадров в секунду, в паузе в начале круга — ни одного.
+            TimelineView(MarqueeSchedule(start: start, cycle: Self.pause + Double(textWidth + Self.gap) / Self.speed,
+                                         pause: Self.pause, active: scrolling)) { ctx in
                 let offset = scrolling ? Self.offset(elapsed: ctx.date.timeIntervalSince(start), width: textWidth) : 0
                 HStack(spacing: Self.gap) {
                     label
@@ -307,6 +309,41 @@ struct MarqueeText: View {
         let cycle = pause + distance / speed
         let t = max(elapsed, 0).truncatingRemainder(dividingBy: cycle)
         return t < pause ? 0 : CGFloat((t - pause) * speed)
+    }
+}
+
+/// Кадры бегущей строки: во время прокрутки 60 в секунду (в редком режиме — раз в секунду), в паузе — один кадр в её конце.
+nonisolated struct MarqueeSchedule: TimelineSchedule {
+    let start: Date
+    let cycle: Double
+    let pause: Double
+    let active: Bool
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> Entries {
+        Entries(date: startDate, schedule: self, step: mode == .lowFrequency ? 1 : 1.0 / 60)
+    }
+
+    nonisolated struct Entries: Sequence, IteratorProtocol {
+        var date: Date?
+        let schedule: MarqueeSchedule
+        let step: Double
+
+        mutating func next() -> Date? {
+            guard let d = date else { return nil }
+            let s = schedule
+            guard s.active, s.cycle > s.pause else {
+                date = nil
+                return d
+            }
+            let elapsed = d.timeIntervalSince(s.start)
+            if elapsed < 0 {
+                date = s.start.addingTimeInterval(s.pause)
+                return d
+            }
+            let rest = s.pause - elapsed.truncatingRemainder(dividingBy: s.cycle)
+            date = d.addingTimeInterval(rest > 0.001 ? rest : step)
+            return d
+        }
     }
 }
 
@@ -566,28 +603,11 @@ struct Equalizer: View {
     var bars = 4
 
     var body: some View {
-        // Пока играет музыка, полоски прыгают без перерыва: свой слой, чтобы не перерисовывать весь остров.
+        // Пока играет музыка, полоски прыгают без перерыва: их двигает Core Animation (живые уровни — общий
+        // таймер на все острова), SwiftUI кадров не считает.
         let width = CGFloat(bars) * barWidth + CGFloat(bars - 1) * barWidth * 0.8
-        IsolatedLayer { levels(playing: playing) }
+        EqualizerBars(playing: playing, colors: colors, barWidth: barWidth, height: height, bars: bars)
             .frame(width: width, height: height)
-    }
-
-    private func levels(playing: Bool) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            // Живые уровни звука, если перехват работает; иначе — имитация.
-            let live = playing ? AudioLevels.shared.current() : nil
-            HStack(alignment: .center, spacing: barWidth * 0.8) {
-                ForEach(0..<bars, id: \.self) { i in
-                    let level = live.map { CGFloat(max($0[i * AudioLevels.bandCount / bars], 0.12)) } ?? Self.level(i, t)
-                    Capsule()
-                        .frame(width: barWidth, height: playing ? level * height : barWidth)
-                }
-            }
-            .frame(height: height)
-            .foregroundStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
-            .animation(Springs.control, value: playing)
-        }
     }
 
     /// Высота полоски: сумма двух синусоид с разными частотами — без повторяющегося рисунка.

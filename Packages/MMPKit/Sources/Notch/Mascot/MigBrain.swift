@@ -125,6 +125,8 @@ import SwiftUI
     @ObservationIgnored var manual: BulkMood?
     @ObservationIgnored private var ambientAt: Double = 0
     @ObservationIgnored private var away = false
+    /// Потолок шага часов: в покое кадры редкие, и шаг должен покрывать весь промежуток.
+    @ObservationIgnored private var restCap: Double = 1
 
     // MARK: Часы и очередь
 
@@ -282,6 +284,9 @@ import SwiftUI
         enter(m)
         interval = 1.0 / 60
     }
+
+    /// Вызывается из обновления острова — частоту меняем не посреди него.
+    func nudge() { DispatchQueue.main.async { [weak self] in if let self, self.interval > 0.25 { self.interval = 0.25 } } }
 
     func preview(_ m: BulkMood) {
         manual = m
@@ -551,7 +556,8 @@ import SwiftUI
     func step(to date: Date) {
         // Часы идут по настоящему времени (до 1 с за кадр — после паузы не прыгаем далеко);
         // пружины шагают мелкими подшагами ниже.
-        let dt: Double = last.map { min(1, max(0, date.timeIntervalSince($0))) } ?? 0
+        // В покое кадры редкие (до 3 с) — потолок шага не меньше заказанного промежутка.
+        let dt: Double = last.map { min(max(1, restCap), max(0, date.timeIntervalSince($0))) } ?? 0
         last = date
         T += dt
         tt += dt
@@ -577,16 +583,39 @@ import SwiftUI
         ambient()
         let settled = Rig.all.allSatisfy { S[keyPath: $0].settled }
         let colorDone = abs(col.r - colT.r) + abs(col.g - colT.g) + abs(col.b - colT.b) < 0.004
-        let quick = reactionEnd != nil || !queue.isEmpty || !settled || !particles.isEmpty || fileAt != nil || !colorDone
-            || !blinks.isEmpty || T > nextBlink - 0.4 || T > nextKnock - 0.4 || T > nextZ - 0.4
+        // «z» медленно всплывают (6 pt/с) — им хватает 12 кадров; искры — настоящее движение.
+        let sparks = particles.contains { $0.kind != .zee }
+        let zees = particles.contains { $0.kind == .zee }
+        // Подготовка к морганию — только если моргать сейчас можно (во сне и в отлучке nextBlink не сдвигается).
+        let blinkSoon = blinkOK && slot != .tuck && T > nextBlink - 0.2
+        let quick = reactionEnd != nil || !queue.isEmpty || !settled || sparks || fileAt != nil || !colorDone
+            || !blinks.isEmpty || blinkSoon || T > nextKnock - 0.4
             || (mood == .idle && T > nextAct - 0.4) || mood == .music || T - sh0 < 1.3 || T - kn < 0.6 || T - nod0 < 0.7 || zip.moving
+        // Агент думает — взгляд по медленному кругу (1,5 pt за 3,6 с): после входа в состояние хватает 15 кадров.
         let gentle = mood == .think && !calm
-        // 60 к/с — только настоящие движения и само моргание; пружины после них, ожидание моргания,
+        let slowThink = gentle && tt > 1.2 && reactionEnd == nil && queue.isEmpty
+        // 60 к/с — только настоящие движения; пружины после них, ожидание моргания,
         // музыка и раздумье — ровные, глаз не различит на 30 и 60 кадрах.
-        let lively60 = reactionEnd != nil || !queue.isEmpty || !particles.isEmpty || fileAt != nil || zip.moving
-            || !blinks.isEmpty || T - sh0 < 1.3 || T - kn < 0.6 || T - nod0 < 0.7
-        let want = quick && lively60 ? 1.0 / 60 : quick || gentle ? 1.0 / 30 : 0.25
-        if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
+        let lively60 = reactionEnd != nil || !queue.isEmpty || sparks || fileAt != nil || zip.moving
+            || T - sh0 < 1.3 || T - kn < 0.6 || T - nod0 < 0.7
+        // Одно моргание в покое — короткое движение век: 30 кадров.
+        // Только веки: никакого настоящего движения, все пружины, кроме век, осели.
+        let lidKeys: [WritableKeyPath<Rig, Spring>] = [\Rig.L.lid, \Rig.R.lid]
+        let restSettled = Rig.all.allSatisfy { lidKeys.contains($0) || S[keyPath: $0].settled }
+        let blinkOnly = !blinks.isEmpty && !lively60 && restSettled
+        var want: Double = quick && lively60 ? 1.0 / 60 : slowThink ? 1.0 / 15 : quick ? 1.0 / 30 : gentle ? 1.0 / 15 : zees ? 1.0 / 12 : 0.25
+        if blinkOnly, want < 1.0 / 30 { want = 1.0 / 30 }
+        // Покой без движения: кадр нужен только к ближайшему событию (моргание, микродействие, «z», проверка фона).
+        if want >= 0.25, manual == nil, place != .hidden, mood == .idle || mood == .away || mood == .night || mood == .micOff {
+            var next = ambientAt - T
+            if blinkOK, slot != .tuck { next = min(next, nextBlink - 0.2 - T) }
+            if mood == .idle, place == .wing { next = min(next, nextAct - 0.4 - T) }
+            if mood == .night || mood == .away { next = min(next, nextZ - T) }
+            want = mascotRestInterval(current: interval, untilEvent: next)
+        }
+        let wantI = want
+        restCap = want * 1.5
+        if interval != wantI { DispatchQueue.main.async { [weak self] in if self?.interval != wantI { self?.interval = wantI } } }
         let gone = place == .hidden && S.face.t < 0.01 && S.face.v < 0.01
         if vanished != gone { DispatchQueue.main.async { [weak self] in if self?.vanished != gone { self?.vanished = gone } } }
     }

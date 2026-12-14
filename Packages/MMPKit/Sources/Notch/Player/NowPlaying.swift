@@ -37,6 +37,13 @@ struct NowPlayingInfo: Equatable {
             && a.timestamp == b.timestamp && a.artworkID == b.artworkID
             && a.repeatMode == b.repeatMode && a.shuffleMode == b.shuffleMode
     }
+
+    /// То же, кроме позиции, отметки времени и скорости: их вид пересчитывает сам.
+    func sameExceptTiming(_ o: NowPlayingInfo) -> Bool {
+        title == o.title && artist == o.artist && album == o.album && bundleID == o.bundleID
+            && playing == o.playing && duration == o.duration && artworkID == o.artworkID
+            && repeatMode == o.repeatMode && shuffleMode == o.shuffleMode
+    }
 }
 
 /// «Сейчас играет» через mediaremote-adapter: системный perl грузит адаптер и пишет JSON-строки
@@ -299,6 +306,8 @@ struct NowPlayingInfo: Equatable {
         guard new != info else { return }
         let old = info
         info = new
+        // Сдвинулась только позиция: вид считает её от отметки сам, острову перерисовываться незачем.
+        if let old, let new, old.sameExceptTiming(new) { return }
         onChange?(old, new)
         onUpdate?()
     }

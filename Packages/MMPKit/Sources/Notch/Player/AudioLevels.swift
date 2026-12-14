@@ -6,7 +6,7 @@ import Synchronization
 import os
 
 /// Уровни звука по полосам частот для живого эквалайзера.
-/// Пишет перехват (на своей очереди), читает интерфейс (30 раз в секунду).
+/// Пишет перехват (на своей очереди), читает интерфейс (общий таймер эквалайзеров, 20 раз в секунду).
 nonisolated final class AudioLevels: Sendable {
     static let shared = AudioLevels()
     static let bandCount = 5
@@ -37,11 +37,17 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
     private let control = DispatchQueue(label: "mmp.audio-tap.control", qos: .userInitiated)
-    private let queue = DispatchQueue(label: "mmp.audio-tap", qos: .userInteractive)
+    // Уровням для полосок хватает фоновой очереди: звук мы не воспроизводим.
+    private let queue = DispatchQueue(label: "mmp.audio-tap", qos: .utility)
     private let log: Logger
     private let flag = Mutex(false)
     /// Запуск заказан, но ещё не закончился (ждём ответа системного запроса): остановка нужна и в этот момент.
     private let requestedFlag = Mutex(false)
+    /// Перехват не создался (нет разрешения, ошибка): не повторять на каждом обновлении плеера.
+    /// Сбрасывается остановкой (пауза, выключение настройки) и через минуту.
+    private var failedAt: Date?
+    /// Поколение отложенного повтора: остановка или новая неудача отменяют старый.
+    private var retryGen = 0
 
     var running: Bool { flag.withLock { $0 } }
     /// Перехват идёт или запускается.
@@ -56,11 +62,28 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
 
     func stop() {
         requestedFlag.withLock { $0 = false }
-        control.async { self.stopNow() }
+        control.async {
+            self.failedAt = nil
+            self.retryGen &+= 1
+            self.stopNow()
+        }
+    }
+
+    /// Запуск не удался: минуту не повторяем, по её окончании — одна попытка, если перехват ещё нужен
+    /// (например, разрешение дали позже — без нового «пауза/play»).
+    private func failed() {
+        failedAt = Date()
+        retryGen &+= 1
+        let gen = retryGen
+        control.asyncAfter(deadline: .now() + 60.5) {
+            guard self.retryGen == gen, self.requestedFlag.withLock({ $0 }), !self.running else { return }
+            self.startNow()
+        }
     }
 
     private func startNow() {
         guard !running else { return }
+        if let failedAt, Date().timeIntervalSince(failedAt) < 60 { return }
         let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         desc.uuid = UUID()
         desc.muteBehavior = .unmuted
@@ -68,7 +91,7 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
         desc.name = "My Mac Perfection EQ"
         var tap = AudioObjectID(kAudioObjectUnknown)
         var err = AudioHardwareCreateProcessTap(desc, &tap)
-        guard err == noErr else { log.error("Эквалайзер: перехват не создан (\(err))"); return }
+        guard err == noErr else { log.error("Эквалайзер: перехват не создан (\(err))"); failed(); return }
         tapID = tap
 
         let aggregate: [String: Any] = [
@@ -82,18 +105,25 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
         ]
         var agg = AudioObjectID(kAudioObjectUnknown)
         err = AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &agg)
-        guard err == noErr else { log.error("Эквалайзер: агрегат не создан (\(err))"); cleanup(); return }
+        guard err == noErr else { log.error("Эквалайзер: агрегат не создан (\(err))"); failed(); cleanup(); return }
         aggregateID = agg
+        // Буфер побольше (~43 мс): вызовов обработчика в 4 раза меньше; разбор по 1024 отсчёта прежний.
+        var frames: UInt32 = 2048
+        var sizeAddress = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyBufferFrameSize,
+                                                     mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+        let sizeErr = AudioObjectSetPropertyData(agg, &sizeAddress, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames)
+        if sizeErr != noErr { log.info("Эквалайзер: размер буфера не изменён (\(sizeErr))") }
 
         let analyzer = BandAnalyzer()
         var proc: AudioDeviceIOProcID?
         err = AudioDeviceCreateIOProcIDWithBlock(&proc, agg, queue) { _, input, _, _, _ in
             analyzer.process(input)
         }
-        guard err == noErr, let proc else { log.error("Эквалайзер: обработчик не создан (\(err))"); cleanup(); return }
+        guard err == noErr, let proc else { log.error("Эквалайзер: обработчик не создан (\(err))"); failed(); cleanup(); return }
         procID = proc
         err = AudioDeviceStart(agg, proc)
-        guard err == noErr else { log.error("Эквалайзер: старт не удался (\(err))"); cleanup(); return }
+        guard err == noErr else { log.error("Эквалайзер: старт не удался (\(err))"); failed(); cleanup(); return }
         flag.withLock { $0 = true }
         log.info("Эквалайзер: перехват звука запущен")
     }

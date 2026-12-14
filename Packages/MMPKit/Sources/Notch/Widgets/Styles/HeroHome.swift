@@ -28,6 +28,8 @@ struct HeroHome: View {
     @State private var heroFrame: CGRect = .zero
     @State private var frames: [String: CGRect] = [:]
     @State private var hoverID: String?
+    /// Пилюля под курсором острова — меняется только при смене пилюли (PointerKeyProbe).
+    @State private var pointerPill: String?
     /// Перетаскивание пилюли в правке.
     @State private var dragID: String?
     @State private var drag: CGSize = .zero
@@ -49,6 +51,8 @@ struct HeroHome: View {
             ghost
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Курсор читается в отдельном невидимом виде, а не в теле всей «Главной».
+        .background { PointerKeyProbe(model: model, frames: frames, key: $pointerPill) }
         .coordinateSpace(.named("heroHome"))
         .onAppear {
             appeared = false
@@ -204,11 +208,6 @@ struct HeroHome: View {
         let tint = heroTint(id)
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         let s = Self.heroSize
-        // Блик под курсором: остров знает курсор, пока открыта «Главная».
-        let light: UnitPoint? = {
-            guard !editing, let p = model.pointer, heroFrame.contains(p) else { return nil }
-            return UnitPoint(x: (p.x - heroFrame.minX) / s.width, y: (p.y - heroFrame.minY) / s.height)
-        }()
         let canOpen = id.map(hasTab) ?? false
         return ZStack {
             // Аура: мягкое свечение цвета героя под карточкой, перетекает при смене.
@@ -232,10 +231,8 @@ struct HeroHome: View {
                 } else {
                     emptyHero
                 }
-                if let light {
-                    RadialGradient(colors: [Color.white.opacity(0.08), .clear], center: light, startRadius: 0, endRadius: 220)
-                        .allowsHitTesting(false)
-                }
+                // Блик под курсором: остров знает курсор, пока открыта «Главная».
+                HeroHomeGlare(model: model, frame: heroFrame, size: s, editing: editing)
                 if editing { dropZone.transition(.opacity) }
             }
             .clipShape(shape)
@@ -255,15 +252,8 @@ struct HeroHome: View {
                 LinearKeyframe(0.0, duration: 1.15)
             }
             .overlay(alignment: .topTrailing) {
-                if light != nil, canOpen {
-                    Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.textPrimary)
-                        .frame(width: 22, height: 22).background(Circle().fill(Color.white.opacity(0.14)))
-                        .padding(8)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
-                        .allowsHitTesting(false)
-                }
+                if canOpen { HeroHomeOpenHint(model: model, frame: heroFrame, editing: editing) }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.6), value: light != nil)
         }
         .frame(width: s.width, height: s.height)
         .animation(.easeInOut(duration: 0.8), value: tint)
@@ -376,12 +366,7 @@ struct HeroHome: View {
         let editing = model.homeEditing
         let dragging = dragID == g.id
         let flying = dragging && drag.width < -16
-        let hovered: Bool = {
-            guard !editing else { return false }
-            if hoverID == g.id { return true }
-            guard let p = model.pointer, let f = frames[g.id] else { return false }
-            return f.contains(p)
-        }()
+        let hovered = !editing && (hoverID == g.id || pointerPill == g.id)
         return HeroHomePill(model: model, glance: g, hovered: hovered, editing: editing, isHero: isHero)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("heroHome")) } action: { frames[g.id] = $0 }
             .overlay(alignment: .leading) {
@@ -1250,12 +1235,59 @@ private struct HeroHomeEQ: View {
     }
 }
 
+/// Курсор над героем (nil — не над ним или правка).
+@MainActor private func heroHomeLight(_ model: IslandModel, frame: CGRect, size: CGSize, editing: Bool) -> UnitPoint? {
+    guard !editing, let p = model.pointer, frame.contains(p) else { return nil }
+    return UnitPoint(x: (p.x - frame.minX) / size.width, y: (p.y - frame.minY) / size.height)
+}
+
+/// Блик под курсором на герое. Курсор читает только он — «Главная» на движение мыши не пересчитывается.
+private struct HeroHomeGlare: View {
+    let model: IslandModel
+    let frame: CGRect
+    let size: CGSize
+    let editing: Bool
+
+    var body: some View {
+        let light = heroHomeLight(model, frame: frame, size: size, editing: editing)
+        ZStack {
+            if let light {
+                RadialGradient(colors: [Color.white.opacity(0.08), .clear], center: light, startRadius: 0, endRadius: 220)
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(.spring(response: 0.35, dampingFraction: 0.6), value: light != nil)
+    }
+}
+
+/// Стрелка «открыть» в углу героя, пока курсор над ним.
+private struct HeroHomeOpenHint: View {
+    let model: IslandModel
+    let frame: CGRect
+    let editing: Bool
+
+    var body: some View {
+        let on = !editing && (model.pointer.map { frame.contains($0) } ?? false)
+        ZStack {
+            if on {
+                Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.textPrimary)
+                    .frame(width: 22, height: 22).background(Circle().fill(Color.white.opacity(0.14)))
+                    .padding(8)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(.spring(response: 0.35, dampingFraction: 0.6), value: on)
+    }
+}
+
 /// Пульсирующая точка причины: «это происходит сейчас».
 private struct HeroHomeDot: View {
     let color: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20)) { ctx in
+        // Точка в 6 pt — 15 кадров хватает.
+        TimelineView(.animation(minimumInterval: 1 / 15)) { ctx in
             let p = (sin(ctx.date.timeIntervalSinceReferenceDate * 4.4) + 1) / 2
             Circle().fill(color).frame(width: 6, height: 6)
                 .opacity(0.3 + 0.7 * p)

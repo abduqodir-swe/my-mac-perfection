@@ -22,6 +22,10 @@ enum MenuStyle: String, CaseIterable, Identifiable {
     var style: MenuStyle = MenuStyle(rawValue: UserDefaults.standard.string(forKey: MenuModel.styleKey) ?? "") ?? .classic
 
     private(set) var apps: [String: MenuApp] = [:]
+    /// Когда открывали — отдельно от списка: запуск приложения не должен перерисовывать все значки.
+    private(set) var lastUsed: [String: Date] = [:]
+    /// Запущены с прошлого обхода — дату открытия этих перечитать при следующем показе.
+    @ObservationIgnored private var staleUsed: Set<String> = []
     private(set) var layout = MenuLayout.load()
 
     func reloadLayout() {
@@ -57,6 +61,8 @@ enum MenuStyle: String, CaseIterable, Identifiable {
     @ObservationIgnored private var edgeTask: Task<Void, Never>?
     /// 0 — закрыто, 1 — открыто; между — во время жеста или анимации.
     var reveal: Double = 0
+    /// Сколько раз меню открывали: страницы строятся заново только ближние.
+    var opens = 0
     /// Приложение, которое запускают (оно «выпрыгивает»).
     var launching: String?
     var size: CGSize = CGSize(width: 1440, height: 900)
@@ -83,20 +89,51 @@ enum MenuStyle: String, CaseIterable, Identifiable {
     @ObservationIgnored private var scanned = false
     @ObservationIgnored private var scanTask: Task<Void, Never>?
 
-    /// Сразу — раскладка по уже известному списку (кеш), потом свежий обход папок вне главного потока.
+    /// Раскладка по уже известному списку (кеш). Папки заново не обходим: их изменения ловит наблюдатель папок;
+    /// перечитываем только даты открытия приложений, запущенных с прошлого раза.
     func reload() {
-        if scanned { apply(Array(apps.values)) }
-        refresh()
+        guard scanned else { refresh(); return }
+        apply(Array(apps.values))
+        refreshUsed()
     }
 
     /// Обойти папки с приложениями в фоне и обновить список и раскладку. Предыдущий незаконченный обход не нужен.
     func refresh() {
         scanTask?.cancel()
         scanTask = Task { [weak self] in
-            let list = await Task.detached(priority: .userInitiated) { AppIndex.scan() }.value
+            let (list, used) = await Task.detached(priority: .utility) { () -> ([MenuApp], [String: Date]) in
+                let list = AppIndex.scan()
+                return (list, AppIndex.lastUsed(list.map { (id: $0.id, url: $0.url) }))
+            }.value
             guard let self, !Task.isCancelled else { return }
             self.scanned = true
+            self.staleUsed = []
+            if used != self.lastUsed { self.lastUsed = used }
             self.apply(list)
+        }
+    }
+
+    /// Запустили или открыли приложение (откуда угодно): его дата открытия поменяется — перечитаем при показе меню.
+    func noteLaunched(bundleID: String?, path: String?) {
+        guard scanned else { return }
+        if let path, let a = apps.values.first(where: { $0.realPath == path }) { staleUsed.insert(a.id) }
+        else if let bundleID, apps[bundleID] != nil { staleUsed.insert(bundleID) }
+    }
+
+    private func refreshUsed() {
+        staleUsed = staleUsed.filter { apps[$0] != nil }
+        guard !staleUsed.isEmpty else { return }
+        let pairs: [(id: String, url: URL)] = staleUsed.compactMap { id in apps[id].map { (id: id, url: $0.url) } }
+        Task { [weak self] in
+            let fresh = await Task.detached(priority: .utility) { AppIndex.lastUsed(pairs) }.value
+            guard let self else { return }
+            var u = self.lastUsed
+            // Spotlight мог ещё не записать новую дату — такие остаются в очереди до следующего показа.
+            for (id, d) in fresh where u[id] != d {
+                u[id] = d
+                self.staleUsed.remove(id)
+            }
+            if u != self.lastUsed { self.lastUsed = u }
         }
     }
 
@@ -147,19 +184,22 @@ enum MenuStyle: String, CaseIterable, Identifiable {
             .sorted { a, b in
                 let pa = a.name.lowercased().hasPrefix(q.lowercased()), pb = b.name.lowercased().hasPrefix(q.lowercased())
                 if pa != pb { return pa }
-                return (a.lastUsed ?? .distantPast) > (b.lastUsed ?? .distantPast)
+                return (lastUsed[a.id] ?? .distantPast) > (lastUsed[b.id] ?? .distantPast)
             }
     }
 
     var recent: [MenuApp] {
-        apps.values.filter { $0.lastUsed != nil && !layout.hidden.contains($0.id) }
-            .sorted { $0.lastUsed! > $1.lastUsed! }.prefix(grid.cols).map { $0 }
+        apps.values.compactMap { a in lastUsed[a.id].map { (a, $0) } }
+            .filter { !layout.hidden.contains($0.0.id) }
+            .sorted { $0.1 > $1.1 }.prefix(grid.cols).map { $0.0 }
     }
 
     // MARK: Действия
 
     func launch(_ id: String) {
         guard let a = apps[id] else { return }
+        // Уже запущенное приложение не даёт события запуска, а дата открытия всё равно обновится.
+        staleUsed.insert(id)
         launching = id
         NSWorkspace.shared.openApplication(at: a.url, configuration: NSWorkspace.OpenConfiguration())
         log("menu: открыто \(a.name)")

@@ -5,7 +5,7 @@ import IOKit.ps
 import Observation
 
 /// Заряд батареи и питание.
-struct BatteryInfo: Equatable {
+nonisolated struct BatteryInfo: Equatable, Sendable {
     var percent: Int
     var charging: Bool
     var onAC: Bool
@@ -14,6 +14,13 @@ struct BatteryInfo: Equatable {
     var adapterWatts: Int?
     var cycles: Int?
     /// Здоровье: ёмкость сейчас от новой, %.
+    var health: Int?
+}
+
+/// Медленно меняющееся о батарее: адаптер, циклы, здоровье. Читается редко — это реестр и powerd.
+nonisolated struct BatteryDetails: Sendable {
+    var watts: Int?
+    var cycles: Int?
     var health: Int?
 }
 
@@ -26,7 +33,7 @@ struct DeviceCharge: Identifiable, Equatable {
 }
 
 /// Показатели Mac раз в секунду, пока их кто-то смотрит (меню, остров, «Не спать» по нагрузке).
-/// Без зрителей — ничего не считает.
+/// Без зрителей — ничего не считает. Сводке (лицо в Доке, сводка острова) хватает замера раз в 3 с.
 @Observable final class Metrics {
     static let historyLength = 60
 
@@ -46,30 +53,90 @@ struct DeviceCharge: Identifiable, Equatable {
     private(set) var sampledAt = Date()
 
     @ObservationIgnored private var viewers = 0
+    @ObservationIgnored private var glanceViewers = 0
+    @ObservationIgnored private var deviceViewers = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var prevTicks: (busy: UInt64, total: UInt64)?
     @ObservationIgnored private var prevNet: (rx: UInt64, tx: UInt64, at: Date)?
     @ObservationIgnored private var lastDevices = Date.distantPast
     @ObservationIgnored private var detailViewers = 0
+    /// Замер идёт в фоне — следующий тик его не дублирует.
+    @ObservationIgnored private var sampling = false
+    /// Растёт при остановке: опоздавший замер от прошлого показа не портит разницу тиков.
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var details: BatteryDetails?
+    @ObservationIgnored private var lastDetails = Date.distantPast
+    /// Наушники (system_profiler) — отдельно и реже: процесс тяжёлый.
+    @ObservationIgnored private var bluetooth: [DeviceCharge] = []
+    @ObservationIgnored private var lastBluetooth = Date.distantPast
+    @ObservationIgnored private var loadingDevices = false
 
     // MARK: Зрители
 
     func retain() {
         viewers += 1
-        guard timer == nil else { return }
-        sample()
-        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.sample() } }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
+        reschedule()
     }
 
     func release() {
         viewers = max(viewers - 1, 0)
-        guard viewers == 0 else { return }
+        reschedule()
+    }
+
+    /// Только сводка (цифра в Доке или острове): замер раз в 3 с.
+    func retainGlance() {
+        glanceViewers += 1
+        reschedule()
+    }
+
+    func releaseGlance() {
+        glanceViewers = max(glanceViewers - 1, 0)
+        reschedule()
+    }
+
+    /// Заряд мыши, клавиатуры и наушников — только пока его показывают.
+    func retainDevices() {
+        deviceViewers += 1
+        if deviceViewers == 1 { refreshDevices(fresh: true) }
+    }
+
+    func releaseDevices() { deviceViewers = max(deviceViewers - 1, 0) }
+
+    /// Таймер под самого требовательного зрителя: 1 с, 3 с или стоп.
+    private func reschedule() {
+        let interval: TimeInterval? = viewers > 0 ? 1 : (glanceViewers > 0 ? 3 : nil)
+        if let t = timer, t.timeInterval == interval { return }
+        timer?.invalidate()
+        timer = nil
+        guard let interval else {
+            prevTicks = nil
+            prevNet = nil
+            // Опоздавший замер не применится, а следующий показ замерит сразу.
+            generation += 1
+            sampling = false
+            return
+        }
+        sample()
+        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.sample() } }
+        t.tolerance = interval * 0.1
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    /// Модуль выключен: обнулить всех зрителей и остановить таймер, даже если кто-то забыл release.
+    /// Повторное включение начинает счёт с нуля.
+    func stopAll() {
+        viewers = 0
+        glanceViewers = 0
+        deviceViewers = 0
+        detailViewers = 0
         timer?.invalidate()
         timer = nil
         prevTicks = nil
         prevNet = nil
+        // Опоздавший замер не применится, а следующий показ замерит сразу.
+        generation += 1
+        sampling = false
     }
 
     /// Подробности (кто грузит процессор) — отдельно: это запуск `ps`, только пока их смотрят.
@@ -78,16 +145,51 @@ struct DeviceCharge: Identifiable, Equatable {
 
     // MARK: Замер
 
+    /// Снятие показателей — в фоне (системные вызовы и IOKit), применение — на главном потоке.
     func sample() {
-        let now = Date()
-        if let c = Self.cpuTicks() {
+        guard !sampling else { return }
+        sampling = true
+        let gen = generation
+        let wantDetails = Date().timeIntervalSince(lastDetails) > 120
+        let prevPower = battery.map { ($0.onAC, $0.charging) }
+        Task { [weak self] in
+            let r = await Task.detached(priority: .utility) { Self.read(wantDetails: wantDetails, prevPower: prevPower) }.value
+            self?.apply(r, gen: gen)
+        }
+    }
+
+    /// Сырые показания одного замера.
+    nonisolated struct Reading: Sendable {
+        var ticks: (busy: UInt64, total: UInt64)?
+        var mem: UInt64
+        var net: (rx: UInt64, tx: UInt64)?
+        var power: BatteryInfo?
+        var details: BatteryDetails?
+        var at: Date
+    }
+
+    nonisolated static func read(wantDetails: Bool, prevPower: (Bool, Bool)?) -> Reading {
+        let power = powerSource()
+        // Адаптер подключили или сняли — подробности сразу, иначе раз в 2 минуты.
+        let changed = power.map { p in prevPower.map { $0.0 != p.onAC || $0.1 != p.charging } ?? true } ?? false
+        let det = power != nil && (wantDetails || changed) ? batteryDetails() : nil
+        return Reading(ticks: cpuTicks(), mem: memoryUsed(), net: netBytes(), power: power, details: det, at: Date())
+    }
+
+    private func apply(_ r: Reading, gen: Int) {
+        // Пока замер шёл, все зрители ушли — не трогаем (и флаг нового замера тоже).
+        guard gen == generation else { return }
+        sampling = false
+        guard timer != nil else { return }
+        let now = r.at
+        if let c = r.ticks {
             if let p = prevTicks, c.total > p.total {
                 cpu = Double(c.busy - p.busy) / Double(c.total - p.total)
             }
             prevTicks = c
         }
-        memUsed = Self.memoryUsed()
-        if let n = Self.netBytes() {
+        memUsed = r.mem
+        if let n = r.net {
             if let p = prevNet {
                 let dt = max(now.timeIntervalSince(p.at), 0.2)
                 netIn = Double(n.rx &- p.rx) / dt
@@ -97,19 +199,46 @@ struct DeviceCharge: Identifiable, Equatable {
             }
             prevNet = (n.rx, n.tx, now)
         }
-        battery = Self.batteryInfo()
-        push(&cpuHistory, cpu)
-        push(&memHistory, memTotal > 0 ? Double(memUsed) / Double(memTotal) : 0)
-        push(&netHistory, netIn + netOut)
-        push(&batteryHistory, Double(battery?.percent ?? 0) / 100)
+        if let d = r.details { details = d; lastDetails = now }
+        var b = r.power
+        if var p = b {
+            p.adapterWatts = p.onAC ? details?.watts : nil
+            p.cycles = details?.cycles
+            p.health = details?.health
+            b = p
+        }
+        if b != battery { battery = b }
+        // Графики рассчитаны на точку в секунду: при замере раз в 3 с (только сводка) историю не пишем.
+        if viewers > 0 {
+            push(&cpuHistory, cpu)
+            push(&memHistory, memTotal > 0 ? Double(memUsed) / Double(memTotal) : 0)
+            push(&netHistory, netIn + netOut)
+            push(&batteryHistory, Double(battery?.percent ?? 0) / 100)
+        }
         sampledAt = now
         if detailViewers > 0, Int(now.timeIntervalSince1970) % 3 == 0 { refreshTop() }
-        // Заряд устройств — раз в минуту (наушники узнаются через system_profiler, это не быстро).
-        if now.timeIntervalSince(lastDevices) > 60 {
-            lastDevices = now
-            Task.detached(priority: .utility) {
-                let list = Self.deviceCharges()
-                await MainActor.run { [weak self] in self?.devices = list }
+        // Заряд устройств — раз в минуту и только пока его показывают.
+        if deviceViewers > 0 { refreshDevices(fresh: false) }
+    }
+
+    /// Мышь, клавиатура и наушники — раз в минуту, пока заряд показывают.
+    private func refreshDevices(fresh: Bool) {
+        let now = Date()
+        guard !loadingDevices, now.timeIntervalSince(lastDevices) > 60 || (fresh && now.timeIntervalSince(lastBluetooth) > 60) else { return }
+        loadingDevices = true
+        lastDevices = now
+        let wantBT = now.timeIntervalSince(lastBluetooth) > 60
+        if wantBT { lastBluetooth = now }
+        Task.detached(priority: .utility) {
+            let hid = Self.hidCharges()
+            let bt = wantBT ? Self.bluetoothCharges() : nil
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.loadingDevices = false
+                if let bt { self.bluetooth = bt }
+                var list = hid
+                for d in self.bluetooth where !list.contains(where: { $0.name == d.name }) { list.append(d) }
+                if list != self.devices { self.devices = list }
             }
         }
     }
@@ -178,7 +307,18 @@ struct DeviceCharge: Identifiable, Equatable {
         return (rx, tx)
     }
 
+    /// Батарея целиком (быстрая часть и подробности) — для разовых проверок.
     nonisolated static func batteryInfo() -> BatteryInfo? {
+        guard var info = powerSource() else { return nil }
+        let d = batteryDetails()
+        info.adapterWatts = info.onAC ? d.watts : nil
+        info.cycles = d.cycles
+        info.health = d.health
+        return info
+    }
+
+    /// Заряд и питание — без адаптера и реестра батареи.
+    nonisolated static func powerSource() -> BatteryInfo? {
         guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
         for ps in list {
@@ -188,28 +328,40 @@ struct DeviceCharge: Identifiable, Equatable {
             let charging = d[kIOPSIsChargingKey] as? Bool ?? false
             let onAC = (d[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue
             let left = charging ? d[kIOPSTimeToFullChargeKey] as? Int : d[kIOPSTimeToEmptyKey] as? Int
-            let watts = (IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any])?[kIOPSPowerAdapterWattsKey] as? Int
-            var info = BatteryInfo(percent: max > 0 ? cur * 100 / max : cur, charging: charging, onAC: onAC,
-                                   minutesLeft: (left ?? -1) > 0 ? left : nil, adapterWatts: onAC ? watts : nil)
-            // Циклы и здоровье — из реестра батареи.
-            let svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
-            if svc != 0 {
-                defer { IOObjectRelease(svc) }
-                func prop(_ k: String) -> Int? { IORegistryEntryCreateCFProperty(svc, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Int }
-                info.cycles = prop("CycleCount")
-                // Здоровье — как «Максимальная ёмкость» в настройках: номинальная ёмкость от расчётной.
-                let data = IORegistryEntryCreateCFProperty(svc, "BatteryData" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any]
-                let nominal = data?["NominalChargeCapacity"] as? Int ?? prop("NominalChargeCapacity")
-                let design = data?["DesignCapacity"] as? Int ?? prop("DesignCapacity")
-                if let nominal, let design, design > 0 { info.health = min(nominal * 100 / design, 100) }
-            }
-            return info
+            return BatteryInfo(percent: max > 0 ? cur * 100 / max : cur, charging: charging, onAC: onAC,
+                               minutesLeft: (left ?? -1) > 0 ? left : nil)
         }
         return nil
     }
 
+    /// Мощность адаптера, циклы и здоровье: реестр батареи — это не дёшево, читаем редко.
+    nonisolated static func batteryDetails() -> BatteryDetails {
+        var out = BatteryDetails()
+        out.watts = (IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any])?[kIOPSPowerAdapterWattsKey] as? Int
+        // Циклы и здоровье — из реестра батареи.
+        let svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        if svc != 0 {
+            defer { IOObjectRelease(svc) }
+            func prop(_ k: String) -> Int? { IORegistryEntryCreateCFProperty(svc, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Int }
+            out.cycles = prop("CycleCount")
+            // Здоровье — как «Максимальная ёмкость» в настройках: номинальная ёмкость от расчётной.
+            let data = IORegistryEntryCreateCFProperty(svc, "BatteryData" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any]
+            let nominal = data?["NominalChargeCapacity"] as? Int ?? prop("NominalChargeCapacity")
+            let design = data?["DesignCapacity"] as? Int ?? prop("DesignCapacity")
+            if let nominal, let design, design > 0 { out.health = min(nominal * 100 / design, 100) }
+        }
+        return out
+    }
+
     /// Заряд мыши и клавиатуры (IOKit) и наушников (system_profiler).
     nonisolated static func deviceCharges() -> [DeviceCharge] {
+        var out = hidCharges()
+        for d in bluetoothCharges() where !out.contains(where: { $0.name == d.name }) { out.append(d) }
+        return out
+    }
+
+    /// Мышь, клавиатура, трекпад — из IOKit, быстро.
+    nonisolated static func hidCharges() -> [DeviceCharge] {
         var out: [DeviceCharge] = []
         var it: io_iterator_t = 0
         if IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleDeviceManagementHIDEventService"), &it) == KERN_SUCCESS {
@@ -223,6 +375,12 @@ struct DeviceCharge: Identifiable, Equatable {
                 if !out.contains(where: { $0.name == name }) { out.append(DeviceCharge(name: name, percent: pct, symbol: symbol)) }
             }
         }
+        return out
+    }
+
+    /// Наушники и прочее по Bluetooth — через system_profiler, это не быстро.
+    nonisolated static func bluetoothCharges() -> [DeviceCharge] {
+        var out: [DeviceCharge] = []
         if let d = Proc.run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"], timeout: 15),
            let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
            let bt = (j["SPBluetoothDataType"] as? [[String: Any]])?.first,

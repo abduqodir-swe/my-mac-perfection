@@ -239,6 +239,16 @@ nonisolated struct ClipContent: Sendable {
         }) ?? []
     }
 
+    /// Только PNG картинки, без остального содержимого; читается не на главном потоке (для миниатюр).
+    func imageData(of item: ClipItem) async -> Data? {
+        guard let db else { return nil }
+        let id = item.id
+        let type = NSPasteboard.PasteboardType.png.rawValue
+        return try? await db.read { db in
+            try Data.fetchOne(db, sql: "SELECT value FROM content WHERE itemId = ? AND type = ? LIMIT 1", arguments: [id, type])
+        }
+    }
+
     func touch(_ item: ClipItem) {
         try? db?.write { try $0.execute(sql: "UPDATE item SET lastCopiedAt = ?, copies = copies + 1 WHERE id = ?", arguments: [Date(), item.id]) }
         try? reload()

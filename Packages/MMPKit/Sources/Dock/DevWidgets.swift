@@ -95,12 +95,14 @@ nonisolated enum Shell {
     }
 }
 
-/// Опрос по таймеру, пока виджет на виду. Первый опрос — сразу.
+/// Опрос по таймеру, пока виджет на виду. Первый опрос — сразу, если прошлый был давнее срока:
+/// Док то прячется, то показывается, и каждый показ не должен запускать команды заново.
 final class Poller {
     private let interval: TimeInterval
     private let work: () -> Void
     private var timer: Timer?
     private var users = 0
+    private var last = Date.distantPast
 
     init(every interval: TimeInterval, _ work: @escaping () -> Void) {
         self.interval = interval
@@ -110,8 +112,10 @@ final class Poller {
     func set(_ on: Bool) {
         users = max(0, users + (on ? 1 : -1))
         if users > 0, timer == nil {
-            work()
-            let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.work() } }
+            if Date().timeIntervalSince(last) >= interval { run() }
+            // Следующий опрос — в свой срок от прошлого.
+            let fire = max(last.addingTimeInterval(interval), Date())
+            let t = Timer(fire: fire, interval: interval, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.run() } }
             RunLoop.main.add(t, forMode: .common)
             timer = t
         } else if users == 0 {
@@ -120,7 +124,12 @@ final class Poller {
         }
     }
 
-    func now() { work() }
+    func now() { run() }
+
+    private func run() {
+        last = Date()
+        work()
+    }
 }
 
 private struct Hint: View {

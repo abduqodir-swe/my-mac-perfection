@@ -19,8 +19,10 @@ public struct Download: Identifiable, Equatable {
 
 /// Загрузки браузеров в «Загрузках». Браузер пишет недокачанный файл с особым окончанием
 /// (Chromium — .crdownload, Firefox — .part, Safari — пакет .download) и переименовывает его в конце.
-/// За папкой следит источник событий ФС; пока что-то качается — замер раз в 0,5 с (размер, скорость).
-/// Брошенный недокачанный файл (не растёт дольше `staleAfter`) загрузкой не считается; такие проверяем раз в 10 с.
+/// За папкой следит источник событий ФС; пока что-то качается — замер раз в 0,5 с (размер, скорость) только
+/// известных недокачанных файлов, без чтения всей папки. Брошенный недокачанный файл (не растёт дольше `staleAfter`)
+/// загрузкой не считается: за ним следит свой источник событий (вдруг загрузка продолжится); пакет Safari
+/// растёт внутри без событий — его проверяем раз в 10 с.
 /// Полный размер знает только Safari (Info.plist пакета). Chromium (Vivaldi, Chrome) держит незавершённую
 /// загрузку в памяти и пишет её в историю лишь в конце (проверено 15.11.2026) — для них объём и дуга без процентов.
 @Observable public final class DownloadWatcher {
@@ -29,7 +31,7 @@ public struct Download: Identifiable, Equatable {
     @ObservationIgnored public var onFinish: ((URL) -> Void)?
     /// Список загрузок изменился.
     @ObservationIgnored public var onChange: (() -> Void)?
-    /// В папке что-то поменялось (появился, пропал, переименован файл).
+    /// В папке что-то поменялось (появился, пропал, переименован файл). Только по событию папки, не по таймеру.
     @ObservationIgnored public var onFolderChange: (() -> Void)?
     /// Папка «Загрузки».
     public var folderURL: URL { folder }
@@ -44,6 +46,10 @@ public struct Download: Identifiable, Equatable {
     @ObservationIgnored private var totalLookups: [String: (count: Int, at: Date)] = [:]
     /// Когда недокачанный файл последний раз менялся (размер или дата изменения).
     @ObservationIgnored private var lastChange: [String: Date] = [:]
+    /// События папки идут пачкой (создал, записал, переименовал) — разбор один, чуть позже.
+    @ObservationIgnored private var debounce: DispatchWorkItem?
+    /// Источники событий брошенных файлов: запись в такой файл — загрузка продолжилась.
+    @ObservationIgnored private var staleSources: [String: DispatchSourceFileSystemObject] = [:]
 
     nonisolated public static let suffixes = ["crdownload", "part", "download"]
     /// Сколько файл может не расти и считаться загрузкой.
@@ -62,7 +68,7 @@ public struct Download: Identifiable, Equatable {
             return
         }
         let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
-        s.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.scan() } }
+        s.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.folderEvent() } }
         let descriptor = fd
         s.setCancelHandler { close(descriptor) }
         s.resume()
@@ -74,6 +80,9 @@ public struct Download: Identifiable, Equatable {
         source?.cancel()
         source = nil
         fd = -1
+        debounce?.cancel()
+        debounce = nil
+        watchStale([])
         timer?.invalidate()
         timer = nil
         active = []
@@ -83,10 +92,36 @@ public struct Download: Identifiable, Equatable {
 
     // MARK: Замер
 
-    private func scan() {
-        onFolderChange?()
+    /// Событие папки: разбор через 0,25 с, сколько бы событий ни пришло за это время.
+    private func folderEvent() {
+        guard debounce == nil else { return }
+        let w = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.source != nil else { return }
+                self.debounce = nil
+                self.onFolderChange?()
+                self.scan()
+            }
+        }
+        debounce = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
+    }
+
+    /// Тик таймера: замер только известных недокачанных файлов. Какой-то пропал — полный разбор папки.
+    private func tick() {
         let fm = FileManager.default
-        let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
+        let known = Array(lastSample.keys)
+        if known.isEmpty || known.contains(where: { !fm.fileExists(atPath: $0) }) {
+            scan()
+        } else {
+            scan(names: known.map { ($0 as NSString).lastPathComponent })
+        }
+    }
+
+    /// `names` — уже известные имена (тик таймера); без них — чтение всей папки.
+    private func scan(names known: [String]? = nil) {
+        let fm = FileManager.default
+        let names = known ?? ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
         let temps = names.filter { Self.suffixes.contains(($0 as NSString).pathExtension.lowercased()) }
         let now = Date()
         var next: [Download] = []
@@ -135,17 +170,49 @@ public struct Download: Identifiable, Equatable {
             active = next
             onChange?()
         }
+        // Затихшие файлы: следим за записью в них, а не опрашиваем.
+        let stale = temps.map { folder.appendingPathComponent($0).path }.filter { p in !active.contains { $0.id == p } }
+        watchStale(Set(stale))
         // Пока что-то качается — замер по таймеру (папка не сообщает о росте файла внутри).
-        // Остались только затихшие файлы — редкая проверка: вдруг загрузка продолжится.
-        let interval: TimeInterval? = !active.isEmpty ? 0.5 : (temps.isEmpty ? nil : 10)
+        // Остались только затихшие: пакет Safari растёт внутри без событий (источник пакета молчит) —
+        // проверка раз в 10 с; у .crdownload/.part хватает источника на файл, таймера нет.
+        let package = stale.contains { ($0 as NSString).pathExtension.lowercased() == "download" }
+        let interval: TimeInterval? = !active.isEmpty ? 0.5 : (package ? 10 : nil)
         if timer?.timeInterval != interval {
             timer?.invalidate()
             timer = interval.map {
-                Timer.scheduledTimer(withTimeInterval: $0, repeats: true) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.scan() }
+                let t = Timer.scheduledTimer(withTimeInterval: $0, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.tick() }
                 }
+                t.tolerance = $0 < 1 ? 0.1 : 1
+                return t
             }
         }
+    }
+
+    /// Источники событий для затихших файлов: лишние закрыть, новые открыть.
+    private func watchStale(_ paths: Set<String>) {
+        for (path, s) in staleSources where !paths.contains(path) {
+            s.cancel()
+            staleSources[path] = nil
+        }
+        for path in paths where staleSources[path] == nil {
+            let fd = open(path, O_EVTONLY)
+            guard fd >= 0 else { continue }
+            let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend], queue: .main)
+            s.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.staleWoke(path) } }
+            s.setCancelHandler { close(fd) }
+            s.resume()
+            staleSources[path] = s
+        }
+    }
+
+    /// В затихший файл снова пишут: источник больше не нужен (дальше — таймер загрузки), разбор сразу.
+    private func staleWoke(_ path: String) {
+        staleSources[path]?.cancel()
+        staleSources[path] = nil
+        guard source != nil else { return }
+        scan()
     }
 
     /// Дата изменения файла; у пакета Safari — самая свежая среди его содержимого.

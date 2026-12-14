@@ -18,14 +18,45 @@ final class MenuWindow {
     private var scrollTurned = false
     private var lastWheel: CFTimeInterval = 0
     private var animation: Task<Void, Never>?
-    /// Пока меню открыто, следим за папками приложений.
+    /// Пока модуль включён, следим за папками приложений: при открытии меню их заново не обходим.
     private let folders = AppFolderWatcher()
+    private var launchObserver: NSObjectProtocol?
+    private var activateObserver: NSObjectProtocol?
     private(set) var visible = false
     var onVisibility: (Bool) -> Void = { _ in }
 
     init() {
         model.onClose = { [weak self] in self?.close() }
         folders.onChange = { [weak self] in self?.model.refresh() }
+    }
+
+    /// Модуль включили: следить за папками и запусками приложений (для «Недавних» и поиска).
+    func startWatching() {
+        folders.start()
+        guard launchObserver == nil else { return }
+        launchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bid = app?.bundleIdentifier
+            let path = app?.bundleURL?.resolvingSymlinksInPath().path
+            MainActor.assumeIsolated { self?.model.noteLaunched(bundleID: bid, path: path) }
+        }
+        // Открыли уже запущенное (из Dock, Spotlight) — дата открытия тоже обновится.
+        activateObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bid = app?.bundleIdentifier
+            let path = app?.bundleURL?.resolvingSymlinksInPath().path
+            MainActor.assumeIsolated { self?.model.noteLaunched(bundleID: bid, path: path) }
+        }
+    }
+
+    func stopWatching() {
+        folders.stop()
+        if let launchObserver { NSWorkspace.shared.notificationCenter.removeObserver(launchObserver) }
+        launchObserver = nil
+        if let activateObserver { NSWorkspace.shared.notificationCenter.removeObserver(activateObserver) }
+        activateObserver = nil
     }
 
     // MARK: Показ
@@ -38,17 +69,25 @@ final class MenuWindow {
         p.setFrame(screen.frame, display: false)
         model.size = screen.frame.size
         if !visible {
-            // Список — из кеша сразу, свежий обход папок идёт в фоне.
+            // Список — из кеша сразу (папки сторожит наблюдатель), в фоне — только даты недавно запущенных.
+            // Появилась папка приложений, которой раньше не было, — следим и за ней и обходим заново.
+            if folders.missesRoots {
+                folders.stop()
+                folders.start()
+                model.refresh()
+            }
             model.reload()
+            // Наблюдатель не запустился — по старинке обходим папки при каждом открытии.
+            if !folders.running { model.refresh() }
             model.query = ""
             model.openFolder = nil
             model.launching = nil
             model.page = 0
+            model.opens += 1
             model.reveal = 0
             blur?.alphaValue = 0
         }
         visible = true
-        folders.start()
         onVisibility(true)
         p.orderFrontRegardless()
         p.makeKey()
@@ -70,7 +109,6 @@ final class MenuWindow {
     func close() {
         guard visible else { return }
         visible = false
-        folders.stop()
         onVisibility(false)
         removeMonitors()
         animate(to: 0, duration: 0.22) { [weak self] in

@@ -31,6 +31,10 @@ final class NotificationMirror {
     private var pid: pid_t = 0
     private var seen: [String: Date] = [:]
     private var launchObserver: NSObjectProtocol?
+    /// Отложенный разбор: один баннер приходит пачкой уведомлений о новых элементах — разбираем раз на пачку.
+    private var scanWork: DispatchWorkItem?
+    /// Сколько ждать ответа NotificationCenter на каждый запрос: занятый процесс не должен вешать остров.
+    private static let axTimeout: Float = 0.25
 
     static let enabledKey = "module.notch.notifications"
     static let dismissKey = "module.notch.notifications.dismiss"
@@ -67,7 +71,7 @@ final class NotificationMirror {
         let callback: AXObserverCallback = { _, _, _, refcon in
             guard let refcon else { return }
             let me = Unmanaged<NotificationMirror>.fromOpaque(refcon).takeUnretainedValue()
-            MainActor.assumeIsolated { me.scan() }
+            MainActor.assumeIsolated { me.scheduleScan() }
         }
         guard AXObserverCreate(pid, callback, &obs) == .success, let obs else { return }
         let app = AXUIElementCreateApplication(pid)
@@ -81,8 +85,22 @@ final class NotificationMirror {
     }
 
     private func detach() {
+        scanWork?.cancel()
+        scanWork = nil
         if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode) }
         observer = nil
+    }
+
+    /// Разобрать окна через 0.1 с после первого уведомления пачки; остальные уведомления пачки разбор уже ждёт.
+    private func scheduleScan() {
+        guard scanWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.scanWork = nil
+            self.scan()
+        }
+        scanWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
     }
 
     // MARK: Разбор
@@ -90,8 +108,10 @@ final class NotificationMirror {
     /// Новые баннеры в окнах NotificationCenter. Список уведомлений (много баннеров, большое окно) пропускаем.
     private func scan() {
         let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, Self.axTimeout)
         var windows: CFTypeRef?
-        AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows)
+        // NotificationCenter не отвечает — не ходим по дереву (каждый запрос ждал бы до таймаута).
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows) == .success else { return }
         let now = Date()
         seen = seen.filter { now.timeIntervalSince($0.value) < 600 }
         for w in (windows as? [AXUIElement]) ?? [] {
@@ -122,6 +142,8 @@ final class NotificationMirror {
 
     private static func collect(_ e: AXUIElement, into out: inout [AXUIElement], isList: inout Bool, depth: Int) {
         guard depth < 8 else { return }
+        // Таймаут задаётся каждому элементу отдельно — от приложения он не наследуется.
+        AXUIElementSetMessagingTimeout(e, axTimeout)
         if string(e, kAXIdentifierAttribute) == "AXNotificationListItems" {
             isList = true
             return
@@ -140,6 +162,7 @@ final class NotificationMirror {
         var children: CFTypeRef?
         AXUIElementCopyAttributeValue(banner, kAXChildrenAttribute as CFString, &children)
         for c in (children as? [AXUIElement]) ?? [] {
+            AXUIElementSetMessagingTimeout(c, axTimeout)
             if let key = string(c, kAXIdentifierAttribute), let value = string(c, kAXValueAttribute) { fields[key] = value }
         }
         // Имя приложения — первое поле описания: «Telegram, Заголовок, …».

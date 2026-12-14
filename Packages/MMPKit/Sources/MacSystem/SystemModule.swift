@@ -67,6 +67,8 @@ public final class SystemModule: Module {
         MicGuard.shared.stop()
         IslandExtras.shared.removeTab("system")
         SystemWidgets.unregister()
+        // Замеры — стоп полностью, даже если чей-то retain остался.
+        metrics.stopAll()
     }
 
     public func settingsView() -> AnyView { AnyView(SystemSettings(awake: awake, toggles: toggles)) }
@@ -91,10 +93,12 @@ public final class SystemModule: Module {
             toggles.refresh()
         case "sample":
             metrics.retain()
+            metrics.retainDevices()
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [m = metrics] in
                 let b = m.battery
                 log.notice("system: процессор \(Fmt.percent(m.cpu), privacy: .public), память \(Fmt.gb(m.memUsed), privacy: .public) из \(Fmt.gb(m.memTotal), privacy: .public) ГБ, сеть ↓\(Fmt.speed(m.netIn), privacy: .public) ↑\(Fmt.speed(m.netOut), privacy: .public), батарея \(b.map { "\($0.percent)% заряд=\($0.charging) сеть=\($0.onAC) мин=\($0.minutesLeft ?? -1) Вт=\($0.adapterWatts ?? -1) циклов=\($0.cycles ?? -1) здоровье=\($0.health ?? -1)" } ?? "нет", privacy: .public), устройства \(m.devices.map { "\($0.name) \($0.percent)%" }.joined(separator: ", "), privacy: .public), история \(m.cpuHistory.count)")
                 m.release()
+                m.releaseDevices()
             }
         case "awake":
             guard p.count > 1 else { return }

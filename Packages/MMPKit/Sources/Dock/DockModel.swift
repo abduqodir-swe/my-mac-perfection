@@ -25,12 +25,19 @@ import SwiftUI
     }
 
     /// Приложения слева от разделителя: Finder, закреплённые, затем запущенные незакреплённые.
-    private(set) var apps: [Item] = []
+    private(set) var apps: [Item] = [] {
+        didSet {
+            if appCount != apps.count { appCount = apps.count }
+            recomputeSlots()
+        }
+    }
+    /// Сколько значков: меняется только при запуске, выходе, закреплении (метки на значках его не трогают).
+    private(set) var appCount = 0
     private(set) var trashFull = false
 
     /// Пути закреплённых приложений (Finder не входит: он всегда первый).
     var pinned: [String] {
-        didSet { UserDefaults.standard.set(pinned, forKey: Self.key("pinned")); rebuild() }
+        didSet { UserDefaults.standard.set(pinned, forKey: Self.key("pinned")); rebuild(); recomputeSlots() }
     }
 
     @ObservationIgnored private var running: [String: NSRunningApplication] = [:]
@@ -65,11 +72,11 @@ import SwiftUI
     var screenMode: ScreenMode { didSet { UserDefaults.standard.set(screenMode.rawValue, forKey: Self.key("screen")) } }
 
     /// Папка «Загрузки» у корзины.
-    var showDownloads: Bool { didSet { UserDefaults.standard.set(showDownloads, forKey: Self.key("downloads")) } }
-    @ObservationIgnored var folder: DownloadsFolder?
+    var showDownloads: Bool { didSet { UserDefaults.standard.set(showDownloads, forKey: Self.key("downloads")); recomputeSlots() } }
+    @ObservationIgnored var folder: DownloadsFolder? { didSet { recomputeSlots() } }
 
     /// Показывать свёрнутые окна у корзины.
-    var showMinimized: Bool { didSet { UserDefaults.standard.set(showMinimized, forKey: Self.key("minimized")) } }
+    var showMinimized: Bool { didSet { UserDefaults.standard.set(showMinimized, forKey: Self.key("minimized")); recomputeSlots() } }
 
     // MARK: Указатель и показ
 
@@ -77,6 +84,8 @@ import SwiftUI
     var mouseX: CGFloat?
     /// Dock на экране (при автоскрытии прячется вниз).
     var shown = true
+    /// Mac в работе: экраны не спят, сеанс активен, экран не заблокирован. Задаёт контроллер.
+    var active = true
     /// Перетаскиваемый значок: его id и сдвиг; remove — отпустить сейчас значит убрать из Dock.
     var drag: (id: String, dx: CGFloat, dy: CGFloat)?
     var dragRemove = false
@@ -101,6 +110,8 @@ import SwiftUI
         showDownloads = d.object(forKey: Self.key("downloads")) as? Bool ?? true
         shown = !autohide
         rebuild()
+        appCount = apps.count
+        recomputeSlots()
     }
 
     /// Закреплённые приложения системного Dock (для первого запуска и кнопки «Взять из системного Dock»).
@@ -218,7 +229,7 @@ import SwiftUI
     static func widgetEntry(_ id: String) -> String { widgetPrefix + id }
 
     /// Виджеты, поставленные среди значков, — те, что сейчас доступны (задаёт контроллер).
-    var inlineWidgets: [String] = []
+    var inlineWidgets: [String] = [] { didSet { recomputeSlots() } }
     /// Все записи виджетов среди значков (доступные и нет).
     var inlineEntries: [String] { pinned.filter(Self.isWidgetEntry).map { String($0.dropFirst(Self.widgetPrefix.count)) } }
 
@@ -291,7 +302,7 @@ import SwiftUI
         let title: String
         let appPath: String
     }
-    var minimized: [Mini] = []
+    var minimized: [Mini] = [] { didSet { recomputeSlots() } }
 
     /// Элемент полосы.
     enum Slot: Identifiable, Equatable {
@@ -333,7 +344,7 @@ import SwiftUI
         didSet { UserDefaults.standard.set(widgetIDs, forKey: Self.key("widgets")) }
     }
     /// Какие из выбранных виджетов сейчас есть (модуль, который их даёт, работает). Задаёт контроллер.
-    var shownWidgets: [String] = []
+    var shownWidgets: [String] = [] { didSet { recomputeSlots() } }
     /// Выбранные, но не поместившиеся по ширине экрана (в режиме стопки — те, что в стопке).
     var overflowWidgets: [String] = []
 
@@ -344,9 +355,9 @@ import SwiftUI
     }
     /// Кнопка в конце ряда виджетов: листание (страниц, текущая) или стопка (сколько в ней).
     enum Control: Equatable { case pager(pages: Int, page: Int), stack(count: Int) }
-    var control: Control?
+    var control: Control? { didSet { recomputeSlots() } }
     /// Пустых мест на текущей странице.
-    var placeholders = 0
+    var placeholders = 0 { didSet { recomputeSlots() } }
     /// Текущая страница виджетов.
     var page = 0
     /// Перетаскиваемый виджет: id и сдвиг.
@@ -398,8 +409,21 @@ import SwiftUI
 
     var trashItem: Item { Item(id: "trash", kind: .trash, name: String(localized: "Корзина"), pinned: true) }
 
-    /// Элементы полосы по порядку: приложения | виджеты | корзина.
-    var slots: [Slot] {
+    /// Элементы полосы по порядку: приложения | виджеты | корзина. Хранятся готовыми: их читают
+    /// на каждое движение мыши, а пересчёт нужен, только когда меняется то, из чего они собраны.
+    private(set) var slots: [Slot] = []
+    /// Растёт при каждой смене `slots` — ключ запомненной геометрии.
+    @ObservationIgnored private var slotsVersion = 0
+
+    private func recomputeSlots() {
+        let s = buildSlots()
+        if s != slots {
+            slots = s
+            slotsVersion &+= 1
+        }
+    }
+
+    private func buildSlots() -> [Slot] {
         // Finder, затем закреплённые значки вперемешку с виджетами, затем запущенные незакреплённые.
         let byID = Dictionary(apps.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var out: [Slot] = byID[Self.finderPath].map { [.app($0)] } ?? []
@@ -437,23 +461,38 @@ import SwiftUI
         }
     }
 
-    /// Центры элементов при обычном размере, от левого края полосы.
-    var baseCenters: [CGFloat] {
+    private struct GeometryKey: Equatable {
+        let version: Int
+        let tile: Double
+        let vertical: Bool
+        let control: CGFloat
+    }
+    @ObservationIgnored private var geometryCache: (key: GeometryKey, centers: [CGFloat], width: CGFloat)?
+
+    /// Центры и ширина при обычном размере — считаются заново, только когда поменялись слоты или размеры.
+    private var geometry: (centers: [CGFloat], width: CGFloat) {
+        // Чтения ниже ещё и подписывают вид на эти свойства, как раньше.
+        let sl = slots
+        let key = GeometryKey(version: slotsVersion, tile: tile, vertical: vertical, control: controlWidth)
+        if let c = geometryCache, c.key == key { return (c.centers, c.width) }
         var x = padH
         var out: [CGFloat] = []
-        for s in slots {
+        out.reserveCapacity(sl.count)
+        for s in sl {
             let w = baseWidth(of: s)
             out.append(x + w / 2)
             x += w + gap
         }
-        return out
+        let width = 2 * padH + sl.reduce(0) { $0 + baseWidth(of: $1) } + CGFloat(sl.count - 1) * gap
+        geometryCache = (key, out, width)
+        return (out, width)
     }
 
+    /// Центры элементов при обычном размере, от левого края полосы.
+    var baseCenters: [CGFloat] { geometry.centers }
+
     /// Ширина полосы при обычном размере значков.
-    var baseWidth: CGFloat {
-        let sl = slots
-        return 2 * padH + sl.reduce(0) { $0 + baseWidth(of: $1) } + CGFloat(sl.count - 1) * gap
-    }
+    var baseWidth: CGFloat { geometry.width }
 
     /// Размер значка в слоте с учётом увеличения под указателем (виджеты не увеличиваются).
     func size(at index: Int, centers: [CGFloat]) -> CGFloat {
@@ -467,6 +506,8 @@ import SwiftUI
 
     /// Текущая ширина полосы (с увеличением).
     var currentWidth: CGFloat {
+        // Без увеличения под указателем ширина та же, что обычная.
+        guard magnify, mouseX != nil else { return baseWidth }
         let c = baseCenters
         let sl = slots
         var w = 2 * padH + CGFloat(sl.count - 1) * gap

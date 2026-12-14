@@ -20,6 +20,11 @@ final class HUDController {
     private var stopDeviceWatch: (() -> Void)?
     private var lastDevice = AudioOutput.device
     private var deviceWork: DispatchWorkItem?
+    /// Поколение опроса заряда: новое устройство обрывает старую цепочку (иначе A→B→A опрашивает дважды).
+    private var batteryGeneration = 0
+    /// Сколько раз подряд устройство так и не сообщило заряд — колонки и многие гарнитуры не сообщают никогда.
+    /// Счёт и время последнего промаха; живёт недолго — футляр могли просто не открыть.
+    private var batteryMisses: [String: (count: Int, at: Date)] = [:]
 
     // NX_KEYTYPE_*: медиа-клавиши в data1 события NX_SYSDEFINED подтипа 8.
     private static let soundUp = 0, soundDown = 1, brightUp = 2, brightDown = 3, mute = 7
@@ -55,6 +60,7 @@ final class HUDController {
         stopDeviceWatch?()
         stopDeviceWatch = nil
         deviceWork?.cancel()
+        batteryGeneration &+= 1
     }
 
     // MARK: Клавиши
@@ -189,24 +195,43 @@ final class HUDController {
                           trailing: AudioOutput.hasVolume ? .meter(v) : nil)
         let bt = AudioOutput.isBluetooth
         island.show(.wings(wings), for: bt ? 3.0 : 2.0)
-        // Заряд наушников система узнаёт не сразу (часто — когда их достают из футляра): спрашиваем 20 с.
-        if bt { fetchBattery(device: id, name: AudioOutput.name, wings: wings, delays: [0.3, 1.0, 1.2] + Array(repeating: 2.0, count: 9)) }
+        batteryGeneration &+= 1
+        // Заряд наушников система узнаёт не сразу (часто — когда их достают из футляра): спрашиваем 20 с,
+        // всё реже (каждый опрос — системный отчёт, это дорого). Устройство, которое дважды не сообщило заряд, —
+        // скорее колонка: ему два коротких опроса. Переподключили спустя 10 мин — снова полный опрос.
+        if bt {
+            let name = AudioOutput.name
+            if let m = batteryMisses[name], Date().timeIntervalSince(m.at) > 600 { batteryMisses[name] = nil }
+            let delays: [Double] = (batteryMisses[name]?.count ?? 0) >= 2 ? [0.5, 2.0] : [0.3, 1.0, 1.5, 2.5, 4.0, 5.0, 6.0]
+            fetchBattery(device: id, name: name, wings: wings, delays: delays, generation: batteryGeneration)
+        }
     }
 
-    private func fetchBattery(device: UInt32, name: String, wings: Wings, delays: [Double]) {
-        guard let d = delays.first else { return }
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + d) { [weak self] in
-            let level = Self.headphoneBattery(named: name)
-            DispatchQueue.main.async {
-                guard let self, AudioOutput.device == device else { return }
-                if let level {
-                    var w = wings
-                    w.battery = level
-                    self.log.info("Заряд наушников: \(level)%")
-                    // Те же значок и имя — открытое крыло обновится на месте, закрытое коротко покажется снова.
-                    self.island.show(.wings(w), for: 2.2)
-                } else {
-                    self.fetchBattery(device: device, name: name, wings: wings, delays: Array(delays.dropFirst()))
+    private func fetchBattery(device: UInt32, name: String, wings: Wings, delays: [Double], generation: Int) {
+        guard let d = delays.first else {
+            // Старше часа — забываем, чтобы словарь не рос.
+            let now = Date()
+            batteryMisses = batteryMisses.filter { now.timeIntervalSince($0.value.at) < 3600 }
+            batteryMisses[name] = ((batteryMisses[name]?.count ?? 0) + 1, now)
+            return
+        }
+        // Ждём на главном (дёшево) и до запуска отчёта проверяем, что устройство то же.
+        DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+            guard let self, self.batteryGeneration == generation, AudioOutput.device == device else { return }
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let level = Self.headphoneBattery(named: name)
+                DispatchQueue.main.async {
+                    guard let self, self.batteryGeneration == generation, AudioOutput.device == device else { return }
+                    if let level {
+                        var w = wings
+                        w.battery = level
+                        self.batteryMisses[name] = nil
+                        self.log.info("Заряд наушников: \(level)%")
+                        // Те же значок и имя — открытое крыло обновится на месте, закрытое коротко покажется снова.
+                        self.island.show(.wings(w), for: 2.2)
+                    } else {
+                        self.fetchBattery(device: device, name: name, wings: wings, delays: Array(delays.dropFirst()), generation: generation)
+                    }
                 }
             }
         }

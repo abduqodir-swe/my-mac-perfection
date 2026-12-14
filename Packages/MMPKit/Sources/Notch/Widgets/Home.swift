@@ -134,9 +134,25 @@ struct WidgetEntry: Identifiable {
     let symbol: String
     let tint: Color
 
-    static var all: [WidgetEntry] {
-        BuiltinWidget.allCases.map { WidgetEntry(id: $0.rawValue, title: $0.title, symbol: $0.symbol, tint: $0.tint) }
-            + IslandExtras.shared.widgets.map { WidgetEntry(id: $0.id, title: $0.title, symbol: $0.symbol, tint: $0.tint) }
+    static var all: [WidgetEntry] { catalog().all }
+
+    /// Строка каталога по имени — из кэша, без пересборки списка.
+    static func entry(_ id: String) -> WidgetEntry? { catalog().byID[id] }
+
+    /// Кэш каталога: пересобирается, только когда меняется набор модульных виджетов
+    /// (язык меняется лишь с перезапуском).
+    private static var cache: (key: [String], all: [WidgetEntry], byID: [String: WidgetEntry])?
+
+    private static func catalog() -> (all: [WidgetEntry], byID: [String: WidgetEntry]) {
+        // Чтение widgets заодно подписывает вид на их смену — как и раньше.
+        let extras = IslandExtras.shared.widgets
+        let key = extras.map(\.id)
+        if let c = cache, c.key == key { return (c.all, c.byID) }
+        let all = BuiltinWidget.allCases.map { WidgetEntry(id: $0.rawValue, title: $0.title, symbol: $0.symbol, tint: $0.tint) }
+            + extras.map { WidgetEntry(id: $0.id, title: $0.title, symbol: $0.symbol, tint: $0.tint) }
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        cache = (key, all, byID)
+        return (all, byID)
     }
 }
 
@@ -514,12 +530,10 @@ struct WidgetCard: View {
         }
     }
 
+    /// Курсор над карточкой: -0.5…0.5 по осям. Пишет его TiltProbe — сама карточка курсор не читает.
+    @State private var tilt: CGPoint?
+
     @ViewBuilder private var card: some View {
-        // Курсор над карточкой: -0.5…0.5 по осям.
-        let tilt: CGPoint? = {
-            guard !editing, let p = model.pointer, let f = frame, f.contains(p) else { return nil }
-            return CGPoint(x: (p.x - f.midX) / f.width, y: (p.y - f.midY) / f.height)
-        }()
         ZStack {
             RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.07))
             content
@@ -539,6 +553,7 @@ struct WidgetCard: View {
         .scaleEffect(tilt == nil ? 1 : 1.025)
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: tilt)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background { TiltProbe(model: model, frame: editing ? nil : frame, tilt: $tilt) }
         .onTapGesture {
             guard !editing, let f = frame else { return }
             let w = model.bodySize.width, h = model.bodySize.height
@@ -552,6 +567,30 @@ struct WidgetCard: View {
         } else if let w = IslandExtras.shared.widgets.first(where: { $0.id == slot.id }) {
             w.view(size)
         }
+    }
+}
+
+/// Наклон карточки за курсором. model.pointer читает только этот невидимый вид, наружу уходит
+/// лишь смена наклона: карточки не под курсором не пересчитываются на каждое движение мыши.
+struct TiltProbe: View {
+    let model: IslandModel
+    /// nil — наклона нет (правка или рамка ещё не измерена).
+    let frame: CGRect?
+    @Binding var tilt: CGPoint?
+
+    var body: some View {
+        let t = Self.tilt(model.pointer, frame)
+        Color.clear
+            .allowsHitTesting(false)
+            .onChange(of: t, initial: true) { _, new in
+                if tilt != new { tilt = new }
+            }
+    }
+
+    /// -0.5…0.5 по осям, nil — курсор не над рамкой.
+    static func tilt(_ p: CGPoint?, _ frame: CGRect?) -> CGPoint? {
+        guard let p, let f = frame, f.contains(p) else { return nil }
+        return CGPoint(x: (p.x - f.midX) / f.width, y: (p.y - f.midY) / f.height)
     }
 }
 

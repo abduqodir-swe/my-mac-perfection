@@ -138,8 +138,10 @@ struct AgentNotice: Equatable {
                 guard let self else { return }
                 self.draining = false
                 if gen == self.generation, !events.isEmpty {
+                    let before = self.summary
                     for e in events { self.apply(e) }
-                    self.onChange?()
+                    // Пачка PreToolUse/PostToolUse обычно ничего видимого не меняет — остров не дёргаем.
+                    if self.summary != before { self.onChange?() }
                 }
                 if self.drainAgain {
                     self.drainAgain = false
@@ -278,7 +280,31 @@ struct AgentNotice: Equatable {
             case .waiting: now.timeIntervalSince(s.updated) > 3600
             }
         }
-        if sessions != before { onChange?() }
+        if sessions != before, summary != Self.summary(of: before) { onChange?() }
+    }
+
+    /// То, что видно острову: главная сессия (без времени и флага инструмента) и число ждущих и думающих.
+    private struct Summary: Equatable {
+        var id: String?
+        var state: AgentSession.State?
+        var project: String?
+        var app: String?
+        var waiting = 0
+        var working = 0
+    }
+
+    private var summary: Summary { Self.summary(of: sessions) }
+
+    private static func summary(of list: [AgentSession]) -> Summary {
+        func isWaiting(_ s: AgentSession) -> Bool { if case .waiting = s.state { true } else { false } }
+        func isWorking(_ s: AgentSession) -> Bool { if case .working = s.state { true } else { false } }
+        let waiting = list.filter(isWaiting)
+        let working = list.filter(isWorking)
+        // Как `headline`: ждущие важнее думающих, думающие — закончивших.
+        let head = waiting.max { $0.updated < $1.updated } ?? working.max { $0.updated < $1.updated }
+            ?? list.filter { $0.state == .done }.max { $0.updated < $1.updated }
+        return Summary(id: head?.id, state: head?.state, project: head?.project, app: head?.appBundle,
+                       waiting: waiting.count, working: working.count)
     }
 
     /// Самопроверка: событие как от хука.

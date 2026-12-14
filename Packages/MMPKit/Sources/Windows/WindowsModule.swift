@@ -20,6 +20,8 @@ public final class WindowsModule: Module {
     private var focus: FocusFollowsMouse?
     private var dockPreview: DockPreview?
     private var token: InputHandlerToken?
+    /// Наблюдатели мыши (прилипание, перетаскивание у Dock): только смотрят, событие не задерживают.
+    private var mouseMonitors: [Any] = []
     private var keyToken: InputHandlerToken?
     private weak var hub: InputHub?
     /// Нажатие забрали — отпускание той же кнопки тоже забираем, чтобы приложение не получило полклика.
@@ -73,9 +75,7 @@ public final class WindowsModule: Module {
         keyToken = context.input.register(owner: descriptor.id, priority: 300, events: [.keyDown, .keyUp, .flagsChanged]) { type, event in
             sw.handle(type, event)
         }
-        token = context.input.register(owner: descriptor.id, priority: 90, events: [.leftMouseDown, .leftMouseUp, .leftMouseDragged]) { [unowned self] type, event in
-            self.handle(type, event)
-        }
+        refreshMouse()
         switch context.input.state {
         case .running: return .running
         case .suspended: return .limited(String(localized: "Перехват отключён аварийной комбинацией"))
@@ -91,6 +91,8 @@ public final class WindowsModule: Module {
         if let keyToken { hub?.unregister(keyToken) }
         token = nil
         keyToken = nil
+        swallowUp = false
+        removeMouseMonitors()
         switcher?.cancel()
         switcher = nil
         focus?.stop()
@@ -108,6 +110,41 @@ public final class WindowsModule: Module {
     func previewSwitcher(_ style: SwitcherStyle) { switcher?.preview(style) }
     func refreshFocus() { focus?.refresh() }
     func refreshDockPreview() { dockPreview?.refresh() }
+
+    /// Мышь слушаем только под включённые функции. В перехватчик (он держит каждый клик, пока мы решаем) —
+    /// только нажатие и отпускание, и только для зелёной кнопки и клика по Dock. Перетаскивания и
+    /// отпускания для прилипания — наблюдателем, без задержки ввода.
+    func refreshMouse() {
+        guard running, let hub else { return }
+        let tapNeeded = (zoom?.isEnabled ?? false) || (dock?.isEnabled ?? false)
+        if tapNeeded, token == nil {
+            token = hub.register(owner: descriptor.id, priority: 90, events: [.leftMouseDown, .leftMouseUp]) { [unowned self] type, event in
+                self.handle(type, event)
+            }
+        } else if !tapNeeded, let t = token {
+            hub.unregister(t)
+            token = nil
+            swallowUp = false
+        }
+        let watchNeeded = (snapping?.isEnabled ?? false) || (dock?.isEnabled ?? false)
+        if watchNeeded, mouseMonitors.isEmpty {
+            let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+            if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] e in self?.observe(e) }) {
+                mouseMonitors.append(g)
+            }
+            // Свои окна (настройки) глобальный наблюдатель не видит.
+            if let l = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] e in self?.observe(e); return e }) {
+                mouseMonitors.append(l)
+            }
+        } else if !watchNeeded {
+            removeMouseMonitors()
+        }
+    }
+
+    private func removeMouseMonitors() {
+        mouseMonitors.forEach { NSEvent.removeMonitor($0) }
+        mouseMonitors = []
+    }
 
     func restartQuit() {
         quit?.stop()
@@ -257,34 +294,60 @@ public final class WindowsModule: Module {
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> InputDecision {
-        let p = event.location, flags = event.flags
-        // Прилипание ничего не решает в перехватчике — только наблюдает, работа идёт следом на главной очереди.
-        switch type {
-        case .leftMouseDragged:
-            dock?.mouseDragged(event)
-            DispatchQueue.main.async { [weak self] in self?.snapping?.mouseDragged(at: p, flags: flags) }
-            return .pass
-        case .leftMouseUp:
+        if type == .leftMouseUp {
             if swallowUp { swallowUp = false; return .swallow }
-            dock?.mouseUp(event)
-            DispatchQueue.main.async { [weak self] in self?.snapping?.mouseUp(at: p) }
             return .pass
-        default:
-            break
         }
-        // Один AX-хит-тест на клик: его делят зелёная кнопка и Dock (зависшее приложение держит ввод до 0,15 с).
-        // Dock спрашиваем только в его полосе; нужен ли хит-тест вообще — решают сами обработчики.
-        let wantZoom = zoom?.wants(event) ?? false
-        let wantDock = dock?.wants(event) ?? false
-        let hit = (wantZoom || wantDock) ? AX.element(at: p) : nil
-        if zoom?.mouseDown(event, hit: hit) == true {
+        guard type == .leftMouseDown else { return .pass }
+        let p = event.location
+        // Зелёная кнопка: AX-хит-тест (зависшее приложение держит ввод до 0,15 с) — только когда клик
+        // в углу окна с кнопками. Окно под курсором берём у оконного сервера: он отвечает всегда.
+        if let zoom, zoom.wants(event), Self.inButtonCorner(p),
+           zoom.mouseDown(event, hit: AX.element(at: p)) {
             swallowUp = true
             return .swallow
         }
-        // Клик по Dock не забираем: действие — на отпускании (см. DockClick).
-        dock?.mouseDown(event, hit: hit)
-        DispatchQueue.main.async { [weak self] in self?.snapping?.mouseDown(at: p, flags: flags) }
+        // Клик по Dock не забираем: действие — на отпускании (см. DockClick). Спрашиваем только процесс Dock.
+        if let dock, dock.wants(event) {
+            dock.mouseDown(event, hit: DockStrip.element(at: p))
+        }
         return .pass
+    }
+
+    /// Точка в полосе кнопок окна (сверху, у левого или правого края — справа при письме справа налево)
+    /// у верхних окон под курсором, до первого обычного окна включительно. Поля с запасом: у окон
+    /// с высокой панелью инструментов кнопки ниже.
+    private static func inButtonCorner(_ p: CGPoint) -> Bool {
+        let own = ProcessInfo.processInfo.processIdentifier
+        for w in WindowList.onScreen(maxAge: 0) where w.rect.contains(p) {
+            if w.pid == own, !WindowList.catchesMouse(w.id) { continue }
+            if (0...8).contains(w.layer) {
+                let r = w.rect
+                if p.y - r.minY <= 90, p.x - r.minX <= 130 || r.maxX - p.x <= 130 { return true }
+            }
+            if w.layer == 0 { return false }
+        }
+        return false
+    }
+
+    /// Наблюдатель мыши: событие уже ушло приложению. Решения не нужны — прилипание и Dock только смотрят.
+    private func observe(_ e: NSEvent) {
+        // Аварийная комбинация (или нет перехватчика) — молчим, как раньше в перехватчике.
+        guard hub?.state == .running, let cg = e.cgEvent else { return }
+        let p = cg.location, flags = cg.flags
+        switch e.type {
+        case .leftMouseDown:
+            // Нажатие для Dock уже разобрал перехватчик (там же решается, забрать ли клик зелёной кнопке).
+            snapping?.mouseDown(at: p, flags: flags)
+        case .leftMouseDragged:
+            dock?.mouseDragged(cg)
+            snapping?.mouseDragged(at: p, flags: flags)
+        case .leftMouseUp:
+            dock?.mouseUp(cg)
+            snapping?.mouseUp(at: p)
+        default:
+            break
+        }
     }
 }
 
@@ -328,6 +391,7 @@ struct WindowsSettings: View {
                         toggle($zoomOn, String(localized: "Зелёная кнопка"))
                     }
                 }
+                .onChange(of: zoomOn) { _, _ in module.refreshMouse() }
             }
             SettingsSection(String(localized: "Выход после последнего окна")) {
                 Row(String(localized: "Включено")) { EmptyView() } trailing: {
@@ -364,6 +428,7 @@ struct WindowsSettings: View {
                     toggle($snapOn, String(localized: "Прилипание к краям"))
                 }
             }
+            .onChange(of: snapOn) { _, _ in module.refreshMouse() }
             .task {
                 // Пока страница открыта — следим: пользователь выключит настройку macOS или выдаст разрешение и вернётся.
                 while !Task.isCancelled {
@@ -450,6 +515,7 @@ struct WindowsSettings: View {
             Row(String(localized: "Клик по значку"), subtitle: String(localized: "Убирает окна активного приложения")) { EmptyView() } trailing: {
                 toggle($dockOn, String(localized: "Клик по Dock"))
             }
+            .onChange(of: dockOn) { _, _ in module.refreshMouse() }
             if dockOn {
                 Row(String(localized: "Действие")) { EmptyView() } trailing: {
                     Picker("", selection: $dockAction) {

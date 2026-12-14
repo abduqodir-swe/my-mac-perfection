@@ -46,7 +46,7 @@ public enum HotkeyConflicts {
         }
         if let sys = systemConflict(for: s) { return .system(sys) }
         let key = UInt16(s.carbonKeyCode), mods = s.modifiers
-        if let m = await Task.detached(priority: .userInitiated, operation: { menuConflict(key: key, modifiers: mods) }).value {
+        if let m = menuConflict(key: key, modifiers: mods, in: await menuIndex()) {
             return .menu(app: m.app, item: m.item)
         }
         if globallyTaken(s, ours: name) { return .global }
@@ -166,28 +166,48 @@ public enum HotkeyConflicts {
 
     // MARK: Меню запущенных приложений
 
-    /// Индекс сочетаний из меню запущенных приложений: строится один раз и живёт минуту
-    /// (полей с проверкой на экране много — обходить меню всех приложений для каждого дорого).
-    nonisolated private static let indexQueue = DispatchQueue(label: "mmp.hotkey-menu-index")
-    nonisolated(unsafe) private static var index: (built: Date, items: [String: (app: String, item: String)])?
+    /// Пункт меню с сочетанием: приложение и путь к пункту.
+    nonisolated struct MenuHit: Sendable {
+        let app: String
+        let item: String
+    }
 
-    nonisolated private static func menuConflict(key: UInt16, modifiers: NSEvent.ModifierFlags) -> (app: String, item: String)? {
+    /// Индекс сочетаний из меню запущенных приложений: один обход на всех (полей с проверкой на экране много —
+    /// все ждут одну и ту же сборку, не занимая потоки). Сбрасывается, когда приложения запускаются или
+    /// закрываются, и на всякий случай раз в минуту (приложение могло поменять свои меню).
+    private static var indexTask: Task<[String: MenuHit], Never>?
+    private static var indexBuilt = Date.distantPast
+    private static var indexObservers: [NSObjectProtocol] = []
+
+    private static func menuIndex() async -> [String: MenuHit] {
+        if indexObservers.isEmpty {
+            let nc = NSWorkspace.shared.notificationCenter
+            for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+                indexObservers.append(nc.addObserver(forName: n, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated { HotkeyConflicts.indexTask = nil }
+                })
+            }
+        }
+        if let t = indexTask, Date().timeIntervalSince(indexBuilt) < 60 { return await t.value }
+        indexBuilt = Date()
+        let t = Task.detached(priority: .utility) { buildIndex() }
+        indexTask = t
+        return await t.value
+    }
+
+    private static func menuConflict(key: UInt16, modifiers: NSEvent.ModifierFlags, in items: [String: MenuHit]) -> MenuHit? {
         // Модификаторы AX: 0 — только ⌘; 1 — ⇧, 2 — ⌥, 4 — ⌃, 8 — без ⌘.
         var axMods = 0
         if modifiers.contains(.shift) { axMods |= 1 }
         if modifiers.contains(.option) { axMods |= 2 }
         if modifiers.contains(.control) { axMods |= 4 }
         if !modifiers.contains(.command) { axMods |= 8 }
-        return indexQueue.sync {
-            if index == nil || Date().timeIntervalSince(index!.built) > 60 { index = (Date(), buildIndex()) }
-            let items = index!.items
-            return items["k\(key)-\(axMods)"] ?? character(for: key).flatMap { items["c\($0)-\(axMods)"] }
-        }
+        return items["k\(key)-\(axMods)"] ?? character(for: key).flatMap { items["c\($0)-\(axMods)"] }
     }
 
-    nonisolated private static func buildIndex() -> [String: (app: String, item: String)] {
+    nonisolated private static func buildIndex() -> [String: MenuHit] {
         let me = ProcessInfo.processInfo.processIdentifier
-        var out: [String: (app: String, item: String)] = [:]
+        var out: [String: MenuHit] = [:]
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app.processIdentifier != me {
             let el = AXUIElementCreateApplication(app.processIdentifier)
             AXUIElementSetMessagingTimeout(el, 0.25)
@@ -199,11 +219,13 @@ public enum HotkeyConflicts {
     }
 
     nonisolated private static func collect(_ e: AXUIElement, app: String, path: [String], depth: Int,
-                                            into out: inout [String: (app: String, item: String)]) {
+                                            into out: inout [String: MenuHit]) {
         guard depth < 5 else { return }
         var children: CFTypeRef?
         AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &children)
         for c in (children as? [AXUIElement]) ?? [] {
+            // Таймаут — у каждого элемента свой: зависшее приложение не держит обход по 6 с на каждый вызов.
+            AXUIElementSetMessagingTimeout(c, 0.25)
             var title: CFTypeRef?
             AXUIElementCopyAttributeValue(c, kAXTitleAttribute as CFString, &title)
             let t = (title as? String) ?? ""
@@ -213,7 +235,7 @@ public enum HotkeyConflicts {
                 var vk: CFTypeRef?, ch: CFTypeRef?
                 AXUIElementCopyAttributeValue(c, "AXMenuItemCmdVirtualKey" as CFString, &vk)
                 AXUIElementCopyAttributeValue(c, "AXMenuItemCmdChar" as CFString, &ch)
-                let entry = (app, (path + [t]).joined(separator: " → "))
+                let entry = MenuHit(app: app, item: (path + [t]).joined(separator: " → "))
                 if let k = vk as? Int, out["k\(k)-\(mods)"] == nil { out["k\(k)-\(mods)"] = entry }
                 if let s = (ch as? String)?.uppercased(), !s.isEmpty, out["c\(s)-\(mods)"] == nil { out["c\(s)-\(mods)"] = entry }
             }

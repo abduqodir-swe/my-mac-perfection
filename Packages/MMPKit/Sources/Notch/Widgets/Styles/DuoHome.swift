@@ -594,6 +594,8 @@ enum IslandHeaderStyle: String, CaseIterable, Identifiable {
 /// Слева от выреза — значки вкладок, справа — до трёх быстрых действий модулей, настройки и заряд.
 struct IslandIconHeader: View {
     let model: IslandModel
+    /// Невидимая копия для замера ширины: заряд читается один раз, без тиков.
+    var measuring = false
     /// Больше трёх быстрых кнопок шапка не показывает: справа ещё настройки и заряд.
     static let maxActions = 3
 
@@ -617,7 +619,7 @@ struct IslandIconHeader: View {
                 HeaderButton(symbol: "gearshape", help: String(localized: "Настройки")) {
                     NotificationCenter.default.post(name: .mmpOpenSettings, object: nil)
                 }
-                HeaderBattery()
+                HeaderBattery(live: !measuring)
                     .padding(.leading, 4)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -685,23 +687,32 @@ private struct HeaderButton: View {
 /// Заряд в шапке: значок батареи размером с соседние и проценты рядом моноширинными цифрами.
 /// На зарядке — значок с молнией; мало заряда — значок красный.
 private struct HeaderBattery: View {
+    /// false — копия для замера: без расписания, IOPS читается один раз.
+    var live = true
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { _ in
-            if let b = Self.read() {
-                let low = b.level <= 20 && !b.charging
-                HStack(spacing: 4) {
-                    Image(systemName: Self.symbol(b.level, charging: b.charging))
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(low ? Palette.danger : Palette.textSecondary)
-                    Text(verbatim: "\(b.level)%")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Palette.textSecondary)
-                        .contentTransition(.numericText())
-                }
-                .frame(height: 26)
-                .fixedSize()
-                .help(b.charging ? String(localized: "Заряд \(b.level)%, заряжается") : String(localized: "Заряд \(b.level)%"))
+        if live {
+            TimelineView(.periodic(from: .now, by: 30)) { _ in battery }
+        } else {
+            battery
+        }
+    }
+
+    @ViewBuilder private var battery: some View {
+        if let b = Self.read() {
+            let low = b.level <= 20 && !b.charging
+            HStack(spacing: 4) {
+                Image(systemName: Self.symbol(b.level, charging: b.charging))
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(low ? Palette.danger : Palette.textSecondary)
+                Text(verbatim: "\(b.level)%")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Palette.textSecondary)
+                    .contentTransition(.numericText())
             }
+            .frame(height: 26)
+            .fixedSize()
+            .help(b.charging ? String(localized: "Заряд \(b.level)%, заряжается") : String(localized: "Заряд \(b.level)%"))
         }
     }
 

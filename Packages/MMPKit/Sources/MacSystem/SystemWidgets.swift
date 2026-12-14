@@ -8,11 +8,14 @@ enum SystemWidgets {
         let tint = ModuleColor.system.color
         let x = IslandExtras.shared
         x.addWidget(.init(id: "system.metrics", symbol: "gauge.with.dots.needle.67percent", title: String(localized: "Процессор и память"), tint: tint, tab: "system",
-                          glance: { metricsGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }) {
+                          glance: { metricsGlance(metrics) }, watch: { $0 ? metrics.retainGlance() : metrics.releaseGlance() }) {
             AnyView(MetricsWidget(metrics: metrics, size: $0))
         })
         x.addWidget(.init(id: "system.devices", symbol: "battery.75percent", title: String(localized: "Заряд устройств"), tint: tint,
-                          glance: { devicesGlance(metrics) }, watch: { $0 ? metrics.retain() : metrics.release() }, glanceTab: "system") {
+                          glance: { devicesGlance(metrics) }, watch: { on in
+                              // Сводке хватает замера раз в 3 с; заряд устройств — пока сводку видно.
+                              if on { metrics.retainGlance(); metrics.retainDevices() } else { metrics.releaseGlance(); metrics.releaseDevices() }
+                          }, glanceTab: "system") {
             AnyView(DeviceRingsWidget(metrics: metrics, size: $0))
         })
         x.addWidget(.init(id: "system.awake", symbol: "cup.and.saucer.fill", title: String(localized: "Не спать"), tint: tint,
@@ -47,8 +50,7 @@ enum SystemWidgets {
     static func unregister() {
         for id in ["system.metrics", "system.devices", "system.awake", "system.toggles"] { IslandExtras.shared.removeWidget(id) }
         DockExtras.shared.remove("system.ports")
-        portsTimer?.invalidate()
-        portsTimer = nil
+        stopPortsWatch()
     }
 }
 
@@ -56,6 +58,31 @@ enum SystemWidgets {
 
 extension SystemWidgets {
     nonisolated(unsafe) static var portsTimer: Timer?
+    nonisolated(unsafe) static var portsObservers: [NSObjectProtocol] = []
+
+    /// Сервер разработки — обычно процесс из терминала, событий о нём нет: перепроверяем раз в 10 с,
+    /// а запуск и закрытие приложений проверяем сразу.
+    static func startPortsWatch(_ ports: Ports) {
+        stopPortsWatch()
+        ports.refresh()
+        let t = Timer(timeInterval: 10, repeats: true) { _ in MainActor.assumeIsolated { ports.refresh() } }
+        t.tolerance = 1
+        RunLoop.main.add(t, forMode: .common)
+        portsTimer = t
+        let nc = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            portsObservers.append(nc.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { ports.refresh() }
+            })
+        }
+    }
+
+    static func stopPortsWatch() {
+        portsTimer?.invalidate()
+        portsTimer = nil
+        for o in portsObservers { NSWorkspace.shared.notificationCenter.removeObserver(o) }
+        portsObservers = []
+    }
 
     /// Порты разработки: кто слушает на этом Mac (свои процессы), открыть в браузере или остановить.
     static func registerDock(ports: Ports) {
@@ -63,13 +90,7 @@ extension SystemWidgets {
             id: "system.ports", title: String(localized: "Серверы"), symbol: "server.rack", tint: .green, group: .developer,
             cardSize: CGSize(width: 320, height: 220),
             watch: { on in
-                portsTimer?.invalidate()
-                portsTimer = nil
-                guard on else { return }
-                ports.refresh()
-                let t = Timer(timeInterval: 10, repeats: true) { _ in MainActor.assumeIsolated { ports.refresh() } }
-                RunLoop.main.add(t, forMode: .common)
-                portsTimer = t
+                if on { startPortsWatch(ports) } else { stopPortsWatch() }
             },
             face: {
                 let l = devPorts(ports)
@@ -100,6 +121,10 @@ private struct PortsDockCard: View {
     let ports: Ports
 
     var body: some View {
+        content.onAppear { ports.refresh() }
+    }
+
+    @ViewBuilder private var content: some View {
         let l = SystemWidgets.devPorts(ports)
         if l.isEmpty {
             Text(String(localized: "Ничего не слушает порты разработки"))
@@ -201,8 +226,8 @@ private struct DeviceRingsWidget: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { metrics.retain() }
-        .onDisappear { metrics.release() }
+        .onAppear { metrics.retain(); metrics.retainDevices() }
+        .onDisappear { metrics.release(); metrics.releaseDevices() }
     }
 
     private struct Ring: View {

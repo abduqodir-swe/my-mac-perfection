@@ -129,6 +129,12 @@ nonisolated enum WindowMotion {
         return runs[key(w)]?.target
     }
 
+    /// Хоть одно окно сейчас едет нашей анимацией.
+    static var anyRunning: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !runs.isEmpty
+    }
+
     /// Остановить анимацию окна там, где оно сейчас (окно взяли мышью).
     static func cancel(_ w: AXUIElement) {
         lock.lock(); defer { lock.unlock() }

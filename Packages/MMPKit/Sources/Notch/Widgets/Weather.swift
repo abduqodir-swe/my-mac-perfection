@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import SwiftUI
+import Synchronization
 
 // MARK: Данные
 
@@ -96,14 +97,43 @@ nonisolated enum WidgetTime {
     /// Убирает AM/PM из строки — для тесных мест: «восход 6:05 AM» → «восход 6:05».
     static func dropAMPM(_ s: String) -> String {
         guard twelveHour else { return s }
-        var c = Calendar(identifier: .gregorian)
-        c.locale = locale
         var out = s
         // Только сразу после цифр времени: «AM» в обычном тексте не трогаем.
-        for sym in [c.amSymbol, c.pmSymbol] where !sym.isEmpty {
-            guard let re = try? NSRegularExpression(pattern: "(?<=\\d)\\s?" + NSRegularExpression.escapedPattern(for: sym) + "(?=\\s|$)") else { continue }
-            out = re.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "")
+        for sym in ampmSymbols() { out = strip(sym, from: out) }
+        return out
+    }
+
+    /// Символы AM/PM по локали — кэш: календарь не собирается на каждый вызов.
+    private static let ampmCache = Mutex<(key: String, symbols: [String])?>(nil)
+
+    private static func ampmSymbols() -> [String] {
+        let key = Locale.current.identifier
+        if let hit = ampmCache.withLock({ $0?.key == key ? $0?.symbols : nil }) { return hit }
+        var c = Calendar(identifier: .gregorian)
+        c.locale = locale
+        let symbols = [c.amSymbol, c.pmSymbol].filter { !$0.isEmpty }
+        ampmCache.withLock { $0 = (key: key, symbols: symbols) }
+        return symbols
+    }
+
+    /// Убирает `sym` (и один пробел перед ним) сразу после цифры, если за ним пробел или конец строки.
+    private static func strip(_ sym: String, from s: String) -> String {
+        func digit(_ ch: Character) -> Bool { ch.unicodeScalars.first?.properties.numericType == .decimal }
+        var cuts: [Range<String.Index>] = []
+        var from = s.startIndex
+        while from < s.endIndex, let r = s.range(of: sym, range: from..<s.endIndex) {
+            from = r.upperBound
+            guard r.upperBound == s.endIndex || s[r.upperBound].isWhitespace, r.lowerBound > s.startIndex else { continue }
+            let prev = s.index(before: r.lowerBound)
+            if digit(s[prev]) {
+                cuts.append(r)
+            } else if s[prev].isWhitespace, prev > s.startIndex, digit(s[s.index(before: prev)]) {
+                cuts.append(prev..<r.upperBound)
+            }
         }
+        guard !cuts.isEmpty else { return s }
+        var out = s
+        for r in cuts.reversed() { out.removeSubrange(r) }
         return out
     }
 }
@@ -289,89 +319,110 @@ struct SkyView: View {
     let sky: Sky
     let day: Bool
 
+    /// Быстрые или мелкие частицы (дождь, снег, вспышки) — только у этих погод.
+    private var fast: Bool { sky == .rain || sky == .drizzle || sky == .thunder || sky == .snow }
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            Canvas { g, s in
-                let w = s.width, h = s.height
-                // Звёзды — ночью, если небо видно.
-                if !day, sky == .clear || sky == .partly {
-                    for i in 0..<26 {
-                        let a = 0.25 + 0.75 * abs(sin(t * (0.6 + rnd(i, 3)) + rnd(i, 4) * 6))
-                        let r = 0.6 + rnd(i, 5) * 1.1
-                        g.fill(Path(ellipseIn: CGRect(x: rnd(i, 1) * w, y: rnd(i, 2) * h * 0.8, width: r * 2, height: r * 2)),
-                               with: .color(.white.opacity(a * 0.9)))
-                    }
-                }
-                // Солнце: свечение дышит, лучи медленно вращаются.
-                if day, sky == .clear || sky == .partly {
-                    let c = CGPoint(x: w * 0.82, y: h * 0.16)
-                    let pulse = 1 + 0.08 * sin(t * 1.4)
-                    g.drawLayer { l in
-                        l.translateBy(x: c.x, y: c.y)
-                        l.rotate(by: .radians(t * 0.15))
-                        for i in 0..<12 {
-                            var p = Path()
-                            p.move(to: .zero)
-                            p.addArc(center: .zero, radius: w * 0.9, startAngle: .degrees(Double(i) * 30 - 3), endAngle: .degrees(Double(i) * 30 + 3), clockwise: false)
-                            p.closeSubpath()
-                            l.fill(p, with: .color(.white.opacity(0.06)))
-                        }
-                    }
-                    let r = 46 * pulse
-                    g.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
-                           with: .radialGradient(Gradient(colors: [Color(hex: 0xFFF3B0).opacity(0.9), Color(hex: 0xFDE047).opacity(0.25), .clear]),
-                                                 center: c, startRadius: 4, endRadius: r))
-                }
-                // Облака плывут.
-                if sky != .clear {
-                    let n = sky == .partly ? 2 : 4
-                    let alpha = (day ? 0.32 : 0.14) * (sky == .fog ? 1.3 : 1)
-                    g.drawLayer { l in
-                        l.addFilter(.blur(radius: 9))
-                        for i in 0..<n {
-                            let speed = 6 + rnd(i, 7) * 8
-                            let x = (rnd(i, 8) * (w + 120) + t * speed).truncatingRemainder(dividingBy: w + 120) - 60
-                            let y = h * (0.12 + rnd(i, 9) * 0.45)
-                            let cw = 60 + rnd(i, 10) * 50
-                            l.fill(Path(ellipseIn: CGRect(x: x - cw / 2, y: y, width: cw, height: cw * 0.42)), with: .color(.white.opacity(alpha)))
-                            l.fill(Path(ellipseIn: CGRect(x: x - cw * 0.15, y: y - cw * 0.16, width: cw * 0.5, height: cw * 0.42)), with: .color(.white.opacity(alpha)))
-                        }
-                    }
-                }
-                // Дождь косыми штрихами.
-                if sky == .rain || sky == .drizzle || sky == .thunder {
-                    let n = sky == .drizzle ? 18 : 36
-                    for i in 0..<n {
-                        let speed = 140 + rnd(i, 11) * 90
-                        let y = (rnd(i, 12) * h + t * speed).truncatingRemainder(dividingBy: h + 20) - 10
-                        let x = rnd(i, 13) * (w + 20) - y * 0.18
-                        let len = 7 + rnd(i, 14) * 6
-                        var p = Path()
-                        p.move(to: CGPoint(x: x, y: y))
-                        p.addLine(to: CGPoint(x: x - len * 0.18, y: y + len))
-                        g.stroke(p, with: .color(.white.opacity(0.35)), lineWidth: 1)
-                    }
-                }
-                // Снег кружится.
-                if sky == .snow {
-                    for i in 0..<30 {
-                        let speed = 10 + rnd(i, 15) * 14
-                        let y = (rnd(i, 16) * h + t * speed).truncatingRemainder(dividingBy: h + 6) - 3
-                        let x = rnd(i, 17) * w + sin(t * (0.8 + rnd(i, 18)) + rnd(i, 19) * 6) * 6
-                        let r = 1 + rnd(i, 20) * 1.4
-                        g.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.85)))
-                    }
-                }
-                // Гроза: короткие вспышки раз в несколько секунд.
-                if sky == .thunder {
-                    let ph = t.truncatingRemainder(dividingBy: 5.3)
-                    let a = ph < 0.07 ? 0.45 : (ph > 0.15 && ph < 0.21 ? 0.3 : 0)
-                    if a > 0 { g.fill(Path(CGRect(origin: .zero, size: s)), with: .color(.white.opacity(a))) }
+        ZStack {
+            // Медленный слой: звёзды, солнце, облака — им хватает 12 кадров.
+            TimelineView(.animation(minimumInterval: 1 / 12)) { ctx in
+                slow(ctx.date.timeIntervalSinceReferenceDate)
+            }
+            // Быстрый слой — дождь, снег и гроза, 30 кадров (мелкие хлопья на 12 дёргаются); при другой погоде его нет.
+            if fast {
+                TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+                    rain(ctx.date.timeIntervalSinceReferenceDate)
                 }
             }
         }
         .background(LinearGradient(colors: sky.colors(day: day), startPoint: .top, endPoint: .bottom))
+    }
+
+    private func slow(_ t: Double) -> some View {
+        Canvas { g, s in
+            let w = s.width, h = s.height
+            // Звёзды — ночью, если небо видно.
+            if !day, sky == .clear || sky == .partly {
+                for i in 0..<26 {
+                    let a = 0.25 + 0.75 * abs(sin(t * (0.6 + rnd(i, 3)) + rnd(i, 4) * 6))
+                    let r = 0.6 + rnd(i, 5) * 1.1
+                    g.fill(Path(ellipseIn: CGRect(x: rnd(i, 1) * w, y: rnd(i, 2) * h * 0.8, width: r * 2, height: r * 2)),
+                           with: .color(.white.opacity(a * 0.9)))
+                }
+            }
+            // Солнце: свечение дышит, лучи медленно вращаются.
+            if day, sky == .clear || sky == .partly {
+                let c = CGPoint(x: w * 0.82, y: h * 0.16)
+                let pulse = 1 + 0.08 * sin(t * 1.4)
+                g.drawLayer { l in
+                    l.translateBy(x: c.x, y: c.y)
+                    l.rotate(by: .radians(t * 0.15))
+                    for i in 0..<12 {
+                        var p = Path()
+                        p.move(to: .zero)
+                        p.addArc(center: .zero, radius: w * 0.9, startAngle: .degrees(Double(i) * 30 - 3), endAngle: .degrees(Double(i) * 30 + 3), clockwise: false)
+                        p.closeSubpath()
+                        l.fill(p, with: .color(.white.opacity(0.06)))
+                    }
+                }
+                let r = 46 * pulse
+                g.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                       with: .radialGradient(Gradient(colors: [Color(hex: 0xFFF3B0).opacity(0.9), Color(hex: 0xFDE047).opacity(0.25), .clear]),
+                                             center: c, startRadius: 4, endRadius: r))
+            }
+            // Облака плывут.
+            if sky != .clear {
+                let n = sky == .partly ? 2 : 4
+                let alpha = (day ? 0.32 : 0.14) * (sky == .fog ? 1.3 : 1)
+                g.drawLayer { l in
+                    l.addFilter(.blur(radius: 9))
+                    for i in 0..<n {
+                        let speed = 6 + rnd(i, 7) * 8
+                        let x = (rnd(i, 8) * (w + 120) + t * speed).truncatingRemainder(dividingBy: w + 120) - 60
+                        let y = h * (0.12 + rnd(i, 9) * 0.45)
+                        let cw = 60 + rnd(i, 10) * 50
+                        l.fill(Path(ellipseIn: CGRect(x: x - cw / 2, y: y, width: cw, height: cw * 0.42)), with: .color(.white.opacity(alpha)))
+                        l.fill(Path(ellipseIn: CGRect(x: x - cw * 0.15, y: y - cw * 0.16, width: cw * 0.5, height: cw * 0.42)), with: .color(.white.opacity(alpha)))
+                    }
+                }
+            }
+        }
+    }
+
+    private func rain(_ t: Double) -> some View {
+        Canvas { g, s in
+            let w = s.width, h = s.height
+            // Дождь косыми штрихами.
+            if sky == .rain || sky == .drizzle || sky == .thunder {
+                let n = sky == .drizzle ? 18 : 36
+                for i in 0..<n {
+                    let speed = 140 + rnd(i, 11) * 90
+                    let y = (rnd(i, 12) * h + t * speed).truncatingRemainder(dividingBy: h + 20) - 10
+                    let x = rnd(i, 13) * (w + 20) - y * 0.18
+                    let len = 7 + rnd(i, 14) * 6
+                    var p = Path()
+                    p.move(to: CGPoint(x: x, y: y))
+                    p.addLine(to: CGPoint(x: x - len * 0.18, y: y + len))
+                    g.stroke(p, with: .color(.white.opacity(0.35)), lineWidth: 1)
+                }
+            }
+            // Снег кружится.
+            if sky == .snow {
+                for i in 0..<30 {
+                    let speed = 10 + rnd(i, 15) * 14
+                    let y = (rnd(i, 16) * h + t * speed).truncatingRemainder(dividingBy: h + 6) - 3
+                    let x = rnd(i, 17) * w + sin(t * (0.8 + rnd(i, 18)) + rnd(i, 19) * 6) * 6
+                    let r = 1 + rnd(i, 20) * 1.4
+                    g.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.85)))
+                }
+            }
+            // Гроза: короткие вспышки раз в несколько секунд.
+            if sky == .thunder {
+                let ph = t.truncatingRemainder(dividingBy: 5.3)
+                let a = ph < 0.07 ? 0.45 : (ph > 0.15 && ph < 0.21 ? 0.3 : 0)
+                if a > 0 { g.fill(Path(CGRect(origin: .zero, size: s)), with: .color(.white.opacity(a))) }
+            }
+        }
     }
 }
 

@@ -801,7 +801,8 @@ private struct GlanceIcon: View {
     var body: some View {
         ZStack {
             if hot {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+                // Кольцо растёт ~8 pt/с — 15 кадров хватает.
+                TimelineView(.animation(minimumInterval: 1 / 15)) { ctx in
                     let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .stroke(tint.opacity(0.6 * (1 - t)), lineWidth: 2)
@@ -1098,7 +1099,8 @@ private struct GlanceGlow: View {
     let colors: [Color]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20)) { ctx in
+        // Дыхание на 7 с — 10 кадров глазу хватает.
+        TimelineView(.animation(minimumInterval: 1 / 10)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             let s = (sin(t * 2 * .pi / 7) + 1) / 2
             ZStack {

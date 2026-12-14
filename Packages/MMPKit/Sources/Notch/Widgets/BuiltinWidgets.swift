@@ -170,7 +170,8 @@ struct GlowBackground: View {
     var playing = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: !playing)) { ctx in
+        // Пятна сильно размыты — 12 кадров глазу хватает.
+        TimelineView(.animation(minimumInterval: 1 / 12, paused: !playing)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
                 let s = geo.size

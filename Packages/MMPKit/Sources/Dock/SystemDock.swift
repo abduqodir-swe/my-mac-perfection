@@ -43,6 +43,8 @@ nonisolated enum SystemDock {
     // MARK: Спрятать и вернуть
 
     nonisolated(unsafe) private static var watchdog: Process?
+    /// Вход сторожа: пишущий конец есть только у нас, ядро закроет его, когда наш процесс завершится.
+    nonisolated(unsafe) private static var lifeline: Pipe?
     /// Исходные значения в памяти: если файл восстановления кто-то удалил, пока Dock спрятан, — записать снова.
     nonisolated(unsafe) private static var memory: Saved?
 
@@ -97,26 +99,46 @@ nonisolated enum SystemDock {
 
     /// Процесс, который переживёт нас: дождётся конца нашего процесса и, если файл восстановления остался,
     /// вернёт Dock. Обычный выход файл удаляет, и сторож просто завершается.
+    /// Ждёт без опроса: `read` спит, пока вход не закроется, — а закроется он только с концом нашего процесса
+    /// (в том числе при падении).
     private static func startWatchdog() {
         guard watchdog == nil else { return }
         let pid = ProcessInfo.processInfo.processIdentifier
         let file = restoreFile.path.replacingOccurrences(of: "'", with: "'\\''")
         let script = """
-        while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 2; done
+        read line
         if /usr/bin/grep -q '"owner":\(pid)[,}]' '\(file)' 2>/dev/null; then \(restoreScript(original)); /usr/bin/grep -q '"owner":\(pid)[,}]' '\(file)' 2>/dev/null && /bin/rm -f '\(file)'; fi
         """
+        let life = Pipe()
+        // Пишущий конец не должен достаться ни сторожу, ни другим нашим дочерним процессам:
+        // иначе вход не закроется вместе с нами.
+        _ = fcntl(life.fileHandleForWriting.fileDescriptor, F_SETFD, FD_CLOEXEC)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", script]
-        p.standardInput = FileHandle.nullDevice
+        p.standardInput = life
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
-        do { try p.run(); watchdog = p } catch {}
+        do {
+            try p.run()
+            watchdog = p
+            lifeline = life
+        } catch {}
     }
 
+    /// Сначала убить сторожа (SIGKILL — без шанса дочитать вход), потом закрыть вход.
+    /// Наоборот нельзя: закрытый вход разбудит `read`, и сторож вернёт Dock второй раз.
     private static func stopWatchdog() {
-        watchdog?.terminate()
+        if let p = watchdog, p.isRunning {
+            kill(p.processIdentifier, SIGKILL)
+            p.waitUntilExit()
+        }
         watchdog = nil
+        if let life = lifeline {
+            try? life.fileHandleForWriting.close()
+            try? life.fileHandleForReading.close()
+        }
+        lifeline = nil
     }
 
     @discardableResult

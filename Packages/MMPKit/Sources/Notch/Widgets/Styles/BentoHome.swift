@@ -603,14 +603,11 @@ private struct BentoTile: View {
     let editing: Bool
     let selected: Bool
     let dragging: Bool
+    /// Курсор над плиткой: -0.5…0.5 по осям. Пишет его TiltProbe — сама плитка курсор не читает.
+    @State private var tilt: CGPoint?
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: BentoHome.radius, style: .continuous)
-        // Курсор над плиткой: -0.5…0.5 по осям.
-        let tilt: CGPoint? = {
-            guard !editing, let p = model.pointer, rect.contains(p) else { return nil }
-            return CGPoint(x: (p.x - rect.midX) / rect.width, y: (p.y - rect.midY) / rect.height)
-        }()
         let tint = model.entry(place.id)?.tint ?? Palette.textSecondary
         ZStack {
             shape.fill(Color.white.opacity(0.07))
@@ -639,6 +636,7 @@ private struct BentoTile: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: tilt)
         .animation(Springs.control, value: selected)
         .contentShape(shape)
+        .background { TiltProbe(model: model, frame: editing ? nil : rect, tilt: $tilt) }
         .onTapGesture {
             guard !editing else { return }
             let w = model.bodySize.width, h = model.bodySize.height

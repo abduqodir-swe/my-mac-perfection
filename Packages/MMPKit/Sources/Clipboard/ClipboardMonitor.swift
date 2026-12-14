@@ -36,9 +36,14 @@ enum ClipPrefs {
 }
 
 /// Следит за буфером: опрос `changeCount` раз в 0,15 с (проверка 2 фазы 0: без предупреждений на 27.3).
+/// Пока экран заблокирован или сеанс неактивен — опрос стоит, после — одна проверка сразу.
 final class ClipboardMonitor {
     private let store: ClipboardStore
     private var task: Task<Void, Never>?
+    private var running = false
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var locked = false
+    private var inactive = false
     private var lastChange = NSPasteboard.general.changeCount
     private var ownChange: Int?           // свою запись в буфер не записываем в историю
     private var ignoreNext = false
@@ -51,28 +56,72 @@ final class ClipboardMonitor {
     init(store: ClipboardStore) { self.store = store }
 
     func start() {
-        guard task == nil else { return }
+        guard !running else { return }
+        running = true
         lastChange = NSPasteboard.general.changeCount
         frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         previous = nil
+        locked = false
+        inactive = false
         activation = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             let bid = app?.bundleIdentifier
             MainActor.assumeIsolated { self?.activated(bid) }
         }
-        task = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(150))
-                self?.poll()
-            }
-        }
+        let ws = NSWorkspace.shared.notificationCenter
+        let dist = DistributedNotificationCenter.default()
+        observe(ws, NSWorkspace.sessionDidResignActiveNotification) { $0.inactive = true }
+        observe(ws, NSWorkspace.sessionDidBecomeActiveNotification) { $0.inactive = false }
+        observe(dist, Notification.Name("com.apple.screenIsLocked")) { $0.locked = true }
+        observe(dist, Notification.Name("com.apple.screenIsUnlocked")) { $0.locked = false }
+        updateLoop()
     }
 
     func stop() {
+        running = false
         task?.cancel(); task = nil
         if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
         activation = nil
+        for (c, o) in observers { c.removeObserver(o) }
+        observers = []
+    }
+
+    /// Проверить буфер сейчас, не дожидаясь опроса (открыли панель истории).
+    func pollNow() {
+        guard running else { return }
+        poll()
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ body: @escaping @MainActor (ClipboardMonitor) -> Void) {
+        let o = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                body(self)
+                self.updateLoop()
+            }
+        }
+        observers.append((center, o))
+    }
+
+    /// Опрос идёт, только пока монитор включён и сеанс открыт.
+    private func updateLoop() {
+        let want = running && !locked && !inactive
+        if !want {
+            task?.cancel(); task = nil
+            return
+        }
+        guard task == nil else { return }
+        // Пока стояли — могли скопировать (например, другой пользователь): проверяем сразу.
+        poll()
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                // Допуск — чтобы система могла объединять пробуждения с другими таймерами.
+                try? await Task.sleep(for: .milliseconds(150), tolerance: .milliseconds(50))
+                guard !Task.isCancelled, let self else { return }
+                self.poll()
+            }
+        }
     }
 
     private func activated(_ bundleID: String?) {
@@ -80,6 +129,8 @@ final class ClipboardMonitor {
         // Прежнее приложение считается источником копии ещё секунду после переключения.
         previous = (frontmost, Date().addingTimeInterval(1))
         frontmost = bundleID
+        // ⌘C и сразу переключение: забираем копию сейчас, пока источник известен точно.
+        if running { poll() }
     }
 
     /// Приложение в исключениях (или не в списке, если записываем только из списка).
@@ -145,7 +196,7 @@ final class ClipboardMonitor {
             guard let self else { return }
             self.reading = false
             // Монитор остановили или в буфер уже легло другое — эту копию не пишем, следующий опрос возьмёт новую.
-            guard self.task != nil, NSPasteboard.general.changeCount == change, let read else { return }
+            guard self.running, NSPasteboard.general.changeCount == change, let read else { return }
             let size = read.size
             let title = size.map { String(localized: "Картинка \(Int($0.width))×\(Int($0.height))") } ?? String(localized: "Картинка")
             self.finish(title: title, kind: .image, app: app,

@@ -132,6 +132,8 @@ public final class NotchModule: Module {
             refresh?()
             self?.updateAudioTap()
         }
+        watchPresence()
+        watchLevelsShown()
         updateAudioTap()
         switch context.input.state {
         case .running: return .running
@@ -157,6 +159,17 @@ public final class NotchModule: Module {
         tapStopWork?.cancel()
         audioTap?.stop()
         audioTap = nil
+        levelsWatchGen &+= 1
+        for o in presenceObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(o)
+            DistributedNotificationCenter.default().removeObserver(o)
+            NotificationCenter.default.removeObserver(o)
+        }
+        presenceObservers = []
+        // Следить перестали — флаги больше не правда; при включении прочитаем заново.
+        screensAsleep = false
+        sessionInactive = false
+        screenLocked = false
         agents?.stop()
         agents = nil
         notifications?.stop()
@@ -170,18 +183,118 @@ public final class NotchModule: Module {
     public func settingsView() -> AnyView { AnyView(NotchSettings(module: self)) }
 
     func setRoutesToasts(_ on: Bool) { controller?.routesToasts = on }
-    func setLive(_ on: Bool) { controller?.liveEnabled = on }
-    /// Поменяли порядок важности или режим — перерисовать острова.
-    func islandPrefsChanged() { controller?.refresh() }
+    func setLive(_ on: Bool) {
+        controller?.liveEnabled = on
+        updateAudioTap()
+    }
+    /// Поменяли порядок важности или режим — перерисовать острова (и маскот мог включиться или выключиться).
+    func islandPrefsChanged() {
+        controller?.refresh()
+        updateAudioTap()
+    }
     /// Поменяли вид острова на экранах без челки — переставить окна.
     func islandStyleChanged() { controller?.sync("вид острова") }
     func setDownloads(_ on: Bool) { on ? downloads?.start() : downloads?.stop() }
     func setAgents(_ on: Bool) { on ? agents?.start() : agents?.stop() }
     func setNotifications(_ on: Bool) { on ? notifications?.start() : notifications?.stop() }
 
+    // MARK: Перехват звука: только когда уровни кто-то показывает
+
+    /// Экраны спят, сессия неактивна (другой пользователь) или экран заблокирован — уровни никто не видит.
+    private var screensAsleep = false
+    private var sessionInactive = false
+    private var screenLocked = false
+    private var presenceObservers: [NSObjectProtocol] = []
+    /// Поколение слежения за островами: новое (смена экранов, выключение) обрывает старую цепочку.
+    private var levelsWatchGen = 0
+
+    /// Уровни звука показывают: музыка в покое у челки (эквалайзер), открытый плеер или маскот, который пляшет под музыку.
+    /// «Главная» рисует свой эквалайзер без перехвата.
+    private var levelsShown: Bool {
+        guard let c = controller else { return false }
+        return c.windows.values.contains { w in
+            let m = w.model
+            return m.content == .player || (m.liveEnabled && m.geometry.hasNotch) || m.mascotOn
+        }
+    }
+
+    private func watchPresence() {
+        readPresence()
+        // 0 — экраны спят, 1 — сессия неактивна, 2 — экран заблокирован.
+        let wnc = NSWorkspace.shared.notificationCenter
+        let flags: [(Notification.Name, Int, Bool)] = [
+            (NSWorkspace.screensDidSleepNotification, 0, true),
+            (NSWorkspace.screensDidWakeNotification, 0, false),
+            (NSWorkspace.sessionDidResignActiveNotification, 1, true),
+            (NSWorkspace.sessionDidBecomeActiveNotification, 1, false),
+        ]
+        for (name, which, on) in flags {
+            presenceObservers.append(wnc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.setPresence(which, on) }
+            })
+        }
+        let dnc = DistributedNotificationCenter.default()
+        for (name, on) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            presenceObservers.append(dnc.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.setPresence(2, on) }
+            })
+        }
+        // Экраны сменились — у островов новые окна: следить за ними (после того как остров их пересоздаст).
+        presenceObservers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                DispatchQueue.main.async {
+                    self?.watchLevelsShown()
+                    self?.updateAudioTap()
+                }
+            }
+        })
+    }
+
+    /// Текущее состояние на момент включения: уведомления придут только о следующих переменах.
+    private func readPresence() {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        sessionInactive = (session?["kCGSSessionOnConsoleKey"] as? Bool).map { !$0 } ?? false
+        screenLocked = (session?["CGSSessionScreenIsLocked"] as? Bool) ?? false
+        var count: UInt32 = 0
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        if CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success, count > 0 {
+            screensAsleep = ids.prefix(Int(count)).allSatisfy { CGDisplayIsAsleep($0) != 0 }
+        } else {
+            screensAsleep = false
+        }
+    }
+
+    private func setPresence(_ which: Int, _ on: Bool) {
+        switch which {
+        case 0: screensAsleep = on
+        case 1: sessionInactive = on
+        default: screenLocked = on
+        }
+        updateAudioTap()
+        // Проснулись или вернулись — острова могли пересоздаться: следить заново.
+        if !on { watchLevelsShown() }
+    }
+
+    /// Открыли или закрыли плеер, включили музыку в покое — пересмотреть перехват.
+    private func watchLevelsShown() {
+        levelsWatchGen &+= 1
+        let gen = levelsWatchGen
+        withObservationTracking {
+            _ = levelsShown
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.levelsWatchGen == gen else { return }
+                self.updateAudioTap()
+                self.watchLevelsShown()
+            }
+        }
+    }
+
     func updateAudioTap() {
         guard let tap = audioTap else { return }
+        let awake = !screensAsleep && !sessionInactive && !screenLocked
         let want = UserDefaults.standard.bool(forKey: Self.liveEQKey) && (nowPlaying?.info?.playing ?? false)
+            && awake && levelsShown
         if want {
             tapStopWork?.cancel()
             tapStopWork = nil

@@ -29,7 +29,11 @@ final class ClipboardPanelController {
                                delete: { item in store.delete(item); model.clamp() })
         }
         panel.closesOnEscape = false
-        panel.onClose = { [weak self] in self?.removeKeys() }
+        panel.onClose = { [weak self] in
+            self?.removeKeys()
+            // Крупные превью картинок в фоне не держим.
+            Thumbnails.purgeLarge()
+        }
         choose = { [weak self] item, action in self?.choose(item, action) }
     }
 
@@ -40,6 +44,8 @@ final class ClipboardPanelController {
     func open() {
         let front = NSWorkspace.shared.frontmostApplication
         if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
+        // Копию, сделанную только что, показываем сразу, не дожидаясь опроса.
+        monitor.pollNow()
         model.prepare()
         let mouse = NSEvent.mouseLocation
         let vf = (NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main)?.visibleFrame ?? .zero
@@ -59,7 +65,10 @@ final class ClipboardPanelController {
         }
     }
 
-    func close() { panel.close() }
+    func close() {
+        panel.close()
+        Thumbnails.purgeLarge()
+    }
 
     // MARK: Выбор
 
@@ -452,9 +461,9 @@ struct ClipThumb: View {
         Group {
             switch item.kind {
             case .image:
-                if let img = Thumbnails.image(for: item, store: store) {
+                ClipImage(item: item, store: store, tier: .row) { img in
                     Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
-                } else { symbol("photo") }
+                } placeholder: { _ in symbol("photo") }
             case .color:
                 RoundedRectangle(cornerRadius: 6).fill(Color(hexString: item.title) ?? .gray)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.panelBorder))
@@ -487,12 +496,22 @@ struct ClipThumb: View {
 struct PreviewCard: View {
     let item: ClipItem
     let store: ClipboardStore
+    /// Для какой записи миниатюру получить не удалось — тогда показываем текст.
+    @State private var failedKey: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            if item.kind == .image, let img = Thumbnails.image(for: item, store: store) {
-                Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 150)
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.tile))
+            if item.kind == .image, failedKey != Thumbnails.key(item, .preview) {
+                ClipImage(item: item, store: store, tier: .preview) { img in
+                    Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 150)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.tile))
+                } placeholder: { failed in
+                    // Пока миниатюра готовится — пустое место того же размера; не вышло — текст, как раньше.
+                    Color.clear
+                        .aspectRatio(item.imageSize.map { $0.width / max($0.height, 1) } ?? 16 / 10, contentMode: .fit)
+                        .frame(maxHeight: 150)
+                        .onChange(of: failed, initial: true) { _, f in if f { failedKey = Thumbnails.key(item, .preview) } }
+                }
             } else if fullText.count > 400 || fullText.filter({ $0 == "\n" }).count > 8 {
                 ScrollView {
                     Text(fullText).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.textPrimary)
@@ -557,28 +576,96 @@ enum AppNames {
     }
 }
 
+/// Миниатюра картинки из истории: из кеша сразу, иначе читается и декодируется в фоне.
+struct ClipImage<Content: View, Placeholder: View>: View {
+    let item: ClipItem
+    let store: ClipboardStore
+    let tier: Thumbnails.Tier
+    @ViewBuilder let content: (NSImage) -> Content
+    /// Аргумент — миниатюру получить не удалось.
+    @ViewBuilder let placeholder: (Bool) -> Placeholder
+    @State private var loaded: (key: String, image: NSImage?)?
+
+    var body: some View {
+        let key = Thumbnails.key(item, tier)
+        Group {
+            // Пока крупное превью готовится — растягиваем миниатюру строки из кеша, без мигания.
+            if let img = Thumbnails.cached(key) ?? (loaded?.key == key ? loaded?.image : nil)
+                ?? (tier == .preview ? Thumbnails.cached(Thumbnails.key(item, .row)) : nil) {
+                content(img)
+            } else {
+                placeholder(loaded?.key == key && loaded?.image == nil)
+            }
+        }
+        .task(id: key) {
+            // Уже в кеше (другая строка успела) — load вернёт сразу, а состояние перерисует вид.
+            let img = await Thumbnails.load(item, store: store, tier: tier)
+            guard !Task.isCancelled else { return }
+            loaded = (key, img)
+        }
+    }
+}
+
 enum Thumbnails {
-    /// Миниатюра — не больше этого по длинной стороне (строка списка 28 пт, превью до 150 пт по высоте и ширине панели).
+    /// Строка списка (28 пт) или превью (до 150 пт по высоте и ширине панели).
+    enum Tier { case row, preview }
+    /// Превью — не больше этого по длинной стороне.
     private static let maxPixel = 720
-    private static let cache: NSCache<NSNumber, NSImage> = {
-        let c = NSCache<NSNumber, NSImage>()
-        c.countLimit = 150
-        c.totalCostLimit = 48_000_000     // байт пикселей; полноразмерные PNG в кеше не держим
+    /// Строке хватает короткой стороны в 64 px (28 пт на Retina с запасом).
+    private static let rowShortSide = 64.0
+    /// Маленькие миниатюры строк дёшевы — держим много; крупные превью — несколько, и чистим при закрытии панели.
+    private static let rows: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 400
+        c.totalCostLimit = 12_000_000
+        return c
+    }()
+    private static let previews: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 8
+        c.totalCostLimit = 24_000_000
         return c
     }()
 
-    static func image(for item: ClipItem, store: ClipboardStore) -> NSImage? {
-        if let i = cache.object(forKey: NSNumber(value: item.id)) { return i }
-        guard let data = store.contents(of: item).first(where: { $0.type == NSPasteboard.PasteboardType.png.rawValue })?.data,
-              let src = CGImageSourceCreateWithData(data as CFData, nil),
-              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceShouldCacheImmediately: true,
-                  kCGImageSourceThumbnailMaxPixelSize: maxPixel,
-              ] as CFDictionary) else { return nil }
+    /// Ключ по содержимому: номер записи после удаления может достаться другой картинке.
+    static func key(_ item: ClipItem, _ tier: Tier) -> String { "\(item.id)-\(item.hash)-\(tier == .row ? "r" : "p")" }
+
+    static func cached(_ key: String) -> NSImage? {
+        let k = key as NSString
+        return key.hasSuffix("-r") ? rows.object(forKey: k) : previews.object(forKey: k)
+    }
+
+    static func purgeLarge() { previews.removeAllObjects() }
+
+    /// Декодированная картинка между потоками: CGImage неизменяем.
+    nonisolated private struct Decoded: @unchecked Sendable { let image: CGImage }
+
+    static func load(_ item: ClipItem, store: ClipboardStore, tier: Tier) async -> NSImage? {
+        let k = Self.key(item, tier)
+        if let i = cached(k) { return i }
+        guard let data = await store.imageData(of: item) else { return nil }
+        var px = maxPixel
+        if tier == .row, let size = item.imageSize, size.width > 0, size.height > 0 {
+            // Строка обрезает картинку до квадрата: короткая сторона должна остаться не меньше 64 px.
+            let long = max(size.width, size.height), short = min(size.width, size.height)
+            px = min(maxPixel, Int((rowShortSide * long / short).rounded(.up)))
+        }
+        let limit = px
+        let decoded = await Task.detached(priority: .userInitiated) { () -> Decoded? in
+            guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+                  let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceShouldCacheImmediately: true,
+                      kCGImageSourceThumbnailMaxPixelSize: limit,
+                  ] as CFDictionary) else { return nil }
+            return Decoded(image: cg)
+        }.value
+        guard let cg = decoded?.image else { return nil }
         let img = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-        cache.setObject(img, forKey: NSNumber(value: item.id), cost: cg.width * cg.height * 4)
+        let cost = cg.width * cg.height * 4
+        if tier == .row { rows.setObject(img, forKey: k as NSString, cost: cost) }
+        else { previews.setObject(img, forKey: k as NSString, cost: cost) }
         return img
     }
 

@@ -47,15 +47,19 @@ struct ClocksWidget: View {
     var body: some View {
         let zones = WorldClocks.zones.compactMap { TimeZone(identifier: $0) }
         let count = size.isWide ? (size.width > 200 ? 3 : 2) : 1
-        TimelineView(.animation(minimumInterval: 1 / 20)) { ctx in
+        // Подписи живут поминутно; часто перерисовывается только сам циферблат.
+        TimelineView(.everyMinute) { ctx in
             HStack(spacing: 10) {
                 if zones.isEmpty {
                     Text("Добавь города в настройках").font(.system(size: 11)).foregroundStyle(Palette.textSecondary)
                 }
                 ForEach(Array(zones.prefix(count).enumerated()), id: \.offset) { _, tz in
                     VStack(spacing: 4) {
-                        AnalogClock(date: ctx.date, timeZone: tz)
-                            .frame(width: count == 1 ? 60 : 54, height: count == 1 ? 60 : 54)
+                        // Кончик секундной идёт ~2 pt/с — 10 кадров достаточно для плавного хода.
+                        TimelineView(.animation(minimumInterval: 1 / 10)) { tick in
+                            AnalogClock(date: tick.date, timeZone: tz)
+                        }
+                        .frame(width: count == 1 ? 60 : 54, height: count == 1 ? 60 : 54)
                         Text(WorldClocks.name(tz.identifier)).font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.textPrimary).lineLimit(1)
                         Text(WorldClocks.offset(tz, at: ctx.date)).font(.system(size: 9, weight: .medium)).foregroundStyle(Palette.textSecondary)
                     }
@@ -72,11 +76,20 @@ struct AnalogClock: View {
     let date: Date
     let timeZone: TimeZone
 
+    /// Календари по поясам — не создавать новый на каждый кадр.
+    private static var calendars: [String: Calendar] = [:]
+
+    private static func calendar(_ tz: TimeZone) -> Calendar {
+        if let c = calendars[tz.identifier] { return c }
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = tz
+        calendars[tz.identifier] = c
+        return c
+    }
+
     var body: some View {
+        let c = Self.calendar(timeZone).dateComponents([.hour, .minute, .second, .nanosecond], from: date)
         Canvas { g, s in
-            var cal = Calendar(identifier: .gregorian)
-            cal.timeZone = timeZone
-            let c = cal.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
             let sec = Double(c.second ?? 0) + Double(c.nanosecond ?? 0) / 1e9
             let min = Double(c.minute ?? 0) + sec / 60
             let hour = Double((c.hour ?? 0) % 12) + min / 60

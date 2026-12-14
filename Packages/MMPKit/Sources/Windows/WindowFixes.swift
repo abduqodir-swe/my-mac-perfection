@@ -99,10 +99,22 @@ final class DockClick {
     private static let maxDistance: CGFloat = 4
     private static let maxHold: TimeInterval = 0.3
 
-    /// Нужен ли этому клику хит-тест: включено, нет модификаторов и курсор в полосе Dock.
+    /// Нужен ли этому клику хит-тест: включено, нет модификаторов, курсор в полосе Dock
+    /// и системный Dock не спрятан нашим (тогда по нему не кликнуть — хит-тест впустую).
     func wants(_ event: CGEvent) -> Bool {
         isEnabled && event.flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
-            && DockStrip.contains(ax: event.location)
+            && !Self.systemDockSuppressed && DockStrip.contains(ax: event.location)
+    }
+
+    /// Системный Dock убран нашим Доком (автоскрытие с огромной задержкой). Читаем не чаще раза в 3 с.
+    private static var suppressedCache: (value: Bool, at: TimeInterval)?
+    private static var systemDockSuppressed: Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let c = suppressedCache, now - c.at < 3 { return c.value }
+        let d = UserDefaults(suiteName: "com.apple.dock")
+        let value = (d?.bool(forKey: "autohide") ?? false) && (d?.double(forKey: "autohide-delay") ?? 0) >= 100
+        suppressedCache = (value, now)
+        return value
     }
 
     /// `hit` — элемент под курсором (один хит-тест на клик делает вызывающий).
@@ -112,9 +124,17 @@ final class DockClick {
               AX.string(e, kAXRoleAttribute) == "AXDockItem",
               AX.string(e, kAXSubroleAttribute) == "AXApplicationDockItem",
               let url = Self.url(e), let bid = Bundle(url: url)?.bundleIdentifier,
-              let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == bid,
-              !AX.windows(of: front.processIdentifier, visibleOnly: true).isEmpty else { return }
-        pending = (event.location, ProcessInfo.processInfo.systemUptime, front.processIdentifier)
+              let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == bid else { return }
+        // Видимые окна спрашиваем у оконного сервера, а не у приложения: зависшее приложение
+        // не должно держать клик в перехватчике. Свёрнутые и скрытые окна на экране не числятся.
+        let pid = front.processIdentifier
+        guard WindowList.onScreen(maxAge: 0).contains(where: { $0.pid == pid && $0.layer == 0 }) else { return }
+        pending = (event.location, Self.time(event), pid)
+    }
+
+    /// Время самого события (с), а не обработки: задержка доставки не считается удержанием.
+    private static func time(_ event: CGEvent) -> TimeInterval {
+        NSEvent(cgEvent: event)?.timestamp ?? ProcessInfo.processInfo.systemUptime
     }
 
     func mouseDragged(_ event: CGEvent) {
@@ -127,12 +147,17 @@ final class DockClick {
         guard let p = pending else { return }
         pending = nil
         guard hypot(event.location.x - p.location.x, event.location.y - p.location.y) <= Self.maxDistance,
-              ProcessInfo.processInfo.systemUptime - p.at <= Self.maxHold else { return }
+              Self.time(event) - p.at <= Self.maxHold else { return }
         let pid = p.pid
         let action = self.action
         // Клик доходит и до Dock: он активирует приложение и шлёт ему «открыть снова». Ждём, пока это
         // отработает, иначе приложение без видимых окон тут же развернёт свёрнутое.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.perform(action, pid: pid) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            // Скрытие: обычных окон AX нет (у сервера было окно другого рода) — клик обычный.
+            // Свернуть и перебрать без окон и так ничего не делают.
+            if action == .hide, AX.windows(of: pid, visibleOnly: true).isEmpty { return }
+            self?.perform(action, pid: pid)
+        }
     }
 
     private static func url(_ e: AXUIElement) -> URL? {

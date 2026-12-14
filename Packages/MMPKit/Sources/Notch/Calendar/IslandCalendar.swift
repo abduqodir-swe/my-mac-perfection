@@ -357,14 +357,19 @@ enum DayItem: Identifiable, Equatable {
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.rollover() }
         })
-        // Раз в 30 с: «через N мин», напоминания, смена дня.
+        // Раз в 30 с: «через N мин», напоминания, смена дня. Остров перерисовываем, только если подпись
+        // ближайшей встречи сменилась или пришло напоминание (смена дня и доступа перечитывают сами).
         tick = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if Self.calendar.startOfDay(for: Date()) != self.today { self.rollover() }
                 self.refreshAccess()
-                self.checkReminders()
-                self.onChange?()
+                let alerted = self.checkReminders()
+                let label = self.nextLabel(Date())
+                if alerted || label != self.lastLabel {
+                    self.lastLabel = label
+                    self.onChange?()
+                }
             }
         }
         reload()
@@ -631,9 +636,29 @@ enum DayItem: Identifiable, Equatable {
 
     // MARK: Предупреждение о встрече
 
+    /// Подпись ближайшей встречи, как её видят виджеты: какая, идёт ли, сколько минут (в пределах часа).
+    /// Меняется — остров перерисовывается; иначе 30-секундный такт его не трогает.
+    private func nextLabel(_ now: Date) -> String {
+        let upcoming = events.filter { $0.end > now }
+        guard let e = upcoming.first(where: { !$0.allDay }) else { return "\(upcoming.count)" }
+        let phase: String
+        if e.isNow(now) {
+            phase = "now\(Int(now.timeIntervalSince(e.start) / 60))"
+        } else {
+            let m = Int(e.start.timeIntervalSince(now) / 60)
+            phase = m < 60 ? "\(max(m, 1))" : "later"
+        }
+        return "\(upcoming.count)|\(e.id)|\(phase)"
+    }
+
+    /// Последняя подпись, с которой перерисовывали остров по такту.
+    @ObservationIgnored private var lastLabel = ""
+
     /// Предупреждение за N минут: один раз на встречу; встречи, которые начинаются вместе, — одним показом.
-    private func checkReminders() {
-        guard UserDefaults.standard.bool(forKey: Self.reminderKey), !showingTomorrow else { return }
+    /// Возвращает true, если предупреждение показали.
+    @discardableResult
+    private func checkReminders() -> Bool {
+        guard UserDefaults.standard.bool(forKey: Self.reminderKey), !showingTomorrow else { return false }
         let lead = Self.lead
         let now = Date()
         let due = events.filter { e in
@@ -641,11 +666,12 @@ enum DayItem: Identifiable, Equatable {
             let until = e.start.timeIntervalSince(now)
             return until <= lead && until > -60
         }
-        guard let first = due.min(by: { $0.start < $1.start }) else { return }
+        guard let first = due.min(by: { $0.start < $1.start }) else { return false }
         let group = due.filter { abs($0.start.timeIntervalSince(first.start)) < 60 }.sorted { $0.start < $1.start }
         group.forEach { reminded.insert($0.id) }
         log.info("Календарь: напоминание о встрече (\(group.count))")
         onReminder?(group)
+        return true
     }
 
     /// «Отложить на 5 мин»: показать снова, если встреча к тому времени не закончится.

@@ -44,25 +44,50 @@ final class Snapping {
         }
     }
 
-    // Вызовы из перехватчика: только запоминаем, работа — на главной очереди следом.
+    // Вызовы из наблюдателя мыши на главной очереди: событие уже ушло приложению, мы его не задерживаем.
+
+    /// Окно под курсором при нажатии — из оконного сервера, без AX: большинство нажатий — не перетаскивание.
+    private var pressed: (id: CGWindowID, pid: pid_t, bounds: CGRect, mouse: CGPoint)?
 
     func mouseDown(at p: CGPoint, flags: CGEventFlags) {
-        guard isEnabled, !flags.contains(.maskAlternate),
-              let e = AX.element(at: p) else { candidate = nil; return }
-        // Что именно под курсором, не важно (в Chrome и Electron заголовки нестандартные):
-        // прилипание включится, только если окно поедет за мышью, не меняя размера.
-        let role = AX.string(e, kAXRoleAttribute)
-        guard let w = role == kAXWindowRole ? e : AX.element(e, kAXWindowAttribute),
-              AX.string(w, kAXSubroleAttribute) == kAXStandardWindowSubrole,
-              let f = AX.frame(w) else { candidate = nil; return }
+        candidate = nil
+        pressed = nil
+        dragging = false
+        zone = nil
+        guard isEnabled, !flags.contains(.maskAlternate) else { return }
+        // Окно ещё едет после прилипания или раскладки — его надо остановить сразу, тут без AX не обойтись.
+        if WindowMotion.anyRunning {
+            grab(at: p)
+            return
+        }
+        // Список окон, если он только что снят для зелёной кнопки, берём тот же.
+        guard let w = WindowList.topWindow(at: p, maxAge: 0.05) else { return }
+        pressed = (w.id, w.pid, w.rect, p)
+    }
+
+    /// AX-окно под курсором — кандидат на прилипание (прежний путь: окно взяли, пока оно едет).
+    private func grab(at p: CGPoint) {
+        guard let w = Self.axWindow(at: p), let f = AX.frame(w) else { return }
         // Окно взяли, пока оно ещё едет после прилипания или раскладки, — останавливаем движение.
         WindowMotion.cancel(w)
         candidate = (w, f, p)
-        dragging = false
-        zone = nil
+    }
+
+    /// Обычное окно под точкой. Что именно под курсором, не важно (в Chrome и Electron заголовки нестандартные):
+    /// прилипание включится, только если окно поедет за мышью, не меняя размера.
+    private static func axWindow(at p: CGPoint) -> AXUIElement? {
+        guard let e = AX.element(at: p) else { return nil }
+        let role = AX.string(e, kAXRoleAttribute)
+        guard let w = role == kAXWindowRole ? e : AX.element(e, kAXWindowAttribute),
+              AX.string(w, kAXSubroleAttribute) == kAXStandardWindowSubrole else { return nil }
+        return w
     }
 
     func mouseDragged(at p: CGPoint, flags: CGEventFlags) {
+        if candidate == nil, pressed != nil {
+            pressedDragged(at: p, flags: flags)
+            return
+        }
         guard let candidate else { return }
         if flags.contains(.maskAlternate) { hideZone(); closeMap(); return }
         // AX дорогой — не чаще 40 раз в секунду.
@@ -80,8 +105,34 @@ final class Snapping {
         update(zoneAt: p)
     }
 
+    /// Мышь тащат, а AX-окна ещё нет: смотрим рамку окна в оконном сервере. AX спрашиваем,
+    /// только когда окно действительно поехало за мышью, не меняя размера.
+    private func pressedDragged(at p: CGPoint, flags: CGEventFlags) {
+        guard let pr = pressed, !flags.contains(.maskAlternate) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastCheck > 0.025 else { return }
+        lastCheck = now
+        guard hypot(p.x - pr.mouse.x, p.y - pr.mouse.y) > 6 else { return }
+        guard let b = WindowList.bounds(of: pr.id) else { pressed = nil; return }
+        guard abs(b.minX - pr.bounds.minX) > 2 || abs(b.minY - pr.bounds.minY) > 2,
+              // Растягивание за левый или верхний край тоже двигает начало окна — его не трогаем.
+              abs(b.width - pr.bounds.width) < 2, abs(b.height - pr.bounds.height) < 2 else { return }
+        // Окно едет — теперь берём его через AX: под курсором (заголовок едет вместе с мышью),
+        // иначе — среди окон приложения по номеру. Не нашли — попробуем на следующем сдвиге.
+        let byPoint = Self.axWindow(at: p).flatMap { w -> AXUIElement? in
+            (WindowCatalog.axWindowID(w) ?? pr.id) == pr.id ? w : nil
+        }
+        guard let w = byPoint ?? AX.windows(of: pr.pid).first(where: {
+            WindowCatalog.axWindowID($0) == pr.id && AX.string($0, kAXSubroleAttribute) == kAXStandardWindowSubrole
+        }) else { return }
+        pressed = nil
+        candidate = (w, pr.bounds, pr.mouse)
+        dragging = true
+        update(zoneAt: p)
+    }
+
     func mouseUp(at p: CGPoint) {
-        defer { candidate = nil; dragging = false }
+        defer { candidate = nil; pressed = nil; dragging = false }
         if map.isOpen {
             let target = mapTarget
             mapTarget = nil

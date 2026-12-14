@@ -78,6 +78,8 @@ final class WindowSwitcher {
     private var showWork: DispatchWorkItem?
     private var previewWork: [DispatchWorkItem] = []
     private var trigger: CGEventFlags = .maskCommand
+    /// Съёмка превью ждёт показа панели: при быстром переключении панель не появляется, снимать незачем.
+    private var pendingThumbs: (() -> Void)?
 
     init(log: Logger) {
         self.log = log
@@ -167,10 +169,17 @@ final class WindowSwitcher {
         loaded = true
         step(pendingSteps)
         pendingSteps = 0
-        guard thumbnails else { return }
-        thumbs.refresh(items, maxPixel: style == .carousel ? 900 : 560) { [weak self] id, img in
-            guard let self else { return }
-            withAnimation(.easeOut(duration: 0.15)) { self.model.thumbs[id] = img }
+        pendingThumbs = nil
+        if thumbnails {
+            let shoot = { [weak self] in
+                guard let self else { return }
+                self.thumbs.refresh(items, maxPixel: style == .carousel ? 900 : 560) { [weak self] id, img in
+                    guard let self, self.active else { return }
+                    withAnimation(.easeOut(duration: 0.15)) { self.model.thumbs[id] = img }
+                }
+            }
+            // Панель уже на экране — снимаем сразу, иначе — когда появится.
+            if model.visible { shoot() } else { pendingThumbs = shoot }
         }
         log.info("Переключатель: окон \(items.count), на других столах \(items.filter(\.otherSpace).count), свёрнутых \(items.filter(\.minimized).count)")
     }
@@ -182,6 +191,10 @@ final class WindowSwitcher {
         panel.setFrame(screen.frame, display: false)
         panel.orderFrontRegardless()
         withAnimation(model.style == .row || model.style == .grid ? Springs.panel : Springs.island) { model.visible = true }
+        if let shoot = pendingThumbs {
+            pendingThumbs = nil
+            shoot()
+        }
     }
 
     private func hide() {
@@ -189,6 +202,8 @@ final class WindowSwitcher {
         showWork = nil
         previewWork.forEach { $0.cancel() }
         previewWork = []
+        pendingThumbs = nil
+        thumbs.cancel()
         active = false
         previewing = false
         // Уходит быстрее, чем появляется. Остров сворачивается своей пружиной (форма растёт из выреза).

@@ -61,11 +61,12 @@ final class AppWatcher {
     func refresh(report: Bool) async {
         let old = known
         let list = await Task.detached(priority: .utility) { AppCatalog.apps(sizes: false) }.value
-        // Группы — из подписи, только для новых: codesign на каждое приложение не дёшев.
+        // Группы — из подписи (в процессе, без codesign), только для новых; между запусками — из кэша по дате пакета.
         let fresh = list.filter { old[$0.id] == nil }
-        let groups = await Task.detached(priority: .utility) { () -> [String: Set<String>] in
-            Dictionary(uniqueKeysWithValues: fresh.map { ($0.id, Leftovers.appGroups($0.url)) })
-        }.value
+        var groups: [String: Set<String>] = [:]
+        if !fresh.isEmpty {
+            groups = await Task.detached(priority: .utility) { GroupsCache.groups(for: fresh) }.value
+        }
         var next: [String: Known] = [:]
         for a in list {
             next[a.id] = old[a.id] ?? Known(app: a, groups: groups[a.id] ?? [], icon: NSWorkspace.shared.icon(forFile: a.url.path))
@@ -88,4 +89,52 @@ final class AppWatcher {
     }
 
     var debugCount: Int { known.count }
+}
+
+/// Группы приложений из подписи, с кэшем в настройках: путь → отметка пакета и группы.
+/// Подпись перечитывается только у новых и изменившихся пакетов.
+nonisolated enum GroupsCache {
+    private static let key = "clean.appGroupsCache"
+    /// Одно чтение-изменение-запись кэша за раз: refresh могут идти параллельно.
+    private static let lock = NSLock()
+
+    static func groups(for apps: [InstalledApp]) -> [String: Set<String>] {
+        lock.withLock { locked(apps) }
+    }
+
+    private static func locked(_ apps: [InstalledApp]) -> [String: Set<String>] {
+        let d = UserDefaults.standard
+        var cache = (d.dictionary(forKey: key) as? [String: [String: Any]]) ?? [:]
+        var out: [String: Set<String>] = [:]
+        var dirty = false
+        for a in apps {
+            let stamp = Self.stamp(a)
+            if let stamp, let e = cache[a.id], e["s"] as? String == stamp, let g = e["g"] as? [String] {
+                out[a.id] = Set(g)
+                continue
+            }
+            let g = read(a.url)
+            out[a.id] = g
+            if let stamp { cache[a.id] = ["s": stamp, "g": Array(g)]; dirty = true }
+        }
+        // Пакеты, которых больше нет, — из кэша вон.
+        let fm = FileManager.default
+        for path in cache.keys where !fm.fileExists(atPath: path) { cache[path] = nil; dirty = true }
+        if dirty { d.set(cache, forKey: key) }
+        return out
+    }
+
+    /// Как Leftovers.appGroups, но без запуска codesign.
+    private static func read(_ url: URL) -> Set<String> {
+        guard let groups = Leftovers.entitlements(url)?["com.apple.security.application-groups"] as? [String] else { return [] }
+        // Группы Apple — общие системные, не этого приложения.
+        return Set(groups.filter { !$0.lowercased().contains("com.apple.") })
+    }
+
+    /// Отметка пакета: дата Info.plist и версия; обновление приложения её меняет.
+    private static func stamp(_ a: InstalledApp) -> String? {
+        let info = a.url.appendingPathComponent("Contents/Info.plist")
+        guard let m = (try? info.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return nil }
+        return "\(m.timeIntervalSinceReferenceDate)|\(a.version ?? "")"
+    }
 }

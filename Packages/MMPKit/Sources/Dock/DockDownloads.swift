@@ -25,6 +25,9 @@ import os
     var query = ""
 
     @ObservationIgnored private var reloadWork: DispatchWorkItem?
+    /// Миниатюры, которые уже просили (размер файла и время запроса): неудачную просим снова,
+    /// если файл изменился или прошло 10 с.
+    @ObservationIgnored private var thumbAsked: [String: (size: Int64?, at: Date)] = [:]
     @ObservationIgnored private var lastReload = Date.distantPast
 
     var url: URL { watcher.folderURL }
@@ -64,17 +67,27 @@ import os
         Task {
             let list = await Task.detached { Self.read(folder) }.value
             if list != files { files = list }
-            for f in list.prefix(40) where thumbs[f.id] == nil { thumbnail(f) }
+            // Миниатюры — у 150 свежих (карточка их показывает); ушедшие выбрасываем, чтобы память не росла.
+            let top = list.prefix(150)
+            let keep = Set(top.map(\.id))
+            if thumbs.keys.contains(where: { !keep.contains($0) }) { thumbs = thumbs.filter { keep.contains($0.key) } }
+            thumbAsked = thumbAsked.filter { keep.contains($0.key) }
+            let now = Date()
+            for f in top where thumbs[f.id] == nil {
+                if let a = thumbAsked[f.id], a.size == f.size, now.timeIntervalSince(a.at) < 10 { continue }
+                thumbAsked[f.id] = (f.size, now)
+                thumbnail(f)
+            }
         }
     }
 
     nonisolated private static func read(_ folder: URL) -> [File] {
-        let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .creationDateKey, .fileSizeKey, .localizedTypeDescriptionKey, .isHiddenKey]
+        let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .creationDateKey, .fileSizeKey, .localizedTypeDescriptionKey, .isHiddenKey, .localizedNameKey]
         let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
         return urls.compactMap { u -> File? in
             guard !DownloadWatcher.suffixes.contains(u.pathExtension.lowercased()) else { return nil }
             let v = try? u.resourceValues(forKeys: Set(keys))
-            return File(url: u, name: FileManager.default.displayName(atPath: u.path),
+            return File(url: u, name: v?.localizedName ?? FileManager.default.displayName(atPath: u.path),
                         added: v?.addedToDirectoryDate ?? v?.creationDate ?? .distantPast,
                         size: v?.fileSize.map(Int64.init), kind: v?.localizedTypeDescription ?? "")
         }
@@ -159,7 +172,7 @@ struct DockFolderTile: View {
             if let d = folder.watcher.active.first {
                 VStack {
                     Spacer()
-                    ProgressPill(progress: d.progress)
+                    ProgressPill(progress: d.progress, paused: !model.shown || !model.active)
                         .frame(width: size * 0.82, height: max(5, size * 0.1))
                         .padding(.bottom, size * 0.04)
                 }
@@ -194,6 +207,8 @@ struct DockFolderTile: View {
 /// Полоска загрузки: доля, а без известного объёма — бегущий отрезок.
 private struct ProgressPill: View {
     let progress: Double?
+    /// Не видно (Док спрятан) — бегущий отрезок стоит.
+    var paused = false
 
     var body: some View {
         GeometryReader { g in
@@ -203,7 +218,8 @@ private struct ProgressPill: View {
                     Capsule().fill(Color.white).frame(width: max(g.size.height, g.size.width * p))
                         .animation(.linear(duration: 0.5), value: p)
                 } else {
-                    TimelineView(.animation) { ctx in
+                    // Частота экрана, пока видно; спрятан Док или Mac неактивен — стоит.
+                    TimelineView(.animation(minimumInterval: nil, paused: paused)) { ctx in
                         let t = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
                         Capsule().fill(Color.white)
                             .frame(width: g.size.width * 0.35)

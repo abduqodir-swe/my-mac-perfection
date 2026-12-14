@@ -162,8 +162,12 @@ struct SaverStage: View {
 
     var body: some View {
         // Превью в настройках — 30 кадров: глазу хватает, а процессор не греется.
-        TimelineView(.animation(minimumInterval: still ? 1.0 / 30 : nil)) { tl in
-            SaverFrame(config: config, date: tl.date, still: still)
+        // Медленным стилям (слова, табло) — своя частота: кадр меняется, только когда меняется картинка.
+        let rate = SaverRender.tickRate(config)
+        let fast = rate >= 30
+        let interval: Double? = fast ? (still ? 1.0 / 30 : nil) : 1 / rate
+        TimelineView(.animation(minimumInterval: interval)) { tl in
+            SaverFrame(config: config, date: fast ? tl.date : SaverRender.frameDate(config, tl.date), still: still)
         }
         .ignoresSafeArea()
     }
@@ -226,6 +230,57 @@ enum SaverRender {
         case .flurry: flurry(cfg, &g, size, clock)
         }
         if !cfg.style.isClock, cfg.overlayClock { cornerClock(cfg, &g, size, clock) }
+    }
+
+    // MARK: Частота кадров
+
+    /// Ключ кадра: перерисовывать, только когда он сменился.
+    struct FrameKey: Equatable {
+        let rate: Int
+        let n: Int
+    }
+
+    /// Как часто проверять, не пора ли новый кадр: медленным стилям хватает 10 раз в секунду.
+    static func tickRate(_ cfg: SaverConfig) -> Double {
+        switch cfg.style {
+        case .words, .led, .minimal: 10
+        default: 30
+        }
+    }
+
+    /// Сколько кадров в секунду нужно стилю в момент `t`. Дрейф против выгорания — доли точки в секунду,
+    /// ему хватает любой частоты.
+    static func frameRate(_ cfg: SaverConfig, t: Double) -> Int {
+        let frac = t - t.rounded(.down)
+        let inMinute = t.truncatingRemainder(dividingBy: 60)
+        switch cfg.style {
+        case .words: return 1
+        // Двоеточие мигает дважды в секунду; с секундами горит всегда.
+        case .led: return cfg.seconds ? 1 : 2
+        // Мерцание цифры — 0,18 с раз в 11 с.
+        case .neon: return t.truncatingRemainder(dividingBy: 11) < 0.2 ? 30 : (cfg.seconds ? 1 : 2)
+        // Перекидка — первые 0,55 с после смены цифры.
+        case .flip: return frac < 0.6 && (cfg.seconds || inMinute < 1) ? 30 : 1
+        case .minimal: return 10
+        // Первые 2 с минуты цифры рассыпаются, дальше — лёгкое дрожание.
+        case .particles: return inMinute < 2.1 ? 30 : 15
+        case .analog, .island, .orbit, .stars, .rain, .flurry, .aura: return 30
+        }
+    }
+
+    static func frameKey(_ cfg: SaverConfig, t: Double, cap: Int? = nil) -> FrameKey {
+        var rate = frameRate(cfg, t: t)
+        if let cap { rate = min(rate, cap) }
+        return FrameKey(rate: rate, n: Int((t * Double(rate)).rounded(.down)))
+    }
+
+    /// Момент начала кадра: одинаковая дата — SwiftUI не перерисовывает холст.
+    static func frameDate(_ cfg: SaverConfig, _ date: Date) -> Date {
+        let t = date.timeIntervalSinceReferenceDate
+        // Стилю нужна вся частота таймера — дату не округляем, иначе дрожание таймера съедает кадры.
+        if Double(frameRate(cfg, t: t)) >= tickRate(cfg) { return date }
+        let k = frameKey(cfg, t: t)
+        return Date(timeIntervalSinceReferenceDate: Double(k.n) / Double(k.rate))
     }
 
     /// Маленькие часы в правом нижнем углу поверх картинки.
@@ -648,39 +703,66 @@ enum SaverRender {
         }
     }
 
-    private static func words(_ cfg: SaverConfig, _ g: inout GraphicsContext, _ size: CGSize, _ c: Clock) {
-        let lit = Set(phrase(c))
-        let tokens = wordTokens(c.lang)
+    /// Раскладка слов по строкам: номер слова и ширина.
+    private struct WordsLayout {
+        let fontSize: CGFloat
+        /// Кегль, которым мерили (после восьми неудачных попыток `fontSize` уже на шаг меньше).
+        let fontPt: CGFloat
+        let space: CGFloat
+        let lineH: CGFloat
+        let lines: [[(Int, CGFloat)]]
+    }
+
+    /// Раскладка зависит только от размера и языка — считаем один раз, а не каждый кадр.
+    private nonisolated(unsafe) static var wordsLayouts: [String: WordsLayout] = [:]
+
+    private static func wordsLayout(_ g: GraphicsContext, _ size: CGSize, _ lang: SaverLanguage, _ tokens: [String]) -> WordsLayout {
+        let key = "\(lang.rawValue) \(size.width)x\(size.height)"
+        if let l = wordsLayouts[key] { return l }
         let u = min(size.width, size.height * 1.7)
         let maxW = size.width * 0.82
         // Раскладка по строкам; не влезла по высоте — шрифт меньше.
         var fontSize = u * 0.042
-        var font = Font.system(size: fontSize, weight: .semibold)
+        var fontPt = fontSize
         var space = fontSize * 0.55, lineH = fontSize * 1.55
-        var lines: [[(Int, GraphicsContext.ResolvedText, CGFloat)]] = [[]]
+        var lines: [[(Int, CGFloat)]] = [[]]
         for _ in 0..<8 {
-            font = Font.system(size: fontSize, weight: .semibold)
+            fontPt = fontSize
+            let font = Font.system(size: fontSize, weight: .semibold)
             space = fontSize * 0.55
             lineH = fontSize * 1.5
             lines = [[]]
             var w: CGFloat = 0
             for (i, word) in tokens.enumerated() {
-                let r = g.resolve(Text(word.uppercased(with: c.lang.locale)).font(font).foregroundColor(.white))
+                let r = g.resolve(Text(word.uppercased(with: lang.locale)).font(font).foregroundColor(.white))
                 let ww = r.measure(in: size).width
                 if w + ww > maxW, !(lines.last?.isEmpty ?? true) { lines.append([]); w = 0 }
-                lines[lines.count - 1].append((i, r, ww))
+                lines[lines.count - 1].append((i, ww))
                 w += ww + space
             }
             if CGFloat(lines.count + 1) * lineH <= size.height * 0.84 { break }
             fontSize *= 0.9
         }
+        let l = WordsLayout(fontSize: fontSize, fontPt: fontPt, space: space, lineH: lineH, lines: lines)
+        // Размеров немного (экраны и превью); на всякий случай не копим без конца.
+        if wordsLayouts.count > 16 { wordsLayouts.removeAll() }
+        wordsLayouts[key] = l
+        return l
+    }
+
+    private static func words(_ cfg: SaverConfig, _ g: inout GraphicsContext, _ size: CGSize, _ c: Clock) {
+        let lit = Set(phrase(c))
+        let tokens = wordTokens(c.lang)
+        let layout = wordsLayout(g, size, c.lang, tokens)
+        let fontSize = layout.fontSize, space = layout.space, lineH = layout.lineH, lines = layout.lines
+        let font = Font.system(size: layout.fontPt, weight: .semibold)
         let top = (size.height - CGFloat(lines.count) * lineH) / 2
         let color = cfg.tint
         for (li, line) in lines.enumerated() {
-            let lw = line.reduce(0) { $0 + $1.2 } + space * CGFloat(line.count - 1)
+            let lw = line.reduce(0) { $0 + $1.1 } + space * CGFloat(line.count - 1)
             var x = (size.width - lw) / 2
             let y = top + CGFloat(li) * lineH + lineH / 2
-            for (i, _, ww) in line {
+            for (i, ww) in line {
                 let on = lit.contains(i)
                 let word = tokens[i].uppercased(with: c.lang.locale)
                 let p = CGPoint(x: x + ww / 2, y: y)

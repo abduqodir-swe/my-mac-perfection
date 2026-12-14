@@ -27,26 +27,13 @@ struct AgentMark: View {
         ZStack {
             switch session.state {
             case .working:
-                // Дуга крутится часами, пока агент работает: свой слой и 30 кадров, чтобы не перерисовывать весь остров.
-                IsolatedLayer {
-                    TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-                        Circle().trim(from: 0, to: 0.3)
-                            .stroke(session.agent.tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                            .rotationEffect(.degrees(ctx.date.timeIntervalSinceReferenceDate * 300))
-                    }
-                }
+                // Дуга крутится часами, пока агент работает: её крутит Core Animation, остров кадров не считает.
+                SpinningArc(color: session.agent.tint, trim: 0.3, lineWidth: 2, speed: 300)
                 Image(systemName: session.agent.symbol).font(.system(size: size * 0.42, weight: .heavy))
                     .foregroundStyle(session.agent.tint)
             case .waiting:
-                TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-                    let p = (sin(ctx.date.timeIntervalSinceReferenceDate * 5) + 1) / 2
-                    ZStack {
-                        Circle().fill(Palette.warning.opacity(0.18 + 0.2 * p))
-                        Image(systemName: session.agent.symbol).font(.system(size: size * 0.42, weight: .heavy))
-                            .foregroundStyle(Palette.warning)
-                            .scaleEffect(0.9 + 0.15 * p)
-                    }
-                }
+                // Ждать ответа агент может час, часто без человека у экрана: пульс тоже на Core Animation.
+                PulsingMark(symbol: session.agent.symbol, size: size, color: Palette.warning)
             case .done:
                 Image(systemName: "checkmark.circle.fill").font(.system(size: size * 0.9, weight: .semibold))
                     .foregroundStyle(Palette.success)

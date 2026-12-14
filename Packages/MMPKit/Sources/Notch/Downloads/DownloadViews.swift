@@ -16,12 +16,16 @@ struct DownloadLiveView: View {
         let items = watcher.active
         let known = items.compactMap(\.total).reduce(Int64(0), +)
         let got = items.reduce(Int64(0)) { $0 + $1.bytes }
-        let progress: Double? = items.allSatisfy({ $0.total != nil }) && known > 0 ? min(Double(got) / Double(known), 1) : nil
+        // Целые проценты: кольцо и подпись меняются (и анимируются) только при новом проценте.
+        // Процент считаем один раз из сырой доли — подпись берёт его же (иначе двойное округление вниз).
+        let percent: Int? = items.allSatisfy({ $0.total != nil }) && known > 0
+            ? Int((min(Double(got) / Double(known), 1) * 100).rounded(.down)) : nil
+        let progress = percent.map { Double($0) / 100 }
         HStack(spacing: 0) {
             DownloadRing(progress: progress, size: 16, lineWidth: 2.5)
                 .frame(width: IslandModel.downloadSide)
             Spacer(minLength: notch.width)
-            Text(label(progress: progress, got: got, count: items.count))
+            Text(label(percent: percent, got: got, count: items.count))
                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(Palette.textPrimary)
                 .contentTransition(.numericText())
@@ -32,8 +36,8 @@ struct DownloadLiveView: View {
         .animation(Springs.control, value: progress)
     }
 
-    private func label(progress: Double?, got: Int64, count: Int) -> String {
-        let main = progress.map { "\(Int(($0 * 100).rounded(.down)))%" } ?? got.humanBytes
+    private func label(percent: Int?, got: Int64, count: Int) -> String {
+        let main = percent.map { "\($0)%" } ?? got.humanBytes
         return count > 1 ? "\(count) · \(main)" : main
     }
 }
@@ -52,11 +56,8 @@ struct DownloadRing: View {
                     .stroke(DownloadWatcher.tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             } else {
-                TimelineView(.animation) { ctx in
-                    Circle().trim(from: 0, to: 0.28)
-                        .stroke(DownloadWatcher.tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                        .rotationEffect(.degrees(ctx.date.timeIntervalSinceReferenceDate * 360))
-                }
+                // Загрузка без размера идёт минутами: дугу крутит Core Animation, остров кадров не считает.
+                SpinningArc(color: DownloadWatcher.tint, trim: 0.28, lineWidth: lineWidth, speed: 360)
             }
             Image(systemName: "arrow.down").font(.system(size: size * 0.45, weight: .heavy))
                 .foregroundStyle(DownloadWatcher.tint)

@@ -101,10 +101,15 @@ struct TimerRunning: View {
     var body: some View {
         let paused = { if case .paused = timer.state { return true }; return false }()
         let pomodoro = timer.mode == .pomodoro
-        TimelineView(.periodic(from: .now, by: 0.2)) { ctx in
+        // Раз в секунду, ровно на смене цифры (чуть после границы секунды до конца);
+        // кольцо между тиками едет линейно само — непрерывной перерисовки нет.
+        let left = timer.remaining()
+        let frac = left - left.rounded(.up) + 0.001
+        let anchor = Date().addingTimeInterval(frac > 0 ? frac - 1 : frac)
+        TimelineView(.periodic(from: anchor, by: 1)) { ctx in
             HStack(spacing: Spacing.xl) {
                 ZStack {
-                    TimerRing(progress: timer.progress(at: ctx.date), lineWidth: 6, paused: paused, tint: timer.tint)
+                    TimerLiveRing(timer: timer, date: ctx.date, paused: paused)
                     if pomodoro {
                         Image(systemName: timer.phase.symbol).font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(timer.tint.opacity(paused ? 0.5 : 1))
@@ -139,12 +144,38 @@ struct TimerRunning: View {
     }
 }
 
+/// Кольцо отсчёта: при появлении и смене состояния (пауза, +1 мин, фаза) встаёт на текущий
+/// прогресс без анимации, а каждый секундный тик линейно едет к следующей секунде.
+private struct TimerLiveRing: View {
+    let timer: IslandTimer
+    let date: Date
+    let paused: Bool
+    @State private var shown: Double?
+
+    var body: some View {
+        TimerRing(progress: shown ?? timer.progress(at: date), lineWidth: 6, paused: paused, tint: timer.tint, step: 1)
+            .onAppear { snap() }
+            .onChange(of: timer.state) { snap() }
+            .onChange(of: timer.total) { snap() }
+            .onChange(of: date) { shown = paused ? timer.progress() : timer.progress(at: date.addingTimeInterval(1)) }
+    }
+
+    /// Без анимации — на текущее место.
+    private func snap() {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { shown = timer.progress() }
+    }
+}
+
 /// Кольцо прогресса таймера: заполняется по ходу; на паузе приглушено.
 struct TimerRing: View {
     let progress: Double
     let lineWidth: CGFloat
     var paused = false
     var tint: Color = IslandTimer.tint
+    /// Длительность линейного хода между обновлениями прогресса.
+    var step: Double = 0.2
 
     var body: some View {
         ZStack {
@@ -154,7 +185,7 @@ struct TimerRing: View {
                 .stroke(tint.opacity(paused ? 0.45 : 1),
                         style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 0.2), value: progress)
+                .animation(.linear(duration: step), value: progress)
         }
     }
 }

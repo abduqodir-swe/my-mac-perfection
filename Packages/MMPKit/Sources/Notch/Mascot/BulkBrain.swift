@@ -188,6 +188,16 @@ protocol MascotBrain: AnyObject {
     var downloadProgress: (() -> Double?)? { get set }
     func observe(_ snap: BulkSnapshot)
     func preview(_ m: BulkMood)
+    /// Настройки поменялись — перерисовать без ожидания следующего события покоя.
+    func nudge()
+}
+
+/// Покой без движения: кадр нужен только к ближайшему событию. Ступени, чтобы частота
+/// не менялась каждый кадр; текущая держится, пока успевает к событию.
+func mascotRestInterval(current: Double, untilEvent r: Double) -> Double {
+    let fit = [3.0, 2, 1, 0.5].first { $0 <= r + 0.05 } ?? 0.25
+    if current >= 0.25, current <= r + 0.05, fit <= current { return current }
+    return fit
 }
 
 /// Мозг Булька: одна пружина на канал, сценарные «удары» в очереди по тем же часам, что двигают пружины.
@@ -293,6 +303,10 @@ protocol MascotBrain: AnyObject {
     @ObservationIgnored private var blinkT: Double = 2
     @ObservationIgnored private var lastSnap = BulkSnapshot()
     @ObservationIgnored private var nextIdleDrop: Double = 70
+    /// До какого времени идёт сценка покоя (её движение — на 60 кадрах).
+    @ObservationIgnored private var beatsUntil: Double = 0
+    /// Потолок шага часов: в покое кадры редкие, и шаг должен покрывать весь промежуток.
+    @ObservationIgnored private var restCap: Double = 1
     @ObservationIgnored private(set) var fx = BulkFX()
     /// Превью в настройках: состояние выбрано вручную, остров не читается.
     @ObservationIgnored var manual: BulkMood?
@@ -346,6 +360,9 @@ protocol MascotBrain: AnyObject {
         atG(MicZip.length + 0.02) { b in b.kick(\.y, 26); b.S.ly.t = 0.45 }
         atG(MicZip.length + 0.36) { b in b.S.ly.t = b.mood == .micOff ? 0.15 : 0 }
     }
+
+    /// Вызывается из обновления острова — частоту меняем не посреди него.
+    func nudge() { DispatchQueue.main.async { [weak self] in if let self, self.interval > 0.25 { self.interval = 0.25 } } }
 
     /// Короткая реакция; фон вернётся сам.
     func react(_ m: BulkMood) {
@@ -688,7 +705,8 @@ protocol MascotBrain: AnyObject {
     func step(to date: Date) {
         // Часы идут по настоящему времени (до 1 с за кадр — после паузы не прыгаем далеко);
         // пружины шагают мелкими подшагами ниже.
-        let dt: Double = last.map { min(1, max(0, date.timeIntervalSince($0))) } ?? 0
+        // В покое кадры редкие (до 3 с) — потолок шага не меньше заказанного промежутка.
+        let dt: Double = last.map { min(max(1, restCap), max(0, date.timeIntervalSince($0))) } ?? 0
         last = date
         T += dt
         tt += dt
@@ -718,7 +736,8 @@ protocol MascotBrain: AnyObject {
         if manual == .download {
             S.level.t = CGFloat((tt / 3).truncatingRemainder(dividingBy: 1))
         } else if manual == nil, snap.downloading {
-            S.level.t = CGFloat(downloadProgress?() ?? 0.3)
+            // Шаг в 1 %: мелкие сдвиги прогресса не будят пружину каждый кадр.
+            S.level.t = CGFloat(((downloadProgress?() ?? 0.3) * 100).rounded() / 100)
         } else { S.level.t = 0 }
         let n = max(1, Int((dt * 240).rounded(.up)))
         let h = CGFloat(dt) / CGFloat(n)
@@ -726,14 +745,36 @@ protocol MascotBrain: AnyObject {
         fx.prune(now: T)
         ambient()
         let springsSettled = Rig.all.allSatisfy { S[keyPath: $0].settled }
+        // Уровень загрузки двигается только пока не осела его пружина — это уже в springsSettled.
         let busy = reactionEnd != nil || !queue.isEmpty || !springsSettled || eq || orbit != nil || shake
-            || fx.hasLoops || fx.hasShots || mood == .wait || mouse != nil || S.level.t > 0 || zip.moving
-        // Настоящее движение — 60 к/с; ровные петли (биты музыки, раздумье, ожидание, сон) глаз на 30 не отличит.
-        let lively60 = reactionEnd != nil || !queue.isEmpty || orbit != nil || shake || fx.hasShots || mouse != nil || zip.moving
-        let rhythmOnly = busy && !lively60 && (mood == .music || mood == .think || mood == .wait || mood == .night || (mood == .timer && eq))
-        let want = !busy ? 0.25 : rhythmOnly ? 1.0 / 30 : 1.0 / 60
+            || fx.hasLoops || fx.hasShots || mood == .wait || mouse != nil || zip.moving
+        // Настоящее движение — 60 к/с; ровные петли (биты музыки, раздумье с кружащим взглядом, ожидание, сон,
+        // таймер, загрузка) глаз на 30 не отличит.
+        let lively60 = reactionEnd != nil || !queue.isEmpty || shake || fx.hasShots || mouse != nil || zip.moving
+        let rhythmOnly = busy && !lively60 && (mood == .music || mood == .think || mood == .wait || mood == .night
+            || mood == .timer || mood == .download)
+        // Моргание в покое — короткое движение век: 30 кадров хватает, 60 оставляем сценкам.
+        // Только веки: кроме пружины `open` всё осело, в очереди — только глобальные шаги моргания.
+        let openKey: WritableKeyPath<Rig, Spring> = \.open
+        let lidsOnly = Rig.all.allSatisfy { $0 == openKey || S[keyPath: $0].settled }
+        let blinkOnly = busy && lidsOnly && reactionEnd == nil && !queue.contains { $0.tok != nil } && orbit == nil && !eq
+            && tt > 1.2 && T >= beatsUntil && !fx.hasShots && !fx.hasLoops && !zip.moving
+            && mouse == nil && !shake && (mood == .idle || mood == .away || mood == .micOff)
+        // Сон ночью и раздумье или ожидание, пока никого нет, — медленные петли: 12–15 кадров.
+        let slow = rhythmOnly && reactionEnd == nil && queue.isEmpty
+            && (mood == .night || (away && (mood == .think || mood == .wait)))
+        var want: Double = !busy ? 0.25 : slow ? (mood == .night ? 1.0 / 12 : 1.0 / 15) : rhythmOnly || blinkOnly ? 1.0 / 30 : 1.0 / 60
+        // Покой без движения: кадр нужен только к ближайшему событию (моргание, сценка, проверка фона).
+        if !busy, manual == nil, place != .hidden, ring < 0, !snap.downloading,
+           mood == .idle || mood == .away || mood == .micOff {
+            var next = min(blinkT, ambientAt - T)
+            if mood == .idle, place == .wing { next = min(next, nextIdleDrop - T) }
+            want = mascotRestInterval(current: interval, untilEvent: next)
+        }
+        let wantI = want
+        restCap = want * 1.5
         // Меняем частоту кадров не посреди отрисовки.
-        if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
+        if interval != wantI { DispatchQueue.main.async { [weak self] in if self?.interval != wantI { self?.interval = wantI } } }
         let gone = place == .hidden && S.op.t < 0.01 && S.op.v < 0.01
         if vanished != gone { DispatchQueue.main.async { [weak self] in if self?.vanished != gone { self?.vanished = gone } } }
     }
@@ -876,6 +917,7 @@ protocol MascotBrain: AnyObject {
         let gap: Double = manual == .idle ? 9 : 70
         guard T >= nextIdleDrop else { return }
         nextIdleDrop = T + gap + Double(Int(T * 7) % 40)
+        beatsUntil = T + 3
         let pick = Int(T * 13) % 3
         switch pick {
         case 0:

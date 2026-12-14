@@ -231,8 +231,6 @@ struct BulkLayer: View {
         let shelfPlace = model.mascotPlace == .shelf
         // В полке маскот сидит у правого края ряда файлов, иначе — посередине высоты выреза.
         let homeY = shelfPlace ? model.notch.height + 54 : model.notch.height / 2
-        // Персонажа, сторону и силу реакций меняют в настройках — подхватываем при каждом обновлении острова.
-        let _ = configure(brain, homeY: homeY)
         let snap = model.mascotSnapshot
         let place = snap.place
         // Бульк каплей свисает ближе к краю; Блик выглядывает из-под острова там же, где живёт в крыле.
@@ -244,8 +242,11 @@ struct BulkLayer: View {
         // Слева — та же точка, отсчитанная от левого края острова.
         let fromRight = MascotPrefs.onLeft ? size.width + 2 * ear - fromEdge : fromEdge
         // Мигу нужен центр острова (капля-подбородок под камерой) — отсчёт от его дома.
-        let _ = (model.mig.center = -(size.width / 2 - (fromEdge - ear)))
-        IsolatedLayer {
+        let migCenter = -(size.width / 2 - (fromEdge - ear))
+        // Персонажа, сторону и силу реакций меняют в настройках — подхватываем при каждом обновлении острова.
+        let _ = configure(brain, homeY: homeY, migCenter: migCenter)
+        // Вход холста меняется только с персонажем и пряткой — остальное холст берёт у мозга сам.
+        IsolatedLayer(size: Self.canvas, key: "\(kind.rawValue)·\(place == .hidden)") {
             switch kind {
             case .bulk: BulkCanvas(brain: model.bulk, pixelScale: 1, size: Self.canvas, home: Self.home, paused: place == .hidden)
             case .blik: BlikCanvas(brain: model.blik, size: Self.canvas, home: Self.home, paused: place == .hidden)
@@ -261,11 +262,21 @@ struct BulkLayer: View {
         .onChange(of: kind) { _, _ in model.mascot.observe(snap) }
     }
 
-    private func configure(_ brain: any MascotBrain, homeY: CGFloat) {
-        brain.calm = MascotPrefs.calm
-        brain.amp = MascotPrefs.amp
-        brain.mirrored = MascotPrefs.onLeft
-        brain.edge = size.height - homeY
+    private func configure(_ brain: any MascotBrain, homeY: CGFloat, migCenter: CGFloat) {
+        let calm = MascotPrefs.calm, amp = MascotPrefs.amp, left = MascotPrefs.onLeft, edge = size.height - homeY
+        // В покое маскот рисуется только к своим событиям — смену настроек и раскладки показываем сразу.
+        let changed = brain.calm != calm || brain.amp != amp || brain.mirrored != left || brain.edge != edge
+        brain.calm = calm
+        brain.amp = amp
+        brain.mirrored = left
+        brain.edge = edge
+        if changed { brain.nudge() }
+        // Центр острова задаём Мигу всегда (он может стать текущим позже); сдвинулся — будим его.
+        let mig = model.mig
+        if mig.center != migCenter {
+            mig.center = migCenter
+            mig.nudge()
+        }
     }
 }
 
@@ -291,8 +302,9 @@ struct KlyaksaLayer: View {
         let dx = shelf ? size.width / 2 - 46 : n.width / 2 + half
         let left = MascotPrefs.onLeft
         let _ = configure(brain, homeY: homeY, half: half, dx: dx, left: left)
-        IsolatedLayer {
-            KlyaksaCanvas(brain: brain, size: Self.canvas, home: Self.home, paused: snap.place == .hidden && brain.vanished)
+        let hidden = snap.place == .hidden && brain.vanished
+        IsolatedLayer(size: Self.canvas, key: hidden) {
+            KlyaksaCanvas(brain: brain, size: Self.canvas, home: Self.home, paused: hidden)
         }
             .frame(width: Self.canvas.width, height: Self.canvas.height)
             .offset(x: (left ? -dx : dx) - (Self.home.x - Self.canvas.width / 2), y: homeY - Self.home.y)

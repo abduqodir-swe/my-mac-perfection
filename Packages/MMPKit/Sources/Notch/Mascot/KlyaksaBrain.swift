@@ -123,6 +123,9 @@ import SwiftUI
         interval = 1.0 / 60
     }
 
+    /// Вызывается из обновления острова — частоту меняем не посреди него.
+    func nudge() { DispatchQueue.main.async { [weak self] in if let self, self.interval > 0.25 { self.interval = 0.25 } } }
+
     func react(_ m: BulkMood) {
         guard Self.duration(m) != nil else { return }
         if m == .volume, cur.m == .volume, reactionEnd != nil { reactionEnd = T + 1.2; return }
@@ -287,6 +290,8 @@ import SwiftUI
         T += dt
         zip.step(T)
         if let e = reactionEnd, T >= e { finishReaction() }
+        // Курсор только скользнул по острову (ушёл раньше 0,5 с) — наведение не держим 30 с.
+        if manual == nil, cur.m == .hover, reactionEnd != nil, !lastSnap.hovering, T - cur.t0 > 0.5 { finishReaction() }
         games()
         ambient()
         if let r = Self.reps(cur.m), T - cur.t0 >= r.0 * r.1 { settledOnce.insert(cur.m) }
@@ -398,12 +403,21 @@ import SwiftUI
         }
         frameNow = f
 
-        // Частота кадров: движение — 60, петли — 30, только дыхание — 12 (у моргания — 60).
-        let moving = move != nil || blend != nil || (place == .open && T - openT0 < (tourOn ? 3.4 + Double(tabsNow?().count ?? 0) * Self.tourStep : 2.4)) || reactionEnd != nil || game != nil || !r.props.isEmpty
+        // Частота кадров: движение — 60, быстрые петли — 30, медленные — 15, только дыхание — 12,
+        // за камерой (видна полоска 16 pt) — 4; моргание — 30.
+        // Предметы (кольцо, табличка, ноты, «z») сами по себе не движение: разовые бывают только в реакциях,
+        // а прыжки «время вышло» и «жду» до затихания считаются отдельно.
+        let repeating = (cur.m == .wait || cur.m == .timeUp) && !settledFlag(cur)
+        let moving = move != nil || blend != nil || (place == .open && T - openT0 < (tourOn ? 3.4 + Double(tabsNow?().count ?? 0) * Self.tourStep : 2.4)) || reactionEnd != nil || game != nil || repeating
             || abs(AV.x) + abs(AV.y) > 0.5 || abs(side - want) > 0.3 || T - ackT < 0.8 || zip.moving || T - zipNodAt < 0.5
-        let loop: Bool = [.music, .think, .timer, .wait, .timeUp, .download].contains(cur.m) || cur.m == .night
-        let blinkSoon = blinks.contains { abs($0 - T) < 0.3 }
-        let wantI = moving || blinkSoon ? 1.0 / 60 : loop ? 1.0 / 30 : 1.0 / 12
+        let loop: Bool = [.music, .think, .download].contains(cur.m) || (cur.m == .night && T - cur.t0 < 2.2)
+        let slowLoop: Bool = cur.m == .timer || cur.m == .night
+        // Разгон к морганию — на один текущий кадр вперёд, чтобы редкие кадры его не проскочили.
+        let preRoll = interval + 0.03
+        let blinkSoon = !r.noBlink && blinks.contains { T > $0 - preRoll && T < $0 + 0.17 }
+        let peekOnly = place == .wing && key == .peek && atPeek && !alwaysInWing && lastSnap.sideFree
+            && abs(side - Self.peekSide) < 0.3 && (cur.m == .idle || cur.m == .away)
+        let wantI: Double = moving ? 1.0 / 60 : loop || blinkSoon ? 1.0 / 30 : slowLoop ? 1.0 / 15 : peekOnly ? 1.0 / 4 : 1.0 / 12
         if interval != wantI { DispatchQueue.main.async { [weak self] in if self?.interval != wantI { self?.interval = wantI } } }
         let gone = place == .hidden && move == nil && alpha < 0.01
         if vanished != gone { DispatchQueue.main.async { [weak self] in if self?.vanished != gone { self?.vanished = gone } } }

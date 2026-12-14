@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Core
+import Darwin
 import Observation
 import SwiftUI
 import os
@@ -16,16 +17,38 @@ final class DockController: DockActions {
     private var observers: [NSObjectProtocol] = []
     private var hideWork: DispatchWorkItem?
     private var menuOpen = false
+    private var distObservers: [NSObjectProtocol] = []
     private var pollTimer: Timer?
+    private var ticks = 0
     private lazy var card = DockCardController(model: model)
-    /// Виджеты, которым уже сказали «тебя видно».
-    private var watching = Set<String>()
-    /// Виджет, которому замеры включены только на время открытой карточки.
-    private var tempWatch: String?
+    /// Виджеты, которым уже сказали «тебя видно», и их выключатели. Выключатель запомнен:
+    /// модуль, убравший виджет, его из каталога уже убрал, а замеры выключить всё равно надо.
+    private var watching: [String: (Bool) -> Void] = [:]
+    /// Поколение слежки за виджетами: устаревший отклик слежку второй раз не ставит.
+    private var widgetGen = 0
+    /// Рамки экранов: край проверяется на каждое движение мыши, без запроса списка экранов.
+    private var screenFrames: [NSRect] = []
+    /// Экраны спят, сеанс неактивен, экран заблокирован.
+    private var asleep = false
+    private var sessionOff = false
+    private var locked = false
+    /// Когда последний раз перечитывали состояние сеанса по движению мыши (пока Док неактивен).
+    private var activeCheckedAt = Date.distantPast
+    /// Счётчик тиков опроса для перепроверки состояния сеанса (раз в минуту).
+    private var stateTicks = 0
+    /// Отложенное выключение замеров после того, как Док спрятался.
+    private var unwatchWork: DispatchWorkItem?
+    /// Док спрятан дольше 30 с — замеры у виджетов полосы выключены.
+    private var unwatchDue = false
 
     // MARK: Запуск и остановка
 
     func start() {
+        // Состояние сеанса — с чистого листа, дальше читаем настоящее.
+        asleep = false
+        sessionOff = false
+        locked = false
+        model.active = true
         let p = DockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)))
         p.backgroundColor = .clear
@@ -57,9 +80,35 @@ final class DockController: DockActions {
             MainActor.assumeIsolated { if let path { self?.model.willLaunch(path) } }
         })
         observers.append(ws.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
-            let path = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleURL?.standardizedFileURL.path
-            MainActor.assumeIsolated { if let path { self?.model.didLaunch(path) } }
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let path = app?.bundleURL?.standardizedFileURL.path
+            let pid = app?.activationPolicy == .regular ? app?.processIdentifier : nil
+            MainActor.assumeIsolated {
+                if let path { self?.model.didLaunch(path) }
+                if let pid { self?.observeMinimized(pid) }
+            }
         })
+        observers.append(ws.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let pid = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+            MainActor.assumeIsolated { if let pid { self?.appQuit(pid) } }
+        })
+        // Сон экранов, смена пользователя, блокировка: опросы и замеры виджетов замирают.
+        for (n, v) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            observers.append(ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.asleep = v; self?.updateActive() }
+            })
+        }
+        for (n, v) in [(NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
+            observers.append(ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.sessionOff = v; self?.updateActive() }
+            })
+        }
+        let dist = DistributedNotificationCenter.default()
+        for (n, v) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            distObservers.append(dist.addObserver(forName: Notification.Name(n), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.locked = v; self?.updateActive() }
+            })
+        }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.layout() }
         })
@@ -84,19 +133,65 @@ final class DockController: DockActions {
 
         card.onClose = { [weak self] in
             guard let self else { return }
-            if let id = self.tempWatch { DockCatalog.widget(id)?.watch?(false); self.tempWatch = nil }
             DispatchQueue.main.async { self.track(NSEvent.mouseLocation) }
         }
-        observeWidgets()
+        trackWidgets()
+        updateWidgets()
         refreshRunning()
+        watchTrash()
+        syncMiniObservers()
         pollSlow()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                // Спрятанный Док не опрашивает другие приложения: обновится, когда покажется.
-                if self.model.shown { self.pollSlow() } else { SystemDock.ensureRecord() }
-            }
+        startPolling()
+        refreshActive()
+    }
+
+    /// Раз в 5 с (с допуском, чтобы система объединяла пробуждения): метки на значках, запись о системном Dock.
+    /// Неактивен — раз в 30 с, только перепроверить состояние сеанса.
+    private func startPolling() {
+        pollTimer?.invalidate()
+        let idle = !model.active
+        let t = Timer.scheduledTimer(withTimeInterval: idle ? 30 : 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
         }
+        t.tolerance = idle ? 5 : 1
+        pollTimer = t
+    }
+
+    private func tick() {
+        guard model.active else { SystemDock.ensureRecord(); refreshActive(); return }
+        // Раз в минуту — перепроверить сеанс: событие о блокировке тоже бывает пропущено.
+        stateTicks &+= 1
+        if stateTicks % 12 == 0 {
+            refreshActive()
+            guard model.active else { return }
+        }
+        if trashSource == nil { watchTrash() }
+        // Спрятанный Док не опрашивает другие приложения: обновится, когда покажется.
+        guard model.shown else { SystemDock.ensureRecord(); return }
+        ticks &+= 1
+        syncMiniObservers()
+        // Свёрнутые окна приходят событиями; полный проход — раз в минуту, на случай пропущенных.
+        pollSlow(minimized: ticks % 12 == 0)
+    }
+
+    /// Настоящее состояние, а не по событиям: о разблокировке или возврате сеанса событие может не прийти.
+    private func refreshActive() {
+        activeCheckedAt = Date()
+        let d = CGSessionCopyCurrentDictionary() as? [String: Any]
+        // Ключ kCGSessionOnConsoleKey; нет словаря — считаем, что сеанс наш.
+        sessionOff = !((d?["kCGSSessionOnConsoleKey"] as? Bool) ?? true)
+        locked = (d?["CGSSessionScreenIsLocked"] as? Bool) ?? false
+        asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        updateActive()
+    }
+
+    /// Mac уснул, заблокирован или сеанс ушёл в фон — опрос редкий; вернулся — сразу свежие данные.
+    private func updateActive() {
+        let a = !(asleep || sessionOff || locked)
+        guard a != model.active, panel != nil else { return }
+        model.active = a
+        if a { pollSlow(minimized: true) }
+        startPolling()
     }
 
     func stop() {
@@ -105,18 +200,33 @@ final class DockController: DockActions {
         let ws = NSWorkspace.shared.notificationCenter
         for o in observers { ws.removeObserver(o); NotificationCenter.default.removeObserver(o) }
         observers = []
+        for o in distObservers { DistributedNotificationCenter.default().removeObserver(o) }
+        distObservers = []
         pollTimer?.invalidate()
         pollTimer = nil
         hideWork?.cancel()
+        miniWork?.cancel()
+        unwatchWork?.cancel()
+        unwatchWork = nil
+        unwatchDue = false
+        widgetGen &+= 1
         card.close(animated: false)
         model.folder?.stop()
         folderRunning = false
+        trashSource?.cancel()
+        trashSource = nil
+        removeMiniObservers()
+        miniOn = false
         DockExtras.shared.ownDockActive = false
         DockExtras.shared.hoveredApp = nil
-        for id in watching { DockCatalog.widget(id)?.watch?(false) }
-        watching = []
+        for f in watching.values { f(false) }
+        watching = [:]
         panel?.orderOut(nil)
         panel = nil
+        asleep = false
+        sessionOff = false
+        locked = false
+        model.active = true
     }
 
     // MARK: Геометрия
@@ -137,6 +247,7 @@ final class DockController: DockActions {
 
     /// Окно вдоль всей стороны экрана.
     func layout() {
+        screenFrames = NSScreen.screens.map(\.frame)
         guard let panel, let screen else { return }
         let f = screen.frame
         let h = thickness
@@ -147,7 +258,7 @@ final class DockController: DockActions {
         }
         panel.setFrame(r, display: true)
         syncFolder()
-        DispatchQueue.main.async { [weak self] in self?.observeWidgets() }
+        DispatchQueue.main.async { [weak self] in self?.updateWidgets() }
     }
 
     /// Середина Дока вдоль стороны: снизу — по ширине экрана, сбоку — по высоте окна (полоса центрируется в нём).
@@ -188,9 +299,23 @@ final class DockController: DockActions {
     // MARK: Указатель
 
     private func track(_ p: NSPoint) {
-        guard let panel, let screen else { return }
-        let f = screen.frame
+        guard let panel else { return }
+        if !model.active, Date().timeIntervalSince(activeCheckedAt) > 2 { refreshActive() }
         let dragging = model.drag != nil || model.widgetDrag != nil
+        // Указатель далеко от Дока и делать нечего (не наведён, не тащим, прятать не надо) —
+        // геометрию на каждое движение мыши по экрану не считаем.
+        let hidePending = model.autohide && model.shown && hideWork == nil
+            && model.cardOpen == nil && !DockExtras.shared.previewVisible
+        if !dragging, !menuOpen, model.mouseX == nil, !hidePending,
+           !panel.frame.insetBy(dx: -4, dy: -4).contains(p),
+           !screenFrames.contains(where: { atEdge(p, of: $0) }) {
+            edgeVisit = nil
+            if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+            if DockExtras.shared.hoveredApp != nil { DockExtras.shared.hoveredApp = nil }
+            return
+        }
+        guard let screen else { return }
+        let f = screen.frame
 
         // Переезд на другой экран: указатель задержался у края Дока на другом экране.
         if model.screenMode == .follow, !dragging, model.cardOpen == nil {
@@ -203,6 +328,7 @@ final class DockController: DockActions {
                     model.mouseX = nil
                     layout()
                     model.shown = true
+                    refreshActive()
                     return
                 }
             } else {
@@ -216,6 +342,7 @@ final class DockController: DockActions {
             if near {
                 hideWork?.cancel()
                 model.shown = true
+                refreshActive()
                 pollSlow()
             }
         }
@@ -239,7 +366,8 @@ final class DockController: DockActions {
         } else if model.mouseX != nil, !menuOpen {
             withAnimation(.easeOut(duration: 0.2)) { model.mouseX = nil }
         }
-        panel.ignoresMouseEvents = !inside && !menuOpen
+        let ignore = !inside && !menuOpen
+        if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
         publishHover(inside: inside)
 
         let keep = menuOpen || model.cardOpen != nil || DockExtras.shared.previewVisible
@@ -283,25 +411,70 @@ final class DockController: DockActions {
 
     private func layoutIfWidthChanged() { track(NSEvent.mouseLocation) }
 
-    /// Раз в 3 с: метки на значках (из системного Dock через Универсальный доступ) и полна ли корзина.
-    /// Опрос идёт в фоне: Универсальный доступ у только что перезапущенного Dock отвечает медленно.
+    /// Метки на значках (из системного Dock через Универсальный доступ); корзина — если за ней нельзя следить
+    /// событиями; свёрнутые окна — по просьбе. Опрос идёт в фоне: Универсальный доступ у только что
+    /// перезапущенного Dock отвечает медленно.
     private var polling = false
 
-    private func pollSlow() {
+    private func pollSlow(minimized: Bool = false) {
         SystemDock.ensureRecord()
+        if minimized { pollMinimized() }
         guard !polling else { return }
         polling = true
-        let mini = model.showMinimized
+        let trash = trashSource == nil
         Task {
-            let (badges, full, minis) = await Task.detached {
-                let trash = (try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/.Trash")) ?? []
-                return (Self.systemBadges(), trash.contains { $0 != ".DS_Store" && $0 != ".localized" },
-                        mini ? Self.readMinimized() : [])
+            let (badges, full) = await Task.detached {
+                (Self.systemBadges(), trash ? Optional(Self.trashFull()) : nil)
             }.value
             polling = false
             model.setBadges(badges)
+            if let full { model.setTrashFull(full) }
+        }
+    }
+
+    // MARK: Корзина
+
+    private var trashSource: DispatchSourceFileSystemObject?
+
+    nonisolated private static func trashFull() -> Bool {
+        let trash = (try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/.Trash")) ?? []
+        return trash.contains { $0 != ".DS_Store" && $0 != ".localized" }
+    }
+
+    /// Полна ли корзина — перечитать в фоне.
+    private func readTrash() {
+        Task {
+            let full = await Task.detached { Self.trashFull() }.value
             model.setTrashFull(full)
-            applyMinimized(minis)
+        }
+    }
+
+    /// Корзину перечитываем по событиям папки, а не по таймеру. Нет доступа к папке — остаётся опрос
+    /// (и попытка поставить слежку заново на каждом тике).
+    private func watchTrash() {
+        guard trashSource == nil, panel != nil else { return }
+        let fd = Darwin.open(NSHomeDirectory() + "/.Trash", O_EVTONLY)
+        guard fd >= 0 else { return }
+        let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
+        s.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.trashEvent() } }
+        s.setCancelHandler { Darwin.close(fd) }
+        s.resume()
+        trashSource = s
+        readTrash()
+    }
+
+    /// Папку корзины удалили или переименовали — дескриптор смотрит на старую; следим за новой.
+    private func trashEvent() {
+        guard let src = trashSource else { return }
+        let ev = src.data
+        if ev.contains(.delete) || ev.contains(.rename) {
+            src.cancel()
+            trashSource = nil
+            watchTrash()
+            // Не открылась — опрос подхватит; состояние обновим сразу.
+            if trashSource == nil { readTrash() }
+        } else {
+            readTrash()
         }
     }
 
@@ -357,21 +530,136 @@ final class DockController: DockActions {
 
     /// Свёрнутые окна запущенных приложений — через Универсальный доступ.
     @ObservationIgnored private var miniElements: [String: AXUIElement] = [:]
+    /// Последний найденный список (выход приложения убирает его окна без нового прохода).
+    private var foundMinis: [FoundMini] = []
+    /// Окна, за закрытием которых уже следим.
+    private var miniWatched = Set<String>()
+    private var miniReading = false
+    private var miniAgain = false
+    private var miniWork: DispatchWorkItem?
+    /// Наблюдатели Универсального доступа: приложение само сообщает, что окно свернули или развернули.
+    private var miniObservers: [pid_t: AXObserver] = [:]
+    private var miniOn = false
 
     private func pollMinimized() {
         guard model.showMinimized else { applyMinimized([]); return }
+        // Проход уже идёт — повторить сразу после него, а не параллельно.
+        if miniReading { miniAgain = true; return }
+        miniReading = true
         Task {
             let minis = await Task.detached { Self.readMinimized() }.value
-            applyMinimized(minis)
+            miniReading = false
+            applyMinimized(model.showMinimized ? minis : [])
+            if miniAgain {
+                miniAgain = false
+                pollMinimized()
+            }
         }
     }
 
     private func applyMinimized(_ found: [FoundMini]) {
+        foundMinis = found
         miniElements = Dictionary(found.map { ($0.id, $0.el) }, uniquingKeysWith: { a, _ in a })
+        // Свёрнутое окно могут закрыть, не разворачивая, — следим и за этим.
+        let ids = Set(found.map(\.id))
+        miniWatched.formIntersection(ids)
+        let ref = Unmanaged.passUnretained(self).toOpaque()
+        for m in found where !miniWatched.contains(m.id) {
+            guard let o = miniObservers[m.pid] else { continue }
+            AXUIElementSetMessagingTimeout(m.el, 0.2)
+            AXObserverAddNotification(o, m.el, kAXUIElementDestroyedNotification as CFString, ref)
+            miniWatched.insert(m.id)
+        }
         let list = found.map { DockModel.Mini(id: $0.id, pid: $0.pid, title: $0.title, appPath: $0.path) }
         if list != model.minimized {
             withAnimation(.spring(duration: 0.3)) { model.minimized = list }
-            DispatchQueue.main.async { [weak self] in self?.observeWidgets() }
+            DispatchQueue.main.async { [weak self] in self?.updateWidgets() }
+        }
+    }
+
+    /// Событие от приложения (окно свернули, развернули, закрыли) — перечитать чуть погодя, пачкой.
+    private func minimizedChanged() {
+        miniWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            self?.miniWork = nil
+            self?.pollMinimized()
+        }
+        miniWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: w)
+    }
+
+    /// Наблюдатели нужны, пока свёрнутые окна показываются и есть Универсальный доступ.
+    private func syncMiniObservers() {
+        let want = model.showMinimized && (miniOn || AXIsProcessTrusted())
+        guard want != miniOn, panel != nil else { return }
+        miniOn = want
+        if want {
+            for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+                observeMinimized(app.processIdentifier)
+            }
+            pollMinimized()
+        } else {
+            removeMiniObservers()
+            applyMinimized([])
+        }
+    }
+
+    private func observeMinimized(_ pid: pid_t, attempt: Int = 0) {
+        guard miniOn, panel != nil, pid != getpid(), miniObservers[pid] == nil else { return }
+        let ref = UInt(bitPattern: Unmanaged.passUnretained(self).toOpaque())
+        Task { [weak self] in
+            // Подписка — запросы к приложению; зависшее не должно держать главный поток.
+            let box = await Task.detached { Self.makeMiniObserver(pid, ref: ref) }.value
+            guard let self, miniOn, panel != nil, miniObservers[pid] == nil,
+                  let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return }
+            guard let box else {
+                // Только что запущенное приложение ещё не отвечает Универсальному доступу — повторить.
+                if attempt < 5 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                        self?.observeMinimized(pid, attempt: attempt + 1)
+                    }
+                }
+                return
+            }
+            CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(box.observer), .commonModes)
+            miniObservers[pid] = box.observer
+        }
+    }
+
+    nonisolated private static func makeMiniObserver(_ pid: pid_t, ref: UInt) -> MiniObserverBox? {
+        var obs: AXObserver?
+        let callback: AXObserverCallback = { _, _, _, refcon in
+            guard let refcon else { return }
+            let me = Unmanaged<DockController>.fromOpaque(refcon).takeUnretainedValue()
+            MainActor.assumeIsolated { me.minimizedChanged() }
+        }
+        guard AXObserverCreate(pid, callback, &obs) == .success, let obs else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.3)
+        let ptr = UnsafeMutableRawPointer(bitPattern: ref)
+        var ok = false
+        for n in [kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification] {
+            let r = AXObserverAddNotification(obs, app, n as CFString, ptr)
+            if r == .success || r == .notificationAlreadyRegistered { ok = true }
+        }
+        return ok ? MiniObserverBox(observer: obs) : nil
+    }
+
+    private func removeMiniObservers() {
+        for o in miniObservers.values {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(o), .commonModes)
+        }
+        miniObservers = [:]
+        miniWatched = []
+    }
+
+    /// Приложение завершилось: снять наблюдателя и убрать его свёрнутые окна.
+    private func appQuit(_ pid: pid_t) {
+        if let o = miniObservers.removeValue(forKey: pid) {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(o), .commonModes)
+        }
+        if foundMinis.contains(where: { $0.pid == pid }) {
+            applyMinimized(foundMinis.filter { $0.pid != pid })
         }
     }
 
@@ -418,26 +706,80 @@ final class DockController: DockActions {
 
     // MARK: Виджеты
 
-    /// Какие из выбранных виджетов сейчас доступны; следит за реестрами и выбором и пересчитывает.
-    private func observeWidgets() {
-        let ids = withObservationTracking {
+    /// Слежка за реестрами, выбором и показом. Ставится одна: переставляет её только свой же отклик
+    /// (по поколению), прямые вызовы пересчёта новых подписок не добавляют.
+    private func trackWidgets() {
+        widgetGen &+= 1
+        let gen = widgetGen
+        withObservationTracking {
             _ = DockExtras.shared.widgets.count
             _ = IslandExtras.shared.widgets.count
-            _ = (model.overflow, model.page, model.apps.count, model.tile, model.pinned)
-            return model.widgetIDs.filter { DockCatalog.widget($0) != nil }
+            _ = (model.overflow, model.page, model.appCount, model.tile, model.pinned, model.widgetIDs)
+            _ = (model.shown, model.active, model.cardOpen)
         } onChange: { [weak self] in
-            DispatchQueue.main.async { self?.observeWidgets() }
+            DispatchQueue.main.async { self?.widgetsChanged(gen) }
         }
+    }
+
+    private func widgetsChanged(_ gen: Int) {
+        guard gen == widgetGen, panel != nil else { return }
+        trackWidgets()
+        updateWidgets()
+    }
+
+    /// Какие из выбранных виджетов сейчас доступны: раскладка по ширине и замеры.
+    private func updateWidgets() {
         guard panel != nil else { return }
+        let ids = model.widgetIDs.filter { DockCatalog.widget($0) != nil }
         let inline = model.inlineEntries.filter { ids.contains($0) }
         if inline != model.inlineWidgets { model.inlineWidgets = inline }
         layoutWidgets(ids.filter { !inline.contains($0) })
-        // Замеры — у всех выбранных: виджеты из стопки и с других страниц тоже бывают на виду.
-        let now = Set(ids)
-        for id in now.subtracting(watching) { DockCatalog.widget(id)?.watch?(true) }
-        for id in watching.subtracting(now) { DockCatalog.widget(id)?.watch?(false) }
-        watching = now
+        syncWatch()
         DispatchQueue.main.async { [weak self] in self?.track(NSEvent.mouseLocation) }
+    }
+
+    /// Замеры — только у виджетов на виду: в полосе показанного Дока, в открытой стопке, в открытой карточке.
+    /// Спрятался Док — замеры полосы выключаются через 30 с (частые показы не сбрасывают их);
+    /// Mac спит или заблокирован — сразу ни у кого.
+    private func syncWatch() {
+        var want = Set<String>()
+        var keep = Set<String>()
+        if model.active {
+            var row = Set(model.shownWidgets).union(model.inlineWidgets)
+            if model.cardOpen == "dock.stack" { row.formUnion(model.overflowWidgets) }
+            if model.shown {
+                want = row
+                unwatchWork?.cancel()
+                unwatchWork = nil
+                unwatchDue = false
+            } else if !unwatchDue {
+                keep = row
+                if unwatchWork == nil {
+                    let w = DispatchWorkItem { [weak self] in
+                        guard let self, self.panel != nil else { return }
+                        self.unwatchWork = nil
+                        self.unwatchDue = true
+                        self.syncWatch()
+                    }
+                    unwatchWork = w
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: w)
+                }
+            }
+            if let id = model.cardOpen { want.insert(id) }
+        } else {
+            unwatchWork?.cancel()
+            unwatchWork = nil
+            unwatchDue = false
+        }
+        keep.formUnion(want)
+        for id in Array(watching.keys) where !keep.contains(id) {
+            watching.removeValue(forKey: id)?(false)
+        }
+        for id in want where watching[id] == nil {
+            guard let f = DockCatalog.widget(id)?.watch else { continue }
+            f(true)
+            watching[id] = f
+        }
     }
 
     /// Сколько виджетов влезает по ширине экрана; остальные — на следующих страницах или в стопке.
@@ -597,10 +939,6 @@ final class DockController: DockActions {
         let inRow = model.shownWidgets.contains(w.id) || model.inlineWidgets.contains(w.id) || w.id == "dock.downloads"
         let anchor = inRow ? w.id : "control"
         card.open(w, from: panel, anchor: anchor)
-        if !watching.contains(w.id), w.watch != nil {
-            w.watch?(true)
-            tempWatch = w.id
-        }
     }
 
     // MARK: DockActions
@@ -629,7 +967,7 @@ final class DockController: DockActions {
         switch item.kind {
         case .trash:
             for u in urls { try? FileManager.default.trashItem(at: u, resultingItemURL: nil) }
-            pollSlow()
+            readTrash()
         case .app(let app):
             let cfg = NSWorkspace.OpenConfiguration()
             cfg.activates = true
@@ -655,7 +993,7 @@ final class DockController: DockActions {
                 try? p.run()
                 p.waitUntilExit()
             }.value
-            self?.pollSlow()
+            self?.readTrash()
         }
     }
 
@@ -680,6 +1018,11 @@ private final class DockPanel: NSPanel {
 /// Первый щелчок по неактивной панели сразу срабатывает, без «щелчка для фокуса».
 private final class FirstMouseHost<V: View>: NSHostingView<V> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// Наблюдатель Универсального доступа, созданный в фоне (передаём на главный поток как есть).
+nonisolated struct MiniObserverBox: @unchecked Sendable {
+    let observer: AXObserver
 }
 
 /// Свёрнутое окно, найденное в фоне (элемент AX передаём на главный поток как есть).

@@ -45,15 +45,20 @@ struct IslandRootView: View {
             }
             .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
             // Невидимая копия шапки в естественную ширину: модель узнаёт, сколько ей нужно места.
+            // Ширина нужна только раскрытому острову (и один раз на старте) — в покое копию не держим,
+            // иначе её часы тикают на каждом экране без конца.
             .background(alignment: .top) {
-                Group {
-                    if IslandHeaderStyle.current == .icons { IslandIconHeader(model: model) } else { IslandTabs(model: model) }
-                }
-                .fixedSize()
-                .hidden()
-                .allowsHitTesting(false)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
-                    if abs(model.headerWidth - w) > 0.5 { model.headerWidth = w }
+                if expanded || model.headerWidth == 0 {
+                    Group {
+                        if IslandHeaderStyle.current == .icons { IslandIconHeader(model: model, measuring: true) } else { IslandTabs(model: model, measuring: true) }
+                    }
+                    .fixedSize()
+                    .hidden()
+                    .allowsHitTesting(false)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                        // Замер приходит сразу после раскрытия — подхватываем его той же пружиной, без рывка.
+                        if abs(model.headerWidth - w) > 0.5 { withAnimation(Springs.island) { model.headerWidth = w } }
+                    }
                 }
             }
             .coordinateSpace(.named("island"))

@@ -60,15 +60,36 @@ extension IslandPrefs {
     static let multiKey = "module.notch.multi"
 
     /// Порядок важности: сохранённый, недостающие — в конец в порядке по умолчанию.
+    /// Читается при каждом движении мыши — держим копию; настройки после записи зовут `reloadActivityPrefs()`.
     static var order: [IslandActivity] {
         get {
+            if let cached = cachedOrder { return cached }
             let saved = (UserDefaults.standard.stringArray(forKey: orderKey) ?? []).compactMap(IslandActivity.init(rawValue:))
-            return saved + IslandActivity.allCases.filter { !saved.contains($0) }
+            let list = saved + IslandActivity.allCases.filter { !saved.contains($0) }
+            cachedOrder = list
+            return list
         }
-        set { UserDefaults.standard.set(newValue.map(\.rawValue), forKey: orderKey) }
+        set {
+            UserDefaults.standard.set(newValue.map(\.rawValue), forKey: orderKey)
+            cachedOrder = nil
+        }
     }
 
-    static var multi: IslandMulti { IslandMulti(rawValue: UserDefaults.standard.string(forKey: multiKey) ?? "") ?? .bubbles }
+    static var multi: IslandMulti {
+        if let cached = cachedMulti { return cached }
+        let m = IslandMulti(rawValue: UserDefaults.standard.string(forKey: multiKey) ?? "") ?? .bubbles
+        cachedMulti = m
+        return m
+    }
+
+    private static var cachedOrder: [IslandActivity]?
+    private static var cachedMulti: IslandMulti?
+
+    /// Порядок или режим поменяли в настройках — перечитать.
+    static func reloadActivityPrefs() {
+        cachedOrder = nil
+        cachedMulti = nil
+    }
 }
 
 extension IslandModel {

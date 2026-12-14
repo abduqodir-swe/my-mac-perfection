@@ -10,7 +10,8 @@ nonisolated struct MenuApp: Identifiable, Sendable, Hashable {
     let url: URL
     /// Из «Утилит» — по умолчанию в папке «Другие», как в старом меню.
     let utility: Bool
-    let lastUsed: Date?
+    /// Настоящий путь (без ссылок) — узнать приложение, которое только что запустили.
+    let realPath: String
     /// Категория из Info.plist (LSApplicationCategoryType) — для имени новой папки.
     let category: String?
 }
@@ -43,8 +44,7 @@ nonisolated enum AppIndex {
                 guard seen.insert(id).inserted else { return }
             }
             let name = fm.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-            let used = MDItemCreateWithURL(nil, url as CFURL).flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }
-            out.append(MenuApp(id: id, name: name, url: url, utility: utility, lastUsed: used,
+            out.append(MenuApp(id: id, name: name, url: url, utility: utility, realPath: real,
                                category: b?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String))
         }
         func list(_ path: String) -> [URL] {
@@ -61,6 +61,17 @@ nonisolated enum AppIndex {
                         add(inner, utility: utility)
                     }
                 }
+            }
+        }
+        return out
+    }
+
+    /// Когда приложения открывали в последний раз (Spotlight) — для «Недавних» и порядка в поиске.
+    static func lastUsed(_ apps: [(id: String, url: URL)]) -> [String: Date] {
+        var out: [String: Date] = [:]
+        for a in apps {
+            if let d = MDItemCreateWithURL(nil, a.url as CFURL).flatMap({ MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }) {
+                out[a.id] = d
             }
         }
         return out

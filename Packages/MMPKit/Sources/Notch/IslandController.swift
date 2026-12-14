@@ -428,35 +428,55 @@ final class IslandWindow {
         return NSRect(x: x, y: g.screenFrame.maxY - g.topGap - s.height, width: s.width, height: s.height)
     }
 
+    /// Поставить «пропускать мышь», только если значение другое: каждая запись — запрос к оконному серверу.
+    private func passMouse(_ pass: Bool) {
+        if panel.ignoresMouseEvents != pass { panel.ignoresMouseEvents = pass }
+    }
+
     /// Курсор над островом: окно ловит мышь только там, в остальном клики проходят насквозь.
     func track(_ p: NSPoint) {
         guard model.geometry.hasNotch else {
-            panel.ignoresMouseEvents = true
+            passMouse(true)
+            return
+        }
+        // Курсор далеко от окна, остров закрыт и ни на что не наведён — считать нечего (движений мыши — до 120 в секунду).
+        // Раскрытый остров считаем всегда: ему нужно закрытие по уходу курсора.
+        if !model.content.isExpanded, !model.hovering, !model.dodge, model.pointer == nil,
+           !panel.frame.insetBy(dx: -30, dy: -30).contains(p) {
+            passMouse(true)
             return
         }
         // Гистерезис: войти — в вырез с запасом 10 pt (или в тело острова), остаться — с запасом 8 pt,
         // у открытого плеера — 24 pt. Узкая зона наведения в покое мешает попасть в остров.
         let top = model.geometry.screenFrame.maxY
+        // Рамку тела считаем один раз: за ней стоят главный процесс, размеры и замеры текста.
+        let body = bodyRect
         // У парящего и всплывающего зона входа тянется от пилюли до самого верхнего края.
         let n = model.geometry.notch
         let zone = model.geometry.detached ? NSRect(x: n.minX, y: n.minY, width: n.width, height: top - n.minY) : n
-        let enter = zone.insetBy(dx: -10, dy: 0).union(bodyRect)
+        let enter = zone.insetBy(dx: -10, dy: 0).union(body)
         let margin: CGFloat = model.content.isExpanded ? 24 : 8
-        let stay = bodyRect.insetBy(dx: -margin, dy: -margin)
-        // Пузыри справа тоже ловят щелчки.
-        let d = model.bubbleSize
-        let bubbles = NSRect(x: bodyRect.maxX + model.earRadius + 4, y: top - d - 1, width: model.bubblesWidth, height: d + 2)
+        let stay = body.insetBy(dx: -margin, dy: -margin)
         // Тост парящего или всплывающего острова уступает курсору: прозрачный, щелчки проходят насквозь.
         let toast: Bool = { switch model.content { case .wings, .banner: return true; default: return false } }()
-        let dodge = model.geometry.detached && toast && bodyRect.insetBy(dx: -14, dy: -14).contains(p)
+        let dodge = model.geometry.detached && toast && body.insetBy(dx: -14, dy: -14).contains(p)
         if model.dodge != dodge { model.dodge = dodge }
         let inside = !dodge && (model.hovering ? stay.contains(p) : enter.contains(p)) && p.y <= top + 1
-        // Мышь ловим только над самим островом, а не над запасом вокруг.
-        panel.ignoresMouseEvents = dodge || !(model.visible && (bodyRect.insetBy(dx: -2, dy: -2).contains(p) || bubbles.contains(p)) && p.y <= top + 1)
-        // Курсор над «Главной» — карточки наклоняются за ним.
+        // Мышь ловим только над самим островом, а не над запасом вокруг. Пузыри справа тоже ловят щелчки
+        // (их рамку считаем, только когда курсор не над телом).
+        let catches: Bool = {
+            guard !dodge, p.y <= top + 1, model.visible else { return false }
+            if body.insetBy(dx: -2, dy: -2).contains(p) { return true }
+            let d = model.bubbleSize
+            let bubbles = NSRect(x: body.maxX + model.earRadius + 4, y: top - d - 1, width: model.bubblesWidth, height: d + 2)
+            return bubbles.contains(p)
+        }()
+        passMouse(!catches)
+        // Курсор над «Главной» — карточки наклоняются за ним. Сдвиг меньше 4 pt не публикуем:
+        // наклон всё равно догоняет курсор пружиной, а каждая запись перерисовывает все карточки.
         if model.content == .home, inside {
-            let local = CGPoint(x: p.x - bodyRect.minX, y: top - p.y)
-            if model.pointer.map({ abs($0.x - local.x) + abs($0.y - local.y) > 1 }) ?? true { model.pointer = local }
+            let local = CGPoint(x: p.x - body.minX, y: top - p.y)
+            if model.pointer.map({ abs($0.x - local.x) + abs($0.y - local.y) >= 4 }) ?? true { model.pointer = local }
         } else if model.pointer != nil {
             model.pointer = nil
         }
@@ -531,25 +551,56 @@ final class IslandController: ToastPresenter, OfferPresenter {
     init(log: Logger) { self.log = log }
 
     /// Сдвинуть счётчик обновлений у всех островов (см. `IslandModel.tick`).
+    /// Зовут настройки (порядок, режим, вид) и редкие события — перечитываем всё.
     func refresh() {
+        IslandPrefs.reloadActivityPrefs()
         for w in windows.values {
             w.model.tick &+= 1
-            // Мини-капля появилась или ушла — капля падает или поднимается.
-            w.model.syncDrop()
-            w.model.updateHero()
-            // Выбранный щелчком процесс закончился — снова решает порядок важности.
-            if let p = w.model.pinned, !w.model.isActive(p) { w.model.pinned = nil }
+            housekeep(w)
         }
+    }
+
+    /// Источник частых изменений данных.
+    private enum DataSource { case downloads, player, agents, calendar }
+
+    /// Частые изменения данных (загрузки, плеер, агенты, календарь). Закрытый остров сам следит за этими объектами
+    /// (они @Observable) — счётчик сдвигаем только островам, чьё содержимое зависит от этого источника.
+    private func dataChanged(_ source: DataSource) {
+        for w in windows.values {
+            if Self.depends(w.model.content, on: source) { w.model.tick &+= 1 }
+            housekeep(w)
+        }
+    }
+
+    /// Читает ли показанное содержимое этот источник через счётчик (сводки «Главной» считаются от «сейчас»).
+    private static func depends(_ content: IslandContent, on source: DataSource) -> Bool {
+        switch source {
+        case .downloads: return !content.isIdle
+        case .player: return content == .player || content == .home
+        case .agents: return content == .home || content == .chooser
+        case .calendar:
+            if case .event = content { return true }
+            return content == .calendar || content == .home
+        }
+    }
+
+    private func housekeep(_ w: IslandWindow) {
+        // Мини-капля появилась или ушла — капля падает или поднимается.
+        w.model.syncDrop()
+        // Герой нужен только открытой «Главной»; при открытии она пересчитывает его сама.
+        if w.model.content == .home { w.model.updateHero() }
+        // Выбранный щелчком процесс закончился — снова решает порядок важности.
+        if let p = w.model.pinned, !w.model.isActive(p) { w.model.pinned = nil }
     }
 
     func start() {
         sync("старт")
-        downloads?.onChange = { [weak self] in self?.refresh() }
+        downloads?.onChange = { [weak self] in self?.dataChanged(.downloads) }
         timer?.onStateChange = { [weak self] in self?.refresh() }
-        nowPlaying?.onUpdate = { [weak self] in self?.refresh() }
+        nowPlaying?.onUpdate = { [weak self] in self?.dataChanged(.player) }
         shelf?.onChange = { [weak self] in self?.refresh() }
-        calendar?.onChange = { [weak self] in self?.refresh() }
-        agents?.onChange = { [weak self] in self?.refresh() }
+        calendar?.onChange = { [weak self] in self?.dataChanged(.calendar) }
+        agents?.onChange = { [weak self] in self?.dataChanged(.agents) }
         // Микрофон: на запуске подтверждение не показываем, дальше — на каждое переключение.
         micShownAt = MicState.shared.changedAt
         micGeneration &+= 1
@@ -559,8 +610,8 @@ final class IslandController: ToastPresenter, OfferPresenter {
         let rt = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                // Автогерой «Главной»: время идёт — встреча приближается, таймер кончается.
-                for w in self.windows.values { w.model.updateHero() }
+                // Автогерой «Главной»: время идёт — встреча приближается, таймер кончается (только открытой).
+                for w in self.windows.values where w.model.content == .home { w.model.updateHero() }
                 guard IslandPrefs.multi == .rotate else { return }
                 for w in self.windows.values where w.model.content.isIdle && w.model.activeOrdered.count > 1 && !w.model.hovering {
                     w.model.rotation &+= 1
@@ -696,6 +747,8 @@ final class IslandController: ToastPresenter, OfferPresenter {
                 w.model.liveEnabled = liveEnabled
                 w.model.onTap = { [weak w] in w?.tapped() }
                 w.model.onMeeting = { [weak w] a in w?.meeting(a) }
+                // Источники подключили после создания вида — перечитать, чтобы вид подписался на них.
+                w.model.tick &+= 1
                 windows[id] = w
             }
         }

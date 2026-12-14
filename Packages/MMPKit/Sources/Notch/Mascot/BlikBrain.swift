@@ -204,6 +204,9 @@ import SwiftUI
         atG(MicZip.length + 0.32) { $0.S.ly.t = 0 }
     }
 
+    /// Вызывается из обновления острова — частоту меняем не посреди него.
+    func nudge() { DispatchQueue.main.async { [weak self] in if let self, self.interval > 0.25 { self.interval = 0.25 } } }
+
     func react(_ m: BulkMood) {
         if mood == .wait, m.duration != nil, m != .agentDone { return }
         enter(m)
@@ -598,20 +601,38 @@ import SwiftUI
             let sp = S[keyPath: k]; return abs(sp.v - sp.t) > 0.05 || abs(sp.vel) > 0.5 }
         let colorDone = abs(col.r - colT.r) + abs(col.g - colT.g) + abs(col.b - colT.b) < 0.004
         // Шлейф ореола («думаю») сыплет искры без перерыва, пока агент работает, — ему хватает плавного режима.
-        let sparksFast = !particles.isEmpty && sparkMode != .halo
+        // Ноты под музыку — мелкие и медленные, им тоже хватает 30 кадров.
+        let sparksFast = !particles.isEmpty && sparkMode != .halo && mood != .music
         let quick = reactionEnd != nil || !queue.isEmpty || !settled || sparksFast || fileAt != nil || !colorDone
             || mood == .music || band >= 0 || pulse > 0.02 || zip.moving
             || sparkMode == .orbit || sparkMode == .wave || sparkMode == .circ || (sparkMode == .point && sparkWobble)
         fast = quick
-        let wantBob: CGFloat = quick || mood == .night || mood == .away ? bobA : 0
+        // Покачивание — только для настоящих движений, не для моргания (веки и одиночные «удары» по общим часам).
+        let sparkMoving = sparkMode == .orbit || sparkMode == .wave || sparkMode == .circ || (sparkMode == .point && sparkWobble)
+        let acting = reactionEnd != nil || queue.contains { $0.tok != nil } || sparksFast || fileAt != nil || !colorDone
+        let looping = mood == .music || band >= 0 || pulse > 0.02 || zip.moving || sparkMoving
+        let lidKey: WritableKeyPath<Rig, Spring> = \.lid
+        let restSettled = Rig.all.allSatisfy { k in k == lidKey || (sparkIdle && sparkKeys.contains(k)) || S[keyPath: k].settled }
+        let lidOnly = !acting && !looping && restSettled
+        let wantBob: CGFloat = (quick && !lidOnly) || mood == .night || mood == .away ? bobA : 0
         bobLive += (wantBob - bobLive) * min(1, CGFloat(dt) * 3)
-        let gentle = sparkDrift || !zees.isEmpty || bobLive > 0.02 || mood == .wait || mood == .think || sparkMode == .halo
+        // Хвост затухает плавно; обнуляем только совсем незаметный остаток.
+        if wantBob == 0, bobLive < 0.01 { bobLive = 0 }
+        // Без движения (Reduce Motion) покачивание и дыхание не рисуются — их не считаем.
+        let bobVisible = bobLive > 0.02 && !calm
+        let gentle = sparkDrift || !zees.isEmpty || bobVisible || mood == .wait || mood == .think || sparkMode == .halo
         // Эквалайзер под музыку, «думаю» и «жду» — ровные движения, глаз не различит на 30 и 60 кадрах — 60 только для настоящих движений.
         let lively60 = reactionEnd != nil || !queue.isEmpty || fileAt != nil || zip.moving || sparksFast
             || sparkMode == .orbit || sparkMode == .wave || sparkMode == .circ || (sparkMode == .point && sparkWobble)
-        let rhythmOnly = quick && !lively60 && (mood == .music || band >= 0 || pulse > 0.02 || mood == .think || mood == .wait)
-        let want = quick && !rhythmOnly ? 1.0 / 60 : quick || gentle ? 1.0 / 30 : 0.25
-        if interval != want { DispatchQueue.main.async { [weak self] in if self?.interval != want { self?.interval = want } } }
+        let rhythmOnly = quick && !lively60 && (mood == .music || band >= 0 || pulse > 0.02 || mood == .think || mood == .wait
+            || mood == .download || mood == .timer)
+        // Сон: медленное покачивание и дрейф «z» — 12 кадров хватает.
+        let sleepy = !quick && !sparkDrift && sparkMode != .halo && (mood == .night || mood == .away)
+        var want: Double = quick && !rhythmOnly ? 1.0 / 60 : quick || gentle ? (sleepy ? 1.0 / 12 : 1.0 / 30) : 0.25
+        // Агент думает или ждёт, а у Mac никого нет — петли хватает и на 15 кадрах.
+        if away, mood == .think || mood == .wait, !lively60, want < 1.0 / 15 { want = 1.0 / 15 }
+        let wantI = want
+        if interval != wantI { DispatchQueue.main.async { [weak self] in if self?.interval != wantI { self?.interval = wantI } } }
         let gone = place == .hidden && S.mo.t < 0.01 && S.mo.v < 0.01
         if vanished != gone { DispatchQueue.main.async { [weak self] in if self?.vanished != gone { self?.vanished = gone } } }
     }
@@ -788,7 +809,8 @@ import SwiftUI
             if manual == .download {
                 S.pr.t = CGFloat(0.05 + (tt / 4).truncatingRemainder(dividingBy: 0.95))
             } else {
-                S.pr.t = CGFloat(max(0.04, downloadProgress?() ?? 0.3))
+                // Шаг в 1 %: мелкие сдвиги прогресса не будят пружину каждый кадр.
+                S.pr.t = CGFloat(max(0.04, ((downloadProgress?() ?? 0.3) * 100).rounded() / 100))
             }
         case .volume:
             let v = manual == .volume ? 0.5 + 0.45 * sin(tt * 4) : (lastSnap.volume ?? 0.5)

@@ -201,12 +201,14 @@ struct EmptyDropZone: View {
 /// «Полка» и «Таймер» справа. Подпись у выбранной вкладки выезжает, у остальных — значок (и число или время).
 struct IslandTabs: View {
     let model: IslandModel
+    /// Невидимая копия для замера ширины: без отметок для Кляксы.
+    var measuring = false
 
     var body: some View {
         let count = model.shelf?.items.count ?? 0
         HStack(spacing: 0) {
             HStack(spacing: 2) {
-                homeTab.modifier(TourMark(model: model, key: "home"))
+                homeTab.modifier(TourMark(model: model, key: "home", off: measuring))
                 tab(.player, symbol: "music.note", title: String(localized: "Плеер"), badge: nil)
                 tab(.calendar, symbol: "calendar", title: String(localized: "Календарь"), badge: nil)
                 ForEach(IslandExtras.shared.tabs) { t in
@@ -217,8 +219,13 @@ struct IslandTabs: View {
             Color.clear.frame(width: model.notch.width)
             HStack(spacing: 2) {
                 tab(.shelf, symbol: "tray", title: String(localized: "Полка"), badge: count > 0 ? "\(count)" : nil)
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    tab(.timer, symbol: "timer", title: String(localized: "Таймер"), badge: timerBadge(ctx.date))
+                // Часы нужны, только пока таймер идёт: без него вкладка не меняется.
+                if model.timer?.isActive == true {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        tab(.timer, symbol: "timer", title: String(localized: "Таймер"), badge: timerBadge(ctx.date))
+                    }
+                } else {
+                    tab(.timer, symbol: "timer", title: String(localized: "Таймер"), badge: nil)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -252,7 +259,7 @@ struct IslandTabs: View {
     private func tab(_ which: IslandContent, symbol: String, title: String, badge: String?) -> some View {
         let selected = model.content == which
         return tabButton(which, symbol: symbol, title: title, badge: badge, selected: selected)
-            .modifier(TourMark(model: model, key: String(describing: which)))
+            .modifier(TourMark(model: model, key: String(describing: which), off: measuring))
     }
 
     private func tabButton(_ which: IslandContent, symbol: String, title: String, badge: String?, selected: Bool) -> some View {
@@ -283,10 +290,20 @@ struct IslandTabs: View {
 struct TourMark: ViewModifier {
     let model: IslandModel
     let key: String
+    /// Копия для замера: места не запоминает (иначе перебивала бы настоящие вкладки).
+    var off = false
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if off {
+            content
+        } else {
+            marked(content)
+        }
+    }
+
+    private func marked(_ content: Content) -> some View {
         let on = model.tourTab == key
-        content
+        return content
             .background(Capsule().fill(KColor.mint.color.opacity(on ? 0.16 : 0)))
             .overlay(Capsule().strokeBorder(KColor.mint.color.opacity(on ? 0.9 : 0), lineWidth: 1.2))
             .scaleEffect(on ? 1.08 : 1)

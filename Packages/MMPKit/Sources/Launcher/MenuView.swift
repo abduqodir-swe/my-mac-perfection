@@ -134,18 +134,30 @@ private func iconSize(_ model: MenuModel, width: CGFloat) -> CGFloat {
 }
 
 /// Страницы, листаются по горизонтали; точки страниц внизу.
+/// Строятся только текущая, соседние и те, мимо которых уже листали: сотни значков на дальних страницах
+/// не собираются в момент открытия.
 private struct Pager: View {
     @Bindable var model: MenuModel
+    /// Какие страницы уже строились с открытия меню (текущая ± 1 и всё, через что пролистали).
+    @State private var built = -1...1
 
     var body: some View {
         GeometryReader { g in
             let pages = model.shownPages
             let w = g.size.width
+            // Новая страница входит в диапазон в том же проходе, что и смена страницы: пролёт не показывает пустых.
+            let span = min(built.lowerBound, model.page - 1)...max(built.upperBound, model.page + 1)
             VStack(spacing: 14) {
                 HStack(spacing: 0) {
-                    ForEach(Array(pages.enumerated()), id: \.offset) { _, entries in
-                        PageGrid(model: model, entries: entries, size: CGSize(width: w, height: g.size.height - 30))
-                            .frame(width: w)
+                    ForEach(Array(pages.enumerated()), id: \.offset) { i, entries in
+                        Group {
+                            if span.contains(i) {
+                                PageGrid(model: model, entries: entries, size: CGSize(width: w, height: g.size.height - 30))
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .frame(width: w)
                     }
                 }
                 .offset(x: -CGFloat(model.page) * w)
@@ -169,6 +181,12 @@ private struct Pager: View {
                 let f = proxy.frame(in: .named("menu"))
                 return CGRect(x: f.minX, y: f.minY, width: f.width, height: f.height - 30)
             } action: { model.gridFrame = $0 }
+            .onChange(of: model.page) { _, p in
+                built = min(built.lowerBound, p - 1)...max(built.upperBound, p + 1)
+            }
+            // Меню открыли заново (с первой страницы) — снова только ближние страницы.
+            // Ход открытия (reveal) здесь не читаем: иначе вид пересчитывался бы на каждом кадре анимации.
+            .onChange(of: model.opens) { built = -1...1 }
         }
     }
 }
@@ -181,13 +199,20 @@ private struct PageGrid: View {
     var body: some View {
         let (cols, rows) = model.grid
         let cw = size.width / CGFloat(cols), rh = size.height / CGFloat(rows)
+        // Состояние перетаскивания и запуска читаем здесь и отдаём ячейкам готовыми флагами:
+        // движение руки не перестраивает каждую ячейку, только те, у которых флаг поменялся.
+        let combine = model.drag?.combine, dragged = model.drag?.entry.id, launching = model.launching
         VStack(spacing: 0) {
             ForEach(0..<rows, id: \.self) { row in
                 HStack(spacing: 0) {
                     ForEach(0..<cols, id: \.self) { col in
                         let i = row * cols + col
                         Group {
-                            if i < entries.count { Cell(model: model, entry: entries[i], icon: iconSize(model, width: size.width)) }
+                            if i < entries.count {
+                                let e = entries[i]
+                                Cell(model: model, entry: e, icon: iconSize(model, width: size.width),
+                                     isLaunching: launching == e.id, isCombineTarget: combine == e.id, isDragged: dragged == e.id)
+                            }
                             else { Color.clear }
                         }
                         .frame(width: cw, height: rh)
@@ -203,6 +228,9 @@ private struct Cell: View {
     @Bindable var model: MenuModel
     let entry: MenuEntry
     let icon: CGFloat
+    let isLaunching: Bool
+    let isCombineTarget: Bool
+    let isDragged: Bool
     /// Кнопка мыши нажата на ячейке: значок сразу чуть меньше; сбрасывается сам, даже если жест отменён.
     @GestureState private var pressed = false
 
@@ -212,8 +240,8 @@ private struct Cell: View {
             case let .app(id):
                 Image(nsImage: model.icon(id)).resizable().interpolation(.high)
                     .frame(width: icon, height: icon)
-                    .scaleEffect(model.launching == id ? 1.18 : pressed ? 0.96 : 1)
-                    .animation(.easeOut(duration: 0.12), value: model.launching)
+                    .scaleEffect(isLaunching ? 1.18 : pressed ? 0.96 : 1)
+                    .animation(.easeOut(duration: 0.12), value: isLaunching)
                     .animation(pressed ? nil : .spring(duration: 0.22), value: pressed)
                 IconLabel(text: model.app(id)?.name ?? "", width: icon * 1.5)
             case let .folder(f):
@@ -225,13 +253,13 @@ private struct Cell: View {
         }
         // Сюда бросают — значок под курсором подсвечен: будет папка.
         .background {
-            if model.drag?.combine == entry.id {
+            if isCombineTarget {
                 RoundedRectangle(cornerRadius: icon * 0.26, style: .continuous).fill(Color.white.opacity(0.22))
                     .frame(width: icon * 1.18, height: icon * 1.18).offset(y: -10)
             }
         }
-        .scaleEffect(model.drag?.combine == entry.id ? 1.08 : 1)
-        .opacity(model.drag?.entry.id == entry.id ? 0 : 1)
+        .scaleEffect(isCombineTarget ? 1.08 : 1)
+        .opacity(isDragged ? 0 : 1)
         .contentShape(Rectangle())
         .onTapGesture {
             switch entry {

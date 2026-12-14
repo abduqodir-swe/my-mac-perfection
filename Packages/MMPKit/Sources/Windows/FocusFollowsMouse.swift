@@ -34,6 +34,8 @@ final class FocusFollowsMouse {
     private var lastPoint: CGPoint = .zero
     /// Окно, над которым ждём, — чтобы не перезапускать задержку на каждом движении внутри него.
     private var target: CGWindowID = 0
+    /// Рамка окна под курсором (из списка окон) — пока курсор в ней, список не торопимся обновлять.
+    private var targetRect: CGRect = .null
     private let own = ProcessInfo.processInfo.processIdentifier
     /// Кто-то ещё занят мышью (переключатель, карта раскладок) — фокус не трогаем.
     var paused: () -> Bool = { false }
@@ -56,6 +58,7 @@ final class FocusFollowsMouse {
         localMonitor = nil
         pending?.cancel()
         target = 0
+        targetRect = .null
     }
 
     func refresh() { Self.isEnabled ? start() : stop() }
@@ -66,9 +69,15 @@ final class FocusFollowsMouse {
         let p = CGPoint(x: m.x, y: top - m.y)
         guard hypot(p.x - lastPoint.x, p.y - lastPoint.y) > 1 else { return }
         lastPoint = p
-        guard NSEvent.pressedMouseButtons == 0, !paused(), let hit = Self.window(at: p, own: own) else {
-            pending?.cancel(); target = 0; return
+        // Курсор всё ещё над тем же окном — список окон годится и постарше: новое окно поверх
+        // заметим чуть позже, а перед самим фокусом список всё равно берётся свежим.
+        let age = targetRect.contains(p) ? 0.5 : 0.15
+        guard NSEvent.pressedMouseButtons == 0, !paused(),
+              let shown = Self.shown(at: p, own: own, in: WindowList.onScreen(maxAge: age)) else {
+            pending?.cancel(); target = 0; targetRect = .null; return
         }
+        let hit = (id: shown.id, pid: shown.pid)
+        targetRect = shown.rect
         guard hit.id != target else { return }
         target = hit.id
         pending?.cancel()
@@ -81,50 +90,27 @@ final class FocusFollowsMouse {
     /// Над своим окном, которое ловит мышь (настройки, остров), — тоже nil; прозрачные слои пропускаем.
     /// `fresh` — список окон прямо сейчас, без кеша.
     static func window(at p: CGPoint, own: pid_t, fresh: Bool = false) -> (id: CGWindowID, pid: pid_t)? {
-        for w in onScreen(fresh: fresh) where w.rect.contains(p) {
+        shown(at: p, own: own, in: WindowList.onScreen(maxAge: fresh ? 0 : 0.15)).map { ($0.id, $0.pid) }
+    }
+
+    private static func shown(at p: CGPoint, own: pid_t, in list: [WindowList.Shown]) -> WindowList.Shown? {
+        for w in list where w.rect.contains(p) {
             if w.pid == own {
-                if catchesMouse(w.id) { return nil }
+                if WindowList.catchesMouse(w.id) { return nil }
                 continue
             }
             guard w.layer == 0 else { return nil }
-            return (w.id, w.pid)
+            return w
         }
         return nil
     }
 
-    /// Своё окно видно и принимает мышь (не слой эффектов и не подсветка зоны).
-    private static func catchesMouse(_ id: CGWindowID) -> Bool {
-        guard let w = NSApp.window(withWindowNumber: Int(id)) else { return false }
-        return w.isVisible && !w.ignoresMouseEvents
-    }
-
-    private struct Shown { let id: CGWindowID; let pid: pid_t; let layer: Int; let rect: CGRect }
-    private static var cache: [Shown] = []
-    private static var cachedAt: TimeInterval = -1
-
-    /// Список окон на экране. Мышь шлёт до 120 событий в секунду, а запрос к оконному серверу дорогой:
-    /// на движениях берём свежий не чаще раза в 0,15 с — за это время окна почти никогда не меняются.
-    private static func onScreen(fresh: Bool = false) -> [Shown] {
-        let now = ProcessInfo.processInfo.systemUptime
-        if !fresh, cachedAt >= 0, now - cachedAt < 0.15 { return cache }
-        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        cache = info.compactMap { w in
-            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t,
-                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
-                  let b = w[kCGWindowBounds as String] as? [String: CGFloat],
-                  let id = w[kCGWindowNumber as String] as? CGWindowID else { return nil }
-            return Shown(id: id, pid: pid, layer: w[kCGWindowLayer as String] as? Int ?? 0,
-                         rect: CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0))
-        }
-        cachedAt = now
-        return cache
-    }
-
     private func focus(_ hit: (id: CGWindowID, pid: pid_t), at p: CGPoint) {
         guard Self.isEnabled, target == hit.id, NSEvent.pressedMouseButtons == 0, !paused() else { return }
-        // Курсор всё ещё над этим окном, и меню нигде не открыто. Список — свежий: за задержку
-        // под курсором могло появиться другое окно.
-        guard Self.window(at: lastPoint, own: own, fresh: true)?.id == hit.id, !Self.menuOpen() else { return }
+        // Курсор всё ещё над этим окном, и меню нигде не открыто. Список — свежий (один на обе проверки):
+        // за задержку под курсором могло появиться другое окно.
+        let list = WindowList.onScreen(maxAge: 0)
+        guard Self.shown(at: lastPoint, own: own, in: list)?.id == hit.id, !WindowList.menuOpen else { return }
         guard let app = NSRunningApplication(processIdentifier: hit.pid), app.activationPolicy == .regular else { return }
         let axApp = AXUIElementCreateApplication(hit.pid)
         AXUIElementSetMessagingTimeout(axApp, 0.2)
@@ -141,13 +127,6 @@ final class FocusFollowsMouse {
         AX.set(w, kAXMainAttribute, true)
         AXUIElementPerformAction(w, kAXRaiseAction as CFString)
         log.debug("Фокус: \(app.bundleIdentifier ?? "?", privacy: .public)")
-    }
-
-    /// Открыто меню (менюбар, контекстное) — окно уровня всплывающего меню на экране.
-    private static func menuOpen() -> Bool {
-        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        let menu = Int(CGWindowLevelForKey(.popUpMenuWindow))
-        return info.contains { ($0[kCGWindowLayer as String] as? Int) == menu }
     }
 }
 
@@ -205,5 +184,77 @@ enum SkyLight {
             _ = bytes.withUnsafeMutableBufferPointer { post(&psn, $0.baseAddress!) }
         }
         return true
+    }
+}
+
+/// Окна на экране из WindowServer (координаты AX), спереди назад. Без обращений к приложениям:
+/// оконный сервер отвечает всегда. Словари читаем напрямую, без перевода в словари Swift.
+enum WindowList {
+    struct Shown { let id: CGWindowID; let pid: pid_t; let layer: Int; let rect: CGRect }
+
+    private static var cache: [Shown] = []
+    private static var cachedAt: TimeInterval = -1
+    /// В последнем списке есть окно уровня всплывающего меню (менюбар, контекстное меню).
+    private(set) static var menuOpen = false
+
+    /// Список не старше `maxAge` секунд (0 — прямо сейчас). Мышь шлёт до 120 событий в секунду,
+    /// а запрос к оконному серверу не бесплатный — на движениях хватает списка чуть постарше.
+    static func onScreen(maxAge: TimeInterval) -> [Shown] {
+        let now = ProcessInfo.processInfo.systemUptime
+        if maxAge > 0, cachedAt >= 0, now - cachedAt < maxAge { return cache }
+        let menu = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        var result: [Shown] = []
+        var sawMenu = false
+        if let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) {
+            let arr = raw as NSArray
+            result.reserveCapacity(arr.count)
+            for case let w as NSDictionary in arr {
+                let layer = (w[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
+                if layer == menu { sawMenu = true }
+                guard let pid = (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
+                      (w[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0.01,
+                      let id = (w[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+                      let b = w[kCGWindowBounds as String] as? NSDictionary,
+                      let rect = CGRect(dictionaryRepresentation: b as CFDictionary) else { continue }
+                result.append(Shown(id: id, pid: pid, layer: layer, rect: rect))
+            }
+        }
+        cache = result
+        cachedAt = now
+        menuOpen = sawMenu
+        return result
+    }
+
+    /// Своё окно видно и принимает мышь (не слой эффектов и не подсветка зоны).
+    static func catchesMouse(_ id: CGWindowID) -> Bool {
+        guard let w = NSApp.window(withWindowNumber: Int(id)) else { return false }
+        return w.isVisible && !w.ignoresMouseEvents
+    }
+
+    /// Верхнее окно под точкой из обычных и плавающих слоёв (0…8). Меню, Dock, слои эффектов и свои окна,
+    /// которые не ловят мышь, пропускаем: это лишь предварительный отбор, решение потом принимает AX.
+    static func topWindow(at p: CGPoint, maxAge: TimeInterval) -> Shown? {
+        let own = ProcessInfo.processInfo.processIdentifier
+        for w in onScreen(maxAge: maxAge) where (0...8).contains(w.layer) && w.rect.contains(p) {
+            if w.pid == own, !catchesMouse(w.id) { continue }
+            return w
+        }
+        return nil
+    }
+
+    /// Рамка окна сейчас — одним запросом к оконному серверу. Окна нет — nil.
+    static func bounds(of id: CGWindowID) -> CGRect? {
+        // Массив номеров окон: сами номера лежат в ячейках массива, без объектов-обёрток.
+        if let ptr = UnsafeRawPointer(bitPattern: UInt(id)) {
+            var values: [UnsafeRawPointer?] = [ptr]
+            if let ids = CFArrayCreate(nil, &values, 1, nil),
+               let desc = CGWindowListCreateDescriptionFromArray(ids),
+               let w = (desc as NSArray).firstObject as? NSDictionary,
+               let b = w[kCGWindowBounds as String] as? NSDictionary,
+               let r = CGRect(dictionaryRepresentation: b as CFDictionary) {
+                return r
+            }
+        }
+        return onScreen(maxAge: 0).first { $0.id == id }?.rect
     }
 }

@@ -161,6 +161,8 @@ final class ShotCache {
     private var file: Task<URL?, Never>?
     /// Папка временного файла: удаляется, когда снимок больше никому не нужен.
     private var dir: URL?
+    /// Временный файл записан: PNG в памяти не держим, при надобности перечитываем из него.
+    private var written: URL?
 
     /// Общая папка временных файлов снимков в `$TMPDIR`.
     nonisolated static var tempRoot: URL {
@@ -192,8 +194,12 @@ final class ShotCache {
     /// Кодирование PNG (первый вызов запускает его).
     func pngTask() -> Task<Data?, Never> {
         if let png { return png }
-        let box = image, s = scale
-        let t = Task.detached(priority: .userInitiated) { PNGEncoder.encode(box.image, scale: s) }
+        let box = image, s = scale, saved = written
+        let t = Task.detached(priority: .userInitiated) { () -> Data? in
+            // Читаем в память, без отображения: файл могут обрезать после перетаскивания — mmap тогда падает.
+            if let saved, let d = try? Data(contentsOf: saved), d.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return d }
+            return PNGEncoder.encode(box.image, scale: s)
+        }
         png = t
         return t
     }
@@ -205,7 +211,7 @@ final class ShotCache {
         let dir = Self.tempRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         self.dir = dir
         let url = dir.appendingPathComponent(CaptureFiles.name(date))
-        let t = Task.detached(priority: .userInitiated) { () -> URL? in
+        let write = Task.detached(priority: .userInitiated) { () -> URL? in
             guard let d = await data.value else { return nil }
             do {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -214,6 +220,15 @@ final class ShotCache {
             } catch {
                 return nil
             }
+        }
+        let t = Task { @MainActor [weak self] () -> URL? in
+            let done = await write.value
+            // PNG уже в файле — копию в памяти отпускаем.
+            if let done, let self {
+                self.written = done
+                self.png = nil
+            }
+            return done
         }
         file = t
         return t

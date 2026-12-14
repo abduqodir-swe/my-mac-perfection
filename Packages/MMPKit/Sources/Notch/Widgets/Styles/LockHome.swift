@@ -74,6 +74,8 @@ struct LockHome: View {
     /// Рамки компликаций и строк — для наведения (по model.pointer) и точки, откуда растёт вкладка.
     @State private var frames: [String: CGRect] = [:]
     @State private var watched: Set<String> = []
+    /// Ключ под курсором — его меняет PointerKeyProbe только при смене цели.
+    @State private var hoverKey: String?
     /// Перетаскивание в правке: что тянут, сдвиг и уже отработанная часть (после обмена местами).
     @State private var dragID: String?
     @State private var dragX: CGFloat = 0
@@ -101,7 +103,7 @@ struct LockHome: View {
         let ids = slots
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let now = ctx.date
-            let hover = editing ? nil : hovered
+            let hover = editing ? nil : hoverKey
             VStack(spacing: 0) {
                 dateLine(now, hover: hover, editing: editing)
                 timeBlock(now, editing: editing)
@@ -117,6 +119,8 @@ struct LockHome: View {
                 }
             }
         }
+        // Курсор читается в отдельном невидимом виде, а не в секундном таймлайне всего экрана.
+        .background { PointerKeyProbe(model: model, frames: frames, grow: 3, key: $hoverKey) }
         .padding(.horizontal, IslandModel.homePad)
         .padding(.top, model.notch.height + 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -508,12 +512,6 @@ struct LockHome: View {
         .animation(.easeOut(duration: 0.18), value: caption)
     }
 
-    /// Курсор над чем: компликация, строка музыки или погоды, время.
-    private var hovered: String? {
-        guard let p = model.pointer else { return nil }
-        return frames.first { $0.value.insetBy(dx: -3, dy: -3).contains(p) }?.key
-    }
-
     private func caption(_ hover: String?, now: Date) -> String? {
         guard let hover else { return nil }
         switch hover {
@@ -763,7 +761,12 @@ struct LockHome: View {
             try? await Task.sleep(for: .milliseconds(16))
             dropped = true
             appeared = true
-            withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) { breathe = true }
+            // При «Уменьшить движение» свечение не дышит — лишний бесконечный кадр.
+            if reduceMotion {
+                breathe = true
+            } else {
+                withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) { breathe = true }
+            }
         }
         if model.homeEditing {
             withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true)) { jiggle = true }

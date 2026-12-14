@@ -434,13 +434,22 @@ enum TextPlaque {
 
     /// Снимок с пометками (и обрезкой) в исходном разрешении.
     func render() -> CGImage? {
+        var px: CGRect?
+        if let crop, crop.width >= 2, crop.height >= 2 {
+            px = CGRect(x: crop.minX * scale, y: crop.minY * scale, width: crop.width * scale, height: crop.height * scale).integral
+        }
+        // Пометок нет — перерисовывать нечего: исходник или его вырез, без отрисовки на главном потоке.
+        if draft == nil, !annotations.contains(where: { !$0.isBlankText }) {
+            guard let px else { return image }
+            return image.cropping(to: px) ?? image
+        }
         let view = AnnotatedImage(model: self, editing: false)
             .frame(width: size.width, height: size.height)
         let r = ImageRenderer(content: view)
         r.scale = scale
         r.isOpaque = false
         guard let full = r.cgImage else { return nil }
-        guard let crop, crop.width >= 2, crop.height >= 2 else { return full }
-        return full.cropping(to: CGRect(x: crop.minX * scale, y: crop.minY * scale, width: crop.width * scale, height: crop.height * scale).integral) ?? full
+        guard let px else { return full }
+        return full.cropping(to: px) ?? full
     }
 }

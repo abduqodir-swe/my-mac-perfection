@@ -78,12 +78,20 @@ nonisolated struct ListeningPort: Identifiable, Hashable, Sendable {
         return list.filter { String($0.port).contains(q) || $0.command.lowercased().contains(q) || name(for: $0).lowercased().contains(q) }
     }
 
+    @ObservationIgnored private var scanning = false
+    @ObservationIgnored private var again = false
+
     func refresh() {
-        loading = true
+        // Скан уже идёт — повторим сразу после него, а не параллельно.
+        guard !scanning else { again = true; return }
+        scanning = true
+        if !loading { loading = true }
         Task {
-            let l = await Task.detached(priority: .userInitiated) { Ports.scan() }.value
-            list = l
+            let l = await Task.detached(priority: .utility) { Ports.scan() }.value
+            if l != list { list = l }
             loading = false
+            scanning = false
+            if again { again = false; refresh() }
         }
     }
 

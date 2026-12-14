@@ -1,0 +1,8 @@
+{
+  "И с закрытой крышкой": "Even with the lid closed",
+  "Можно закрыть ноутбук и убрать в сумку — задачи продолжат работать. Сам выключится при заряде %lld%% или перегреве.": "Close your laptop and put it in your bag — tasks keep running. Turns off by itself at %lld%% battery or if the Mac overheats.",
+  "«Не спать» выключен: Mac перегрелся": "Keep Awake turned off: the Mac is overheating",
+  "«Не спать» выключен: заряд %lld%%": "Keep Awake turned off: battery at %lld%%",
+  "My Mac Perfection хочет разрешение не давать Mac уснуть с закрытой крышкой.": "My Mac Perfection wants permission to keep your Mac awake with the lid closed.",
+  "My Mac Perfection убирает своё разрешение для режима «Не спать».": "My Mac Perfection is removing its Keep Awake permission."
+}

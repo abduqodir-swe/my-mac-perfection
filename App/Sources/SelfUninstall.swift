@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import MacSystem
 import Notch
 
 /// Полное и бережное удаление приложения: выключает автозапуск, снимает хуки AI-агентов,
@@ -29,6 +30,8 @@ enum SelfUninstall {
         Autostart.shared.set(false)
         NotchModule.removeAgentHooks()
         AppDelegate.shared.registry.stopAll()
+        // Вернуть сон и убрать правило sudo для «Не спать с закрытой крышкой» (спросит пароль).
+        LidAwake.uninstallRule()
         SettingsWindowController.shared.close()
 
         // 2. Перенести в Корзину заставку и данные приложения.

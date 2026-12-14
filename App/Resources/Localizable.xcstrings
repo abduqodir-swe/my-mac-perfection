@@ -1750,6 +1750,26 @@
     "My Mac Perfection": {
       "localizations": {}
     },
+    "My Mac Perfection убирает своё разрешение для режима «Не спать».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Mac Perfection is removing its Keep Awake permission."
+          }
+        }
+      }
+    },
+    "My Mac Perfection хочет разрешение не давать Mac уснуть с закрытой крышкой.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Mac Perfection wants permission to keep your Mac awake with the lid closed."
+          }
+        }
+      }
+    },
     "Play больше не открывает «Музыку»": {
       "extractionState": "stale",
       "localizations": {
@@ -2400,6 +2420,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Music on the Play key"
+          }
+        }
+      }
+    },
+    "«Не спать» выключен: Mac перегрелся": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake turned off: the Mac is overheating"
+          }
+        }
+      }
+    },
+    "«Не спать» выключен: заряд %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Awake turned off: battery at %lld%%"
           }
         }
       }
@@ -7159,6 +7199,16 @@
         }
       }
     },
+    "И с закрытой крышкой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Even with the lid closed"
+          }
+        }
+      }
+    },
     "И у настоящего выреза": {
       "extractionState": "stale",
       "localizations": {
@@ -9056,6 +9106,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Module “%@” turned off after two crashes"
+          }
+        }
+      }
+    },
+    "Можно закрыть ноутбук и убрать в сумку — задачи продолжат работать. Сам выключится при заряде %lld%% или перегреве.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close your laptop and put it in your bag — tasks keep running. Turns off by itself at %lld%% battery or if the Mac overheats."
           }
         }
       }

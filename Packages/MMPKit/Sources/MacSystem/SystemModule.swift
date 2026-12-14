@@ -55,6 +55,8 @@ public final class SystemModule: Module {
         // Установленная заставка старее той, что внутри приложения (например, без английских слов), —
         // обновить сразу, чтобы она говорила на языке приложения без кнопки «Обновить».
         if SaverInstaller.state == .outdated { SaverInstaller.install() }
+        // Запрет сна с прошлого запуска (сбой, принудительный выход) не должен остаться висеть.
+        LidAwake.cleanupAtLaunch()
         return .running
     }
 
@@ -71,7 +73,7 @@ public final class SystemModule: Module {
 
     // MARK: Самопроверка
 
-    /// sample | awake <минуты|app <bundle id>|busy|off> | screen on|off | state
+    /// sample | awake <минуты|app <bundle id>|busy|off> | screen on|off | lid | state
     public func debug(_ arg: String, log: Logger) {
         let p = arg.split(separator: " ").map(String.init)
         switch p.first {
@@ -104,6 +106,15 @@ public final class SystemModule: Module {
             }
             log.notice("system: не спать — \(self.awake.describe, privacy: .public), у челки «\(self.awake.shortText, privacy: .public)»")
         case "screen": awake.screen = p.count > 1 && p[1] == "on"
+        case "lid":
+            // lid — состояние режима с закрытой крышкой (переключать — только из настроек: там пароль)
+            let a = awake
+            DispatchQueue.global().async {
+                let disabled = LidAwake.sleepDisabled
+                DispatchQueue.main.async {
+                    log.notice("system: крышка=\(LidAwake.hasLid) правило=\(LidAwake.ruleInstalled) переключатель=\(a.lid) не спать=\(a.active) SleepDisabled=\(disabled)")
+                }
+            }
         case "saver":
             // saver <стиль> [sec] [12] [full] — заставка в окне 960 × 540 (full — во весь экран); saver off; saver install
             let arg2 = p.count > 1 ? p[1] : ""
@@ -155,6 +166,9 @@ struct SystemSettings: View {
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
+                if LidAwake.hasLid {
+                    LidRow(awake: awake)
+                }
                 Row(String(localized: "Не гасить экран"), subtitle: String(localized: "Заставка и блокировка тоже не включатся")) { EmptyView() } trailing: {
                     Toggle("", isOn: Binding(get: { awake.screen }, set: { awake.screen = $0 }))
                         .toggleStyle(TintedToggleStyle()).labelsHidden()
@@ -200,6 +214,32 @@ struct SystemSettings: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// «И с закрытой крышкой»: при первом включении — один раз пароль администратора.
+private struct LidRow: View {
+    let awake: KeepAwake
+    @State private var asking = false
+
+    var body: some View {
+        Row(String(localized: "И с закрытой крышкой"),
+            subtitle: String(localized: "Можно закрыть ноутбук и убрать в сумку — задачи продолжат работать. Сам выключится при заряде \(KeepAwake.lidBatteryFloor)% или перегреве.")) {
+            EmptyView()
+        } trailing: {
+            Toggle("", isOn: Binding(get: { awake.lid }, set: { on in
+                guard on else { awake.lid = false; return }
+                if LidAwake.ruleInstalled { awake.lid = true; return }
+                asking = true
+                // Окно пароля — после того как отрисуется переключатель.
+                DispatchQueue.main.async {
+                    awake.lid = LidAwake.installRule()
+                    asking = false
+                }
+            }))
+            .toggleStyle(TintedToggleStyle()).labelsHidden()
+            .disabled(asking)
         }
     }
 }

@@ -19,6 +19,9 @@ import Observation
 
     static let screenKey = ModuleDefaults(moduleID: "system").key("awake.screen")
     static let defaultKey = ModuleDefaults(moduleID: "system").key("awake.default")
+    static let lidKey = ModuleDefaults(moduleID: "system").key("awake.lid")
+    /// Ниже этого заряда от батареи режим с закрытой крышкой выключается сам.
+    static let lidBatteryFloor = 10
 
     private(set) var mode: Mode = .off
     var screen: Bool = UserDefaults.standard.bool(forKey: KeepAwake.screenKey) {
@@ -27,6 +30,16 @@ import Observation
             if mode != .off { assert() }
         }
     }
+    /// И с закрытой крышкой: на время «Не спать» включается системный запрет сна (LidAwake).
+    var lid: Bool = UserDefaults.standard.bool(forKey: KeepAwake.lidKey) {
+        didSet {
+            UserDefaults.standard.set(lid, forKey: Self.lidKey)
+            applyLid()
+        }
+    }
+    /// Мы сейчас держим системный запрет сна.
+    @ObservationIgnored private var lidHeld = false
+    @ObservationIgnored private var lastSafetyCheck: Date = .distantPast
     /// С какой длительностью включается плиткой (минуты; 0 — пока не выключат).
     static var defaultMinutes: Int { UserDefaults.standard.object(forKey: defaultKey) as? Int ?? 60 }
 
@@ -56,8 +69,9 @@ import Observation
             RunLoop.main.add(t, forMode: .common)
             timer = t
         }
+        applyLid()
         tick()
-        log("system: не спать — \(describe)")
+        log("system: не спать — \(describe)\(lidHeld ? ", с закрытой крышкой" : "")")
     }
 
     func startDefault() {
@@ -68,6 +82,7 @@ import Observation
     func stop() {
         mode = .off
         release()
+        applyLid()
         timer?.invalidate()
         timer = nil
         if watchingMetrics { metrics.release(); watchingMetrics = false }
@@ -126,7 +141,34 @@ import Observation
         activity = 0
     }
 
+    /// Держать системный запрет сна, только пока «Не спать» включён с крышкой. Снятие — сразу и дожидаясь,
+    /// чтобы при выходе из приложения запрет не остался.
+    private func applyLid() {
+        let want = active && lid && LidAwake.hasLid && LidAwake.ruleInstalled
+        guard want != lidHeld else { return }
+        lidHeld = want
+        LidAwake.set(want, wait: !want)
+    }
+
+    /// С закрытой крышкой Mac может лежать в сумке: на малом заряде или при перегреве — выключаемся сами.
+    private func checkSafety() {
+        guard lidHeld, Date().timeIntervalSince(lastSafetyCheck) >= 15 else { return }
+        lastSafetyCheck = Date()
+        if ProcessInfo.processInfo.thermalState == .critical {
+            stop()
+            log("system: не спать — выключено, Mac перегрелся")
+            Toasts.shared.show(String(localized: "«Не спать» выключен: Mac перегрелся"), symbol: "thermometer.high", tint: Palette.danger)
+            return
+        }
+        if let b = Metrics.batteryInfo(), !b.onAC, b.percent <= Self.lidBatteryFloor {
+            stop()
+            log("system: не спать — выключено, заряд \(b.percent)%")
+            Toasts.shared.show(String(localized: "«Не спать» выключен: заряд \(b.percent)%"), symbol: "battery.25", tint: Palette.warning)
+        }
+    }
+
     private func tick() {
+        checkSafety()
         switch mode {
         case .off: return
         case let .timed(until):

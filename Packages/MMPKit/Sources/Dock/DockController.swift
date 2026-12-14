@@ -166,12 +166,13 @@ final class DockController: DockActions {
         }
     }
 
-    /// Указатель упёрся в край экрана со стороны Дока.
+    /// Указатель упёрся в край экрана со стороны Дока. Только внутри самого экрана: экраны бывают
+    /// друг над другом, и точка соседнего экрана не должна считаться краем этого.
     private func atEdge(_ p: NSPoint, of f: NSRect) -> Bool {
         switch model.position {
-        case .bottom: p.y <= f.minY + 1.5 && p.x >= f.minX && p.x < f.maxX
-        case .left: p.x <= f.minX + 1.5 && p.y >= f.minY && p.y < f.maxY
-        case .right: p.x >= f.maxX - 1.5 && p.y >= f.minY && p.y < f.maxY
+        case .bottom: p.y >= f.minY && p.y <= f.minY + 1.5 && p.x >= f.minX && p.x < f.maxX
+        case .left: p.x >= f.minX && p.x <= f.minX + 1.5 && p.y >= f.minY && p.y < f.maxY
+        case .right: p.x <= f.maxX && p.x >= f.maxX - 1.5 && p.y >= f.minY && p.y < f.maxY
         }
     }
 
@@ -193,6 +194,7 @@ final class DockController: DockActions {
                 if edgeVisit?.screen != other { edgeVisit = (other, Date()) }
                 else if let v = edgeVisit, Date().timeIntervalSince(v.since) > 0.35 {
                     edgeVisit = nil
+                    log?.notice("dock: переезд на экран «\(other.localizedName, privacy: .public)»")
                     current = other
                     model.mouseX = nil
                     layout()

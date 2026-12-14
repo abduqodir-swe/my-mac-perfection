@@ -42,6 +42,7 @@ public final class WindowsModule: Module {
         switcher = sw
         let dp = DockPreview(log: context.log)
         dockPreview = dp
+        DockExtras.shared.frontClick = { [weak d] pid in d?.performFromOwnDock(pid: pid) ?? false }
         dp.refresh()
         let ff = FocusFollowsMouse(log: context.log)
         ff.paused = { sw.isOpen || dp.isShowing || LayoutMap.shared.isOpen }
@@ -96,6 +97,7 @@ public final class WindowsModule: Module {
         focus = nil
         dockPreview?.stop()
         dockPreview = nil
+        DockExtras.shared.frontClick = nil
         quit?.stop()
         zoom?.reset()
         zoom = nil; dock = nil; quit = nil; snapping = nil

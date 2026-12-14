@@ -35,6 +35,8 @@ struct DockWidgetFace: View {
     let actions: DockActions
     /// Лицо в карточке стопки, а не в полосе.
     var inStack = false
+    /// Только значок (Док сбоку).
+    var compact = false
 
     @State private var pressed = false
     @State private var held = false
@@ -48,13 +50,17 @@ struct DockWidgetFace: View {
         Group {
             if let w = DockCatalog.widget(id) {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    content(w.face(), t: t)
+                    if compact {
+                        badge(w.face(), d: t * 0.7)
+                    } else {
+                        content(w.face(), t: t)
+                    }
                 }
             } else {
                 Color.clear
             }
         }
-        .frame(width: model.widgetWidth, height: t)
+        .frame(width: compact ? t : model.widgetWidth, height: t)
         .background(
             RoundedRectangle(cornerRadius: t * 0.27, style: .continuous)
                 .fill(Color.white.opacity(open ? 0.2 : (pressed ? 0.15 : 0.09)))
@@ -167,7 +173,7 @@ struct DockWidgetFace: View {
                     if inStack {
                         if !actions.dropFromStack(id, at: p) { withAnimation(.spring(duration: 0.3)) { offset = .zero } }
                     } else {
-                        actions.widgetDragEnded(id, to: p, up: v.translation.height < -CGFloat(model.tile))
+                        actions.widgetDragEnded(id, to: p, up: model.away(v.translation) > CGFloat(model.tile))
                     }
                     withAnimation(.spring(duration: 0.3)) { offset = .zero }
                 } else if !held {
@@ -205,13 +211,24 @@ final class DockCardController {
                           height: w.cardSize.height + 2 * pad + header + 2 * margin)
         let face = model.widgetFrames[anchor ?? w.id] ?? model.widgetFrames[w.id] ?? .zero
         // Рамка лица — в координатах окна Дока сверху вниз; переводим в экранные.
-        let midX = dock.frame.minX + face.midX
-        let top = dock.frame.maxY - face.minY
-        var x = midX - size.width / 2
-        x = min(max(x, screen.frame.minX + 4), screen.frame.maxX - size.width - 4)
-        let rect = NSRect(x: x, y: top + 10 - margin, width: size.width, height: size.height)
-        // Точка роста — над виджетом, внутри карточки.
-        state.anchor = UnitPoint(x: (midX - x) / size.width, y: 1)
+        let f = screen.visibleFrame
+        let rect: NSRect
+        switch model.position {
+        case .bottom:
+            let midX = dock.frame.minX + face.midX
+            let top = dock.frame.maxY - face.minY
+            let x = min(max(midX - size.width / 2, screen.frame.minX + 4), screen.frame.maxX - size.width - 4)
+            rect = NSRect(x: x, y: top + 10 - margin, width: size.width, height: size.height)
+            // Точка роста — над виджетом, внутри карточки.
+            state.anchor = UnitPoint(x: (midX - x) / size.width, y: 1)
+        case .left, .right:
+            let midY = dock.frame.maxY - face.midY
+            let y = min(max(midY - size.height / 2, f.minY + 4), f.maxY - size.height - 4)
+            let left = model.position == .left
+            let x = left ? dock.frame.minX + face.maxX + 10 - margin : dock.frame.minX + face.minX - 10 - size.width + margin
+            rect = NSRect(x: x, y: y, width: size.width, height: size.height)
+            state.anchor = UnitPoint(x: left ? 0 : 1, y: 1 - (midY - y) / size.height)
+        }
 
         let p = CardPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = NSWindow.Level(rawValue: dock.level.rawValue + 1)

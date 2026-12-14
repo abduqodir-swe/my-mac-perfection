@@ -82,4 +82,29 @@ import SwiftUI
 
     /// Закрыть открытую карточку (например, после действия в ней).
     public var closeCard: () -> Void = {}
+
+    // MARK: Связь с модулем «Окна»
+
+    /// Значок приложения нашего Дока под указателем: для превью окон.
+    public struct HoveredApp: Equatable {
+        public let pid: pid_t
+        /// Рамка значка в координатах экрана (начало внизу слева).
+        public let frame: CGRect
+        /// Сторона экрана, у которой Док.
+        public let edge: Edge
+        /// Толщина Дока с увеличенными значками: превью встаёт за ней.
+        public let band: CGFloat
+        public init(pid: pid_t, frame: CGRect, edge: Edge, band: CGFloat) {
+            self.pid = pid; self.frame = frame; self.edge = edge; self.band = band
+        }
+    }
+
+    /// Работает наш Док (системный спрятан): превью окон смотрят на него, а не на системный.
+    public var ownDockActive = false
+    public var hoveredApp: HoveredApp?
+    /// Превью окон на экране — Док не прячется.
+    public var previewVisible = false
+    /// Щелчок по значку активного приложения в нашем Доке: модуль «Окна» делает своё действие
+    /// (свернуть, скрыть, перебрать окна). true — сделал, открывать приложение не нужно.
+    public var frontClick: ((pid_t) -> Bool)?
 }

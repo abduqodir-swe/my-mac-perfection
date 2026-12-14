@@ -1,0 +1,11 @@
+{
+  "%lld pt, сейчас %lld — иначе не помещаются": "%lld pt, now %lld so everything fits",
+  "Положение на экране": "Position on screen",
+  "Экран": "Display",
+  "Задержите указатель у края другого экрана — Док переедет туда": "Rest the pointer at the edge of another display and the Dock moves there",
+  "Главный": "Main",
+  "Где указатель": "Where the pointer is",
+  "Свёрнутые окна у корзины": "Minimized windows next to the Trash",
+  "Щелчок по окну разворачивает его": "Click a window to bring it back",
+  "Свёрнутое окно": "Minimized window"
+}

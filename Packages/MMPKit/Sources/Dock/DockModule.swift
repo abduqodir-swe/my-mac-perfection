@@ -69,6 +69,10 @@ public final class DockModule: Module {
             if p.count > 1, p[1] == "off" { DockExtras.shared.closeCard() } else if p.count > 1 { m.shown = true; c.widgetHold(p[1]) }
         case "tap": if p.count > 1 { c.widgetTap(p[1]) }
         case "overflow": if p.count > 1, let o = DockModel.Overflow(rawValue: p[1]) { m.overflow = o }
+        case "position":
+            // position bottom|left|right
+            if p.count > 1, let o = DockModel.Position(rawValue: p[1]) { m.position = o; c.layout() }
+        case "minis": log.notice("dock: свёрнуто \(m.minimized.count): \(m.minimized.map { "\(($0.appPath as NSString).lastPathComponent)" }.joined(separator: ", "), privacy: .public)")
         case "next": c.controlTap()
         case "widgets":
             // widgets a,b,c — набор виджетов; widgets — список доступных
@@ -105,21 +109,45 @@ private struct DockSettingsContent: View {
     var body: some View {
         Group {
             SettingsSection(String(localized: "Размер")) {
-                Row(String(localized: "Значки"), subtitle: "\(Int(model.tile)) pt") { EmptyView() } trailing: {
-                    Slider(value: $model.tile, in: 32...96, step: 1).frame(width: 180)
+                Row(String(localized: "Значки"), subtitle: model.tile < model.baseTile
+                        ? String(localized: "\(Int(model.baseTile)) pt, сейчас \(Int(model.tile)) — иначе не помещаются")
+                        : "\(Int(model.baseTile)) pt") { EmptyView() } trailing: {
+                    Slider(value: $model.baseTile, in: 32...96, step: 1).frame(width: 180)
                 }
                 Row(String(localized: "Увеличение под указателем")) { EmptyView() } trailing: {
                     Toggle("", isOn: $model.magnify).toggleStyle(TintedToggleStyle()).labelsHidden()
                 }
                 if model.magnify {
                     Row(String(localized: "Размер при увеличении"), subtitle: "\(Int(max(model.large, model.tile))) pt") { EmptyView() } trailing: {
-                        Slider(value: $model.large, in: max(32, model.tile)...128, step: 1).frame(width: 180)
+                        Slider(value: $model.large, in: max(32, model.baseTile)...128, step: 1).frame(width: 180)
                     }
                 }
             }
             DockWidgetsSection(model: model)
             SettingsSection(String(localized: "Поведение"),
                             footer: String(localized: "Пока модуль работает, системный Dock спрятан. Выключите модуль или закройте приложение — системный вернётся как был, даже после сбоя.")) {
+                Row(String(localized: "Положение на экране")) { EmptyView() } trailing: {
+                    Picker("", selection: $model.position) {
+                        Text(String(localized: "Снизу")).tag(DockModel.Position.bottom)
+                        Text(String(localized: "Слева")).tag(DockModel.Position.left)
+                        Text(String(localized: "Справа")).tag(DockModel.Position.right)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                if NSScreen.screens.count > 1 || model.screenMode == .follow {
+                    Row(String(localized: "Экран"),
+                        subtitle: model.screenMode == .follow ? String(localized: "Задержите указатель у края другого экрана — Док переедет туда") : nil) { EmptyView() } trailing: {
+                        Picker("", selection: $model.screenMode) {
+                            Text(String(localized: "Главный")).tag(DockModel.ScreenMode.main)
+                            Text(String(localized: "Где указатель")).tag(DockModel.ScreenMode.follow)
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                    }
+                }
+                Row(String(localized: "Свёрнутые окна у корзины"),
+                    subtitle: String(localized: "Щелчок по окну разворачивает его")) { EmptyView() } trailing: {
+                    Toggle("", isOn: $model.showMinimized).toggleStyle(TintedToggleStyle()).labelsHidden()
+                }
                 Row(String(localized: "Автоматически скрывать"),
                     subtitle: String(localized: "Появляется, когда указатель у нижнего края экрана")) { EmptyView() } trailing: {
                     Toggle("", isOn: $model.autohide).toggleStyle(TintedToggleStyle()).labelsHidden()
@@ -134,9 +162,11 @@ private struct DockSettingsContent: View {
                 }
             }
         }
-        .onChange(of: model.tile) { _, _ in relayout() }
+        .onChange(of: model.baseTile) { _, _ in relayout() }
         .onChange(of: model.large) { _, _ in relayout() }
         .onChange(of: model.magnify) { _, _ in relayout() }
+        .onChange(of: model.position) { _, _ in relayout() }
+        .onChange(of: model.screenMode) { _, _ in relayout() }
     }
 }
 

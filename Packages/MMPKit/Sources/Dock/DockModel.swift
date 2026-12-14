@@ -44,10 +44,28 @@ import SwiftUI
 
     static func key(_ name: String) -> String { "module.dock.\(name)" }
 
-    var tile: Double { didSet { UserDefaults.standard.set(tile, forKey: Self.key("tile")) } }
+    /// Размер значков из настроек.
+    var baseTile: Double { didSet { UserDefaults.standard.set(baseTile, forKey: Self.key("tile")) } }
+    /// Предел, чтобы значки влезли вдоль стороны экрана (как у системного Dock). Задаёт контроллер.
+    var fitTile: Double = .infinity
+    /// Размер значков сейчас.
+    var tile: Double { min(baseTile, fitTile) }
     var large: Double { didSet { UserDefaults.standard.set(large, forKey: Self.key("large")) } }
     var magnify: Bool { didSet { UserDefaults.standard.set(magnify, forKey: Self.key("magnify")) } }
     var autohide: Bool { didSet { UserDefaults.standard.set(autohide, forKey: Self.key("autohide")); if !autohide { shown = true } } }
+
+    /// Сторона экрана.
+    enum Position: String, CaseIterable { case bottom, left, right }
+    var position: Position { didSet { UserDefaults.standard.set(position.rawValue, forKey: Self.key("position")) } }
+    var vertical: Bool { position != .bottom }
+    var edge: Edge { switch position { case .bottom: .bottom; case .left: .leading; case .right: .trailing } }
+
+    /// На каком экране: главном или там, где указатель коснулся края.
+    enum ScreenMode: String, CaseIterable { case main, follow }
+    var screenMode: ScreenMode { didSet { UserDefaults.standard.set(screenMode.rawValue, forKey: Self.key("screen")) } }
+
+    /// Показывать свёрнутые окна у корзины.
+    var showMinimized: Bool { didSet { UserDefaults.standard.set(showMinimized, forKey: Self.key("minimized")) } }
 
     // MARK: Указатель и показ
 
@@ -63,7 +81,7 @@ import SwiftUI
         let d = UserDefaults.standard
         let sys = UserDefaults(suiteName: "com.apple.dock")
         let saved = SystemDock.original
-        tile = d.object(forKey: Self.key("tile")) as? Double ?? (sys?.object(forKey: "tilesize") as? Double).map { min(max($0, 32), 96) } ?? 52
+        baseTile = d.object(forKey: Self.key("tile")) as? Double ?? (sys?.object(forKey: "tilesize") as? Double).map { min(max($0, 32), 96) } ?? 52
         large = d.object(forKey: Self.key("large")) as? Double ?? (sys?.object(forKey: "largesize") as? Double).map { min(max($0, 32), 128) } ?? 80
         magnify = d.object(forKey: Self.key("magnify")) as? Bool ?? (sys?.object(forKey: "magnification") as? Bool ?? true)
         autohide = d.object(forKey: Self.key("autohide")) as? Bool ?? (saved.autohide ?? false)
@@ -72,6 +90,10 @@ import SwiftUI
         d.set(p, forKey: Self.key("pinned"))
         widgetIDs = d.stringArray(forKey: Self.key("widgets")) ?? Self.defaultWidgets
         overflow = Overflow(rawValue: d.string(forKey: Self.key("overflow")) ?? "") ?? .pages
+        position = Position(rawValue: d.string(forKey: Self.key("position")) ?? "")
+            ?? Position(rawValue: sys?.string(forKey: "orientation") ?? "") ?? .bottom
+        screenMode = ScreenMode(rawValue: d.string(forKey: Self.key("screen")) ?? "") ?? .main
+        showMinimized = d.object(forKey: Self.key("minimized")) as? Bool ?? true
         shown = !autohide
         rebuild()
     }
@@ -206,10 +228,22 @@ import SwiftUI
     static let bottomGap: CGFloat = 5
     /// Место над увеличенными значками под подпись с именем.
     static let labelRoom: CGFloat = 40
+    /// Сбоку подпись встаёт рядом со значком — место под длинное имя.
+    static let sideLabelRoom: CGFloat = 240
+
+    /// Свёрнутое окно у корзины.
+    struct Mini: Identifiable, Equatable {
+        let id: String
+        let pid: pid_t
+        let title: String
+        let appPath: String
+    }
+    var minimized: [Mini] = []
 
     /// Элемент полосы.
     enum Slot: Identifiable, Equatable {
         case app(Item)
+        case mini(Mini)
         case widget(String)
         case separator(String)
         case trash(Item)
@@ -224,6 +258,7 @@ import SwiftUI
             case .widget(let w): "widget:" + w
             case .separator(let s): "sep:" + s
             case .placeholder(let n): "gap:\(n)"
+            case .mini(let m): "mini:" + m.id
             case .control: "control"
             }
         }
@@ -234,6 +269,8 @@ import SwiftUI
             default: nil
             }
         }
+
+        var isMini: Bool { if case .mini = self { true } else { false } }
     }
 
     /// Выбранные виджеты по порядку (id из каталога).
@@ -282,7 +319,8 @@ import SwiftUI
         let seps = (k > 0 || c != nil) ? 2 : 1
         let n = icons + seps + k + (c != nil ? 1 : 0)
         return 2 * padH + CGFloat(icons) * CGFloat(tile) + CGFloat(seps) * Self.separatorWidth
-            + CGFloat(k) * widgetWidth + (c ?? 0) + CGFloat(n - 1) * gap
+            + CGFloat(k) * widgetLength + (c ?? 0) + CGFloat(n - 1) * gap
+            + CGFloat(showMinimized ? minimized.count : 0) * (CGFloat(tile) + gap)
     }
 
     func toggleWidget(_ id: String) {
@@ -303,17 +341,20 @@ import SwiftUI
             if control != nil { out.append(.control) }
         }
         out.append(.separator("trash"))
+        if showMinimized { out += minimized.map(Slot.mini) }
         out.append(.trash(trashItem))
         return out
     }
 
-    /// Ширина лица виджета в полосе.
+    /// Ширина лица виджета (в полосе снизу и в стопке).
     var widgetWidth: CGFloat { (CGFloat(tile) * 2.75).rounded() }
+    /// Длина виджета вдоль Дока: сбоку виджет — квадратный значок.
+    var widgetLength: CGFloat { vertical ? CGFloat(tile) : widgetWidth }
 
     private func baseWidth(of s: Slot) -> CGFloat {
         switch s {
-        case .app, .trash: CGFloat(tile)
-        case .widget, .placeholder: widgetWidth
+        case .app, .trash, .mini: CGFloat(tile)
+        case .widget, .placeholder: widgetLength
         case .separator: Self.separatorWidth
         case .control: controlWidth
         }
@@ -354,7 +395,7 @@ import SwiftUI
         var w = 2 * padH + CGFloat(sl.count - 1) * gap
         for (i, s) in sl.enumerated() {
             switch s {
-            case .app, .trash: w += size(at: i, centers: c)
+            case .app, .trash, .mini: w += size(at: i, centers: c)
             default: w += baseWidth(of: s)
             }
         }
@@ -366,7 +407,7 @@ import SwiftUI
         guard let mx = mouseX else { return nil }
         let c = baseCenters
         let sl = slots
-        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }), sl[i].item != nil,
+        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }), sl[i].item != nil || sl[i].isMini,
               abs(c[i] - mx) <= (CGFloat(tile) + gap) / 2 else { return nil }
         return i
     }
@@ -377,4 +418,6 @@ import SwiftUI
     var cardOpen: String?
     /// Рамки лиц виджетов в окне Дока (для места карточки).
     @ObservationIgnored var widgetFrames: [String: CGRect] = [:]
+    /// Рамки значков приложений в окне Дока (для превью окон).
+    @ObservationIgnored var tileFrames: [String: CGRect] = [:]
 }

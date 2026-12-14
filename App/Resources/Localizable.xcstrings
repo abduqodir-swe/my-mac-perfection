@@ -416,6 +416,22 @@
     "%lld %%": {
       "localizations": {}
     },
+    "%lld pt, сейчас %lld — иначе не помещаются": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt, now %lld so everything fits"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld pt, сейчас %2$lld — иначе не помещаются"
+          }
+        }
+      }
+    },
     "%lld · %@": {
       "localizations": {
         "ru": {
@@ -5340,6 +5356,16 @@
         }
       }
     },
+    "Где указатель": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where the pointer is"
+          }
+        }
+      }
+    },
     "Генератор": {
       "localizations": {
         "en": {
@@ -5418,6 +5444,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Main menu"
+          }
+        }
+      }
+    },
+    "Главный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main"
           }
         }
       }
@@ -6714,6 +6750,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Downloads"
+          }
+        }
+      }
+    },
+    "Задержите указатель у края другого экрана — Док переедет туда": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rest the pointer at the edge of another display and the Dock moves there"
           }
         }
       }
@@ -14995,6 +15041,16 @@
         }
       }
     },
+    "Положение на экране": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position on screen"
+          }
+        }
+      }
+    },
     "Положи файл (например, презентацию PowerPoint) в папку — он появится в «Новом файле»": {
       "extractionState": "stale",
       "localizations": {
@@ -16943,6 +16999,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom shortcut"
+          }
+        }
+      }
+    },
+    "Свёрнутое окно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimized window"
+          }
+        }
+      }
+    },
+    "Свёрнутые окна у корзины": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimized windows next to the Trash"
           }
         }
       }
@@ -21254,6 +21330,16 @@
         }
       }
     },
+    "Щелчок по окну разворачивает его": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a window to bring it back"
+          }
+        }
+      }
+    },
     "Щелчок по острову открывает список процессов, выбери главный. Сам остров открывается щелчком по полоске сверху.": {
       "localizations": {
         "en": {
@@ -21384,6 +21470,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Equalizer follows audio"
+          }
+        }
+      }
+    },
+    "Экран": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display"
           }
         }
       }

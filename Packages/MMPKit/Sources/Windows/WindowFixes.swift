@@ -143,6 +143,14 @@ final class DockClick {
 
     func debugPerform(_ action: Action, pid: pid_t) { perform(action, pid: pid) }
 
+    /// Щелчок по значку активного приложения в нашем Доке (модуль «Док»): действие сразу.
+    func performFromOwnDock(pid: pid_t) -> Bool {
+        guard isEnabled, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              !AX.windows(of: pid, visibleOnly: true).isEmpty else { return false }
+        perform(action, pid: pid)
+        return true
+    }
+
     private func perform(_ action: Action, pid: pid_t) {
         let windows = AX.windows(of: pid, visibleOnly: true)
         switch action {

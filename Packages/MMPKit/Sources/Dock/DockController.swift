@@ -42,6 +42,7 @@ final class DockController: DockActions {
         panel = p
         layout()
         p.orderFrontRegardless()
+        DockExtras.shared.ownDockActive = true
 
         let ws = NSWorkspace.shared.notificationCenter
         for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
@@ -104,6 +105,8 @@ final class DockController: DockActions {
         pollTimer = nil
         hideWork?.cancel()
         card.close(animated: false)
+        DockExtras.shared.ownDockActive = false
+        DockExtras.shared.hoveredApp = nil
         for id in watching { DockCatalog.widget(id)?.watch?(false) }
         watching = []
         panel?.orderOut(nil)
@@ -112,23 +115,66 @@ final class DockController: DockActions {
 
     // MARK: Геометрия
 
-    private var screen: NSScreen? { NSScreen.screens.first }
+    /// Экран Дока: главный или тот, у края которого указатель задержался (режим «где указатель»).
+    private var current: NSScreen?
+    private var screen: NSScreen? {
+        if model.screenMode == .follow, let c = current, NSScreen.screens.contains(c) { return c }
+        return NSScreen.screens.first
+    }
+    /// Указатель у края другого экрана: с какого момента (переезд — после короткой задержки).
+    private var edgeVisit: (screen: NSScreen, since: Date)?
 
-    /// Панель во всю ширину главного экрана, высотой с увеличенные значки и подпись над ними.
+    /// Толщина окна Дока: увеличенные значки, поля и место под подпись.
+    private var thickness: CGFloat {
+        model.magnified + 2 * model.padV + DockModel.bottomGap + (model.vertical ? DockModel.sideLabelRoom : DockModel.labelRoom)
+    }
+
+    /// Окно вдоль всей стороны экрана.
     func layout() {
         guard let panel, let screen else { return }
         let f = screen.frame
-        let h = model.magnified + 2 * model.padV + DockModel.bottomGap + DockModel.labelRoom
-        panel.setFrame(NSRect(x: f.minX, y: f.minY, width: f.width, height: h), display: true)
+        let h = thickness
+        let r: NSRect = switch model.position {
+        case .bottom: NSRect(x: f.minX, y: f.minY, width: f.width, height: h)
+        case .left: NSRect(x: f.minX, y: screen.visibleFrame.minY, width: h, height: screen.visibleFrame.height)
+        case .right: NSRect(x: f.maxX - h, y: screen.visibleFrame.minY, width: h, height: screen.visibleFrame.height)
+        }
+        panel.setFrame(r, display: true)
+        DispatchQueue.main.async { [weak self] in self?.observeWidgets() }
+    }
+
+    /// Середина Дока вдоль стороны: снизу — по ширине экрана, сбоку — по высоте окна (полоса центрируется в нём).
+    private var mid: CGFloat {
+        guard let screen else { return 0 }
+        return model.vertical ? screen.visibleFrame.midY : screen.frame.midX
     }
 
     /// Полоса на экране (в координатах экрана); expanded — с местом под увеличенные значки.
     private func barRect(expanded: Bool) -> NSRect {
         guard let screen else { return .zero }
         let f = screen.frame
-        let w = max(model.baseWidth, model.currentWidth)
-        let h = expanded ? model.magnified + 2 * model.padV + 6 : model.barHeight
-        return NSRect(x: f.midX - w / 2, y: f.minY + DockModel.bottomGap, width: w, height: h)
+        let len = max(model.baseWidth, model.currentWidth)
+        let th = expanded ? model.magnified + 2 * model.padV + 6 : model.barHeight
+        let g = DockModel.bottomGap
+        return switch model.position {
+        case .bottom: NSRect(x: mid - len / 2, y: f.minY + g, width: len, height: th)
+        case .left: NSRect(x: f.minX + g, y: mid - len / 2, width: th, height: len)
+        case .right: NSRect(x: f.maxX - g - th, y: mid - len / 2, width: th, height: len)
+        }
+    }
+
+    /// Указатель упёрся в край экрана со стороны Дока.
+    private func atEdge(_ p: NSPoint, of f: NSRect) -> Bool {
+        switch model.position {
+        case .bottom: p.y <= f.minY + 1.5 && p.x >= f.minX && p.x < f.maxX
+        case .left: p.x <= f.minX + 1.5 && p.y >= f.minY && p.y < f.maxY
+        case .right: p.x >= f.maxX - 1.5 && p.y >= f.minY && p.y < f.maxY
+        }
+    }
+
+    /// Положение указателя вдоль Дока, от начала полосы при обычном размере (сбоку — сверху вниз).
+    private func along(_ p: NSPoint) -> CGFloat {
+        model.vertical ? (mid + model.baseWidth / 2) - p.y : p.x - (mid - model.baseWidth / 2)
     }
 
     // MARK: Указатель
@@ -138,21 +184,43 @@ final class DockController: DockActions {
         let f = screen.frame
         let dragging = model.drag != nil || model.widgetDrag != nil
 
-        if model.autohide, !model.shown {
-            let bar = barRect(expanded: false)
-            if p.y <= f.minY + 1.5, p.x >= bar.minX - 40, p.x <= bar.maxX + 40, f.contains(NSPoint(x: p.x, y: p.y + 1)) {
+        // Переезд на другой экран: указатель задержался у края Дока на другом экране.
+        if model.screenMode == .follow, !dragging, model.cardOpen == nil {
+            if let other = NSScreen.screens.first(where: { $0 != screen && atEdge(p, of: $0.frame) }) {
+                if edgeVisit?.screen != other { edgeVisit = (other, Date()) }
+                else if let v = edgeVisit, Date().timeIntervalSince(v.since) > 0.35 {
+                    edgeVisit = nil
+                    current = other
+                    model.mouseX = nil
+                    layout()
+                    model.shown = true
+                    return
+                }
+            } else {
+                edgeVisit = nil
+            }
+        }
+
+        let base = barRect(expanded: false)
+        if model.autohide, !model.shown, atEdge(p, of: f) {
+            let near = model.vertical ? (p.y >= base.minY - 40 && p.y <= base.maxY + 40) : (p.x >= base.minX - 40 && p.x <= base.maxX + 40)
+            if near {
                 hideWork?.cancel()
                 model.shown = true
             }
         }
 
-        let rect = barRect(expanded: model.mouseX != nil || dragging)
-            .insetBy(dx: -2, dy: 0)
-            .union(NSRect(x: barRect(expanded: false).minX, y: f.minY, width: barRect(expanded: false).width, height: DockModel.bottomGap))
+        // Полоса и зазор до края экрана.
+        var rect = barRect(expanded: model.mouseX != nil || dragging).insetBy(dx: -2, dy: -2)
+        switch model.position {
+        case .bottom: rect = rect.union(NSRect(x: base.minX, y: f.minY, width: base.width, height: DockModel.bottomGap))
+        case .left: rect = rect.union(NSRect(x: f.minX, y: base.minY, width: DockModel.bottomGap, height: base.height))
+        case .right: rect = rect.union(NSRect(x: f.maxX - DockModel.bottomGap, y: base.minY, width: DockModel.bottomGap, height: base.height))
+        }
         let inside = model.shown && (rect.contains(p) || dragging)
 
         if inside {
-            let x = p.x - (f.midX - model.baseWidth / 2)
+            let x = along(p)
             if model.mouseX == nil {
                 withAnimation(.easeOut(duration: 0.12)) { model.mouseX = x }
             } else {
@@ -162,21 +230,38 @@ final class DockController: DockActions {
             withAnimation(.easeOut(duration: 0.2)) { model.mouseX = nil }
         }
         panel.ignoresMouseEvents = !inside && !menuOpen
+        publishHover(inside: inside)
 
-        if model.autohide, model.shown, !inside, !menuOpen, model.cardOpen == nil {
+        let keep = menuOpen || model.cardOpen != nil || DockExtras.shared.previewVisible
+        if model.autohide, model.shown, !inside, !keep {
             if hideWork == nil {
                 let w = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     self.hideWork = nil
-                    if self.model.mouseX == nil, !self.menuOpen, self.model.cardOpen == nil { self.model.shown = false }
+                    if self.model.mouseX == nil, !self.menuOpen, self.model.cardOpen == nil, !DockExtras.shared.previewVisible {
+                        self.model.shown = false
+                    }
                 }
                 hideWork = w
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: w)
             }
-        } else if inside {
+        } else if inside || keep {
             hideWork?.cancel()
             hideWork = nil
         }
+    }
+
+    /// Значок запущенного приложения под указателем — модулю «Окна» для превью.
+    private func publishHover(inside: Bool) {
+        var h: DockExtras.HoveredApp?
+        if inside, model.drag == nil, let panel, let i = model.hoveredIndex, i < model.slots.count,
+           case .app(let item) = model.slots[i], let app = model.runningApp(item.id),
+           let r = model.tileFrames[item.id] {
+            let frame = NSRect(x: panel.frame.minX + r.minX, y: panel.frame.maxY - r.maxY, width: r.width, height: r.height)
+            h = .init(pid: app.processIdentifier, frame: frame, edge: model.edge,
+                      band: model.magnified + 2 * model.padV + DockModel.bottomGap)
+        }
+        if DockExtras.shared.hoveredApp != h { DockExtras.shared.hoveredApp = h }
     }
 
     // MARK: Состояние приложений, значков, корзины
@@ -191,6 +276,7 @@ final class DockController: DockActions {
     /// Раз в 3 с: метки на значках (из системного Dock через Универсальный доступ) и полна ли корзина.
     private func pollSlow() {
         model.setBadges(Self.systemBadges())
+        pollMinimized()
         let trash = (try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/.Trash")) ?? []
         model.setTrashFull(trash.contains { $0 != ".DS_Store" && $0 != ".localized" })
     }
@@ -216,6 +302,54 @@ final class DockController: DockActions {
             }
         }
         return out
+    }
+
+    // MARK: Свёрнутые окна
+
+    /// Свёрнутые окна запущенных приложений — через Универсальный доступ.
+    @ObservationIgnored private var miniElements: [String: AXUIElement] = [:]
+
+    private func pollMinimized() {
+        guard model.showMinimized, AXIsProcessTrusted() else {
+            if !model.minimized.isEmpty { model.minimized = [] }
+            return
+        }
+        var list: [DockModel.Mini] = []
+        var els: [String: AXUIElement] = [:]
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard let path = app.bundleURL?.standardizedFileURL.path else { continue }
+            let ax = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(ax, 0.2)
+            var v: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &v) == .success,
+                  let wins = v as? [AXUIElement] else { continue }
+            for (n, w) in wins.enumerated() {
+                var m: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(w, kAXMinimizedAttribute as CFString, &m) == .success,
+                      (m as? Bool) == true else { continue }
+                var t: CFTypeRef?
+                AXUIElementCopyAttributeValue(w, kAXTitleAttribute as CFString, &t)
+                let title = t as? String ?? ""
+                let id = "\(app.processIdentifier):\(title.hashValue):\(n)"
+                list.append(.init(id: id, pid: app.processIdentifier, title: title, appPath: path))
+                els[id] = w
+            }
+        }
+        miniElements = els
+        if list != model.minimized {
+            withAnimation(.spring(duration: 0.3)) { model.minimized = list }
+            DispatchQueue.main.async { [weak self] in self?.observeWidgets() }
+        }
+    }
+
+    func restore(_ mini: DockModel.Mini) {
+        if let w = miniElements[mini.id] {
+            AXUIElementSetAttributeValue(w, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+            AXUIElementPerformAction(w, kAXRaiseAction as CFString)
+        }
+        NSRunningApplication(processIdentifier: mini.pid)?.activate()
+        withAnimation(.spring(duration: 0.3)) { model.minimized.removeAll { $0.id == mini.id } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.pollMinimized() }
     }
 
     private static func children(_ el: AXUIElement) -> [AXUIElement] {
@@ -249,7 +383,22 @@ final class DockController: DockActions {
     /// Сколько виджетов влезает по ширине экрана; остальные — на следующих страницах или в стопке.
     private func layoutWidgets(_ ids: [String]) {
         let m = model
-        let limit = (screen?.frame.width ?? 1400) - 24
+        let limit = (model.vertical ? (screen?.visibleFrame.height ?? 800) : (screen?.frame.width ?? 1400)) - 24
+        // Значки без виджетов не помещаются — уменьшаем, как системный Dock.
+        var fit = m.baseTile
+        let saved = m.fitTile
+        m.fitTile = fit
+        // Место под кнопку стопки, если виджеты есть, — чтобы хоть она поместилась.
+        while fit > 24, m.barWidth(widgets: 0, control: ids.isEmpty ? nil : CGFloat(fit)) > limit {
+            fit -= 1
+            m.fitTile = fit
+        }
+        let newFit = fit >= m.baseTile ? Double.infinity : fit
+        m.fitTile = saved
+        if newFit != m.fitTile {
+            m.fitTile = newFit
+            layout()
+        }
         var visible = ids
         var control: DockModel.Control?
         var gaps = 0
@@ -257,8 +406,9 @@ final class DockController: DockActions {
         if m.barWidth(widgets: ids.count, control: nil) > limit {
             let cw = m.overflow == .pages ? (CGFloat(m.tile) * 0.6).rounded() : CGFloat(m.tile)
             var k = ids.count
-            while k > 1, m.barWidth(widgets: k, control: cw) > limit { k -= 1 }
-            switch m.overflow {
+            while k > 0, m.barWidth(widgets: k, control: cw) > limit { k -= 1 }
+            // Ни один виджет не влез — все в стопке за кнопкой.
+            switch k == 0 ? .stack : m.overflow {
             case .pages:
                 let pages = Int((Double(ids.count) / Double(k)).rounded(.up))
                 let page = min(m.page, pages - 1)
@@ -372,6 +522,12 @@ final class DockController: DockActions {
         case .trash:
             NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/.Trash"))
         case .app(let url):
+            // Активное приложение: действие модуля «Окна» (свернуть, скрыть, перебрать), если оно включено.
+            if item.running, let app = model.runningApp(item.id), app.isActive,
+               DockExtras.shared.frontClick?(app.processIdentifier) == true {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.pollMinimized() }
+                return
+            }
             if !item.running { model.willLaunch(item.id) }
             let cfg = NSWorkspace.OpenConfiguration()
             cfg.activates = true

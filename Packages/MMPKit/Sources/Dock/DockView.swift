@@ -3,7 +3,8 @@ import Core
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Полоса Dock: стекло, значки с увеличением под указателем, точки запущенных, подпись над значком.
+/// Полоса Dock: стекло, значки с увеличением под указателем, точки запущенных, подпись у значка.
+/// Снизу — ряд, слева и справа — столбец; значки растут от края экрана.
 struct DockView: View {
     @Bindable var model: DockModel
     let actions: DockActions
@@ -11,48 +12,159 @@ struct DockView: View {
     var body: some View {
         let centers = model.baseCenters
         let hovered = model.hoveredIndex
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            HStack(alignment: .bottom, spacing: model.gap) {
+        let t = CGFloat(model.tile)
+        let r = model.barHeight * 0.36
+        let layout = model.vertical
+            ? AnyLayout(VStackLayout(alignment: model.position == .left ? .leading : .trailing, spacing: model.gap))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: model.gap))
+        let hide = model.barHeight + DockModel.bottomGap + 12
+        ZStack(alignment: model.outerAlignment) {
+            Color.clear
+            layout {
                 ForEach(Array(model.slots.enumerated()), id: \.element.id) { i, slot in
                     switch slot {
                     case .app(let item), .trash(let item):
                         let s = model.size(at: i, centers: centers)
                         DockTile(model: model, item: item, size: s, labelled: hovered == i && model.drag == nil,
                                  actions: actions)
+                    case .mini(let m):
+                        MiniTile(model: model, mini: m, size: model.size(at: i, centers: centers), labelled: hovered == i,
+                                 actions: actions)
                     case .widget(let id):
-                        DockWidgetFace(model: model, id: id, actions: actions)
+                        DockWidgetFace(model: model, id: id, actions: actions, compact: model.vertical)
                     case .placeholder:
-                        Color.clear.frame(width: model.widgetWidth, height: CGFloat(model.tile))
+                        Color.clear.frame(width: model.vertical ? t : model.widgetWidth, height: t)
                     case .control:
                         DockControlButton(model: model, actions: actions)
                     case .separator:
                         Rectangle()
                             .fill(Color.primary.opacity(0.22))
-                            .frame(width: DockModel.separatorWidth, height: CGFloat(model.tile) * 0.78)
-                            .padding(.bottom, CGFloat(model.tile) * 0.11)
+                            .frame(width: model.vertical ? t * 0.78 : DockModel.separatorWidth,
+                                   height: model.vertical ? DockModel.separatorWidth : t * 0.78)
+                            .padding(model.crossEdge, t * 0.11)
                     }
                 }
             }
-            .padding(.horizontal, model.padH)
-            .padding(.vertical, model.padV)
-            .background(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: model.barHeight * 0.36, style: .continuous)
+            .padding(model.vertical ? .vertical : .horizontal, model.padH)
+            .padding(model.vertical ? .horizontal : .vertical, model.padV)
+            .background(alignment: model.outerAlignment) {
+                RoundedRectangle(cornerRadius: r, style: .continuous)
                     .fill(Color.clear)
-                    .liquidGlass(in: RoundedRectangle(cornerRadius: model.barHeight * 0.36, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: model.barHeight * 0.36, style: .continuous)
+                    .liquidGlass(in: RoundedRectangle(cornerRadius: r, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: r, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
-                    .frame(height: model.barHeight)
+                    .frame(width: model.vertical ? model.barHeight : nil, height: model.vertical ? nil : model.barHeight)
                     .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
             }
             .coordinateSpace(name: "dockbar")
             .onDrop(of: [.fileURL], delegate: BarDrop(model: model))
-            .padding(.bottom, DockModel.bottomGap)
-            .offset(y: model.shown ? 0 : model.barHeight + DockModel.bottomGap + 12)
+            .padding(model.crossEdge, DockModel.bottomGap)
+            .offset(x: model.shown ? 0 : (model.position == .left ? -hide : (model.position == .right ? hide : 0)),
+                    y: model.shown || model.vertical ? 0 : hide)
             .animation(.spring(duration: 0.32, bounce: 0.12), value: model.shown)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+extension DockModel {
+    /// Выравнивание полосы в окне: к краю экрана.
+    var outerAlignment: Alignment {
+        switch position { case .bottom: .bottom; case .left: .leading; case .right: .trailing }
+    }
+    /// Сторона значка, обращённая к краю экрана (точка запущенного, отступ разделителя).
+    var crossEdge: Edge.Set {
+        switch position { case .bottom: .bottom; case .left: .leading; case .right: .trailing }
+    }
+    /// Сдвиг «от края экрана» на `d` точек (прыжок, подпись).
+    func outward(_ d: CGFloat) -> CGSize {
+        switch position {
+        case .bottom: CGSize(width: 0, height: -d)
+        case .left: CGSize(width: d, height: 0)
+        case .right: CGSize(width: -d, height: 0)
+        }
+    }
+    /// Положение вдоль Дока из точки в пространстве полосы.
+    func along(_ p: CGPoint) -> CGFloat { vertical ? p.y : p.x }
+    /// Насколько сдвиг уводит от края экрана.
+    func away(_ t: CGSize) -> CGFloat {
+        switch position {
+        case .bottom: -t.height
+        case .left: t.width
+        case .right: -t.width
+        }
+    }
+}
+
+/// Подпись у значка: над ним снизу, сбоку у боковых Доков.
+private struct TileLabel: View {
+    let model: DockModel
+    let text: String
+    let size: CGFloat
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .liquidGlass(in: Capsule())
+            .allowsHitTesting(false)
+            .transition(.opacity)
+    }
+}
+
+extension View {
+    /// Подпись у значка с нужной стороны.
+    @ViewBuilder func tileLabel(_ model: DockModel, _ text: String?, size: CGFloat) -> some View {
+        switch model.position {
+        case .bottom:
+            overlay(alignment: .top) { if let text { TileLabel(model: model, text: text, size: size).offset(y: -34) } }
+        case .left:
+            overlay(alignment: .leading) {
+                if let text { TileLabel(model: model, text: text, size: size).offset(x: size + 10) }
+            }
+        case .right:
+            overlay(alignment: .trailing) {
+                if let text { TileLabel(model: model, text: text, size: size).offset(x: -(size + 10)) }
+            }
+        }
+    }
+}
+
+/// Свёрнутое окно у корзины: значок приложения поменьше на подложке окна. Щелчок — развернуть.
+private struct MiniTile: View {
+    @Bindable var model: DockModel
+    let mini: DockModel.Mini
+    let size: CGFloat
+    let labelled: Bool
+    let actions: DockActions
+    @State private var pressed = false
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.2, style: .continuous)
+                .fill(Color.white.opacity(0.1))
+                .overlay(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+                .padding(size * 0.06)
+            VStack(spacing: size * 0.05) {
+                RoundedRectangle(cornerRadius: 1).fill(Color.white.opacity(0.35)).frame(width: size * 0.5, height: size * 0.05)
+                Image(nsImage: NSWorkspace.shared.icon(forFile: mini.appPath))
+                    .resizable().interpolation(.high)
+                    .frame(width: size * 0.56, height: size * 0.56)
+            }
+        }
+        .frame(width: size, height: size)
+        .brightness(pressed ? -0.25 : 0)
+        .tileLabel(model, labelled ? (mini.title.isEmpty ? String(localized: "Свёрнутое окно") : mini.title) : nil, size: size)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in pressed = true }
+            .onEnded { _ in pressed = false; actions.restore(mini) })
+        .accessibilityLabel(mini.title)
     }
 }
 
@@ -71,6 +183,7 @@ struct DockView: View {
     func dropFromStack(_ id: String, at p: NSPoint) -> Bool
     func widgetDragEnded(_ id: String, to p: NSPoint, up: Bool)
     func removeWidget(_ id: String)
+    func restore(_ mini: DockModel.Mini)
 }
 
 /// Один значок: нажатие, перетаскивание, правый щелчок, приём файлов.
@@ -95,7 +208,7 @@ private struct DockTile: View {
             .brightness(pressed && !dragging ? -0.28 : (targeted ? 0.12 : 0))
             .scaleEffect(targeted ? 1.08 : 1)
             .keyframeAnimator(initialValue: 0.0, trigger: item.launching) { v, y in
-                v.offset(y: y)
+                v.offset(model.outward(-y))
             } keyframes: { _ in
                 // Запуск — четыре прыжка; конец запуска — просто на место.
                 KeyframeTrack {
@@ -120,35 +233,22 @@ private struct DockTile: View {
                         .offset(x: size * 0.08, y: -size * 0.06)
                 }
             }
-            .overlay(alignment: .bottom) {
+            .overlay(alignment: model.outerAlignment) {
                 if item.running {
                     Circle()
                         .fill(Color.primary.opacity(0.75))
                         .frame(width: 4, height: 4)
-                        .offset(y: model.padV / 2 + 2)
+                        .offset(model.outward(-(model.padV / 2 + 2)))
                 }
             }
-            .overlay(alignment: .top) {
-                if labelled || (isDragged && model.dragRemove) {
-                    Text(isDragged && model.dragRemove ? String(localized: "Убрать") : item.name)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .liquidGlass(in: Capsule())
-                        .offset(y: -34)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
-            }
+            .tileLabel(model, isDragged && model.dragRemove ? String(localized: "Убрать") : (labelled ? item.name : nil), size: size)
             .opacity(isDragged && model.dragRemove ? 0.45 : 1)
             .offset(x: isDragged ? model.drag?.dx ?? 0 : 0, y: isDragged ? model.drag?.dy ?? 0 : 0)
             .zIndex(isDragged ? 1 : 0)
             .contentShape(Rectangle())
             .gesture(press)
             .contextMenu { menu }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.tileFrames[item.id] = $0 }
             .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
                 loadURLs(providers) { urls in actions.drop(urls, on: item) }
                 return true
@@ -166,9 +266,16 @@ private struct DockTile: View {
                 guard item.pinned, item.kind != .trash, item.id != DockModel.finderPath else { return }
                 if !dragging, dist > 6 { dragging = true }
                 guard dragging else { return }
-                model.drag = (item.id, v.translation.width, min(0, v.translation.height))
-                model.dragRemove = v.translation.height < -CGFloat(model.tile) * 1.1
-                reorder(to: v.location.x)
+                // Сдвиг к краю экрана не даём; дальше от края — «убрать».
+                var t = v.translation
+                switch model.position {
+                case .bottom: t.height = min(0, t.height)
+                case .left: t.width = max(0, t.width)
+                case .right: t.width = min(0, t.width)
+                }
+                model.drag = (item.id, t.width, t.height)
+                model.dragRemove = model.away(v.translation) > CGFloat(model.tile) * 1.1
+                reorder(to: model.along(v.location))
             }
             .onEnded { _ in
                 defer { pressed = false; dragging = false }
@@ -192,7 +299,7 @@ private struct DockTile: View {
         // Значок переехал: сдвиг считаем от его нового места, чтобы он остался под указателем.
         let shift = centers[nearest] - centers[from + 1]
         model.move(item.id, toPinnedIndex: to)
-        if let d = model.drag { model.drag = (d.id, d.dx - shift, d.dy) }
+        if let d = model.drag { model.drag = model.vertical ? (d.id, d.dx, d.dy - shift) : (d.id, d.dx - shift, d.dy) }
     }
 
     @ViewBuilder private var menu: some View {
@@ -231,7 +338,7 @@ private struct BarDrop: DropDelegate {
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.fileURL]) }
 
     func performDrop(info: DropInfo) -> Bool {
-        let x = info.location.x
+        let x = model.along(info.location)
         let centers = model.baseCenters
         // Место среди закреплённых: сколько их центров левее точки броска (Finder в слоте 0).
         let index = (1...max(1, model.pinned.count)).filter { $0 < centers.count && centers[$0] < x }.count

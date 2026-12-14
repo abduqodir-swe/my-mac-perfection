@@ -34,6 +34,8 @@ final class DockPreview {
     private var showWork: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
     private var lastCheck: TimeInterval = 0
+    /// Значок нашего Дока (модуль «Док»): сторона и толщина полосы — от него, а не от системного Dock.
+    private var own: DockExtras.HoveredApp?
     private var debugNoThumbs = false
 
     init(log: Logger) {
@@ -80,7 +82,15 @@ final class DockPreview {
         lastCheck = now
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         let p = CGPoint(x: m.x, y: top - m.y)
-        guard let hit = dockItem(at: m, ax: p) else { leave(); return }
+        let hit: (pid: pid_t, frame: CGRect)?
+        if DockExtras.shared.ownDockActive {
+            own = DockExtras.shared.hoveredApp
+            hit = own.map { h in (h.pid, CGRect(x: h.frame.minX, y: top - h.frame.maxY, width: h.frame.width, height: h.frame.height)) }
+        } else {
+            own = nil
+            hit = dockItem(at: m, ax: p)
+        }
+        guard let hit else { leave(); return }
         hideWork?.cancel(); hideWork = nil
         if item?.pid == hit.pid, model.visible || showWork != nil { return }
         item = hit
@@ -124,11 +134,12 @@ final class DockPreview {
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(center, $0.frame, false) }) else { return }
         let v = screen.visibleFrame
         // Сторона — из настроек Dock: когда он прячется, visibleFrame его не вычитает, и по ней не понять.
-        let edge: Edge = switch DockStrip.side {
+        let sysEdge: Edge = switch DockStrip.side {
         case .left: .leading
         case .right: .trailing
         case .bottom: .bottom
         }
+        let edge = own?.edge ?? sysEdge
 
         var t = Transaction()
         t.disablesAnimations = !model.visible
@@ -141,7 +152,7 @@ final class DockPreview {
         let size = Self.size(for: items, maxWidth: v.width - 40)
         let iconRect = NSRect(x: item.frame.minX, y: first - item.frame.maxY, width: item.frame.width, height: item.frame.height)
         // Над всей полосой Dock (с увеличением иконок и подписью), чтобы не закрывать соседние иконки.
-        let band = Self.dockBand + 26
+        let band = own.map { $0.band + 10 } ?? Self.dockBand + 26
         let f = screen.frame
         var origin: NSPoint
         switch edge {
@@ -157,6 +168,7 @@ final class DockPreview {
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
         panel.orderFrontRegardless()
         withAnimation(Springs.panel) { model.visible = true }
+        DockExtras.shared.previewVisible = true
         guard !debugNoThumbs else { return }
         thumbs.refresh(items, maxPixel: 420) { [weak self] id, img in
             guard let self, self.model.items.contains(where: { $0.id == id }) else { return }
@@ -175,6 +187,7 @@ final class DockPreview {
         item = nil
         debugNoThumbs = false
         guard model.visible else { return }
+        DockExtras.shared.previewVisible = false
         withAnimation(.easeOut(duration: 0.12)) { model.visible = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
             guard let self, !self.model.visible else { return }

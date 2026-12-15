@@ -326,16 +326,6 @@ final class IslandWindow {
             // Пальцы влево — следующая страница.
             if pager(pageSwipe < 0 ? 1 : -1) { Haptics.tap() }
         }
-        let pages = model.homePages.count
-        if !pageFired, abs(pageSwipe) > 50, pages > 1, model.homePager == nil {
-            pageFired = true
-            // Пальцы влево — следующая страница.
-            let next = min(max(model.homePage + (pageSwipe < 0 ? 1 : -1), 0), pages - 1)
-            if next != model.homePage {
-                withAnimation(Springs.island) { model.homePage = next }
-                Haptics.tap()
-            }
-        }
         if e.phase.contains(.ended) || e.phase.contains(.cancelled) { pageSwipe = 0; pageFired = false }
         return true
     }

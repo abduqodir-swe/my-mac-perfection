@@ -8,5 +8,7 @@ import Observation
     public var muted = false
     /// Время последнего переключения — по нему остров показывает короткое подтверждение.
     public var changedAt: Date?
+    /// Переключение микрофона: регистрирует модуль «Система», вызывает остров.
+    @ObservationIgnored public var toggle: (() -> Void)?
     private init() {}
 }

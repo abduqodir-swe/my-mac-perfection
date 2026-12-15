@@ -4,29 +4,36 @@ import SwiftUI
 
 /// Вид «Главной» острова — на выбор.
 enum HomeStyle: String, CaseIterable, Identifiable {
-    /// Бенто-сетка 6×2 с героем 2×2 и плитками четырёх размеров.
-    case bento
-    /// Большой герой момента слева и лента пилюль справа.
-    case hero
+    /// Тактильные плитки как в Пункте управления: фокус слева, день и три тумблера справа.
+    case pad
+    /// Рабочий стол: фокус и тумблеры слева, живая Полка и Заметка справа.
+    case desk
+    /// Два мира: полноцветная карточка обложки/неба слева, панель дня и действия справа.
+    case split
+    /// Широкий: 2–4 равных слота виджетов в ряд.
+    case duo
     /// Как экран блокировки: крупное время и компликации прямо на чёрном.
     case lock
-    /// Слева «Сейчас», справа умный список строк-сводок.
-    case glance
-    /// Ряд карточек (прежний вид).
-    case cards
-    /// Широкий: слева большой плеер, справа один виджет на выбор.
-    case duo
+    /// Бенто-сетка 6×2 с героем 2×2 и плитками четырёх размеров.
+    case bento
 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .bento: String(localized: "Бенто с героем")
-        case .hero: String(localized: "Герой момента")
-        case .lock: String(localized: "Экран блокировки")
-        case .glance: String(localized: "Сейчас и сводка")
-        case .cards: String(localized: "Ряд карточек")
+        case .pad: String(localized: "Пульт")
+        case .desk: String(localized: "home.style.desk", defaultValue: "Рабочий стол")
+        case .split: String(localized: "Два мира")
         case .duo: String(localized: "Виджеты в ряд")
+        case .lock: String(localized: "Экран блокировки")
+        case .bento: String(localized: "Бенто с героем")
         }
+    }
+
+    /// Переход со старых удалённых видов на ближайший аналог.
+    static func resolved(_ raw: String?) -> HomeStyle {
+        if let raw, let direct = HomeStyle(rawValue: raw) { return direct }
+        if raw == "cards" { return .duo }
+        return .pad
     }
 }
 
@@ -35,7 +42,7 @@ extension IslandPrefs {
     static let heroPinKey = "module.notch.heroPin"
 
     static var homeStyle: HomeStyle {
-        get { HomeStyle(rawValue: UserDefaults.standard.string(forKey: homeStyleKey) ?? "") ?? .bento }
+        get { HomeStyle.resolved(UserDefaults.standard.string(forKey: homeStyleKey)) }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: homeStyleKey) }
     }
 
@@ -59,12 +66,12 @@ extension IslandModel {
     /// Размер раскрытой «Главной» — у каждого вида свой.
     var homeSize: CGSize {
         switch IslandPrefs.homeStyle {
-        case .bento: BentoHome.size(self)
-        case .hero: HeroHome.size(self)
-        case .lock: LockHome.size(self)
-        case .glance: GlanceHome.size(self)
-        case .cards: CGSize(width: max(Self.homeWidth, notch.width + 160), height: notch.height + homeBand)
+        case .pad: PadHome.size(self)
+        case .desk: DeskHome.size(self)
+        case .split: SplitHome.size(self)
         case .duo: DuoHome.size(self)
+        case .lock: LockHome.size(self)
+        case .bento: BentoHome.size(self)
         }
     }
 
@@ -209,12 +216,12 @@ struct HomeView: View {
         let _ = model.tick
         Group {
             switch IslandPrefs.homeStyle {
-            case .bento: BentoHome(model: model)
-            case .hero: HeroHome(model: model)
-            case .lock: LockHome(model: model)
-            case .glance: GlanceHome(model: model)
-            case .cards: CardsHome(model: model)
+            case .pad: PadHome(model: model)
+            case .desk: DeskHome(model: model)
+            case .split: SplitHome(model: model)
             case .duo: DuoHome(model: model)
+            case .lock: LockHome(model: model)
+            case .bento: BentoHome(model: model)
             }
         }
         .id(IslandPrefs.homeStyle)

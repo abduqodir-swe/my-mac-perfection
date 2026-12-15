@@ -2,30 +2,6 @@ import AppKit
 import Core
 import SwiftUI
 
-/// Как раскладывать виджеты на «Главной».
-enum HomeLayout: String, CaseIterable, Identifiable {
-    /// Ряд в 4 квадрата: узкий виджет занимает один, широкий — два.
-    case mixed
-    case three
-    case four
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .mixed: String(localized: "Узкие и широкие")
-        case .three: String(localized: "Три в ряд")
-        case .four: String(localized: "Четыре в ряд")
-        }
-    }
-    /// Подпись в панели правки острова.
-    var short: String {
-        switch self {
-        case .mixed: String(localized: "Узкие и широкие")
-        case .three: String(localized: "По 3")
-        case .four: String(localized: "По 4")
-        }
-    }
-}
-
 /// Что открывает наведение (и щелчок) по острову.
 enum HomeOpen: String, CaseIterable, Identifiable {
     case home, homeOrPlayer, lastTab
@@ -41,25 +17,12 @@ enum HomeOpen: String, CaseIterable, Identifiable {
 
 extension IslandPrefs {
     static let widgetsKey = "module.notch.widgets"
-    static let wideKey = "module.notch.widgetWide"
-    static let layoutKey = "module.notch.widgetLayout"
     static let openTargetKey = "module.notch.openTarget"
 
     /// Выбранные виджеты по порядку.
     static var widgets: [String] {
         get { UserDefaults.standard.stringArray(forKey: widgetsKey) ?? ["player", "weather", "calendar"] }
         set { UserDefaults.standard.set(newValue, forKey: widgetsKey) }
-    }
-
-    /// Какие виджеты широкие (в раскладке «Узкие и широкие»).
-    static var wide: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: wideKey) ?? ["player"]) }
-        set { UserDefaults.standard.set(newValue.sorted(), forKey: wideKey) }
-    }
-
-    static var layout: HomeLayout {
-        get { HomeLayout(rawValue: UserDefaults.standard.string(forKey: layoutKey) ?? "") ?? .mixed }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: layoutKey) }
     }
 
     static var openTarget: HomeOpen { HomeOpen(rawValue: UserDefaults.standard.string(forKey: openTargetKey) ?? "") ?? .home }
@@ -169,41 +132,10 @@ extension IslandModel {
     static let cardHeight: CGFloat = 108
     static let widgetBand: CGFloat = 196
 
-    /// Высота «Главной» под вырезом: карточки, строка точек страниц, панель правки.
-    var homeBand: CGFloat { 8 + Self.cardHeight + 26 + (homeEditing ? 40 : 0) }
-
     /// Выбранные виджеты, которые сейчас есть (модуль виджета может быть выключен).
     var homeIDs: [String] {
         let known = Set(WidgetEntry.all.map(\.id))
         return IslandPrefs.widgets.filter(known.contains)
-    }
-
-    /// Страницы: ряд заполняется по раскладке, лишнее — на следующую страницу.
-    var homePages: [[HomeSlot]] {
-        let layout = IslandPrefs.layout, wide = IslandPrefs.wide
-        var pages: [[HomeSlot]] = [], page: [HomeSlot] = [], used = 0
-        let capacity = layout == .three ? 3 : 4
-        for id in homeIDs {
-            let isWide = layout == .mixed && wide.contains(id)
-            let units = isWide ? 2 : 1
-            if used + units > capacity, !page.isEmpty { pages.append(page); page = []; used = 0 }
-            page.append(HomeSlot(id: id, wide: isWide))
-            used += units
-        }
-        if !page.isEmpty { pages.append(page) }
-        return pages
-    }
-
-    /// Ширина карточки по раскладке.
-    func cardWidth(_ slot: HomeSlot) -> CGFloat {
-        let inner = max(Self.homeWidth, notch.width + 160) - 2 * Self.homePad
-        switch IslandPrefs.layout {
-        case .three: return (inner - 2 * Self.cardGap) / 3
-        case .four: return (inner - 3 * Self.cardGap) / 4
-        case .mixed:
-            let unit = (inner - 3 * Self.cardGap) / 4
-            return slot.wide ? 2 * unit + Self.cardGap : unit
-        }
     }
 
     func widgetsChanged() {
@@ -235,277 +167,6 @@ extension IslandModel {
         lastTab = tab
         content = tab
         Haptics.tap()
-    }
-}
-
-/// «Главная» в виде ряда карточек: листается двумя пальцами вбок. Долгое нажатие или карандаш — правка.
-struct CardsHome: View {
-    let model: IslandModel
-    @State private var frames: [String: CGRect] = [:]
-    @State private var appeared = false
-    @State private var jiggle = false
-    /// Перетаскивание в правке: какая карточка и насколько сдвинута.
-    @State private var dragID: String?
-    @State private var dragX: CGFloat = 0
-
-    var body: some View {
-        let _ = model.tick
-        let pages = model.homePages
-        let page = pages.isEmpty ? 0 : min(model.homePage, pages.count - 1)
-        VStack(spacing: 0) {
-            if pages.isEmpty {
-                emptyState
-            } else {
-                row(pages[page], pageIndex: page)
-                    .id(page)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 30)), removal: .opacity.combined(with: .offset(x: -30))))
-            }
-            footer(pages: pages.count, page: page)
-            if model.homeEditing {
-                EditBar(model: model).transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-        }
-        .padding(.horizontal, IslandModel.homePad)
-        .padding(.top, model.notch.height + 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .coordinateSpace(.named("home"))
-        .onAppear {
-            appeared = false
-            withAnimation { appeared = true }
-        }
-        .onChange(of: model.homeEditing) { _, on in
-            jiggle = false
-            if on { withAnimation(.easeInOut(duration: 0.13).repeatForever(autoreverses: true)) { jiggle = true } }
-        }
-        .animation(Springs.island, value: model.homeEditing)
-        .animation(Springs.island, value: page)
-    }
-
-    private func row(_ slots: [HomeSlot], pageIndex: Int) -> some View {
-        HStack(spacing: IslandModel.cardGap) {
-            ForEach(Array(slots.enumerated()), id: \.element.id) { i, slot in
-                card(slot, index: i, count: slots.count)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: IslandModel.cardHeight)
-    }
-
-    private func card(_ slot: HomeSlot, index: Int, count: Int) -> some View {
-        let w = model.cardWidth(slot)
-        let size = CGSize(width: w, height: IslandModel.cardHeight)
-        let editing = model.homeEditing
-        let dragging = dragID == slot.id
-        return WidgetCard(model: model, slot: slot, size: size, frame: frames[slot.id], editing: editing)
-            .frame(width: w, height: IslandModel.cardHeight)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("home")) } action: { frames[slot.id] = $0 }
-            // Появление каскадом: карточки выезжают по очереди, с пружиной.
-            .opacity(appeared ? 1 : 0)
-            .scaleEffect(appeared ? 1 : 0.82)
-            .offset(y: appeared ? 0 : -14)
-            .blur(radius: appeared ? 0 : 6)
-            .animation(HomeAnim.spring(0.5, 0.72, delay: 0.06 + Double(index) * 0.055), value: appeared)
-            // Правка: покачивание, «−», смена размера, перетаскивание.
-            .rotationEffect(.degrees(editing && !dragging ? (jiggle ? 1.1 : -1.1) * (index.isMultiple(of: 2) ? 1 : -1) : 0))
-            .overlay(alignment: .topLeading) {
-                if editing {
-                    Button { remove(slot.id) } label: {
-                        Image(systemName: "minus").font(.system(size: 9, weight: .black)).foregroundStyle(.black)
-                            .frame(width: 18, height: 18).background(Circle().fill(Color.white))
-                    }
-                    .buttonStyle(IslandPressStyle())
-                    .offset(x: -5, y: -5)
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if editing, IslandPrefs.layout == .mixed {
-                    Button { toggleWide(slot.id) } label: {
-                        Image(systemName: slot.wide ? "arrow.right.and.line.vertical.and.arrow.left" : "arrow.left.and.right")
-                            .font(.system(size: 9, weight: .bold)).foregroundStyle(.black)
-                            .frame(width: 20, height: 20).background(Circle().fill(Color.white))
-                    }
-                    .buttonStyle(IslandPressStyle())
-                    .offset(x: 5, y: 5)
-                    .help(slot.wide ? String(localized: "Сделать узким") : String(localized: "Сделать широким"))
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
-                }
-            }
-            .offset(x: dragging ? dragX : 0)
-            .scaleEffect(dragging ? 1.06 : 1)
-            .shadow(color: .black.opacity(dragging ? 0.6 : 0), radius: 12, y: 6)
-            .zIndex(dragging ? 1 : 0)
-            .gesture(DragGesture(minimumDistance: 4).onChanged { v in drag(slot, v.translation.width) }.onEnded { _ in endDrag() },
-                     including: editing ? .all : .subviews)
-            .onLongPressGesture(minimumDuration: 0.5) {
-                guard !editing else { return }
-                Haptics.tap()
-                withAnimation(Springs.island) { model.homeEditing = true }
-            }
-            .contextMenu {
-                Button("Изменить виджеты") { withAnimation(Springs.island) { model.homeEditing = true } }
-            }
-    }
-
-    private var emptyState: some View {
-        Button { withAnimation(Springs.island) { model.homeEditing = true } } label: {
-            VStack(spacing: 6) {
-                Image(systemName: "plus.square.dashed").font(.system(size: 22, weight: .medium))
-                Text("Добавь виджеты").font(Typo.body)
-            }
-            .foregroundStyle(Palette.textSecondary)
-            .frame(maxWidth: .infinity).frame(height: IslandModel.cardHeight)
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Palette.textSecondary.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// Точки страниц посередине, карандаш правки справа.
-    private func footer(pages: Int, page: Int) -> some View {
-        ZStack {
-            if pages > 1 {
-                HStack(spacing: 5) {
-                    ForEach(0..<pages, id: \.self) { i in
-                        Capsule().fill(Color.white.opacity(i == page ? 0.9 : 0.25))
-                            .frame(width: i == page ? 14 : 5, height: 5)
-                            .onTapGesture { withAnimation(Springs.island) { model.homePage = i } }
-                    }
-                }
-                .animation(Springs.control, value: page)
-            }
-            HStack {
-                Spacer()
-                if !model.homeEditing {
-                    Button { withAnimation(Springs.island) { model.homeEditing = true } } label: {
-                        Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Palette.textSecondary)
-                            .frame(width: 22, height: 18).contentShape(Rectangle())
-                    }
-                    .buttonStyle(IslandPressStyle())
-                    .help("Изменить виджеты")
-                }
-            }
-        }
-        .frame(height: 26)
-    }
-
-    // MARK: Правка
-
-    private func remove(_ id: String) {
-        Haptics.tap()
-        withAnimation(Springs.island) {
-            IslandPrefs.widgets.removeAll { $0 == id }
-            model.widgetsChanged()
-        }
-    }
-
-    private func toggleWide(_ id: String) {
-        Haptics.tap()
-        withAnimation(Springs.island) {
-            var w = IslandPrefs.wide
-            if w.contains(id) { w.remove(id) } else { w.insert(id) }
-            IslandPrefs.wide = w
-            model.widgetsChanged()
-        }
-    }
-
-    /// Карточку тянут: прошла половину соседа — меняются местами (соседи разъезжаются пружиной).
-    private func drag(_ slot: HomeSlot, _ dx: CGFloat) {
-        if dragID != slot.id { dragID = slot.id }
-        dragX = dx
-        var list = IslandPrefs.widgets
-        guard let i = list.firstIndex(of: slot.id), let page = model.homePages.first(where: { $0.contains(slot) }),
-              let pi = page.firstIndex(of: slot) else { return }
-        let gap = IslandModel.cardGap
-        if dx > 0, pi + 1 < page.count {
-            let next = page[pi + 1]
-            let step = model.cardWidth(next) + gap
-            if dx > step / 2, let j = list.firstIndex(of: next.id) {
-                list.swapAt(i, j)
-                withAnimation(Springs.control) { IslandPrefs.widgets = list; model.widgetsChanged() }
-                dragX -= step
-                Haptics.tap()
-            }
-        } else if dx < 0, pi > 0 {
-            let prev = page[pi - 1]
-            let step = model.cardWidth(prev) + gap
-            if -dx > step / 2, let j = list.firstIndex(of: prev.id) {
-                list.swapAt(i, j)
-                withAnimation(Springs.control) { IslandPrefs.widgets = list; model.widgetsChanged() }
-                dragX += step
-                Haptics.tap()
-            }
-        }
-    }
-
-    private func endDrag() {
-        withAnimation(Springs.island) { dragID = nil; dragX = 0 }
-    }
-}
-
-/// Панель правки под карточками: добавить виджет, раскладка, «Готово».
-private struct EditBar: View {
-    let model: IslandModel
-
-    var body: some View {
-        let chosen = Set(IslandPrefs.widgets)
-        let rest = WidgetEntry.all.filter { !chosen.contains($0.id) }
-        HStack(spacing: 8) {
-            Menu {
-                ForEach(rest) { e in
-                    Button { add(e.id) } label: { Label(e.title, systemImage: e.symbol) }
-                }
-            } label: {
-                Label("Добавить", systemImage: "plus").font(.system(size: 12, weight: .semibold))
-            }
-            .menuStyle(.button).buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .foregroundStyle(Palette.textPrimary)
-            .padding(.horizontal, 10).frame(height: 26)
-            .background(Capsule().fill(Color.white.opacity(0.12)))
-            .disabled(rest.isEmpty)
-            .fixedSize()
-
-            HStack(spacing: 2) {
-                ForEach(HomeLayout.allCases) { l in
-                    let on = IslandPrefs.layout == l
-                    Button {
-                        Haptics.tap()
-                        withAnimation(Springs.island) { IslandPrefs.layout = l; model.homePage = 0; model.widgetsChanged() }
-                    } label: {
-                        Text(l.short).font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(on ? Color.black : Palette.textSecondary)
-                            .padding(.horizontal, 9).frame(height: 22)
-                            .background(Capsule().fill(on ? Color.white : Color.clear))
-                    }
-                    .buttonStyle(.plain)
-                    .help(l.title)
-                }
-            }
-            .padding(2)
-            .background(Capsule().fill(Color.white.opacity(0.08)))
-
-            Spacer()
-            Button { withAnimation(Springs.island) { model.homeEditing = false } } label: {
-                Text("Готово").font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
-                    .padding(.horizontal, 14).frame(height: 26)
-                    .background(Capsule().fill(Color.white))
-            }
-            .buttonStyle(IslandPressStyle())
-        }
-        .frame(height: 30)
-        .padding(.bottom, 10)
-    }
-
-    private func add(_ id: String) {
-        Haptics.tap()
-        withAnimation(Springs.island) {
-            IslandPrefs.widgets.append(id)
-            // Новый — на последней странице, туда и листаем.
-            model.homePage = max(model.homePages.count - 1, 0)
-            model.widgetsChanged()
-        }
     }
 }
 

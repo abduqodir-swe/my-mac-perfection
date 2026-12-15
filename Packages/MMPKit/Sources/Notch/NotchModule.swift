@@ -494,10 +494,6 @@ public final class NotchModule: Module {
             // widgets player,weather,calendar — набор «Главной»
             IslandPrefs.widgets = a.dropFirst(8).split(separator: ",").map(String.init)
             c.refresh(); hub?.refresh()
-        case let a where a.hasPrefix("layout "):
-            if let l = HomeLayout(rawValue: String(a.dropFirst(7))) { IslandPrefs.layout = l; c.refresh() }
-        case let a where a.hasPrefix("wide "):
-            IslandPrefs.wide = Set(a.dropFirst(5).split(separator: ",").map(String.init)); c.refresh()
         case let a where a.hasPrefix("openw "):
             // openw <виджет> — как щелчок по карточке
             c.window(for: screen)?.model.openWidget(String(a.dropFirst(6)), anchor: UnitPoint(x: 0.3, y: 0.6))
@@ -602,8 +598,7 @@ struct NotchSettings: View {
     @AppStorage(IslandPrefs.multiKey) private var multi = IslandMulti.bubbles.rawValue
     @State private var order = IslandPrefs.order
     @AppStorage(IslandPrefs.openTargetKey) private var openTarget = HomeOpen.home.rawValue
-    @AppStorage(IslandPrefs.layoutKey) private var layout = HomeLayout.mixed.rawValue
-    @AppStorage(IslandPrefs.homeStyleKey) private var homeStyle = HomeStyle.bento.rawValue
+    @AppStorage(IslandPrefs.homeStyleKey) private var homeStyle = HomeStyle.pad.rawValue
     @AppStorage(DuoHome.slotsKey) private var duoSlotsRaw = ""
     @AppStorage(IslandHeaderStyle.key) private var headerStyle = IslandHeaderStyle.labels.rawValue
     @AppStorage(HomeAnim.key) private var homeAnim = 0.3
@@ -949,17 +944,22 @@ struct NotchSettings: View {
     /// Виджеты «Главной»: раскладка, город погоды, часы, валюты.
     @ViewBuilder private var widgetsSection: some View {
         SettingsSection(String(localized: "Главная")) {
+            let resolvedStyle = HomeStyle.resolved(homeStyle)
             Row(String(localized: "Вид «Главной»")) { EmptyView() } trailing: {
                 HStack(spacing: Spacing.s) {
-                    InfoButton(String(localized: "Набор и порядок виджетов меняются в самом острове: нажми и подержи виджет."))
-                    Picker("", selection: $homeStyle) {
+                    if resolvedStyle == .duo || resolvedStyle == .lock || resolvedStyle == .bento {
+                        InfoButton(String(localized: "Набор и порядок виджетов меняются в самом острове: нажми и подержи виджет."))
+                    }
+                    Picker("", selection: Binding(
+                        get: { resolvedStyle.rawValue },
+                        set: { homeStyle = $0; module.islandPrefsChanged() }
+                    )) {
                         ForEach(HomeStyle.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
-                    .onChange(of: homeStyle) { _, _ in module.islandPrefsChanged() }
                 }
             }
-            if homeStyle == HomeStyle.duo.rawValue {
+            if resolvedStyle == .duo {
                 let slots: [String] = { _ = duoSlotsRaw; return DuoHome.slots }()
                 Row(String(localized: "Виджетов в ряд")) { EmptyView() } trailing: {
                     Picker("", selection: Binding(get: { slots.count }, set: { DuoHome.setCount($0); module.islandPrefsChanged() })) {
@@ -974,15 +974,6 @@ struct NotchSettings: View {
                         }
                         .pickerStyle(.menu).labelsHidden().fixedSize()
                     }
-                }
-            }
-            if homeStyle == HomeStyle.cards.rawValue {
-                Row(String(localized: "Раскладка")) { EmptyView() } trailing: {
-                    Picker("", selection: $layout) {
-                        ForEach(HomeLayout.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.menu).labelsHidden().fixedSize()
-                    .onChange(of: layout) { _, _ in module.islandPrefsChanged() }
                 }
             }
             Row(String(localized: "Шапка острова")) { EmptyView() } trailing: {

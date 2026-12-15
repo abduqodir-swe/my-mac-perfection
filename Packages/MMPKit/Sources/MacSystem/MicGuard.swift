@@ -50,6 +50,10 @@ final class MicGuard {
     /// Модуль запустился: если микрофон был выключен — заглушить снова.
     func start() {
         active = true
+        MicState.shared.toggle = { [weak self] in
+            guard let self else { return }
+            self.set(off: !self.isOff)
+        }
         listen()
         if isOff {
             live = silenceAll()
@@ -62,6 +66,7 @@ final class MicGuard {
     /// при следующем запуске микрофон снова будет выключен. Без приложения тишина держалась бы незаметно.
     func stop() {
         active = false
+        MicState.shared.toggle = nil
         if isOff { restoreAll(keepSaved: true) }
         live = []
         MicState.shared.muted = false

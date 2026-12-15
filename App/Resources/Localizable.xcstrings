@@ -179,6 +179,7 @@
       }
     },
     "%@ В %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -215,6 +216,7 @@
       }
     },
     "%@ СКОРО": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -369,16 +371,6 @@
         }
       }
     },
-    "%@ — %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$@ — %2$@"
-          }
-        }
-      }
-    },
     "%@ — настройки.json": {
       "localizations": {
         "en": {
@@ -411,6 +403,38 @@
           "stringUnit": {
             "state": "new",
             "value": "%1$@ → %2$@, старая версия уйдёт в Корзину"
+          }
+        }
+      }
+    },
+    "%@, восход в %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, sunrise at %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@, восход в %2$@"
+          }
+        }
+      }
+    },
+    "%@, закат в %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, sunset at %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@, закат в %2$@"
           }
         }
       }
@@ -1180,16 +1204,6 @@
         }
       }
     },
-    "%lld/%lld": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$lld/%2$lld"
-          }
-        }
-      }
-    },
     "%lld°": {
       "localizations": {}
     },
@@ -1431,9 +1445,6 @@
           }
         }
       }
-    },
-    ":": {
-      "localizations": {}
     },
     ":%@:": {
       "localizations": {}
@@ -2238,6 +2249,23 @@
         }
       }
     },
+    "home.style.desk": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Рабочий стол"
+          }
+        }
+      }
+    },
     "macOS включила «защищённый ввод» (держит «%@»): эмодзи по имени, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля — заблокируй экран (⌃⌘Q) и войди снова": {
       "extractionState": "stale",
       "localizations": {
@@ -2759,6 +2787,7 @@
       "localizations": {}
     },
     "АГЕНТ ЖДЁТ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2769,6 +2798,7 @@
       }
     },
     "АГЕНТ ЗАКОНЧИЛ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2779,6 +2809,7 @@
       }
     },
     "АГЕНТ РАБОТАЕТ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2789,6 +2820,7 @@
       }
     },
     "АГЕНТЫ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3674,6 +3706,7 @@
       }
     },
     "ВРЕМЯ ВЫШЛО": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3684,6 +3717,7 @@
       }
     },
     "ВСТРЕЧ НЕТ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -3694,6 +3728,7 @@
       }
     },
     "Важное сейчас наверху": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4310,6 +4345,7 @@
       }
     },
     "Войти": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4320,6 +4356,7 @@
       }
     },
     "Восход": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4411,6 +4448,16 @@
         }
       }
     },
+    "Все": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
     "Все 5 мест заняты": {
       "localizations": {
         "en": {
@@ -4422,6 +4469,7 @@
       }
     },
     "Все виджеты уже в сводке": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -4769,6 +4817,7 @@
       }
     },
     "Выбирать автоматически": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5455,6 +5504,7 @@
       }
     },
     "Герой момента": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5609,6 +5659,7 @@
       }
     },
     "Готов к старту": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5720,6 +5771,7 @@
       }
     },
     "ДО ВОСХОДА %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5730,6 +5782,7 @@
       }
     },
     "ДО ЗАКАТА %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5807,6 +5860,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Two eyes in the wing"
+          }
+        }
+      }
+    },
+    "Два мира": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split"
           }
         }
       }
@@ -6226,6 +6289,7 @@
       }
     },
     "Добавь виджеты в сводку": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6519,6 +6583,7 @@
       }
     },
     "Ещё %lld": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6671,6 +6736,7 @@
       }
     },
     "ЗАВТРА В %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6681,6 +6747,7 @@
       }
     },
     "ЗАМЕТКА": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6731,6 +6798,7 @@
       }
     },
     "Загружается…": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6872,6 +6940,7 @@
       }
     },
     "Закат": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6892,6 +6961,7 @@
       }
     },
     "Закончится в %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6922,6 +6992,7 @@
       }
     },
     "Закреплено": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7603,7 +7674,6 @@
       }
     },
     "Звук": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7634,6 +7704,7 @@
       }
     },
     "Здесь будет главное": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7868,6 +7939,7 @@
       }
     },
     "ИДЁТ · %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7878,6 +7950,7 @@
       }
     },
     "ИДЁТ СЕЙЧАС": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8407,6 +8480,7 @@
       }
     },
     "КУРС ДНЯ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8543,6 +8617,7 @@
       }
     },
     "Как расставлено в правке": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8786,6 +8861,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Caches & Logs"
+          }
+        }
+      }
+    },
+    "Кидай сюда": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop here"
           }
         }
       }
@@ -9329,6 +9414,7 @@
       }
     },
     "ЛУНА СЕГОДНЯ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9481,6 +9567,7 @@
       }
     },
     "Луна": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9522,6 +9609,7 @@
       }
     },
     "МУЗЫКА": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9940,6 +10028,7 @@
       }
     },
     "Мой порядок": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10011,6 +10100,7 @@
       }
     },
     "НА ПАУЗЕ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10021,6 +10111,7 @@
       }
     },
     "НА ПОЛКЕ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12268,6 +12359,7 @@
       }
     },
     "Она станет героем": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12399,6 +12491,7 @@
       }
     },
     "Остальные виджеты появятся здесь": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12889,6 +12982,7 @@
       }
     },
     "Открыть календарь дня": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12961,6 +13055,7 @@
       }
     },
     "Открыть полку": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12976,6 +13071,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Link"
+          }
+        }
+      }
+    },
+    "Открыть таймер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Timer"
           }
         }
       }
@@ -13053,6 +13158,7 @@
       }
     },
     "Отпусти": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13360,6 +13466,7 @@
       }
     },
     "ПАУЗА": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13370,6 +13477,7 @@
       }
     },
     "ПОГОДА": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13380,6 +13488,7 @@
       }
     },
     "ПОГОДА СЕЙЧАС": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13390,6 +13499,7 @@
       }
     },
     "ПОЛЯРНАЯ НОЧЬ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13400,6 +13510,7 @@
       }
     },
     "ПОЛЯРНЫЙ ДЕНЬ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13729,6 +13840,7 @@
       }
     },
     "Перейти": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14043,6 +14155,7 @@
       }
     },
     "Перетащи пилюлю сюда": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14064,6 +14177,7 @@
       }
     },
     "Перетащи строку сюда": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14332,6 +14446,7 @@
       }
     },
     "По 3": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14342,6 +14457,7 @@
       }
     },
     "По 4": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14352,6 +14468,7 @@
       }
     },
     "По важности": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15040,6 +15157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shelf"
+          }
+        }
+      }
+    },
+    "Полка · %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf · %lld"
           }
         }
       }
@@ -15973,6 +16100,16 @@
         }
       }
     },
+    "Продолжить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume"
+          }
+        }
+      }
+    },
     "Продуктивность": {
       "localizations": {
         "en": {
@@ -16153,6 +16290,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide Dock"
+          }
+        }
+      }
+    },
+    "Пульт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control Pad"
           }
         }
       }
@@ -16480,6 +16627,7 @@
       }
     },
     "Раскладка": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16751,6 +16899,7 @@
       }
     },
     "Ряд карточек": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16783,6 +16932,7 @@
       }
     },
     "СВОДКА": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16793,6 +16943,7 @@
       }
     },
     "СЕГОДНЯ В %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16803,6 +16954,7 @@
       }
     },
     "СЕЙЧАС ИГРАЕТ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16813,6 +16965,7 @@
       }
     },
     "СОЛНЦЕ И ЛУНА": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16996,7 +17149,6 @@
       }
     },
     "Свободный день": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17130,6 +17282,7 @@
       }
     },
     "Сделать узким": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17140,6 +17293,7 @@
       }
     },
     "Сделать широким": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -17231,6 +17385,7 @@
       }
     },
     "Сейчас и сводка": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -18964,6 +19119,7 @@
       }
     },
     "Стоит на паузе": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -19181,6 +19337,7 @@
       }
     },
     "ТАЙМЕР": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -19191,6 +19348,7 @@
       }
     },
     "ТАЙМЕР ИДЁТ": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -19271,6 +19429,7 @@
       }
     },
     "Таймер идёт": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -19682,6 +19841,7 @@
       }
     },
     "Три в ряд": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -19915,6 +20075,7 @@
       }
     },
     "Убрать из сводки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -19935,6 +20096,7 @@
       }
     },
     "Убрать с «Главной»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -20306,6 +20468,7 @@
       }
     },
     "Узкие и широкие": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -20981,6 +21144,7 @@
       }
     },
     "ЧАСЫ МИРА": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -20991,6 +21155,7 @@
       }
     },
     "ЧЕРЕЗ %lld МИН": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -21124,6 +21289,7 @@
       }
     },
     "Четыре в ряд": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -21806,6 +21972,7 @@
       }
     },
     "авто · самое важное": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -21907,6 +22074,7 @@
       }
     },
     "восход в %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -21957,6 +22125,7 @@
       }
     },
     "герой": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -22128,6 +22297,7 @@
       }
     },
     "закат в %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -22188,6 +22358,7 @@
       }
     },
     "из %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -22268,6 +22439,7 @@
       }
     },
     "мин ещё": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -22338,6 +22510,7 @@
       }
     },
     "она станет главной карточкой": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -22399,6 +22572,7 @@
       }
     },
     "ощущается как %lld°": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -22619,6 +22793,7 @@
       }
     },
     "сейчас: %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -23022,6 +23197,7 @@
     },
     "через ": {
       "comment": "prefix of «через 25 мин», cut off in short labels",
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -23108,6 +23284,9 @@
           }
         }
       }
+    },
+    "—": {
+      "localizations": {}
     },
     "↑%@ ↓%@": {
       "localizations": {

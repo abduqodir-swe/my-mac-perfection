@@ -843,7 +843,7 @@ private struct LockGauge: View {
     let delay: Double
 
     var body: some View {
-        let tint = glance?.tint ?? Palette.textPrimary
+        let tint: Color = id == "system.mic" && MicState.shared.muted ? Palette.danger : (glance?.tint ?? Palette.textPrimary)
         let value = short
         ZStack {
             if id == BuiltinWidget.weather.rawValue, let f = weatherFraction {
@@ -884,6 +884,9 @@ private struct LockGauge: View {
         if id == BuiltinWidget.timer.rawValue, let t = model.timer, t.isActive {
             if case .running = t.state { return "hourglass" }
             return "pause.fill"
+        }
+        if id == "system.mic" {
+            return MicState.shared.muted ? "mic.slash.fill" : "mic.fill"
         }
         return glance?.symbol ?? "questionmark"
     }

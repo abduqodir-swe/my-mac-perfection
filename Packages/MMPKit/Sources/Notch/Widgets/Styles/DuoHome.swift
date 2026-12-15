@@ -613,6 +613,21 @@ struct IslandIconHeader: View {
             .padding(.leading, 14)
             Color.clear.frame(width: model.notch.width)
             HStack(spacing: 2) {
+                if MicState.shared.muted, let toggle = MicState.shared.toggle {
+                    Button {
+                        toggle()
+                        model.tick &+= 1
+                        Haptics.tap()
+                    } label: {
+                        Image(systemName: "mic.slash.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.danger)
+                            .frame(width: 26, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(IslandPressStyle())
+                    .help(String(localized: "Включить микрофон"))
+                }
                 ForEach(Self.actions.prefix(Self.maxActions)) { a in
                     HeaderButton(symbol: a.symbol, help: a.title) { a.run() }
                 }

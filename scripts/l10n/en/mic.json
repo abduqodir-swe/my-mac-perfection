@@ -1,4 +1,7 @@
 {
+  "Вкл": "On",
+  "Включить микрофон": "Unmute microphone",
   "Микрофон выключен": "Microphone off",
-  "Микрофон включён": "Microphone on"
+  "Микрофон включён": "Microphone on",
+  "Микрофон работает": "Microphone active"
 }

@@ -4109,6 +4109,16 @@
         }
       }
     },
+    "Вкл": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        }
+      }
+    },
     "Вкладки с подписями": {
       "localizations": {
         "en": {
@@ -4199,6 +4209,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn On"
+          }
+        }
+      }
+    },
+    "Включить микрофон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmute microphone"
           }
         }
       }
@@ -9891,6 +9911,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Microphone off"
+          }
+        }
+      }
+    },
+    "Микрофон работает": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone active"
           }
         }
       }

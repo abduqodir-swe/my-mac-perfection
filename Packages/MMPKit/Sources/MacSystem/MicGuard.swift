@@ -92,7 +92,9 @@ final class MicGuard {
             var s = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
                                                mScope: kAudioDevicePropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
             var n: UInt32 = 0
-            return AudioObjectGetPropertyDataSize(id, &s, 0, nil, &n) == noErr && n > 0
+            guard AudioObjectGetPropertyDataSize(id, &s, 0, nil, &n) == noErr && n > 0 else { return false }
+            // Наш виртуальный перехват звука для эквалайзера — не микрофон, у него нет громкости входа.
+            return name(id) != "My Mac Perfection EQ"
         }
     }
 

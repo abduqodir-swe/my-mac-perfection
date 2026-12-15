@@ -25,6 +25,19 @@ enum SystemWidgets {
                           tap: { awake.cycle() }) {
             AnyView(AwakeWidget(awake: awake, size: $0))
         })
+        x.addWidget(.init(id: "system.mic", symbol: "mic.fill", title: String(localized: "Микрофон"), tint: tint,
+                          glance: {
+                              let muted = MicState.shared.muted
+                              return .init(value: muted ? String(localized: "Выкл") : String(localized: "Вкл"),
+                                           detail: muted ? String(localized: "Микрофон выключен") : String(localized: "Микрофон работает"),
+                                           progress: muted ? 1 : 0, relevance: muted ? 40 : 0)
+                          },
+                          tap: {
+                              MicGuard.shared.set(off: !MicGuard.shared.isOff)
+                              toggles.refresh()
+                          }) {
+            AnyView(MicWidget(toggles: toggles, size: $0))
+        })
         x.addWidget(.init(id: "system.toggles", symbol: "switch.2", title: String(localized: "Тумблеры"), tint: tint,
                           glance: { .init(value: QuickToggles.island.prefix(4).map { (toggles.state[$0] ?? false) ? "●" : "○" }.joined(separator: " "),
                                           detail: QuickToggles.island.prefix(4).map(\.title).joined(separator: ", ")) }, glanceTab: "system") {
@@ -48,7 +61,7 @@ enum SystemWidgets {
     }
 
     static func unregister() {
-        for id in ["system.metrics", "system.devices", "system.awake", "system.toggles"] { IslandExtras.shared.removeWidget(id) }
+        for id in ["system.metrics", "system.devices", "system.awake", "system.mic", "system.toggles"] { IslandExtras.shared.removeWidget(id) }
         DockExtras.shared.remove("system.ports")
         stopPortsWatch()
     }
@@ -324,6 +337,38 @@ private struct AwakeWidget: View {
                 }
             }
         }
+    }
+}
+
+/// «Микрофон»: одно нажатие глушит или возвращает все входы.
+private struct MicWidget: View {
+    let toggles: QuickToggles
+    let size: CGSize
+
+    var body: some View {
+        let muted = MicState.shared.muted
+        Button {
+            MicGuard.shared.set(off: !MicGuard.shared.isOff)
+            toggles.refresh()
+            Haptics.tap()
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle().fill(muted ? Palette.danger : Color.white.opacity(0.1)).frame(width: 50, height: 50)
+                    Image(systemName: muted ? "mic.slash.fill" : "mic.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(muted ? Color.white : Palette.textPrimary)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                Text(muted ? String(localized: "Выкл") : String(localized: "Микрофон"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(muted ? Palette.danger : Palette.textSecondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: muted)
     }
 }
 

@@ -28,7 +28,7 @@ public struct InputHandlerToken: Hashable, Sendable {
     public static let panicTitle = "⌃⌥⌘Esc"
 
     /// Метка своих синтетических событий: перехватчик пропускает их без обработчиков.
-    public static let syntheticMark: Int64 = 0x4D4D_5031   // "MMP1"
+    nonisolated public static let syntheticMark: Int64 = 0x4D4D_5031   // "MMP1"
 
     /// Отправить нажатие клавиши от имени приложения (мимо обработчиков).
     public static func postKey(_ code: CGKeyCode, flags: CGEventFlags) {
@@ -45,6 +45,8 @@ public struct InputHandlerToken: Hashable, Sendable {
     /// Сколько раз система отключала перехватчик по тайм-ауту, а мы включали обратно.
     public private(set) var restarts = 0
     public private(set) var lastRestart: Date?
+    /// Сколько событий прошло мимо обработчиков: главный поток был занят дольше `TapGate.deadline`.
+    public private(set) var lateEvents = 0
     public var handlerOwners: [String] { entries.map(\.owner) }
     /// Вызывается после аварийного отключения.
     @ObservationIgnored public var onPanic: (() -> Void)?
@@ -107,46 +109,50 @@ public struct InputHandlerToken: Hashable, Sendable {
             return
         }
         let src = CFMachPortCreateRunLoopSource(nil, t, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
+        // Перехватчик — на своём потоке: система ждёт его ответа, и ждать главный поток ей незачем.
+        if let src { EventTapThread.shared.add(src) }
         CGEvent.tapEnable(tap: t, enable: true)
         tap = t; source = src; tapMask = mask
+        TapGate.set(tap: t, running: true)
         state = .running
         log.info("Перехватчик создан, обработчиков: \(self.entries.count)")
     }
 
     private func destroyTap() {
+        TapGate.set(tap: nil, running: false)
         if let t = tap { CGEvent.tapEnable(tap: t, enable: false); CFMachPortInvalidate(t) }
-        if let s = source { CFRunLoopRemoveSource(CFRunLoopGetMain(), s, .commonModes) }
+        if let s = source { EventTapThread.shared.remove(s) }
         tap = nil; source = nil; tapMask = 0
     }
 
-    private func panic() {
+    /// Аварийная комбинация (поток перехватчика уже перестал звать обработчики).
+    fileprivate func panic() {
+        guard state == .running else { return }
         log.notice("Аварийная комбинация: все перехваты отключены")
         state = .suspended
-        // Сам перехватчик снимаем после возврата из обработчика.
-        DispatchQueue.main.async { [weak self] in
-            self?.destroyTap()
-            self?.onPanic?()
+        destroyTap()
+        onPanic?()
+    }
+
+    /// Система отключила перехватчик, поток перехватчика включил его обратно — записать.
+    fileprivate func noteRestart(_ type: CGEventType) {
+        restarts += 1
+        lastRestart = Date()
+        log.error("Система отключила перехватчик (\(type.rawValue)), включил обратно")
+    }
+
+    /// Главный поток не успел к событию — оно прошло без обработчиков.
+    fileprivate func noteLate() {
+        lateEvents += 1
+        if lateEvents == 1 || lateEvents.isMultiple(of: 50) {
+            log.notice("Главный поток занят: событие прошло без обработчиков (всего \(self.lateEvents))")
         }
     }
 
+    /// Решение обработчиков (главный поток). Служебные события, свои синтетические и аварийную комбинацию
+    /// поток перехватчика разбирает сам.
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            restarts += 1
-            lastRestart = Date()
-            log.error("Система отключила перехватчик (\(type.rawValue)), включаю обратно")
-            if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }
-            return true
-        }
         guard state == .running else { return true }
-        if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticMark { return true }
-        if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 53 {
-            let f = event.flags
-            if f.contains(.maskControl), f.contains(.maskAlternate), f.contains(.maskCommand) {
-                panic()
-                return false
-            }
-        }
         let bit = CGEventMask(1) << CGEventMask(type.rawValue)
         for e in entries where e.mask & bit != 0 {
             if e.handler(type, event) == .swallow { return false }
@@ -227,10 +233,51 @@ private nonisolated func exclusiveCallback(proxy: CGEventTapProxy, type: CGEvent
 
 private nonisolated struct UncheckedEvent: @unchecked Sendable { let event: CGEvent }
 
-/// Перехватчик живёт на главном run loop, поэтому обработка идёт на главном потоке.
+/// То, что поток перехватчика знает без главного потока: сам перехватчик и включён ли перехват.
+nonisolated enum TapGate {
+    /// Сколько поток перехватчика ждёт главный: дольше — событие уходит без обработчиков.
+    static let deadline: TimeInterval = 0.08
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var tap: CFMachPort?
+    nonisolated(unsafe) private static var running = false
+
+    static func set(tap t: CFMachPort?, running r: Bool) { lock.withLock { tap = t; running = r } }
+    static var isRunning: Bool { lock.withLock { running } }
+    static func reenable() { if let t = lock.withLock({ tap }) { CGEvent.tapEnable(tap: t, enable: true) } }
+    /// Аварийная комбинация: обработчики больше не зовём, перехватчик снимет главный поток.
+    static func stop() { lock.withLock { running = false } }
+}
+
+/// Перехватчик живёт на своём потоке (`EventTapThread`). Обработчики модулей — на главном: событие
+/// отдаётся туда и ждёт решения не дольше `TapGate.deadline`.
 private nonisolated func inputHubCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                                           userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    let pass = Unmanaged.passUnretained(event)
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        TapGate.reenable()
+        DispatchQueue.main.async { MainActor.assumeIsolated { InputHub.shared.noteRestart(type) } }
+        return pass
+    }
+    guard TapGate.isRunning else { return pass }
+    if event.getIntegerValueField(.eventSourceUserData) == InputHub.syntheticMark { return pass }
+    if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 53 {
+        let f = event.flags
+        if f.contains(.maskControl), f.contains(.maskAlternate), f.contains(.maskCommand) {
+            TapGate.stop()
+            DispatchQueue.main.async { MainActor.assumeIsolated { InputHub.shared.panic() } }
+            return nil
+        }
+    }
+    let request = TapRequest()
     let box = UncheckedEvent(event: event)
-    let keep = MainActor.assumeIsolated { InputHub.shared.handle(type, box.event) }
-    return keep ? Unmanaged.passUnretained(event) : nil
+    DispatchQueue.main.async {
+        guard request.begin() else { return }
+        let keep = MainActor.assumeIsolated { InputHub.shared.handle(type, box.event) }
+        request.finish(keep: keep)
+    }
+    guard let keep = request.wait(timeout: TapGate.deadline) else {
+        DispatchQueue.main.async { MainActor.assumeIsolated { InputHub.shared.noteLate() } }
+        return pass
+    }
+    return keep ? pass : nil
 }

@@ -20,6 +20,10 @@ public final class FloatingPanelController {
     static let shadowMargin = NSEdgeInsets(top: 4, left: 40, bottom: 56, right: 40)
 
     private var themeBinder: ThemeWindowBinder?
+    /// Содержимое создаётся при показе и убирается после закрытия: спрятанное дерево SwiftUI
+    /// иначе живёт всю сессию, наблюдает модели и крутит свои `TimelineView` в невидимом окне.
+    private let makeHost: () -> NSView
+    private var hosted = false
 
     /// `themed` — панель следует выбранному оформлению (главное меню); остальные всегда тёмные.
     public init<Content: View>(themed: Bool = false, @ViewBuilder content: () -> Content) {
@@ -38,7 +42,7 @@ public final class FloatingPanelController {
         let root = PanelChrome(state: state, themed: themed, content: content())
             .padding(EdgeInsets(top: Self.shadowMargin.top, leading: Self.shadowMargin.left,
                                 bottom: Self.shadowMargin.bottom, trailing: Self.shadowMargin.right))
-        panel.contentView = NSHostingView(rootView: root)
+        makeHost = { NSHostingView(rootView: root) }
         if themed { themeBinder = ThemeWindowBinder(panel) { _, _ in } }
     }
 
@@ -57,6 +61,7 @@ public final class FloatingPanelController {
         Self.current = self
         closeWork?.cancel()
         lastPlace = (point, anchor)
+        mount()
         state.onResize = { [weak self] in self?.relayout() }
         guard place(at: point, anchor: anchor) else { return }
         finishShow(anchor: anchor)
@@ -64,7 +69,7 @@ public final class FloatingPanelController {
 
     /// Содержимое выросло или сжалось (раскрыли список) — панель подстраивается, привязка остаётся на месте.
     private func relayout() {
-        guard state.visible, let (point, anchor) = lastPlace, let host = panel.contentView else { return }
+        guard state.visible, hosted, let (point, anchor) = lastPlace, let host = panel.contentView else { return }
         guard abs(host.fittingSize.height - panel.frame.height) > 0.5 || abs(host.fittingSize.width - panel.frame.width) > 0.5 else { return }
         _ = place(at: point, anchor: anchor)
     }
@@ -121,10 +126,28 @@ public final class FloatingPanelController {
         state.visible = false
         removeMonitors()
         if Self.current === self { Self.current = nil }
-        let work = DispatchWorkItem { [weak self] in self?.panel.orderOut(nil) }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.panel.orderOut(nil)
+            self.unmount()
+        }
         closeWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
         onClose?()
+    }
+
+    /// Новое содержимое — к показу; если панель ещё не успела убрать прошлое, оставляем его.
+    private func mount() {
+        guard !hosted else { return }
+        state.visible = false
+        panel.contentView = makeHost()
+        hosted = true
+    }
+
+    private func unmount() {
+        guard hosted, !state.visible else { return }
+        panel.contentView = NSView()
+        hosted = false
     }
 
     public func toggle(topCenter: NSPoint) {

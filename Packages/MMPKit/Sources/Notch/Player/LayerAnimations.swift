@@ -6,6 +6,20 @@ import SwiftUI
 // приложение не пересчитывает SwiftUI каждый кадр (музыка, загрузки и агенты идут часами).
 
 /// Бегущая дуга (загрузка без размера, агент думает): как `Circle().trim(0, trim).stroke(...)` с вращением.
+extension EnvironmentValues {
+    /// Остров не на активном экране: анимации Core Animation стоят на месте.
+    @Entry var islandQuiet = false
+}
+
+extension NSView {
+    /// Остановить или пустить часы слоя (и всех его анимаций): скорость 0 — кадр стоит.
+    func setLayerClock(running: Bool) {
+        guard let l = layer else { return }
+        let speed: Float = running ? 1 : 0
+        if l.speed != speed { l.speed = speed }
+    }
+}
+
 struct SpinningArc: NSViewRepresentable {
     let color: Color
     let trim: CGFloat
@@ -17,6 +31,7 @@ struct SpinningArc: NSViewRepresentable {
 
     func updateNSView(_ v: SpinningArcView, context: Context) {
         v.configure(color: color.resolve(in: context.environment).cgColor, trim: trim, lineWidth: lineWidth, period: 360 / speed)
+        v.setLayerClock(running: !context.environment.islandQuiet)
     }
 }
 
@@ -102,6 +117,7 @@ struct PulsingMark: NSViewRepresentable {
 
     func updateNSView(_ v: PulsingMarkView, context: Context) {
         v.configure(symbol: symbol, size: size, color: color.resolve(in: context.environment))
+        v.setLayerClock(running: !context.environment.islandQuiet)
     }
 }
 

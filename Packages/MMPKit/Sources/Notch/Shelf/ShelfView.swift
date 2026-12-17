@@ -201,14 +201,14 @@ struct EmptyDropZone: View {
 /// «Полка» и «Таймер» справа. Подпись у выбранной вкладки выезжает, у остальных — значок (и число или время).
 struct IslandTabs: View {
     let model: IslandModel
-    /// Невидимая копия для замера ширины: без отметок для Кляксы.
+    /// Невидимая копия для замера ширины.
     var measuring = false
 
     var body: some View {
         let count = model.shelf?.items.count ?? 0
         HStack(spacing: 0) {
             HStack(spacing: 2) {
-                homeTab.modifier(TourMark(model: model, key: "home", off: measuring))
+                homeTab
                 tab(.player, symbol: "music.note", title: String(localized: "Плеер"), badge: nil)
                 tab(.calendar, symbol: "calendar", title: String(localized: "Календарь"), badge: nil)
                 ForEach(IslandExtras.shared.tabs) { t in
@@ -259,7 +259,6 @@ struct IslandTabs: View {
     private func tab(_ which: IslandContent, symbol: String, title: String, badge: String?) -> some View {
         let selected = model.content == which
         return tabButton(which, symbol: symbol, title: title, badge: badge, selected: selected)
-            .modifier(TourMark(model: model, key: String(describing: which), off: measuring))
     }
 
     private func tabButton(_ which: IslandContent, symbol: String, title: String, badge: String?, selected: Bool) -> some View {
@@ -283,33 +282,6 @@ struct IslandTabs: View {
             .fixedSize()
         }
         .buttonStyle(IslandPressStyle())
-    }
-}
-
-/// Вкладка запоминает своё место (Клякса показывает на неё щупальцем) и подсвечивается во время обхода.
-struct TourMark: ViewModifier {
-    let model: IslandModel
-    let key: String
-    /// Копия для замера: места не запоминает (иначе перебивала бы настоящие вкладки).
-    var off = false
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if off {
-            content
-        } else {
-            marked(content)
-        }
-    }
-
-    private func marked(_ content: Content) -> some View {
-        let on = model.tourTab == key
-        return content
-            .background(Capsule().fill(KColor.mint.color.opacity(on ? 0.16 : 0)))
-            .overlay(Capsule().strokeBorder(KColor.mint.color.opacity(on ? 0.9 : 0), lineWidth: 1.2))
-            .scaleEffect(on ? 1.08 : 1)
-            .animation(Springs.control, value: on)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("island")) } action: { model.tabFrames[key] = $0 }
-            .onDisappear { model.tabFrames[key] = nil }
     }
 }
 

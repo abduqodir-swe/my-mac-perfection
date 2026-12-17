@@ -4,6 +4,16 @@
     "": {
       "localizations": {}
     },
+    "%@  %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@  %2$@"
+          }
+        }
+      }
+    },
     "%@ #%lld%@": {
       "localizations": {
         "ru": {
@@ -158,6 +168,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · ended"
+          }
+        }
+      }
+    },
+    "%@ · режимы — правым щелчком": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · right-click for modes"
           }
         }
       }
@@ -656,6 +676,22 @@
           "stringUnit": {
             "state": "new",
             "value": "%1$lld знаков · %2$lld слов · %3$lld строк"
+          }
+        }
+      }
+    },
+    "%lld из %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld из %2$lld"
           }
         }
       }
@@ -3042,6 +3078,16 @@
         }
       }
     },
+    "Анимации только на активном экране": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animate only on the active display"
+          }
+        }
+      }
+    },
     "Анимация": {
       "localizations": {
         "en": {
@@ -3059,6 +3105,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Snap animation"
+          }
+        }
+      }
+    },
+    "Астро-бот с OLED-визором": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Astro-bot with an OLED visor"
           }
         }
       }
@@ -3937,6 +3993,16 @@
         }
       }
     },
+    "Весь экран": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entire screen"
+          }
+        }
+      }
+    },
     "Взять": {
       "localizations": {
         "en": {
@@ -4562,6 +4628,7 @@
       }
     },
     "Всегда": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -5914,6 +5981,16 @@
         }
       }
     },
+    "Две вкладки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two tabs"
+          }
+        }
+      }
+    },
     "Движение": {
       "extractionState": "stale",
       "localizations": {
@@ -5952,6 +6029,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Action"
+          }
+        }
+      }
+    },
+    "Действия": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actions"
           }
         }
       }
@@ -6690,6 +6777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lively"
+          }
+        }
+      }
+    },
+    "Живой оптический затвор камеры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Living optical camera iris"
           }
         }
       }
@@ -9021,6 +9118,7 @@
       }
     },
     "Клякса": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9031,6 +9129,7 @@
       }
     },
     "Клякса в крыле": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -9299,6 +9398,16 @@
         }
       }
     },
+    "Космо": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosmo"
+          }
+        }
+      }
+    },
     "Край и свечение в центре": {
       "extractionState": "stale",
       "localizations": {
@@ -9510,6 +9619,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ruler"
+          }
+        }
+      }
+    },
+    "Линза": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lens"
           }
         }
       }
@@ -10203,6 +10322,16 @@
         }
       }
     },
+    "На остальных мониторах маскот и индикаторы замирают — меньше нагрузка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On other displays the mascot and indicators stand still, which saves power"
+          }
+        }
+      }
+    },
     "На паузе · щелчок — продолжить": {
       "extractionState": "stale",
       "localizations": {
@@ -10511,6 +10640,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click the island"
+          }
+        }
+      }
+    },
+    "Назад": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
+    "Назад  Esc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back  Esc"
           }
         }
       }
@@ -12222,6 +12371,16 @@
         }
       }
     },
+    "Огонёк": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ember"
+          }
+        }
+      }
+    },
     "Ограничен": {
       "localizations": {
         "en": {
@@ -13059,6 +13218,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Keyboard Settings"
+          }
+        }
+      }
+    },
+    "Открыть настройки модуля": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open module settings"
           }
         }
       }
@@ -15826,6 +15995,7 @@
       }
     },
     "При событиях": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -16864,6 +17034,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cleaning Mode ended: secure input turned on"
+          }
+        }
+      }
+    },
+    "Режимы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modes"
           }
         }
       }
@@ -19962,6 +20142,16 @@
         }
       }
     },
+    "Тёплый живой дух-пламя": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warm living flame spirit"
+          }
+        }
+      }
+    },
     "У включённых модулей пока не назначено ни одного сочетания.": {
       "localizations": {
         "en": {
@@ -21009,6 +21199,16 @@
         }
       }
     },
+    "ЦП": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU"
+          }
+        }
+      }
+    },
     "ЦП %@": {
       "localizations": {
         "en": {
@@ -21299,6 +21499,7 @@
       }
     },
     "Чернильная капля за камерой": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -21571,6 +21772,7 @@
       }
     },
     "Шпаргалка хоткеев (⌘/)": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {

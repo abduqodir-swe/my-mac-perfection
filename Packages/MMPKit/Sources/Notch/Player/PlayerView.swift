@@ -596,6 +596,7 @@ struct SwapModifier: ViewModifier {
 
 /// Эквалайзер: полоски дышат, пока играет; на паузе ложатся точками. Цвета — с краёв обложки.
 struct Equalizer: View {
+    @Environment(\.islandQuiet) private var quiet
     let playing: Bool
     let colors: [Color]
     let barWidth: CGFloat
@@ -606,7 +607,7 @@ struct Equalizer: View {
         // Пока играет музыка, полоски прыгают без перерыва: их двигает Core Animation (живые уровни — общий
         // таймер на все острова), SwiftUI кадров не считает.
         let width = CGFloat(bars) * barWidth + CGFloat(bars - 1) * barWidth * 0.8
-        EqualizerBars(playing: playing, colors: colors, barWidth: barWidth, height: height, bars: bars)
+        EqualizerBars(playing: playing && !quiet, colors: colors, barWidth: barWidth, height: height, bars: bars)
             .frame(width: width, height: height)
     }
 

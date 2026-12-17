@@ -144,11 +144,9 @@ enum IslandContent: Equatable {
     @ObservationIgnored let bulk = BulkBrain()
     @ObservationIgnored let blik = BlikBrain()
     @ObservationIgnored let mig = MigBrain()
-    @ObservationIgnored let klyaksa = KlyaksaBrain()
-    /// Где вкладки открытого острова (в координатах острова) — Клякса показывает на них щупальцем.
-    @ObservationIgnored var tabFrames: [String: CGRect] = [:]
-    /// Вкладка, на которую Клякса сейчас показывает (подсвечивается).
-    var tourTab: String?
+    @ObservationIgnored let linza = NeoMascotBrain(accentFor: NeoMascotBrain.linzaAccent)
+    @ObservationIgnored let ogon = NeoMascotBrain(accentFor: NeoMascotBrain.ogonAccent)
+    @ObservationIgnored let cosmo = NeoMascotBrain(accentFor: NeoMascotBrain.cosmoAccent)
     /// Нажали кнопку предложения — убрать строку.
     @ObservationIgnored var dismissOffer: (() -> Void)?
     /// Щелчок по предупреждению о встрече или кнопка карточки.
@@ -244,6 +242,9 @@ enum IslandContent: Equatable {
 
     init(geometry: IslandGeometry) { self.geometry = geometry }
 
+    /// Остров не на активном экране: анимации стоят (см. `IslandPrefs.activeOnly`).
+    var quiet = false
+
     var notch: CGSize { geometry.notchSize }
 
     /// Трек, который показываем в покое: играет, и остров на экране с челкой.
@@ -271,8 +272,6 @@ enum IslandContent: Equatable {
 
     private var baseSize: CGSize {
         var s = baseSize(for: content)
-        // Клякса: внизу открытого острова — полоска-лужица, где она сидит.
-        if klyaksaFloorOn { s.height += Self.klyaksaFloor }
         // Шапка раскрытого острова (вкладки, быстрые действия, заряд) не сжимается: если ей тесно, остров
         // всё равно раздвинется до её ширины. Учитываем это здесь, иначе наведение и «щелчок мимо»
         // считали бы края острова пустым местом.
@@ -295,8 +294,8 @@ enum IslandContent: Equatable {
                 let strip = stripWidth(p) + (micMarker ? 2 * Self.micSide : 0)
                 return CGSize(width: strip + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0))
             }
-            // Бульк живёт в правом крыле: остров в покое чуть шире выреза.
-            if mascotOn { return CGSize(width: w + 2 * mascotIdleSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0)) }
+            // Маскот живёт в крыле: остров в покое чуть шире выреза.
+            if mascotOn { return CGSize(width: w + 2 * Self.mascotSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0)) }
             if micMarker { return CGSize(width: w + 2 * Self.badgeSide + (hovering ? 10 : 0), height: h + (hovering ? 3 : 0)) }
             return hovering ? CGSize(width: w + 18, height: h + 4) : CGSize(width: w - 2, height: h - 1)
         case .wings(let wings):

@@ -537,6 +537,10 @@ final class IslandController: ToastPresenter, OfferPresenter {
     private var micGeneration = 0
     /// Последнее переключение микрофона, которое уже показали крыльями.
     private var micShownAt: Date?
+    /// Экран, где пользователь сейчас работает: туда последним пришёл курсор или там окно активного приложения.
+    private var activeID: CGDirectDisplayID?
+    /// Рамки экранов с островами — курсор на каждом движении сверяем с ними, без `NSScreen.screens`.
+    private var screenFrames: [(id: CGDirectDisplayID, frame: NSRect)] = []
 
     init(log: Logger) { self.log = log }
 
@@ -624,6 +628,8 @@ final class IslandController: ToastPresenter, OfferPresenter {
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             observers.append(wnc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    // Активное приложение может быть на другом экране — живые анимации переезжают туда.
+                    if let id = NSScreen.main?.displayID { self?.setActive(id) }
                     // Переход в полный экран анимируется — смотрим, когда он закончится.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.checkFullScreen() }
                 }
@@ -742,6 +748,9 @@ final class IslandController: ToastPresenter, OfferPresenter {
                 windows[id] = w
             }
         }
+        screenFrames = windows.map { ($0.key, $0.value.model.geometry.screenFrame) }
+        if activeID.map({ windows[$0] == nil }) ?? true { activeID = NSScreen.underMouse?.displayID ?? NSScreen.main?.displayID }
+        applyQuiet()
         // Экраны сменились или Mac проснулся — заново проверить полноэкранные приложения.
         checkFullScreen()
         let summary = windows.values.map { "\($0.model.geometry.hasNotch ? "челка" : "без челки") \(Int($0.model.notch.width))×\(Int($0.model.notch.height))" }
@@ -779,7 +788,29 @@ final class IslandController: ToastPresenter, OfferPresenter {
 
     private func trackMouse() {
         let p = NSEvent.mouseLocation
+        if screenFrames.count > 1, let cur = screenFrames.first(where: { $0.id == activeID }), !NSMouseInRect(p, cur.frame, false),
+           let hit = screenFrames.first(where: { NSMouseInRect(p, $0.frame, false) }) {
+            setActive(hit.id)
+        }
         for w in windows.values { w.track(p) }
+    }
+
+    private func setActive(_ id: CGDirectDisplayID) {
+        guard id != activeID else { return }
+        activeID = id
+        applyQuiet()
+    }
+
+    /// Острова не на активном экране замирают (если так выбрано в настройках): маскот, эквалайзер и крутилки
+    /// стоят, данные обновляются. Один экран — всегда живой.
+    func applyQuiet() {
+        let on = IslandPrefs.activeOnly && windows.count > 1
+        for (id, w) in windows {
+            let q = on && id != activeID
+            if w.model.quiet != q { w.model.quiet = q }
+        }
+        let quiet = windows.filter { $0.value.model.quiet }.count
+        log.info("Живые анимации: экран \(self.activeID ?? 0, privacy: .public), замерли \(quiet, privacy: .public) из \(self.windows.count, privacy: .public)")
     }
 
     /// Остров на экране под курсором (или на главном).
@@ -832,10 +863,14 @@ enum IslandPrefs {
     static let hoverOpenKey = "module.notch.hoverOpen"
     static let openDelayKey = "module.notch.openDelay"
     static let closeDelayKey = "module.notch.closeDelay"
+    /// Анимации острова (маскот, эквалайзер, крутилки) — только на экране, где пользователь сейчас работает.
+    static let activeOnlyKey = "module.notch.activeOnly"
 
     static func registerDefaults() {
-        UserDefaults.standard.register(defaults: [hoverOpenKey: false, openDelayKey: 1.0, closeDelayKey: 1.0])
+        UserDefaults.standard.register(defaults: [hoverOpenKey: false, openDelayKey: 1.0, closeDelayKey: 1.0, activeOnlyKey: true])
     }
+
+    static var activeOnly: Bool { UserDefaults.standard.bool(forKey: activeOnlyKey) }
 
     static var hoverOpen: Bool { UserDefaults.standard.bool(forKey: hoverOpenKey) }
     static var openDelay: Double { UserDefaults.standard.double(forKey: openDelayKey) }

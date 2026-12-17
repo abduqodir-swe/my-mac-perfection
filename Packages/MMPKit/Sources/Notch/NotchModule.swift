@@ -187,6 +187,8 @@ public final class NotchModule: Module {
         controller?.liveEnabled = on
         updateAudioTap()
     }
+    /// Переключили «Анимации только на активном экране».
+    func applyActiveOnly() { controller?.applyQuiet() }
     /// Поменяли порядок важности или режим — перерисовать острова (и маскот мог включиться или выключиться).
     func islandPrefsChanged() {
         controller?.refresh()
@@ -342,10 +344,15 @@ public final class NotchModule: Module {
         if arg.hasPrefix("mascot ") {
             // `mascot <состояние>` — реакция выбранного маскота на всех экранах; `mascot off` — вернуть к острову.
             let name = String(arg.dropFirst(7))
-            if name == "tour" {
-                // `mascot tour` — Клякса снова обойдёт вкладки при следующем раскрытии; раскрыть плеер.
-                for w in c.windows.values { w.model.klyaksa.toured = false }
-                c.window(for: screen)?.openPlayer()
+            if name.hasPrefix("kind ") {
+                let raw = String(name.dropFirst(5))
+                if let k = MascotKind(rawValue: raw) {
+                    UserDefaults.standard.set(k.rawValue, forKey: MascotPrefs.kindKey)
+                    for w in c.windows.values {
+                        w.model.tick &+= 1
+                        w.model.mascot.observe(w.model.mascotSnapshot)
+                    }
+                }
                 return
             }
             if name == "state" {
@@ -354,15 +361,14 @@ public final class NotchModule: Module {
                 return
             }
             if name.hasPrefix("render") {
-                // `render [blik] [left|calm]` — раскадровка в $TMPDIR/bulk… или $TMPDIR/blik….
+                // `render [blik|mig] [left|calm]` — раскадровка в $TMPDIR/bulk… или $TMPDIR/blik….
                 let calm = name.hasSuffix("calm"), left = name.hasSuffix("left")
-                let who = name.contains("blik") ? "blik" : name.contains("mig") ? "mig" : name.contains("klyaksa") ? "klyaksa" : "bulk"
+                let who = name.contains("blik") ? "blik" : name.contains("mig") ? "mig" : "bulk"
                 let dir = URL(fileURLWithPath: NSTemporaryDirectory())
                     .appendingPathComponent(who + (calm ? "-calm" : left ? "-left" : ""))
                 switch who {
                 case "blik": BlikRender.sheet(to: dir, calm: calm, left: left)
                 case "mig": MigRender.sheet(to: dir, calm: calm, left: left)
-                case "klyaksa": KlyaksaRender.sheet(to: dir, calm: calm, left: left)
                 default: BulkRender.sheet(to: dir, calm: calm, left: left)
                 }
                 return
@@ -370,7 +376,8 @@ public final class NotchModule: Module {
             for w in c.windows.values {
                 if name == "off" {
                     // Сбрасываем показ у всех персонажей — иначе невыбранный останется в превью.
-                    for brain in [w.model.bulk, w.model.blik, w.model.mig, w.model.klyaksa] as [any MascotBrain] { brain.manual = nil; brain.observe(w.model.mascotSnapshot) }
+                    let all: [any MascotBrain] = [w.model.bulk, w.model.blik, w.model.mig, w.model.linza, w.model.ogon, w.model.cosmo]
+                    for brain in all { brain.manual = nil; brain.observe(w.model.mascotSnapshot) }
                 } else if let m = BulkMood(rawValue: name) { w.model.mascot.preview(m) }
             }
             return
@@ -588,6 +595,7 @@ struct NotchSettings: View {
     @AppStorage(IslandCalendar.remindersKey) private var remindersOn = false
     @AppStorage(IslandCalendar.hideDoneKey) private var hideDone = false
     @AppStorage(IslandPrefs.hoverOpenKey) private var hoverOpen = false
+    @AppStorage(IslandPrefs.activeOnlyKey) private var activeOnly = true
     @AppStorage(IslandPrefs.openDelayKey) private var openDelay = 1.0
     @AppStorage(IslandPrefs.closeDelayKey) private var closeDelay = 1.0
     @AppStorage(IslandTimer.focusKey) private var focus = 25
@@ -706,6 +714,9 @@ struct NotchSettings: View {
                 .onChange(of: downloadsOn) { _, on in module.setDownloads(on) }
             toggleRow(String(localized: "Подтверждения действий"), isOn: $toastsOn)
                 .onChange(of: toastsOn) { _, on in module.setRoutesToasts(on) }
+            toggleRow(String(localized: "Анимации только на активном экране"),
+                      subtitle: String(localized: "На остальных мониторах маскот и индикаторы замирают — меньше нагрузка"), isOn: $activeOnly)
+                .onChange(of: activeOnly) { _, _ in module.applyActiveOnly() }
             Row(String(localized: "Демонстрация")) { EmptyView() } trailing: {
                 Button("Показать") { module.demo() }.buttonStyle(.secondary)
             }

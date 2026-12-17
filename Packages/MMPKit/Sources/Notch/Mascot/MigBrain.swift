@@ -866,9 +866,11 @@ struct MigCanvas: View {
     let size: CGSize
     let home: CGPoint
     var paused = false
+    /// Остров не на активном экране — кадр стоит, пока его не оживят.
+    var frozen = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: brain.interval, paused: paused && (brain.interval >= 0.25 || brain.vanished))) { tl in
+        TimelineView(.animation(minimumInterval: brain.interval, paused: frozen || (paused && (brain.interval >= 0.25 || brain.vanished)))) { tl in
             Canvas { ctx, _ in
                 brain.step(to: tl.date)
                 var c = ctx

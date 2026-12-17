@@ -62,12 +62,9 @@ struct IslandRootView: View {
                 }
             }
             .coordinateSpace(.named("island"))
-            // Бульк: в правом крыле или каплей под островом; щелчки проходят насквозь.
+            // Маскот: в крыле или каплей под островом; щелчки проходят насквозь.
             .overlay(alignment: .topTrailing) {
-                if model.mascotOn, MascotPrefs.kind != .klyaksa { BulkLayer(model: model, ear: ear, size: size) }
-            }
-            .overlay(alignment: .top) {
-                if model.mascotOn, MascotPrefs.kind == .klyaksa { KlyaksaLayer(model: model, size: size, ear: ear) }
+                if model.mascotOn { BulkLayer(model: model, ear: ear, size: size) }
             }
             .contentShape(shape)
             .onTapGesture { model.onTap?() }
@@ -120,6 +117,7 @@ struct IslandRootView: View {
         .animation(Springs.island, value: model.downloadLive)
         .animation(Springs.island, value: model.micMarker)
         .environment(\.colorScheme, .dark)
+        .environment(\.islandQuiet, model.quiet)
     }
 }
 

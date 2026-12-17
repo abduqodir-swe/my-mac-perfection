@@ -8,7 +8,6 @@ enum MascotPrefs {
     static let levelKey = "module.notch.mascotLevel"
     static let sideKey = "module.notch.mascotSide"
     static let kindKey = "module.notch.mascotKind"
-    static let klyaksaWingKey = "module.notch.klyaksaWing"
 
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     /// 0 — тихо, 1 — обычно, 2 — живо.
@@ -17,39 +16,49 @@ enum MascotPrefs {
     /// Маскот живёт слева от выреза (иначе — справа). Общая настройка для любого персонажа.
     static var onLeft: Bool { UserDefaults.standard.string(forKey: sideKey) == "left" }
     static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    static var kind: MascotKind { MascotKind(rawValue: UserDefaults.standard.string(forKey: kindKey) ?? "") ?? .bulk }
-    /// Клякса в крыле всегда (иначе в покое прячется за камерой и выходит на события).
-    static var klyaksaAlways: Bool { UserDefaults.standard.string(forKey: klyaksaWingKey) == "always" }
+    static var kind: MascotKind { MascotKind.resolve(UserDefaults.standard.string(forKey: kindKey)) }
 }
 
 /// Кто живёт в острове.
 enum MascotKind: String, CaseIterable {
-    case bulk, blik, mig, klyaksa
+    case linza, ogon, cosmo, bulk, blik, mig
+
+    /// Переносит удалённую Кляксу на Линзу; неизвестные значения — на Булька.
+    static func resolve(_ raw: String?) -> MascotKind {
+        if raw == "klyaksa" { return .linza }
+        return MascotKind(rawValue: raw ?? "") ?? .bulk
+    }
 
     var title: String {
         switch self {
+        case .linza: String(localized: "Линза")
+        case .ogon: String(localized: "Огонёк")
+        case .cosmo: String(localized: "Космо")
         case .bulk: String(localized: "Бульк")
         case .blik: String(localized: "Блик")
         case .mig: String(localized: "Миг")
-        case .klyaksa: String(localized: "Клякса")
         }
     }
 
     var about: String {
         switch self {
+        case .linza: String(localized: "Живой оптический затвор камеры")
+        case .ogon: String(localized: "Тёплый живой дух-пламя")
+        case .cosmo: String(localized: "Астро-бот с OLED-визором")
         case .bulk: String(localized: "Чёрная капля с глазами")
         case .blik: String(localized: "Пилюля тёплого света")
         case .mig: String(localized: "Два глаза в крыле")
-        case .klyaksa: String(localized: "Чернильная капля за камерой")
         }
     }
 
     var symbol: String {
         switch self {
+        case .linza: "camera.aperture"
+        case .ogon: "flame.fill"
+        case .cosmo: "circle.inset.filled"
         case .bulk: "drop.fill"
         case .blik: "sparkle"
         case .mig: "eyes"
-        case .klyaksa: "drop.halffull"
         }
     }
 }
@@ -65,23 +74,13 @@ extension IslandModel {
     /// Мозг выбранного персонажа.
     var mascot: any MascotBrain {
         switch MascotPrefs.kind {
+        case .linza: linza
+        case .ogon: ogon
+        case .cosmo: cosmo
         case .bulk: bulk
         case .blik: blik
         case .mig: mig
-        case .klyaksa: klyaksa
         }
-    }
-
-    static let klyaksaFloor: CGFloat = 26
-
-    /// Полоска-лужица внизу открытого острова (кроме полки, раскрытой перетаскиванием).
-    var klyaksaFloorOn: Bool {
-        mascotOn && MascotPrefs.kind == .klyaksa && content.isExpanded && !(content == .shelf && shelfByDrag)
-    }
-
-    /// Крыло маскота в покое: Клякса, спрятавшись за камерой, оставляет остров почти по вырезу.
-    var mascotIdleSide: CGFloat {
-        MascotPrefs.kind == .klyaksa && klyaksa.peeking && !MascotPrefs.klyaksaAlways ? KlyaksaBrain.peekSide : Self.mascotSide
     }
 
     /// Крылья, где событие показывает сам маскот, оставаясь в своём крыле: подключили наушники,
@@ -118,7 +117,6 @@ extension IslandModel {
     var mascotPlace: BulkPlace {
         guard mascotOn, visible else { return .hidden }
         if content == .shelf, shelfByDrag { return .shelf }
-        if content.isExpanded, MascotPrefs.kind == .klyaksa { return .open }
         switch content {
         case .idle: return .wing
         case .wings where mascotOwnsWings: return .wing
@@ -189,12 +187,12 @@ extension IslandModel {
             guard known > 0, items.allSatisfy({ $0.total != nil }) else { return nil }
             return min(Double(items.reduce(Int64(0)) { $0 + $1.bytes }) / Double(known), 1)
         }
-        for b in [bulk, blik, mig, klyaksa] as [any MascotBrain] {
+        for b in [bulk, blik, mig, linza, ogon, cosmo] as [any MascotBrain] {
             b.timerProgress = timerP
             b.downloadProgress = downloadP
         }
-        blik.bars = {
-            // Полосы звука сводятся к четырём полоскам козырька.
+        let fourBars: () -> [CGFloat]? = {
+            // Полосы звука сводятся к четырём полосам для эквалайзера маскота.
             guard let b = AudioLevels.shared.current(), b.count >= 4 else { return nil }
             let n = b.count / 4
             return (0..<4).map { i in
@@ -202,14 +200,16 @@ extension IslandModel {
                 return min(1, 0.12 + v * 0.95)
             }
         }
+        blik.bars = fourBars
+        linza.bars = fourBars
+        ogon.bars = fourBars
+        cosmo.bars = fourBars
         bulk.audio = {
             guard let b = AudioLevels.shared.current(), b.count >= 4 else { return nil }
             let l = CGFloat(max(b[0], b[1])), r = CGFloat(max(b[2], b[3]))
             return (min(1, 0.16 + l * 0.9), min(1, 0.16 + r * 0.9))
         }
         mig.audio = bulk.audio
-        klyaksa.audio = bulk.audio
-        klyaksa.onLayout = { [weak self] in self?.tick &+= 1 }
     }
 }
 
@@ -233,6 +233,7 @@ struct BulkLayer: View {
         let homeY = shelfPlace ? model.notch.height + 54 : model.notch.height / 2
         let snap = model.mascotSnapshot
         let place = snap.place
+        let quiet = model.quiet
         // Бульк каплей свисает ближе к краю; Блик выглядывает из-под острова там же, где живёт в крыле.
         let fromEdge: CGFloat = switch place {
         case .under: kind == .bulk ? ear + 44 : ear + IslandModel.mascotSide / 2
@@ -246,12 +247,14 @@ struct BulkLayer: View {
         // Персонажа, сторону и силу реакций меняют в настройках — подхватываем при каждом обновлении острова.
         let _ = configure(brain, homeY: homeY, migCenter: migCenter)
         // Вход холста меняется только с персонажем и пряткой — остальное холст берёт у мозга сам.
-        IsolatedLayer(size: Self.canvas, key: "\(kind.rawValue)·\(place == .hidden)") {
+        IsolatedLayer(size: Self.canvas, key: "\(kind.rawValue)·\(place == .hidden)·\(quiet)") {
             switch kind {
-            case .bulk: BulkCanvas(brain: model.bulk, pixelScale: 1, size: Self.canvas, home: Self.home, paused: place == .hidden)
-            case .blik: BlikCanvas(brain: model.blik, size: Self.canvas, home: Self.home, paused: place == .hidden)
-            case .mig: MigCanvas(brain: model.mig, size: Self.canvas, home: Self.home, paused: place == .hidden)
-            case .klyaksa: EmptyView()
+            case .linza: LinzaCanvas(brain: model.linza, size: Self.canvas, home: Self.home, paused: place == .hidden, frozen: quiet)
+            case .ogon: OgonCanvas(brain: model.ogon, size: Self.canvas, home: Self.home, paused: place == .hidden, frozen: quiet)
+            case .cosmo: CosmoCanvas(brain: model.cosmo, size: Self.canvas, home: Self.home, paused: place == .hidden, frozen: quiet)
+            case .bulk: BulkCanvas(brain: model.bulk, pixelScale: 1, size: Self.canvas, home: Self.home, paused: place == .hidden, frozen: quiet)
+            case .blik: BlikCanvas(brain: model.blik, size: Self.canvas, home: Self.home, paused: place == .hidden, frozen: quiet)
+            case .mig: MigCanvas(brain: model.mig, size: Self.canvas, home: Self.home, paused: place == .hidden, frozen: quiet)
             }
         }
         .frame(width: Self.canvas.width, height: Self.canvas.height)
@@ -280,65 +283,6 @@ struct BulkLayer: View {
     }
 }
 
-/// Слой Кляксы: отсчёт от середины острова, чтобы дом не ехал, пока остров раздвигается.
-/// Обрезается по вырезу и краю крыла; под островом (капля на нити) — свободно.
-struct KlyaksaLayer: View {
-    let model: IslandModel
-    let size: CGSize
-    let ear: CGFloat
-
-    static let canvas = CGSize(width: 260, height: 290)
-    static let home = CGPoint(x: 130, y: 46)
-
-    var body: some View {
-        let _ = model.tick
-        let brain = model.klyaksa
-        let snap = model.mascotSnapshot
-        let shelf = snap.place == .shelf
-        let n = model.notch
-        let homeY = shelf ? n.height + 54 : n.height / 2
-        let half = model.mascotWing / 2
-        // От середины острова до дома: середина крыла; в полке — у правого края ряда файлов.
-        let dx = shelf ? size.width / 2 - 46 : n.width / 2 + half
-        let left = MascotPrefs.onLeft
-        let _ = configure(brain, homeY: homeY, half: half, dx: dx, left: left)
-        let hidden = snap.place == .hidden && brain.vanished
-        IsolatedLayer(size: Self.canvas, key: hidden) {
-            KlyaksaCanvas(brain: brain, size: Self.canvas, home: Self.home, paused: hidden)
-        }
-            .frame(width: Self.canvas.width, height: Self.canvas.height)
-            .offset(x: (left ? -dx : dx) - (Self.home.x - Self.canvas.width / 2), y: homeY - Self.home.y)
-            .allowsHitTesting(false)
-            .onAppear { model.wireMascot() }
-            .onChange(of: snap, initial: true) { _, s in brain.observe(s) }
-    }
-
-    private func configure(_ b: KlyaksaBrain, homeY: CGFloat, half: CGFloat, dx: CGFloat, left: Bool) {
-        b.calm = MascotPrefs.calm
-        b.amp = MascotPrefs.amp
-        b.mirrored = left
-        b.alwaysInWing = MascotPrefs.klyaksaAlways
-        b.edge = size.height - homeY
-        b.top = -homeY
-        b.wingHalf = half
-        b.notchHalf = model.notch.width / 2
-        b.notchHeight = model.notch.height
-        b.openRight = size.width / 2 - dx
-        // Вкладки: из координат острова — в координаты дома (слева холст отзеркален).
-        let home = CGPoint(x: size.width / 2 + ear + (left ? -dx : dx), y: homeY)
-        b.tabsNow = { [weak model] in
-            guard let model, model.content.isExpanded else { return [] }
-            return model.tabFrames.sorted { $0.value.minX < $1.value.minX }.map { k, f in
-                let x = f.midX - home.x
-                return (k, CGPoint(x: left ? -x : x, y: f.midY - home.y))
-            }
-        }
-        b.onTour = { [weak model] key in model?.tourTab = key }
-        let g = model.geometry
-        b.homeOnScreen = CGPoint(x: g.notch.midX + (left ? -dx : dx), y: g.screenFrame.maxY - homeY)
-    }
-}
-
 /// Холст с персонажем и эффектами. Частота кадров — по мозгу: реакция — 60 к/с, ровные петли — 30, покой — 4 к/с.
 struct BulkCanvas: View {
     let brain: BulkBrain
@@ -346,9 +290,11 @@ struct BulkCanvas: View {
     let size: CGSize
     let home: CGPoint
     var paused = false
+    /// Остров не на активном экране — кадр стоит, пока его не оживят.
+    var frozen = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: brain.interval, paused: paused && (brain.interval >= 0.25 || brain.vanished))) { tl in
+        TimelineView(.animation(minimumInterval: brain.interval, paused: frozen || (paused && (brain.interval >= 0.25 || brain.vanished)))) { tl in
             Canvas { ctx, _ in
                 brain.step(to: tl.date)
                 let f = brain.frame(pixelScale: pixelScale)
@@ -608,10 +554,13 @@ struct MascotSection: View {
     @AppStorage(MascotPrefs.levelKey) private var level = 1
     @AppStorage(MascotPrefs.sideKey) private var side = "right"
     @AppStorage(MascotPrefs.kindKey) private var kind = MascotKind.bulk.rawValue
-    @AppStorage(MascotPrefs.klyaksaWingKey) private var klyaksaWing = "events"
 
     var body: some View {
-        let who = MascotKind(rawValue: kind) ?? .bulk
+        let who = MascotKind.resolve(kind)
+        let kindBinding = Binding<String>(
+            get: { who.rawValue },
+            set: { kind = $0 }
+        )
         SettingsSection(String(localized: "Маскот")) {
             Row(String(localized: "Маскот в острове")) { EmptyView() } trailing: {
                 Toggle("", isOn: $enabled).toggleStyle(TintedToggleStyle()).labelsHidden()
@@ -620,22 +569,13 @@ struct MascotSection: View {
             }
             if enabled {
                 Row(String(localized: "Персонаж"), subtitle: who.about) { EmptyView() } trailing: {
-                    Picker("", selection: $kind) {
+                    Picker("", selection: kindBinding) {
                         ForEach(MascotKind.allCases, id: \.self) { k in
                             Label(k.title, systemImage: k.symbol).tag(k.rawValue)
                         }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                     .onChange(of: kind) { _, _ in onChange() }
-                }
-                if who == .klyaksa {
-                    Row(String(localized: "Клякса в крыле")) { EmptyView() } trailing: {
-                        Picker("", selection: $klyaksaWing) {
-                            Text("Всегда").tag("always"); Text("При событиях").tag("events")
-                        }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
-                        .onChange(of: klyaksaWing) { _, _ in onChange() }
-                    }
                 }
                 Row(String(localized: "Сторона")) { EmptyView() } trailing: {
                     Picker("", selection: $side) {

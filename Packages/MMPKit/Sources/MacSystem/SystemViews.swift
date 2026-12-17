@@ -13,6 +13,9 @@ enum MetricKind: String, CaseIterable, Identifiable {
         case .battery: String(localized: "Батарея")
         }
     }
+
+    /// Название в узкой плитке «Пульта».
+    var shortTitle: String { self == .cpu ? String(localized: "ЦП") : title }
     /// Свой цвет у каждого графика, приглушённый: четыре плитки рядом не должны пестрить.
     var color: Color {
         switch self {
@@ -110,29 +113,37 @@ private struct SparkSlide: GeometryEffect {
 struct MetricTile: View {
     let metrics: Metrics
     let kind: MetricKind
+    /// Узкая плитка «Пульта»: короткое название и цифра, график — в подробностях.
+    var compact = false
     @State private var details = false
+    @State private var hover = false
 
     var body: some View {
         Button { details.toggle() } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(kind.title).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.textSecondary)
+                Text(compact ? kind.shortTitle : kind.title).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(value).font(.system(size: 15, weight: .semibold).monospacedDigit()).foregroundStyle(Palette.textPrimary)
-                        .lineLimit(1).minimumScaleFactor(0.85).contentTransition(.numericText())
+                    Text(value).font(.system(size: compact ? 13 : 15, weight: .semibold).monospacedDigit()).foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1).minimumScaleFactor(0.8).contentTransition(.numericText())
                     // Питание батареи значком рядом с цифрой, а не словом: цифре хватает места.
                     if let power { Image(systemName: power).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary) }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spoken)
-                Sparkline(values: history, sampledAt: metrics.sampledAt, color: kind.color, maxValue: kind == .network ? nil : 1)
-                    .frame(height: 26)
+                if !compact {
+                    Sparkline(values: history, sampledAt: metrics.sampledAt, color: kind.color, maxValue: kind == .network ? nil : 1)
+                        .frame(height: 26)
+                }
             }
-            .padding(10)
+            .padding(compact ? 8 : 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(hover || details ? Palette.fillStrong : Palette.fill))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+        .help(String(localized: "Подробнее"))
         .popover(isPresented: $details, arrowEdge: .trailing) {
             MetricDetails(metrics: metrics, kind: kind).frame(width: 260).padding(Spacing.m)
                 .onAppear { metrics.retainDetails(); if kind == .battery { metrics.retainDevices() } }
@@ -152,8 +163,10 @@ struct MetricTile: View {
     private var value: String {
         switch kind {
         case .cpu: return Fmt.percent(metrics.cpu)
-        case .memory: return String(localized: "\(Fmt.gb(metrics.memUsed)) из \(Fmt.gb(metrics.memTotal)) ГБ")
-        case .network: return "↓ \(Fmt.speed(metrics.netIn))"
+        case .memory:
+            if compact { return String(localized: "\(Fmt.gb(metrics.memUsed)) ГБ") }
+            return String(localized: "\(Fmt.gb(metrics.memUsed)) из \(Fmt.gb(metrics.memTotal)) ГБ")
+        case .network: return compact ? Fmt.speed(metrics.netIn) : "↓ \(Fmt.speed(metrics.netIn))"
         case .battery:
             guard let b = metrics.battery else { return String(localized: "От сети") }
             return "\(b.percent)%"
@@ -239,32 +252,42 @@ struct KeepAwakeRow: View {
             }
             Spacer()
             Menu {
-                ForEach(KeepAwake.durations, id: \.1) { title, m in
-                    Button(m == 0 ? String(localized: "Пока не выключу") : String(localized: "На \(title)")) {
-                        awake.start(.timed(m > 0 ? Date().addingTimeInterval(TimeInterval(m * 60)) : nil))
-                    }
-                }
-                Menu("Пока работает приложение") {
-                    ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0 != .current }
-                        .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }, id: \.processIdentifier) { app in
-                        Button(app.localizedName ?? "?") {
-                            if let id = app.bundleIdentifier { awake.start(.app(id: id, name: app.localizedName ?? id)) }
-                        }
-                    }
-                }
-                Button("Пока занят процессор или сеть") { awake.start(.busy) }
-                Divider()
-                Toggle("Не гасить экран", isOn: Binding(get: { awake.screen }, set: { awake.screen = $0 }))
-                if awake.active { Divider(); Button("Выключить") { awake.stop() } }
+                KeepAwakeModes(awake: awake)
             } label: {
                 Image(systemName: "ellipsis.circle").font(.system(size: 15)).foregroundStyle(Palette.textSecondary)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help(String(localized: "Режимы"))
             Toggle("", isOn: Binding(get: { awake.active }, set: { $0 ? awake.startDefault() : awake.stop() }))
                 .toggleStyle(TintedToggleStyle()).labelsHidden()
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
+    }
+}
+
+/// Режимы «Не спать»: меню у строки и контекстное меню у кружка в «Пульте».
+struct KeepAwakeModes: View {
+    let awake: KeepAwake
+
+    var body: some View {
+        ForEach(KeepAwake.durations, id: \.1) { title, m in
+            Button(m == 0 ? String(localized: "Пока не выключу") : String(localized: "На \(title)")) {
+                awake.start(.timed(m > 0 ? Date().addingTimeInterval(TimeInterval(m * 60)) : nil))
+            }
+        }
+        Menu("Пока работает приложение") {
+            ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0 != .current }
+                .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }, id: \.processIdentifier) { app in
+                Button(app.localizedName ?? "?") {
+                    if let id = app.bundleIdentifier { awake.start(.app(id: id, name: app.localizedName ?? id)) }
+                }
+            }
+        }
+        Button("Пока занят процессор или сеть") { awake.start(.busy) }
+        Divider()
+        Toggle("Не гасить экран", isOn: Binding(get: { awake.screen }, set: { awake.screen = $0 }))
+        if awake.active { Divider(); Button("Выключить") { awake.stop() } }
     }
 }
 
@@ -275,15 +298,24 @@ struct SystemMenuCard: View {
     let toggles: QuickToggles
     let ports: Ports
     @Environment(\.panelVisible) private var visible
+    @Environment(\.mainMenuLayout) private var layout
     @State private var retained = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionLabel(String(localized: "Система"))
-            if !QuickToggles.shown.isEmpty { ToggleGrid(toggles: toggles) }
-            KeepAwakeRow(awake: awake)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: Spacing.s), GridItem(.flexible())], spacing: Spacing.s) {
-                ForEach(MetricKind.allCases) { MetricTile(metrics: metrics, kind: $0) }
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            switch layout {
+            case .console:
+                // «Пульт»: «Не спать» — кружок среди тумблеров (режимы — правым щелчком), показатели одной строкой.
+                ToggleGrid(toggles: toggles, awake: awake)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                    ForEach(MetricKind.allCases) { MetricTile(metrics: metrics, kind: $0, compact: true) }
+                }
+            case .tabs:
+                if !QuickToggles.shown.isEmpty { ToggleGrid(toggles: toggles) }
+                KeepAwakeRow(awake: awake)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: Spacing.s), GridItem(.flexible())], spacing: Spacing.s) {
+                    ForEach(MetricKind.allCases) { MetricTile(metrics: metrics, kind: $0) }
+                }
             }
             PortsRow(ports: ports)
         }
@@ -372,35 +404,42 @@ struct SystemIslandTab: View {
 /// Быстрые тумблеры кружками, по четыре в ряд; включённый — белый круг.
 struct ToggleGrid: View {
     let toggles: QuickToggles
+    /// «Пульт»: «Не спать» встаёт первым кружком, даже если его нет среди выбранных тумблеров.
+    var awake: KeepAwake? = nil
 
     var body: some View {
-        let kinds = QuickToggles.shown
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 8) {
+        var kinds = QuickToggles.shown
+        if awake != nil, !kinds.contains(.keepAwake) { kinds.insert(.keepAwake, at: 0) }
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 10) {
             ForEach(kinds) { k in
-                let on = toggles.state[k] ?? false
+                let on = k == .keepAwake && awake != nil ? awake?.active ?? false : toggles.state[k] ?? false
                 Button { toggles.toggle(k) } label: {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 5) {
                         ZStack {
-                            Circle().fill(on ? Color(light: Color(hex: 0x1D1D1F), dark: .white) : Palette.fillStrong).frame(width: 34, height: 34)
+                            Circle().fill(on ? Palette.accent : Palette.fillStrong).frame(width: 36, height: 36)
                             if toggles.busy == k {
                                 ProgressView().controlSize(.small)
                             } else {
-                                Image(systemName: k.symbol).font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(on ? Color(light: .white, dark: Color.black.opacity(0.85)) : Palette.textPrimary)
+                                Image(systemName: k.symbol).font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(on ? Palette.onAccent : Palette.textPrimary)
                             }
                         }
-                        Text(k.title).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.textSecondary)
-                            .lineLimit(1).minimumScaleFactor(0.8)
+                        Text(k.title).font(Typo.caption).foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
+                            .lineLimit(1).minimumScaleFactor(0.85)
                     }
+                    .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle())
-                .help(k.longTitle)
+                .help(k == .keepAwake && awake != nil ? String(localized: "\(k.longTitle) · режимы — правым щелчком") : k.longTitle)
+                .accessibilityLabel(k.longTitle)
+                .accessibilityValue(on ? String(localized: "Включено") : String(localized: "Выключено"))
+                .contextMenu { if k == .keepAwake, let awake { KeepAwakeModes(awake: awake) } }
                 .animation(Springs.control, value: on)
             }
         }
-        .padding(.vertical, 8).padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
+        .padding(.vertical, 10).padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.fill))
     }
 }
 
@@ -427,6 +466,7 @@ struct PressScaleStyle: ButtonStyle {
 struct PortsRow: View {
     let ports: Ports
     @State private var open = false
+    @State private var hover = false
 
     var body: some View {
         Button { open.toggle(); if open { ports.refresh() } } label: {
@@ -443,10 +483,12 @@ struct PortsRow: View {
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textSecondary)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(hover || open ? Palette.fillStrong : Palette.fill))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
         .popover(isPresented: $open, arrowEdge: .trailing) { PortsList(ports: ports).frame(width: 340, height: 380) }
     }
 }

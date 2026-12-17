@@ -64,7 +64,8 @@ public final class ClipboardModule: Module {
     public func settingsView() -> AnyView { AnyView(ClipboardSettingsView(module: self)) }
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "clipboard.open", title: String(localized: "Буфер"), symbol: "doc.on.clipboard", color: .clipboard) { [weak self] in
+        [QuickAction(id: "clipboard.open", title: String(localized: "Буфер"), symbol: "doc.on.clipboard", color: .clipboard,
+                     hotkey: .clipboardHistory) { [weak self] in
             // Даём главному меню закрыться, потом открываем панель у курсора.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self?.panel.open() }
         }]

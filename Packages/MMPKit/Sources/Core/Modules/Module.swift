@@ -1,3 +1,4 @@
+import KeyboardShortcuts
 import SwiftUI
 import os
 
@@ -121,11 +122,20 @@ public struct QuickAction: Identifiable {
     public let title: String
     public let symbol: String
     public let color: ModuleColor
+    /// Сочетание этого действия — подписывается рядом с ним в главном меню.
+    public let hotkey: KeyboardShortcuts.Name?
+    /// Варианты действия: плитка открывает их списком вместо того, чтобы сразу запустить `run`.
+    public let options: [QuickAction]
     public let run: () -> Void
 
-    public init(id: String, title: String, symbol: String, color: ModuleColor, run: @escaping () -> Void) {
-        self.id = id; self.title = title; self.symbol = symbol; self.color = color; self.run = run
+    public init(id: String, title: String, symbol: String, color: ModuleColor, hotkey: KeyboardShortcuts.Name? = nil,
+                options: [QuickAction] = [], run: @escaping () -> Void) {
+        self.id = id; self.title = title; self.symbol = symbol; self.color = color
+        self.hotkey = hotkey; self.options = options; self.run = run
     }
+
+    /// Текущее сочетание строкой («⇧⌘4») или nil, если не задано.
+    public var hotkeyText: String? { hotkey.flatMap { KeyboardShortcuts.getShortcut(for: $0)?.description } }
 }
 
 public struct ModuleError: LocalizedError, Sendable {

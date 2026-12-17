@@ -119,10 +119,19 @@ struct OverviewPage: View {
     let launchGuard: LaunchGuard
     @State private var autostart = Autostart.shared
     @AppStorage("app.motion") private var motion = MotionStyle.lively.rawValue
+    @AppStorage(MainMenuLayout.key) private var menuLayout = MainMenuLayout.console.rawValue
 
     var body: some View {
         SettingsForm(String(localized: "Обзор"), subtitle: registry.summary) {
             SettingsSection(String(localized: "Оформление")) { ThemePicker() }
+            SettingsSection(String(localized: "Главное меню")) {
+                Row(String(localized: "Вид")) { EmptyView() } trailing: {
+                    Picker("", selection: $menuLayout) {
+                        ForEach(MainMenuLayout.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+            }
             SettingsSection {
                 Row(String(localized: "Открывать при входе в систему"),
                     subtitle: autostart.needsApproval ? String(localized: "Подтверди в Системных настройках → Объекты входа") : autostart.lastError) {

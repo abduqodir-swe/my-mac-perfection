@@ -52,10 +52,24 @@ public final class CaptureModule: Module {
     }
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "capture.area", title: String(localized: "Снимок"), symbol: "camera.viewfinder", color: .capture) { [weak self] in
-            // Дать главному меню закрыться, чтобы оно не попало в кадр.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self?.captureArea() }
-        }]
+        // Плитка «Снимок» раскрывается во все виды; каждый — после закрытия меню, чтобы оно не попало в кадр.
+        func later(_ run: @escaping (CaptureModule) -> Void) -> () -> Void {
+            { [weak self] in DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if let self { run(self) } } }
+        }
+        let options = [
+            QuickAction(id: "capture.option.area", title: String(localized: "Область или окно"), symbol: "rectangle.dashed",
+                        color: .capture, hotkey: .captureArea, run: later { $0.captureArea() }),
+            QuickAction(id: "capture.option.full", title: String(localized: "Весь экран"), symbol: "display",
+                        color: .capture, hotkey: .captureFull, run: later { $0.captureFull() }),
+            QuickAction(id: "capture.option.text", title: String(localized: "Текст и QR с экрана"), symbol: "text.viewfinder",
+                        color: .capture, hotkey: .captureText, run: later { $0.captureArea(text: true) }),
+            QuickAction(id: "capture.option.scroll", title: String(localized: "Снимок с прокруткой"), symbol: "arrow.up.and.down.text.horizontal",
+                        color: .capture, hotkey: .captureScroll, run: later { $0.captureScroll() }),
+            QuickAction(id: "capture.option.ruler", title: String(localized: "Линейка"), symbol: "ruler",
+                        color: .capture, hotkey: .captureRuler, run: later { $0.openRuler() }),
+        ]
+        return [QuickAction(id: "capture.area", title: String(localized: "Снимок"), symbol: "camera.viewfinder", color: .capture,
+                            hotkey: .captureArea, options: options, run: later { $0.captureArea() })]
     }
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {

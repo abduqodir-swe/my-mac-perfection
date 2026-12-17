@@ -40,6 +40,15 @@ enum DebugCommands {
         switch cmd {
         case "menu":
             menu()
+        case "menulayout":
+            // menulayout console|tabs — вид главного меню
+            if let l = MainMenuLayout(rawValue: arg) { UserDefaults.standard.set(l.rawValue, forKey: MainMenuLayout.key) }
+        case "menutab":
+            // menutab actions|system — вкладка «Двух вкладок»
+            UserDefaults.standard.set(arg, forKey: "mainMenu.tab")
+        case "menupage":
+            // menupage capture.area|modules|off — страница открытого главного меню
+            NotificationCenter.default.post(name: .mainMenuDebugPage, object: arg)
         case "settings":
             let page: SettingsPage = switch arg {
             case "permissions": .permissions

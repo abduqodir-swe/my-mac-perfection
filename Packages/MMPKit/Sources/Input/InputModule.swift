@@ -62,7 +62,8 @@ public final class InputModule: Module {
     }
 
     public var quickActions: [QuickAction] {
-        [QuickAction(id: "input.cleaning", title: String(localized: "Чистка"), symbol: "sparkles", color: .input) { [weak self] in
+        [QuickAction(id: "input.cleaning", title: String(localized: "Чистка"), symbol: "sparkles", color: .input,
+                     hotkey: .startCleaning) { [weak self] in
             self?.cleaning.start()
         }]
     }

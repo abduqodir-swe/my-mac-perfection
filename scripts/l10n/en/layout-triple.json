@@ -1,0 +1,4 @@
+{
+  "Трижды ⇧ — вся строка": "Triple ⇧ fixes the whole line",
+  "Исправляет всё, что набрано с начала строки. Если перед этим был щелчок мышью или стрелки — с этого места.": "Fixes everything typed since the start of the line. After a mouse click or arrow keys, it starts from that point."
+}

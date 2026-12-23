@@ -8776,6 +8776,16 @@
         }
       }
     },
+    "Исправляет всё, что набрано с начала строки. Если перед этим был щелчок мышью или стрелки — с этого места.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixes everything typed since the start of the line. After a mouse click or arrow keys, it starts from that point."
+          }
+        }
+      }
+    },
     "Исправляет неудобства macOS": {
       "extractionState": "stale",
       "localizations": {
@@ -21033,6 +21043,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Three knocks"
+          }
+        }
+      }
+    },
+    "Трижды ⇧ — вся строка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triple ⇧ fixes the whole line"
           }
         }
       }

@@ -119,7 +119,9 @@ enum DebugCommands {
             // layoutfix probe — что отдаёт поле под фокусом (без текста)
             let m = ModuleRegistry.shared.module("macfixes") as? MacFixesModule
             // layoutfix pretend on|off — как будто защищённый ввод держит другая программа
-            if arg == "probe" { m?.debugProbeField() } else if arg.hasPrefix("pretend ") { m?.debugPretendSecure(arg.hasSuffix("on")) } else { m?.debugFixLayout() }
+            // layoutfix shifts <n> — n быстрых нажатий ⇧
+            // layoutfix keys 5,4,11 — нажать клавиши с этими кодами (только в своём проверочном окне)
+            if arg.hasPrefix("keys ") { m?.debugKeys(arg.dropFirst(5).split(separator: ",").compactMap { UInt16($0) }) } else if arg.hasPrefix("shifts ") { m?.debugShifts(Int(arg.dropFirst(7)) ?? 2) } else if arg == "probe" { m?.debugProbeField() } else if arg.hasPrefix("pretend ") { m?.debugPretendSecure(arg.hasSuffix("on")) } else { m?.debugFixLayout() }
         case "layout":
             // layout <текст> — во что превратит «Исправить раскладку» выделенный текст
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugLayout(arg)

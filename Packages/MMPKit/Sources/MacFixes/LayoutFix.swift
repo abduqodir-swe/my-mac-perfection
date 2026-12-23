@@ -128,9 +128,29 @@ enum CommandKey {
     }
 }
 
+/// Счёт быстрых нажатий ⇧ подряд.
+struct ShiftTaps {
+    private var count = 0
+    private var last: Date?
+    static let gap: TimeInterval = 0.4
+
+    /// Ещё одно нажатие; сколько их теперь подряд.
+    mutating func tap(at now: Date) -> Int {
+        count = last.map { now.timeIntervalSince($0) < Self.gap } ?? false ? count + 1 : 1
+        last = now
+        return count
+    }
+
+    mutating func reset() {
+        count = 0
+        last = nil
+    }
+}
+
 /// «Исправить раскладку»: набрал «ghbdtn» не в той раскладке — двойной ⇧ (или своё сочетание) стирает
 /// последнее слово и печатает его в другой раскладке («привет»), раскладка переключается. Есть выделение —
-/// исправляется выделенный текст. Повторный вызов возвращает как было.
+/// исправляется выделенный текст. Повторный вызов возвращает как было. Третье нажатие ⇧ сразу следом
+/// исправляет и остальную строку.
 final class LayoutFix {
     enum Trigger: String, CaseIterable, Identifiable {
         case doubleShift, hotkey
@@ -140,6 +160,7 @@ final class LayoutFix {
 
     static let enabledKey = ModuleDefaults(moduleID: "macfixes").key("layout.enabled")
     static let triggerKey = ModuleDefaults(moduleID: "macfixes").key("layout.trigger")
+    static let tripleKey = ModuleDefaults(moduleID: "macfixes").key("layout.triple")
     /// Метка наших нажатий (стирание и печать) — перехват их не считает набором.
     static let tag: Int64 = 0x4D4D_4C46
 
@@ -152,10 +173,18 @@ final class LayoutFix {
     /// Двойной ⇧: время отпускания первого и «чистота» нажатия (между нажатием и отпусканием не было других клавиш).
     private var shiftDown = false
     private var shiftClean = false
-    private var lastShiftUp: Date?
+    private var taps = ShiftTaps()
+    /// Что сделало исправление слова — от этого зависит, что останется третьему нажатию.
+    private enum Done { case nothing, selection, word(KeyLayout) }
+    private var done = Done.nothing
+    /// Слово ещё читается из поля (ввод заблокирован), а третье нажатие уже было.
+    private var reading = false
+    private var wantLine = false
     private var carbonFired: Date?
 
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+    /// Тройной ⇧ исправляет всю строку: включён, пока не выключили.
+    static var triple: Bool { UserDefaults.standard.object(forKey: tripleKey) as? Bool ?? true }
     static var trigger: Trigger { Trigger(rawValue: UserDefaults.standard.string(forKey: triggerKey) ?? "") ?? .doubleShift }
 
     func configure(log: Logger) { self.log = log }
@@ -204,6 +233,7 @@ final class LayoutFix {
             return .pass
         }
         shiftClean = false
+        taps.reset()
         let flags = event.flags
         if Self.trigger == .hotkey, matchesHotkey(code, flags) {
             swallowUp = Int64(code)
@@ -229,15 +259,17 @@ final class LayoutFix {
         default:
             if Self.printable(event) {
                 typed.append((code, flags.contains(.maskShift), flags.contains(.maskAlphaShift)))
-                if typed.count > 200 { typed.removeFirst(typed.count - 200) }
+                if typed.count > 1000 { typed.removeFirst(typed.count - 1000) }
             }
         }
         return .pass
     }
 
-    /// Двойной ⇧: два «чистых» нажатия ⇧ (без других клавиш) подряд, не дольше 0,4 с между ними.
+    /// «Чистые» нажатия ⇧ (без других клавиш) подряд, не дольше 0,4 с между ними: два — слово, три — вся строка.
+    /// Слово исправляем сразу на втором, не дожидаясь третьего.
     private func shiftChanged(_ code: UInt16, _ flags: CGEventFlags) -> InputDecision {
-        guard Self.trigger == .doubleShift, code == Key.lshift || code == Key.rshift else {
+        let double = Self.trigger == .doubleShift, triple = Self.triple
+        guard double || triple, code == Key.lshift || code == Key.rshift else {
             shiftClean = false
             return .pass
         }
@@ -248,13 +280,17 @@ final class LayoutFix {
             shiftClean = flags.intersection(others).isEmpty
         } else if shiftDown {
             shiftDown = false
-            guard shiftClean else { lastShiftUp = nil; return .pass }
-            let now = Date()
-            if let last = lastShiftUp, now.timeIntervalSince(last) < 0.4 {
-                lastShiftUp = nil
-                DispatchQueue.main.async { [weak self] in self?.fix() }
-            } else {
-                lastShiftUp = now
+            guard shiftClean else { taps.reset(); return .pass }
+            switch taps.tap(at: Date()) {
+            case 2:
+                // Без тройного счёт начинается заново: четыре нажатия — это два двойных.
+                if !triple { taps.reset() }
+                if double { DispatchQueue.main.async { [weak self] in self?.fix() } }
+            case 3:
+                taps.reset()
+                DispatchQueue.main.async { [weak self] in self?.fixLine(wordDone: double) }
+            default:
+                break
             }
         }
         return .pass
@@ -294,6 +330,7 @@ final class LayoutFix {
 
     func fix() {
         guard isEnabled else { return }
+        done = .nothing
         let all = KeyLayout.enabled
         guard let cur = KeyLayout.current, all.count > 1 else {
             log.info("Раскладка: включена одна раскладка — переводить не во что")
@@ -302,6 +339,8 @@ final class LayoutFix {
         if SecureInput.isOn || Self.pretendSecure {
             // Нажатий не видно, а запомненные раньше — уже не последние: стёрли бы не то.
             typed = []
+            reading = true
+            wantLine = false
             fixBlind(all: all, current: cur)
             return
         }
@@ -323,8 +362,74 @@ final class LayoutFix {
         Self.erase(keys.count)
         Self.type(text)
         target.select()
+        done = .word(target)
         Haptics.tap()
         log.info("Раскладка: слово из \(end - start) знаков → \(target.name, privacy: .public)")
+    }
+
+    // MARK: Вся строка
+
+    /// Третье нажатие ⇧: вся строка — той же раскладкой, в которую ушло слово. Строка — всё, что набрано
+    /// после Return, щелчка или стрелок. `wordDone` — последнее слово уже исправил двойной ⇧.
+    private func fixLine(wordDone: Bool) {
+        guard isEnabled else { return }
+        if reading { wantLine = true; return }
+        let all = KeyLayout.enabled
+        guard let cur = KeyLayout.current, all.count > 1 else { return }
+        var target = Self.other(than: cur, in: all)
+        if wordDone {
+            // Исправлять было нечего или исправили выделенное — строку не трогаем.
+            guard case .word(let to) = done else { return }
+            target = to
+        }
+        guard let target else { return }
+        done = .nothing
+        if SecureInput.isOn || Self.pretendSecure {
+            // Слово только что напечатано: даём полю его показать, потом читаем строку.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.fixLineBlind(to: target, all: all) }
+            return
+        }
+        let keys = typed
+        guard keys.contains(where: { $0.code != Key.space }) else { return }
+        // Одно слово двойной ⇧ уже исправил.
+        if wordDone, !Self.hasSeveralWords(keys.map { $0.code == Key.space }) { return }
+        Self.erase(keys.count)
+        Self.type(keys.map { target.character($0.code, shift: $0.shift, caps: $0.caps) ?? "" }.joined())
+        target.select()
+        Haptics.tap()
+        log.info("Раскладка: строка из \(keys.count) знаков → \(target.name, privacy: .public)")
+    }
+
+    /// Строка из поля, пока ввод заблокирован. Клавиш не знаем — смотрим на буквы: слова, набранные
+    /// уже в нужной раскладке, остаются как есть.
+    private func fixLineBlind(to target: KeyLayout, all: [KeyLayout]) {
+        guard let front = NSWorkspace.shared.frontmostApplication, SecureInput.holderPID != front.processIdentifier,
+              let field = Self.focused(), !Self.isPassword(field), let before = Self.textBeforeCaret(field, limit: 1000),
+              let from = Self.other(than: target, in: all) else { return }
+        let line = String(before.split(separator: "\n", omittingEmptySubsequences: false).last ?? "")
+        let source = from.reverse, own = target.reverse
+        let foreign = Set(source.keys.filter { $0.isLetter && own[$0] == nil })
+        let out = Self.retype(line, foreign: foreign) { c in
+            source[c].flatMap { target.character($0.0, shift: $0.1) }
+        }
+        guard out != line else { return }
+        Self.erase(line.count)
+        Self.type(out)
+        target.select()
+        Haptics.tap()
+        log.info("Раскладка: защищённый ввод, строка из поля, \(line.count) знаков → \(target.name, privacy: .public)")
+    }
+
+    /// Перевести слова, в которых есть буквы чужой раскладки; остальные не менять.
+    static func retype(_ line: String, foreign: Set<Character>, _ key: (Character) -> String?) -> String {
+        line.split(separator: " ", omittingEmptySubsequences: false).map { word in
+            word.contains(where: foreign.contains) ? word.map { key($0) ?? String($0) }.joined() : String(word)
+        }.joined(separator: " ")
+    }
+
+    /// Есть ли в набранном больше одного слова (true — пробел).
+    static func hasSeveralWords(_ spaces: [Bool]) -> Bool {
+        spaces.split(separator: true).count > 1
     }
 
     // MARK: Защищённый ввод держит другая программа
@@ -332,6 +437,13 @@ final class LayoutFix {
     /// Букв перехватчик не видит (защищённый ввод завис у программы в фоне), а сам двойной ⇧ — видит.
     /// Тогда слово берём прямо из поля. В настоящем поле пароля не читаем и не трогаем ничего.
     private func fixBlind(all: [KeyLayout], current cur: KeyLayout, since: Date = Date()) {
+        var waiting = false
+        defer {
+            if !waiting {
+                reading = false
+                if wantLine { wantLine = false; fixLine(wordDone: true) }
+            }
+        }
         let front = NSWorkspace.shared.frontmostApplication
         guard let front, SecureInput.holderPID != front.processIdentifier else {
             log.info("Раскладка: поле пароля — не трогаем")
@@ -350,8 +462,12 @@ final class LayoutFix {
             // Приложения на Electron отдают поле не сразу: сперва видна только страница целиком. Переспрашиваем
             // до полутора секунд — дольше ждать нельзя, человек уже печатает дальше.
             if Date().timeIntervalSince(since) < 1.5, Self.wake(front.processIdentifier) {
+                waiting = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
-                    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier else { return }
+                    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier else {
+                        self?.reading = false
+                        return
+                    }
                     self?.fixBlind(all: all, current: cur, since: since)
                 }
                 return
@@ -369,6 +485,7 @@ final class LayoutFix {
         Self.erase(word.count)
         Self.type(out)
         to.select()
+        done = .word(to)
         Haptics.tap()
         log.info("Раскладка: защищённый ввод, слово из поля, \(word.count) знаков → \(to.name, privacy: .public), ждали \(Int(Date().timeIntervalSince(since) * 1000)) мс")
     }
@@ -389,6 +506,33 @@ final class LayoutFix {
         guard SecureInput.isOn || pretendSecure, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
               pid != SecureInput.holderPID else { return }
         wake(pid)
+    }
+
+    /// Самопроверка: нажать клавиши с этими кодами, как с клавиатуры.
+    func debugKeys(_ codes: [UInt16]) {
+        for (i, c) in codes.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(i)) {
+                for down in [true, false] {
+                    let ev = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: c, keyDown: down)
+                    ev?.flags = []
+                    ev?.post(tap: .cghidEventTap)
+                }
+            }
+        }
+    }
+
+    /// Самопроверка: быстрые нажатия ⇧ подряд, как с клавиатуры.
+    func debugShifts(_ n: Int) {
+        for i in 0..<n {
+            for down in [true, false] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.13 * Double(i) + (down ? 0 : 0.05)) {
+                    let ev = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: Key.lshift, keyDown: down)
+                    ev?.type = .flagsChanged
+                    ev?.flags = down ? .maskShift : []
+                    ev?.post(tap: .cghidEventTap)
+                }
+            }
+        }
     }
 
     /// Самопроверка: что отдаёт поле под фокусом. Только виды, коды ответов и длины — без самого текста.
@@ -424,14 +568,14 @@ final class LayoutFix {
             && (v as? String) == (kAXSecureTextFieldSubrole as String)
     }
 
-    /// Текст перед курсором (не больше 80 знаков); nil — поле его не отдаёт или что-то выделено.
-    private static func textBeforeCaret(_ el: AXUIElement) -> String? {
+    /// Текст перед курсором (не больше `limit` знаков); nil — поле его не отдаёт или что-то выделено.
+    private static func textBeforeCaret(_ el: AXUIElement, limit: Int = 80) -> String? {
         var v: CFTypeRef?
         guard AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &v) == .success,
               let raw = v, CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
         var caret = CFRange()
         guard AXValueGetValue(raw as! AXValue, .cfRange, &caret), caret.length == 0, caret.location > 0 else { return nil }
-        let from = max(0, caret.location - 80)
+        let from = max(0, caret.location - limit)
         var range = CFRange(location: from, length: caret.location - from)
         var out: CFTypeRef?
         if let param = AXValueCreate(.cfRange, &range),
@@ -448,6 +592,7 @@ final class LayoutFix {
         guard let (out, to) = Self.convert(text, all: all, current: cur), out != text else { return }
         Self.replaceSelection(with: out)
         to.select()
+        done = .selection
         typed = []
         Haptics.tap()
         log.info("Раскладка: выделение из \(text.count) знаков → \(to.name, privacy: .public)")

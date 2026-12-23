@@ -105,6 +105,9 @@ public final class MacFixesModule: Module {
 
     /// Самопроверка: то же, что двойной ⇧.
     public func debugFixLayout() { layoutFix.fix() }
+    /// Самопроверка: столько быстрых нажатий ⇧, сколько сказано, через настоящий путь событий.
+    public func debugShifts(_ n: Int) { layoutFix.debugShifts(n) }
+    public func debugKeys(_ codes: [UInt16]) { layoutFix.debugKeys(codes) }
     public func debugPretendSecure(_ on: Bool) { LayoutFix.pretendSecure = on }
     public func debugProbeField() { Log.logger("macfixes").notice("поле: \(LayoutFix.probe(), privacy: .public)") }
 
@@ -249,6 +252,7 @@ struct MacFixesSettings: View {
 /// Как вызывать исправление раскладки.
 struct LayoutFixSection: View {
     @AppStorage(LayoutFix.triggerKey) private var trigger = LayoutFix.Trigger.doubleShift.rawValue
+    @AppStorage(LayoutFix.tripleKey) private var triple = true
 
     var body: some View {
         Row(String(localized: "Как вызвать")) { EmptyView() } trailing: {
@@ -260,6 +264,8 @@ struct LayoutFixSection: View {
         if trigger == LayoutFix.Trigger.hotkey.rawValue {
             Row(String(localized: "Сочетание")) { EmptyView() } trailing: { HotkeyField(.fixLayout) }
         }
+        FixToggleRow(String(localized: "Трижды ⇧ — вся строка"), accessibility: String(localized: "Трижды ⇧ — вся строка"),
+                     info: String(localized: "Исправляет всё, что набрано с начала строки. Если перед этим был щелчок мышью или стрелки — с этого места."), isOn: $triple)
         Row(String(localized: "Раскладки")) { EmptyView() } trailing: {
             Text(KeyLayout.enabled.map(\.name).joined(separator: " ↔ ")).foregroundStyle(.secondary)
         }

@@ -2,31 +2,30 @@ import AppKit
 import Core
 import SwiftUI
 
-// MARK: Плитка
+// MARK: Значок
 
-/// Папка в полосе. «Загрузки» — три свежих файла стопкой и полоска идущей загрузки, остальные — свой значок:
-/// стопки нескольких папок было бы не отличить друг от друга.
-struct DockFolderTile: View {
+/// Проводник в полосе — значок папки, в которой он остановился; в «Загрузках» — три свежих файла стопкой.
+/// Полоска идущей загрузки видна, где бы он ни был.
+struct ExplorerTile: View {
     @Bindable var model: DockModel
-    let path: String
-    /// Есть только у «Загрузок».
-    let downloads: DownloadsFolder?
     let size: CGFloat
     let labelled: Bool
     let actions: DockActions
     @State private var pressed = false
-    /// Где взяли папку и середина её места в тот момент; nil — не тащим.
-    @State private var grab: (point: CGPoint, center: CGFloat)?
+    /// Тащим прочь от Дока.
+    @State private var dragging = false
 
-    private var id: String { DockModel.folderID(path) }
+    private let id = DockModel.explorerID
     private var isDragged: Bool { model.drag?.id == id }
 
     var body: some View {
-        let top = Array((downloads?.listing.files ?? []).prefix(3))
+        let path = model.explorerHome.path, downloads = model.downloads
+        let top = path == DockModel.downloadsPath ? Array((downloads?.listing.files ?? []).prefix(3)) : []
         let name = DockModel.displayName(URL(fileURLWithPath: path))
         ZStack {
             if top.isEmpty {
                 Image(nsImage: model.folderIcon(path)).resizable().interpolation(.high)
+                    .id(path).transition(.scale(scale: 0.7).combined(with: .opacity))
             } else {
                 ForEach(Array(top.enumerated().reversed()), id: \.element.id) { i, f in
                     Image(nsImage: downloads?.listing.image(f) ?? NSImage())
@@ -49,7 +48,8 @@ struct DockFolderTile: View {
         }
         .frame(width: size, height: size)
         .animation(.spring(duration: 0.4), value: top.map(\.id))
-        .brightness(pressed && grab == nil ? -0.25 : 0)
+        .animation(.spring(duration: 0.3), value: path)
+        .brightness(pressed && !dragging ? -0.25 : 0)
         .keyframeAnimator(initialValue: 0.0, trigger: downloads?.hops ?? 0) { [dir = model.outward(1)] v, y in
             v.offset(x: -dir.width * y, y: -dir.height * y)
         } keyframes: { _ in
@@ -67,80 +67,89 @@ struct DockFolderTile: View {
         .contentShape(Rectangle())
         .gesture(press)
         .contextMenu {
-            Button(String(localized: "Открыть в Finder")) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+            ForEach(model.places, id: \.self) { p in
+                Button(DockModel.displayName(URL(fileURLWithPath: p))) { actions.openExplorer(at: URL(fileURLWithPath: p, isDirectory: true)) }
+            }
             Divider()
-            Button(String(localized: "Добавить папку…")) { model.chooseFolders() }
-            Button(String(localized: "Убрать из Дока")) { withAnimation(.spring(duration: 0.3)) { model.removeFolder(path) } }
+            Button(String(localized: "Открыть в Finder")) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+            Button(String(localized: "Убрать из Дока")) { withAnimation(.spring(duration: 0.3)) { model.explorer = false } }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.widgetFrames[id] = $0 }
-        .accessibilityLabel(name)
+        .accessibilityLabel(String(localized: "Проводник"))
+        .accessibilityValue(name)
     }
 
-    /// Как у значков: без сдвига — открыть, вдоль Дока — переставить, прочь от него — убрать.
+    /// Щелчок открывает карточку, прочь от Дока — убрать. Место у корзины одно, вдоль Дока значок не ездит.
     private var press: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("dockbar"))
             .onChanged { v in
                 pressed = true
-                if grab == nil, hypot(v.translation.width, v.translation.height) > 6, let c = home {
-                    grab = (v.startLocation, c)
-                }
-                guard let grab else { return }
+                if hypot(v.translation.width, v.translation.height) > 6 { dragging = true }
+                guard dragging else { return }
                 model.dragRemove = model.away(v.translation) > CGFloat(model.tile) * 1.1
-                reorder(to: model.along(v.location))
-                // Вдоль Дока сдвиг считаем от нынешнего места: после перестановки оно другое. К краю экрана не тянем.
-                let along = model.along(v.location) - model.along(grab.point) - ((home ?? grab.center) - grab.center)
                 let across = model.outward(max(0, model.away(v.translation)))
-                model.drag = model.vertical ? (id, across.width, along) : (id, along, across.height)
+                model.drag = model.vertical ? (id, across.width, 0) : (id, 0, across.height)
             }
             .onEnded { _ in
-                let dragged = grab != nil
+                let moved = dragging
                 pressed = false
-                grab = nil
-                if dragged { actions.folderDragEnded(path) } else { actions.folderTap(path) }
+                dragging = false
+                if moved { actions.explorerDragEnded() } else { actions.explorerTap() }
             }
-    }
-
-    /// Середина места папки в полосе при обычном размере значков.
-    private var home: CGFloat? {
-        model.slots.firstIndex(of: .folder(path)).map { model.baseCenters[$0] }
-    }
-
-    /// Живая перестановка: папка встаёт на место той, над чьей серединой указатель.
-    private func reorder(to x: CGFloat) {
-        guard !model.dragRemove else { return }
-        let centers = model.baseCenters
-        let places = model.slots.indices.filter { model.slots[$0].isFolder }
-        guard let i = places.indices.min(by: { abs(centers[places[$0]] - x) < abs(centers[places[$1]] - x) }),
-              abs(centers[places[i]] - x) < CGFloat(model.tile) / 2 else { return }
-        model.moveFolder(path, to: i)
     }
 }
 
 // MARK: Карточка
 
-/// Карточка папки: поиск, список, вход во вложенные папки и возврат. Путь показан, как только ушли из корня.
-struct FolderCard: View {
+/// Карточка проводника: слева места, справа папка — путь, поиск и список.
+struct ExplorerCard: View {
     let browser: FolderBrowser
     @Bindable var model: DockModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        @Bindable var current = browser.current
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                if browser.canGoBack {
-                    Button { move { browser.back() } } label: {
-                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
-                            .frame(width: 28, height: 28)
-                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.08)))
-                            .contentShape(Rectangle())
+        HStack(alignment: .top, spacing: 12) {
+            sidebar.frame(width: 132)
+            folder
+        }
+    }
+
+    // MARK: Места
+
+    private var sidebar: some View {
+        let here = browser.current.url.standardizedFileURL.path
+        return VStack(alignment: .leading, spacing: 8) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(model.places, id: \.self) { path in
+                        PlaceRow(model: model, path: path, selected: path == here) { move { browser.go(to: URL(fileURLWithPath: path, isDirectory: true)) } }
                     }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut("[", modifiers: .command)
-                    .help(String(localized: "Назад"))
-                    .accessibilityLabel(String(localized: "Назад"))
-                    .transition(.opacity)
                 }
+            }
+            .scrollIndicators(.never)
+            // Нынешнюю папку можно запомнить одним нажатием.
+            if !model.places.contains(here) {
+                Button { withAnimation(.spring(duration: 0.3)) { model.addPlace(browser.current.url) } } label: {
+                    Label(String(localized: "Запомнить"), systemImage: "plus")
+                        .font(.system(size: 11, weight: .medium)).lineLimit(1).foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Запомнить место"))
+                .transition(.opacity)
+            }
+        }
+    }
+
+    // MARK: Папка
+
+    private var folder: some View {
+        @Bindable var current = browser.current
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                step("chevron.left", String(localized: "Назад"), "[", on: browser.canGoBack) { browser.back() }
+                step("chevron.up", String(localized: "На уровень выше"), .upArrow, on: browser.parent != nil) { browser.up() }
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField(String(localized: "Поиск"), text: $current.query).textFieldStyle(.plain)
@@ -148,15 +157,15 @@ struct FolderCard: View {
                 .padding(.horizontal, 10).frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.08)))
             }
-            if browser.canGoBack { crumbs.transition(.opacity) }
+            crumbs
 
             // Пройденные папки остаются под текущей: назад — сразу и на то же место списка.
             GeometryReader { g in
                 ZStack {
-                    ForEach(Array(browser.stack.enumerated()), id: \.element.url) { i, listing in
-                        let here = i == browser.stack.count - 1
-                        FolderList(listing: listing, downloads: i == 0 ? browser.downloads : nil, model: model) { url in
-                            move { browser.enter(url) }
+                    ForEach(browser.steps) { s in
+                        let here = s.id == browser.steps.last?.id
+                        FolderList(listing: s.listing, downloads: s.listing === browser.downloads?.listing ? browser.downloads : nil, model: model) { url in
+                            move { browser.go(to: url) }
                         }
                         .offset(x: here || reduceMotion ? 0 : -g.size.width * 0.3)
                         .opacity(here ? 1 : 0)
@@ -180,34 +189,89 @@ struct FolderCard: View {
         }
     }
 
+    /// Кнопка перехода. Некуда идти — бледная, но на месте: строка не прыгает.
+    private func step(_ symbol: String, _ title: String, _ key: KeyEquivalent, on: Bool, _ go: @escaping () -> Void) -> some View {
+        Button { move(go) } label: {
+            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.08)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(key, modifiers: .command)
+        .disabled(!on)
+        .opacity(on ? 1 : 0.35)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+
     private func move(_ change: () -> Void) {
         withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3, bounce: 0)) { change() }
     }
 
-    /// Путь от корня: щелчок по любой папке возвращает к ней. Длинный путь прижат к концу.
+    /// Весь путь: щелчок по любой папке переходит в неё. Длинный путь прижат к концу.
     private var crumbs: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 4) {
-                ForEach(Array(browser.stack.enumerated()), id: \.element.url) { i, l in
-                    let here = i == browser.stack.count - 1
-                    if i > 0 { Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(.tertiary) }
-                    Button(l.title) { move { browser.go(to: i) } }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: here ? .semibold : .regular))
-                        .foregroundStyle(here ? .primary : .secondary)
-                        .lineLimit(1).fixedSize()
+        let trail = browser.trail
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(Array(trail.enumerated()), id: \.element.path) { i, u in
+                        let here = i == trail.count - 1
+                        if i > 0 { Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(.tertiary) }
+                        Button(FileManager.default.displayName(atPath: u.path)) { move { browser.go(to: u) } }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: here ? .semibold : .regular))
+                            .foregroundStyle(here ? .primary : .secondary)
+                            .lineLimit(1).fixedSize()
+                            .id(u.path)
+                    }
                 }
             }
+            .scrollIndicators(.hidden)
+            .defaultScrollAnchor(.leading, for: .alignment)
+            // Видна всегда нынешняя папка, а не начало пути.
+            .onChange(of: trail.last?.path, initial: true) { _, last in
+                DispatchQueue.main.async { proxy.scrollTo(last, anchor: .trailing) }
+                // Карточка ещё вырастает, когда путь появился впервые, — поправить по окончательной ширине.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(last, anchor: .trailing) }
+            }
         }
-        .scrollIndicators(.hidden)
-        .defaultScrollAnchor(.trailing)
-        .defaultScrollAnchor(.leading, for: .alignment)
         .frame(height: 14)
     }
 
     private var footer: String {
         let n = String(localized: "Объектов: \(browser.current.files.count)")
         return browser.current.freeSpace.map { String(localized: "\(n) · свободно \($0)") } ?? n
+    }
+}
+
+/// Место в боковом списке проводника.
+private struct PlaceRow: View {
+    let model: DockModel
+    let path: String
+    let selected: Bool
+    let go: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        let name = DockModel.displayName(URL(fileURLWithPath: path))
+        Button(action: go) {
+            HStack(spacing: 7) {
+                Image(nsImage: model.folderIcon(path)).resizable().interpolation(.high).frame(width: 18, height: 18)
+                Text(name).font(.system(size: 12, weight: selected ? .semibold : .regular)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8).frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(selected ? 0.14 : hovered ? 0.07 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .contextMenu {
+            Button(String(localized: "Убрать из мест")) { withAnimation(.spring(duration: 0.3)) { model.removePlace(path) } }
+        }
+        .help(path)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -312,8 +376,8 @@ private struct FolderRow: View {
                     NSWorkspace.shared.open(file.url)
                     DockExtras.shared.closeCard()
                 }
-                if !model.folders.contains(file.url.standardizedFileURL.path) {
-                    Button(String(localized: "Оставить в Доке")) { withAnimation(.spring(duration: 0.3)) { model.addFolder(file.url) } }
+                if !model.places.contains(file.url.standardizedFileURL.path) {
+                    Button(String(localized: "Запомнить место")) { withAnimation(.spring(duration: 0.3)) { model.addPlace(file.url) } }
                 }
             } else {
                 Button(String(localized: "Показать в Finder")) {

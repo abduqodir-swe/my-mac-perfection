@@ -72,8 +72,14 @@ import SwiftUI
     enum ScreenMode: String, CaseIterable { case main, follow }
     var screenMode: ScreenMode { didSet { UserDefaults.standard.set(screenMode.rawValue, forKey: Self.key("screen")) } }
 
-    /// Папки у корзины (пути), по порядку. «Загрузки» — такая же папка, но с полоской загрузки.
-    var folders: [String] { didSet { UserDefaults.standard.set(folders, forKey: Self.key("folders")); recomputeSlots() } }
+    /// Проводник у корзины: один значок, который ходит по любым папкам.
+    var explorer: Bool { didSet { UserDefaults.standard.set(explorer, forKey: Self.key("explorer")); recomputeSlots() } }
+    /// Папка, в которой проводник остановился.
+    var explorerPath: String { didSet { UserDefaults.standard.set(explorerPath, forKey: Self.key("explorer.path")) } }
+    /// Откуда начинать: пусто — где остановился, иначе всегда с этой папки.
+    var explorerStart: String { didSet { UserDefaults.standard.set(explorerStart, forKey: Self.key("explorer.start")) } }
+    /// Места — быстрые переходы в карточке проводника (пути).
+    var places: [String] { didSet { UserDefaults.standard.set(places, forKey: Self.key("places")) } }
     /// Слежка за «Загрузками» — задаёт контроллер.
     var downloads: DownloadsFolder?
 
@@ -113,7 +119,10 @@ import SwiftUI
             ?? Position(rawValue: sys?.string(forKey: "orientation") ?? "") ?? .bottom
         screenMode = ScreenMode(rawValue: d.string(forKey: Self.key("screen")) ?? "") ?? .main
         showMinimized = d.object(forKey: Self.key("minimized")) as? Bool ?? true
-        folders = Self.savedFolders(d)
+        explorer = Self.savedExplorer(d)
+        places = Self.savedPlaces(d)
+        explorerPath = d.string(forKey: Self.key("explorer.path")) ?? Self.downloadsPath
+        explorerStart = d.string(forKey: Self.key("explorer.start")) ?? ""
         shown = !autohide
         rebuild()
         appCount = apps.count
@@ -227,19 +236,31 @@ import SwiftUI
 
     func unpin(_ path: String) { pinned.removeAll { $0 == path } }
 
-    // MARK: Папки
+    // MARK: Проводник
 
     static let downloadsPath = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].standardizedFileURL.path
+    /// Имя карточки и рамки проводника.
+    static let explorerID = "explorer"
 
-    /// Сохранённые папки; раньше были только «Загрузки» с тумблером — его выбор остаётся в силе.
-    static func savedFolders(_ d: UserDefaults) -> [String] {
+    /// Места по умолчанию: «Загрузки», «Рабочий стол», «Документы» и домашняя папка.
+    static let standardPlaces: [String] = [FileManager.SearchPathDirectory.downloadsDirectory, .desktopDirectory, .documentDirectory]
+        .compactMap { FileManager.default.urls(for: $0, in: .userDomainMask).first?.standardizedFileURL.path } + [NSHomeDirectory()]
+
+    /// Раньше у корзины стояли отдельные папки, а до них — «Загрузки» с тумблером.
+    private static func oldFolders(_ d: UserDefaults) -> [String] {
         if let list = d.stringArray(forKey: key("folders")) { return list }
         return d.object(forKey: key("downloads")) as? Bool ?? true ? [downloadsPath] : []
     }
 
-    /// Имя карточки и рамки папки: «folder:<путь>».
-    static let folderPrefix = "folder:"
-    static func folderID(_ path: String) -> String { folderPrefix + path }
+    /// Были папки в Доке — есть и проводник; все убрали — его нет.
+    static func savedExplorer(_ d: UserDefaults) -> Bool {
+        d.object(forKey: key("explorer")) as? Bool ?? !oldFolders(d).isEmpty
+    }
+
+    /// Прежние отдельные папки становятся местами после стандартных.
+    static func savedPlaces(_ d: UserDefaults) -> [String] {
+        d.stringArray(forKey: key("places")) ?? standardPlaces + oldFolders(d).filter { !standardPlaces.contains($0) }
+    }
 
     /// Папка, а не файл и не приложение или другой пакет.
     static func isFolder(_ url: URL) -> Bool {
@@ -247,40 +268,26 @@ import SwiftUI
         return v?.isDirectory == true && v?.isPackage != true
     }
 
-    func addFolder(_ url: URL) {
+    func addPlace(_ url: URL) {
         let path = url.standardizedFileURL.path
-        guard !folders.contains(path), Self.isFolder(url) else { return }
-        folders.append(path)
+        guard !places.contains(path), Self.isFolder(url) else { return }
+        places.append(path)
     }
 
-    func removeFolder(_ path: String) { folders.removeAll { $0 == path } }
-
-    /// Переставить папку на место номер `index` среди папок (живое перетаскивание).
-    func moveFolder(_ path: String, to index: Int) {
-        guard let f = Self.moved(path, to: index, in: folders) else { return }
-        withAnimation(.spring(duration: 0.25)) { folders = f }
+    func removePlace(_ path: String) {
+        places.removeAll { $0 == path }
+        if explorerStart == path { explorerStart = "" }
     }
 
-    /// Список с переставленной папкой; nil — менять нечего.
-    static func moved(_ path: String, to index: Int, in list: [String]) -> [String]? {
-        guard let from = list.firstIndex(of: path), list.indices.contains(index), from != index else { return nil }
-        var f = list
-        f.remove(at: from)
-        f.insert(path, at: index)
-        return f
+    /// Папка, с которой откроется проводник. Той, где остановился, может уже не быть.
+    var explorerHome: URL {
+        let path = explorerStart.isEmpty ? explorerPath : explorerStart
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        return Self.isFolder(url) ? url : URL(fileURLWithPath: Self.downloadsPath, isDirectory: true)
     }
 
-    /// Вернуть «Загрузки» (первыми) или убрать.
-    var showDownloads: Bool {
-        get { folders.contains(Self.downloadsPath) }
-        set {
-            guard newValue != showDownloads else { return }
-            if newValue { folders.insert(Self.downloadsPath, at: 0) } else { removeFolder(Self.downloadsPath) }
-        }
-    }
-
-    /// Выбрать папки в окне открытия.
-    func chooseFolders() {
+    /// Выбрать места в окне открытия.
+    func choosePlaces() {
         DockExtras.shared.closeCard()
         NSApp.activate()
         let p = NSOpenPanel()
@@ -288,9 +295,9 @@ import SwiftUI
         p.canChooseFiles = false
         p.allowsMultipleSelection = true
         p.prompt = String(localized: "Добавить")
-        p.message = String(localized: "Папки появятся в Доке у корзины")
+        p.message = String(localized: "Папки появятся в списке мест проводника")
         guard p.runModal() == .OK else { return }
-        withAnimation(.spring(duration: 0.3)) { for u in p.urls { addFolder(u) } }
+        withAnimation(.spring(duration: 0.3)) { for u in p.urls { addPlace(u) } }
     }
 
     func folderIcon(_ path: String) -> NSImage {
@@ -388,7 +395,7 @@ import SwiftUI
     enum Slot: Identifiable, Equatable {
         case app(Item)
         case mini(Mini)
-        case folder(String)
+        case explorer
         case widget(String)
         case separator(String)
         case trash(Item)
@@ -404,7 +411,7 @@ import SwiftUI
             case .separator(let s): "sep:" + s
             case .placeholder(let n): "gap:\(n)"
             case .mini(let m): "mini:" + m.id
-            case .folder(let p): DockModel.folderID(p)
+            case .explorer: DockModel.explorerID
             case .control: "control"
             }
         }
@@ -417,7 +424,7 @@ import SwiftUI
         }
 
         var isMini: Bool { if case .mini = self { true } else { false } }
-        var isFolder: Bool { if case .folder = self { true } else { false } }
+        var isExplorer: Bool { if case .explorer = self { true } else { false } }
     }
 
     /// Выбранные виджеты по порядку (id из каталога).
@@ -473,7 +480,7 @@ import SwiftUI
         let n = icons + inline + seps + k + (c != nil ? 1 : 0)
         return 2 * pad + CGFloat(icons) * t + CGFloat(seps) * Self.separatorWidth
             + CGFloat(k + inline) * wl + (c ?? 0) + CGFloat(n - 1) * g
-            + CGFloat((showMinimized ? minimized.count : 0) + folders.count) * (t + g)
+            + CGFloat((showMinimized ? minimized.count : 0) + (explorer ? 1 : 0)) * (t + g)
     }
 
     func toggleWidget(_ id: String) {
@@ -520,7 +527,7 @@ import SwiftUI
             if control != nil { out.append(.control) }
         }
         out.append(.separator("trash"))
-        out += folders.map(Slot.folder)
+        if explorer { out.append(.explorer) }
         if showMinimized { out += minimized.map(Slot.mini) }
         out.append(.trash(trashItem))
         return out
@@ -533,7 +540,7 @@ import SwiftUI
 
     private func baseWidth(of s: Slot) -> CGFloat {
         switch s {
-        case .app, .trash, .mini, .folder: CGFloat(tile)
+        case .app, .trash, .mini, .explorer: CGFloat(tile)
         case .widget, .placeholder: widgetLength
         case .separator: Self.separatorWidth
         case .control: controlWidth
@@ -592,7 +599,7 @@ import SwiftUI
         var w = 2 * padH + CGFloat(sl.count - 1) * gap
         for (i, s) in sl.enumerated() {
             switch s {
-            case .app, .trash, .mini, .folder: w += size(at: i, centers: c)
+            case .app, .trash, .mini, .explorer: w += size(at: i, centers: c)
             default: w += baseWidth(of: s)
             }
         }
@@ -604,7 +611,7 @@ import SwiftUI
         guard let mx = mouseX else { return nil }
         let c = baseCenters
         let sl = slots
-        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }), sl[i].item != nil || sl[i].isMini || sl[i].isFolder,
+        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }), sl[i].item != nil || sl[i].isMini || sl[i].isExplorer,
               abs(c[i] - mx) <= (CGFloat(tile) + gap) / 2 else { return nil }
         return i
     }

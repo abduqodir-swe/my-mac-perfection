@@ -68,20 +68,21 @@ public final class DockModule: Module {
             // card <id> — открыть карточку виджета (как долгое нажатие); card off — закрыть
             if p.count > 1, p[1] == "off" { DockExtras.shared.closeCard() } else if p.count > 1 { m.shown = true; c.widgetHold(p[1]) }
         case "tap": if p.count > 1 { c.widgetTap(p[1]) }
-        case "folder":
-            // folder [n] — карточка папки; folder add|remove <путь>; folder enter <имя>; folder back
-            switch p.count > 1 ? p[1] : "0" {
-            case "add": m.addFolder(URL(fileURLWithPath: p.dropFirst(2).joined(separator: " ")))
-            case "remove": m.removeFolder(p.dropFirst(2).joined(separator: " "))
+        case "explorer":
+            // explorer — карточка проводника; explorer go <путь> | enter <имя> | back | up | add|remove <путь>
+            let rest = p.dropFirst(2).joined(separator: " ")
+            let move = Animation.spring(duration: 0.3, bounce: 0)
+            switch p.count > 1 ? p[1] : "" {
+            case "add": m.addPlace(URL(fileURLWithPath: rest))
+            case "remove": m.removePlace(rest)
+            case "go": m.shown = true; c.openExplorer(at: URL(fileURLWithPath: rest, isDirectory: true))
             case "enter":
-                let name = p.dropFirst(2).joined(separator: " ")
-                if let f = c.browser?.current.files.first(where: { $0.isFolder && $0.name == name }) {
-                    withAnimation(.spring(duration: 0.3, bounce: 0)) { c.browser?.enter(f.url) }
-                }
-            case "back": withAnimation(.spring(duration: 0.3, bounce: 0)) { c.browser?.back() }
-            case let n: if let i = Int(n), m.folders.indices.contains(i) { m.shown = true; c.folderTap(m.folders[i]) }
+                if let f = c.browser?.current.files.first(where: { $0.isFolder && $0.name == rest }) { withAnimation(move) { c.browser?.go(to: f.url) } }
+            case "back": withAnimation(move) { c.browser?.back() }
+            case "up": withAnimation(move) { c.browser?.up() }
+            default: m.shown = true; c.explorerTap()
             }
-            log.notice("dock: папок \(m.folders.count) в карточке: глубина \(c.browser?.stack.count ?? 0) объектов \(c.browser?.current.files.count ?? 0) состояние \(String(describing: c.browser?.current.status), privacy: .public)")
+            log.notice("dock: проводник \(m.explorer) мест \(m.places.count) шагов \(c.browser?.steps.count ?? 0) глубина пути \(c.browser?.trail.count ?? 0) объектов \(c.browser?.current.files.count ?? 0) состояние \(String(describing: c.browser?.current.status), privacy: .public)")
         case "inline":
             // inline <id> <n> — виджет среди значков перед n-й видимой записью; inline <id> off — вернуть
             guard p.count > 2 else { return }
@@ -145,7 +146,7 @@ private struct DockSettingsContent: View {
                     }
                 }
             }
-            DockFoldersSection(model: model)
+            DockExplorerSection(model: model)
             DockWidgetsSection(model: model)
             SettingsSection(String(localized: "Поведение"),
                             footer: String(localized: "Пока модуль работает, системный Dock спрятан. Выключите модуль или закройте приложение — системный вернётся как был, даже после сбоя.")) {
@@ -193,34 +194,38 @@ private struct DockSettingsContent: View {
     }
 }
 
-/// Папки у корзины: «Загрузки» тумблером, остальные — списком.
-private struct DockFoldersSection: View {
+/// Проводник: один значок у корзины и места — быстрые переходы в его карточке.
+private struct DockExplorerSection: View {
     @Bindable var model: DockModel
 
     var body: some View {
-        SettingsSection(String(localized: "Папки"),
-                        footer: String(localized: "Щелчок по папке открывает её прямо над Доком: можно заходить во вложенные папки и возвращаться назад. Папку можно и перетащить на Док из Finder.")) {
-            Row(DockModel.displayName(URL(fileURLWithPath: DockModel.downloadsPath)),
-                subtitle: String(localized: "Свежие файлы стопкой, полоска идущей загрузки")) {
-                icon(DockModel.downloadsPath)
-            } trailing: {
-                Toggle("", isOn: $model.showDownloads).toggleStyle(TintedToggleStyle()).labelsHidden()
+        SettingsSection(String(localized: "Проводник"),
+                        footer: String(localized: "Один значок у корзины ходит по любым папкам: внутрь, назад и вверх по пути. Места — быстрые переходы в его карточке; папку можно и перетащить на Док из Finder.")) {
+            Row(String(localized: "Проводник в Доке")) { EmptyView() } trailing: {
+                Toggle("", isOn: $model.explorer.animation(Springs.control)).toggleStyle(TintedToggleStyle()).labelsHidden()
+                    .accessibilityLabel(String(localized: "Проводник в Доке"))
             }
-            ForEach(model.folders.filter { $0 != DockModel.downloadsPath }, id: \.self) { path in
-                Row(DockModel.displayName(URL(fileURLWithPath: path)), subtitle: (path as NSString).abbreviatingWithTildeInPath) {
-                    icon(path)
-                } trailing: {
-                    Button(String(localized: "Убрать")) { model.removeFolder(path) }.buttonStyle(.secondary)
+            if model.explorer {
+                Row(String(localized: "Открывать")) { EmptyView() } trailing: {
+                    Picker("", selection: $model.explorerStart) {
+                        Text("Где остановился").tag("")
+                        Divider()
+                        ForEach(model.places, id: \.self) { Text(DockModel.displayName(URL(fileURLWithPath: $0))).tag($0) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
+                ForEach(model.places, id: \.self) { path in
+                    Row(DockModel.displayName(URL(fileURLWithPath: path)), subtitle: (path as NSString).abbreviatingWithTildeInPath) {
+                        Image(nsImage: model.folderIcon(path)).resizable().interpolation(.high).frame(width: 26, height: 26)
+                    } trailing: {
+                        Button(String(localized: "Убрать")) { withAnimation(Springs.control) { model.removePlace(path) } }.buttonStyle(.secondary)
+                    }
+                }
+                Row(String(localized: "Другая папка")) { EmptyView() } trailing: {
+                    Button(String(localized: "Добавить место…")) { model.choosePlaces() }.buttonStyle(.secondary)
                 }
             }
-            Row(String(localized: "Другая папка")) { EmptyView() } trailing: {
-                Button(String(localized: "Добавить папку…")) { model.chooseFolders() }.buttonStyle(.secondary)
-            }
         }
-    }
-
-    private func icon(_ path: String) -> some View {
-        Image(nsImage: model.folderIcon(path)).resizable().interpolation(.high).frame(width: 26, height: 26)
     }
 }
 

@@ -25,12 +25,18 @@ struct DockFoldersTests {
         return root
     }
 
-    @Test("The old Downloads switch becomes the folder list, a saved list wins")
-    func migratesDownloadsSwitch() {
-        #expect(DockModel.savedFolders(defaults([:])) == [DockModel.downloadsPath])
-        #expect(DockModel.savedFolders(defaults(["module.dock.downloads": false])) == [])
-        #expect(DockModel.savedFolders(defaults(["module.dock.downloads": true, "module.dock.folders": ["/tmp"]])) == ["/tmp"])
-        #expect(DockModel.savedFolders(defaults(["module.dock.folders": [String]()])) == [])
+    @Test("Separate Dock folders become places of the one explorer, a saved choice wins")
+    func migratesFolders() {
+        #expect(DockModel.savedExplorer(defaults([:])))
+        #expect(DockModel.savedPlaces(defaults([:])) == DockModel.standardPlaces)
+        #expect(!DockModel.savedExplorer(defaults(["module.dock.downloads": false])))
+        #expect(!DockModel.savedExplorer(defaults(["module.dock.folders": [String]()])))
+        let old = defaults(["module.dock.folders": [DockModel.downloadsPath, "/tmp/work"]])
+        #expect(DockModel.savedExplorer(old))
+        #expect(DockModel.savedPlaces(old) == DockModel.standardPlaces + ["/tmp/work"])
+        let new = defaults(["module.dock.folders": ["/tmp/work"], "module.dock.explorer": false, "module.dock.places": ["/tmp"]])
+        #expect(!DockModel.savedExplorer(new))
+        #expect(DockModel.savedPlaces(new) == ["/tmp"])
     }
 
     @Test("Folders come first, names sort like Finder, apps are not folders, hidden files are skipped")
@@ -53,35 +59,44 @@ struct DockFoldersTests {
         #expect(FolderListing.read(URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)"), order: .name).1 == .missing)
     }
 
-    @Test("Moving a folder keeps the others in order and ignores places outside the list")
-    func reorders() {
-        #expect(DockModel.moved("a", to: 2, in: ["a", "b", "c"]) == ["b", "c", "a"])
-        #expect(DockModel.moved("c", to: 0, in: ["a", "b", "c"]) == ["c", "a", "b"])
-        #expect(DockModel.moved("b", to: 1, in: ["a", "b", "c"]) == nil)
-        #expect(DockModel.moved("a", to: 3, in: ["a", "b", "c"]) == nil)
-        #expect(DockModel.moved("x", to: 0, in: ["a"]) == nil)
-    }
-
-    @Test("Going into folders and back keeps the visited ones and never leaves the root")
+    @Test("Explorer goes in, back, up and across, and remembers where it stopped")
     func navigates() throws {
         let root = try makeTree()
         defer { try? FileManager.default.removeItem(at: root) }
-        let b = FolderBrowser(root: root)
+        let b = FolderBrowser(start: root)
         defer { b.close() }
+        var last: URL?
+        b.onMove = { last = $0 }
         let first = b.current
         let zed = root.appendingPathComponent("Zed"), inner = zed.appendingPathComponent("Inner")
-        b.enter(zed)
-        b.enter(zed)
-        #expect(b.stack.count == 2)
-        b.enter(inner)
+        b.go(to: zed)
+        b.go(to: zed)
+        #expect(b.steps.count == 2)
+        b.go(to: inner)
+        #expect(b.current.url == inner && last == inner)
+        b.up()
+        #expect(b.current.url.lastPathComponent == "Zed")
+        // В одну папку пришли дважды — шаги разные.
+        #expect(Set(b.steps.map(\.id)).count == b.steps.count)
+        b.back()
         #expect(b.current.url == inner)
         b.back()
-        #expect(b.current.url == zed)
-        b.enter(inner)
-        b.go(to: 0)
-        #expect(b.current === first)
         b.back()
-        #expect(b.stack.count == 1 && !b.canGoBack)
+        #expect(b.current === first && !b.canGoBack && last == root)
+        b.back()
+        #expect(b.steps.count == 1)
+        // Выше той папки, с которой начали, — тоже можно.
+        b.up()
+        #expect(b.current.url.standardizedFileURL.path == root.standardizedFileURL.deletingLastPathComponent().path)
+    }
+
+    @Test("The path starts at home, or at the disk root outside of it")
+    func trails() {
+        func names(_ p: String) -> [String] { FolderBrowser.trail(to: URL(fileURLWithPath: p), home: "/Users/me").map(\.path) }
+        #expect(names("/Users/me/Desktop/Work") == ["/Users/me", "/Users/me/Desktop", "/Users/me/Desktop/Work"])
+        #expect(names("/Users/me") == ["/Users/me"])
+        #expect(names("/Volumes/Disk") == ["/", "/Volumes", "/Volumes/Disk"])
+        #expect(names("/") == ["/"])
     }
 }
 

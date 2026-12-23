@@ -203,42 +203,80 @@ import SwiftUI
     }
 }
 
-/// Путь внутри папки из Дока: корень, вложенные папки, возврат. Живёт, пока открыта карточка.
+/// Прогулка проводника: любая папка, возврат, вверх по пути. Живёт, пока открыта карточка.
 @Observable final class FolderBrowser {
-    /// От корня к текущей. Пройденные папки остаются: назад — сразу и на то же место списка.
-    private(set) var stack: [FolderListing]
-    /// Загрузки браузеров — только у корня «Загрузок».
+    /// Один шаг. В одну папку можно прийти дважды, поэтому у шага свой номер.
+    struct Step: Identifiable {
+        let id: Int
+        let listing: FolderListing
+    }
+
+    /// От первой папки к текущей. Пройденные остаются: назад — сразу и на то же место списка.
+    private(set) var steps: [Step] = []
+    /// «Загрузки» ведёт значок в Доке: их список общий, его не запускаем и не останавливаем.
     @ObservationIgnored let downloads: DownloadsFolder?
+    /// Пришли в папку — запомнить, где остановился.
+    @ObservationIgnored var onMove: ((URL) -> Void)?
+    @ObservationIgnored private var counter = 0
+    /// Дальше этого назад не ходят: каждая пройденная папка держит свою слежку.
+    private static let limit = 30
 
-    init(root: URL, downloads: DownloadsFolder? = nil) {
+    init(start: URL, downloads: DownloadsFolder? = nil) {
         self.downloads = downloads
-        stack = [downloads?.listing ?? FolderListing(url: root)]
-        // Список «Загрузок» ведёт плитка, остальное запускаем сами.
-        if downloads == nil { stack[0].start() }
+        push(start)
     }
 
-    var current: FolderListing { stack[stack.count - 1] }
-    var canGoBack: Bool { stack.count > 1 }
+    var current: FolderListing { steps[steps.count - 1].listing }
+    var canGoBack: Bool { steps.count > 1 }
 
-    func enter(_ url: URL) {
+    /// Папка выше текущей; у корня диска — nil.
+    var parent: URL? {
+        let u = current.url.standardizedFileURL
+        return u.path == "/" ? nil : u.deletingLastPathComponent()
+    }
+
+    /// Путь к текущей папке: от домашней, а вне её — от корня диска.
+    var trail: [URL] { Self.trail(to: current.url) }
+
+    static func trail(to url: URL, home: String = NSHomeDirectory()) -> [URL] {
+        var out: [URL] = []
+        var u = url.standardizedFileURL
+        while true {
+            out.append(u)
+            if u.path == home || u.path == "/" { break }
+            u = u.deletingLastPathComponent()
+        }
+        return out.reversed()
+    }
+
+    /// Перейти в папку: вложенную, соседнюю, выше — куда угодно.
+    func go(to url: URL) {
         // Второй щелчок по той же строке, пока карточка переезжает, не открывает папку дважды.
-        guard current.url != url else { return }
-        let l = FolderListing(url: url)
-        l.start()
-        stack.append(l)
+        guard current.url.standardizedFileURL.path != url.standardizedFileURL.path else { return }
+        push(url)
+        onMove?(url)
     }
 
-    func back() { go(to: stack.count - 2) }
+    func up() { if let parent { go(to: parent) } }
 
-    /// Вернуться к папке номер `index` в пути.
-    func go(to index: Int) {
-        guard index >= 0, index < stack.count - 1 else { return }
-        for l in stack[(index + 1)...] { l.stop() }
-        stack.removeSubrange((index + 1)...)
+    func back() {
+        guard canGoBack else { return }
+        stop(steps.removeLast().listing)
+        onMove?(current.url)
     }
 
-    func close() {
-        for l in stack where l !== downloads?.listing { l.stop() }
-        downloads?.listing.query = ""
+    func close() { for s in steps { stop(s.listing) } }
+
+    private func push(_ url: URL) {
+        let shared = downloads.flatMap { $0.listing.url.standardizedFileURL.path == url.standardizedFileURL.path ? $0.listing : nil }
+        let l = shared ?? FolderListing(url: url, order: url.standardizedFileURL.path == DockModel.downloadsPath ? .added : .name)
+        if shared == nil { l.start() }
+        counter += 1
+        steps.append(Step(id: counter, listing: l))
+        if steps.count > Self.limit { stop(steps.removeFirst().listing) }
+    }
+
+    private func stop(_ l: FolderListing) {
+        if l === downloads?.listing { l.query = "" } else { l.stop() }
     }
 }

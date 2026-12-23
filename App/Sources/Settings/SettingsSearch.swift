@@ -128,7 +128,7 @@ enum SettingsSearch {
 
         // Док
         add("d.dock", String(localized: "Свой Dock вместо системного"), "dock", "док панель значки увеличение автоскрытие корзина dock magnification autohide trash")
-        add("d.folders", String(localized: "Папки в Доке"), "dock", "загрузки папка стопка добавить folder downloads stack")
+        add("d.folders", String(localized: "Проводник в Доке"), "dock", "папки места explorer places загрузки папка стопка добавить folder downloads stack")
 
         // Ввод
         add("i.knock", String(localized: "Команды по стуку"), "knock", "стуки по корпусу столу акселерометр датчик движения вибрация knock accelerometer tap vibration")

@@ -5672,6 +5672,16 @@
         }
       }
     },
+    "Где остановился": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where it stopped"
+          }
+        }
+      }
+    },
     "Где открывать": {
       "localizations": {
         "en": {
@@ -6568,7 +6578,18 @@
         }
       }
     },
+    "Добавить место…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Place…"
+          }
+        }
+      }
+    },
     "Добавить папку…": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7716,6 +7737,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Screen recording was interrupted"
+          }
+        }
+      }
+    },
+    "Запомнить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save place"
+          }
+        }
+      }
+    },
+    "Запомнить место": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save place"
           }
         }
       }
@@ -10867,6 +10908,16 @@
         }
       }
     },
+    "На уровень выше": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up one level"
+          }
+        }
+      }
+    },
     "На экране": {
       "localizations": {
         "en": {
@@ -12917,6 +12968,16 @@
         }
       }
     },
+    "Один значок у корзины ходит по любым папкам: внутрь, назад и вверх по пути. Места — быстрые переходы в его карточке; папку можно и перетащить на Док из Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One icon next to the Trash walks through any folder: in, back and up the path. Places are quick jumps in its card; you can also drag a folder from Finder onto the Dock."
+          }
+        }
+      }
+    },
     "Один раз: Системные настройки → Основные → Объекты входа и расширения → «Расширения Finder» → My Mac Perfection": {
       "extractionState": "stale",
       "localizations": {
@@ -13519,6 +13580,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens with ⌥Tab, the system ⌘Tab stays as it was"
+          }
+        }
+      }
+    },
+    "Открывать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
           }
         }
       }
@@ -14394,6 +14465,7 @@
       }
     },
     "Папки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14404,6 +14476,7 @@
       }
     },
     "Папки в Доке": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14414,11 +14487,22 @@
       }
     },
     "Папки появятся в Доке у корзины": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The folders will appear in the Dock next to the Trash"
+          }
+        }
+      }
+    },
+    "Папки появятся в списке мест проводника": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folders will appear in the Explorer's places"
           }
         }
       }
@@ -17007,6 +17091,26 @@
         }
       }
     },
+    "Проводник": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorer"
+          }
+        }
+      }
+    },
+    "Проводник в Доке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorer in the Dock"
+          }
+        }
+      }
+    },
     "Программа": {
       "localizations": {
         "en": {
@@ -18005,6 +18109,7 @@
       }
     },
     "Свежие файлы стопкой, полоска идущей загрузки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -21135,6 +21240,16 @@
         }
       }
     },
+    "Убрать из мест": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from places"
+          }
+        }
+      }
+    },
     "Убрать из папки": {
       "localizations": {
         "en": {
@@ -22758,6 +22873,7 @@
       }
     },
     "Щелчок по папке открывает её прямо над Доком: можно заходить во вложенные папки и возвращаться назад. Папку можно и перетащить на Док из Finder.": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {

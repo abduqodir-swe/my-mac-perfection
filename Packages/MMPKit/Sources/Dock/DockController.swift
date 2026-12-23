@@ -264,7 +264,7 @@ final class DockController: DockActions {
         case .right: NSRect(x: f.maxX - h, y: screen.visibleFrame.minY, width: h, height: screen.visibleFrame.height)
         }
         panel.setFrame(r, display: true)
-        syncFolders()
+        syncExplorer()
         DispatchQueue.main.async { [weak self] in self?.updateWidgets() }
     }
 
@@ -528,17 +528,16 @@ final class DockController: DockActions {
         return out
     }
 
-    // MARK: Папки
+    // MARK: Проводник
 
     private var downloadsRunning = false
-    /// Путь по папкам в открытой карточке. Не «Загрузки» читаются, только пока карточка открыта.
+    /// Прогулка по папкам в открытой карточке. Не «Загрузки» читаются, только пока карточка открыта.
     private(set) var browser: FolderBrowser?
 
-    /// Следить за «Загрузками», только пока они в Доке; карточку убранной папки закрыть.
-    private func syncFolders() {
-        if let id = model.cardOpen, id.hasPrefix(DockModel.folderPrefix),
-           !model.folders.contains(String(id.dropFirst(DockModel.folderPrefix.count))) { card.close() }
-        let want = model.showDownloads && panel != nil
+    /// Следить за «Загрузками», пока проводник в Доке: на его значке идёт полоска загрузки. Убрали — закрыть карточку.
+    private func syncExplorer() {
+        if model.cardOpen == DockModel.explorerID, !model.explorer { card.close() }
+        let want = model.explorer && panel != nil
         guard want != downloadsRunning else { return }
         downloadsRunning = want
         if want {
@@ -550,21 +549,31 @@ final class DockController: DockActions {
         }
     }
 
-    func folderTap(_ path: String) {
-        let id = DockModel.folderID(path)
+    func explorerTap() {
+        let id = DockModel.explorerID
         if model.cardOpen == id { card.close(); return }
         if let j = card.justClosed, j.id == id, Date().timeIntervalSince(j.at) < 0.4 { return }
-        // Прежняя карточка при закрытии останавливает свой путь по папкам — закрываем до создания нового.
+        openExplorer(at: model.explorerHome)
+    }
+
+    /// Открыть проводник в этой папке; уже открыт — перейти в неё.
+    func openExplorer(at url: URL) {
+        let id = DockModel.explorerID
+        if model.cardOpen == id, let browser {
+            withAnimation(.spring(duration: 0.3, bounce: 0)) { browser.go(to: url) }
+            return
+        }
+        // Прежняя карточка при закрытии останавливает свою прогулку — закрываем до начала новой.
         card.close(animated: false)
-        let isDownloads = path == DockModel.downloadsPath
-        let b = FolderBrowser(root: URL(fileURLWithPath: path), downloads: isDownloads ? model.downloads : nil)
+        let b = FolderBrowser(start: url, downloads: model.downloads)
+        b.onMove = { [weak model] u in model?.explorerPath = u.standardizedFileURL.path }
+        model.explorerPath = url.standardizedFileURL.path
         browser = b
-        let symbol = isDownloads ? "arrow.down.circle.fill" : "folder.fill"
         openCard(DockExtras.Widget(
-            id: id, title: DockModel.displayName(URL(fileURLWithPath: path)), symbol: symbol, tint: .blue, group: .tools,
-            cardSize: CGSize(width: 340, height: 400),
-            face: { .init(symbol: symbol, tint: .blue, value: "", label: "") },
-            card: { [model] in AnyView(FolderCard(browser: b, model: model)) }))
+            id: id, title: String(localized: "Проводник"), symbol: "folder.fill", tint: .blue, group: .tools,
+            cardSize: CGSize(width: 520, height: 430),
+            face: { .init(symbol: "folder.fill", tint: .blue, value: "", label: "") },
+            card: { [model] in AnyView(ExplorerCard(browser: b, model: model)) }))
     }
 
     // MARK: Свёрнутые окна
@@ -755,7 +764,7 @@ final class DockController: DockActions {
         withObservationTracking {
             _ = DockExtras.shared.widgets.count
             _ = IslandExtras.shared.widgets.count
-            _ = (model.overflow, model.page, model.appCount, model.tile, model.pinned, model.widgetIDs, model.folders)
+            _ = (model.overflow, model.page, model.appCount, model.tile, model.pinned, model.widgetIDs, model.explorer)
             _ = (model.shown, model.active, model.cardOpen)
         } onChange: { [weak self] in
             DispatchQueue.main.async { self?.widgetsChanged(gen) }
@@ -765,7 +774,7 @@ final class DockController: DockActions {
     private func widgetsChanged(_ gen: Int) {
         guard gen == widgetGen, panel != nil else { return }
         trackWidgets()
-        syncFolders()
+        syncExplorer()
         updateWidgets()
     }
 
@@ -930,7 +939,7 @@ final class DockController: DockActions {
                 if let r = model.tileFrames[it.id] { area.append((it.pinned && it.id != DockModel.finderPath ? it.id : nil, r)) }
             case .widget(let w) where model.inlineWidgets.contains(w):
                 if w != id, let r = model.widgetFrames[w] { area.append((DockModel.widgetEntry(w), r)) }
-            case .widget, .placeholder, .control, .separator, .folder, .mini, .trash:
+            case .widget, .placeholder, .control, .separator, .explorer, .mini, .trash:
                 break
             }
             if case .separator = slot { break }
@@ -978,7 +987,7 @@ final class DockController: DockActions {
         hideWork?.cancel()
         hideWork = nil
         // Виджет не в полосе (из стопки) или сама стопка — карточка растёт над кнопкой стопки.
-        let inRow = model.shownWidgets.contains(w.id) || model.inlineWidgets.contains(w.id) || w.id.hasPrefix(DockModel.folderPrefix)
+        let inRow = model.shownWidgets.contains(w.id) || model.inlineWidgets.contains(w.id) || w.id == DockModel.explorerID
         let anchor = inRow ? w.id : "control"
         card.open(w, from: panel, anchor: anchor)
     }
@@ -1041,7 +1050,7 @@ final class DockController: DockActions {
 
     func dragEnded(_ item: DockModel.Item) { finishDrag { self.model.unpin(item.id) } }
 
-    func folderDragEnded(_ path: String) { finishDrag { self.model.removeFolder(path) } }
+    func explorerDragEnded() { finishDrag { self.model.explorer = false } }
 
     /// Отпустили значок или папку: далеко от Дока — убрать, иначе встать на место.
     private func finishDrag(remove action: () -> Void) {

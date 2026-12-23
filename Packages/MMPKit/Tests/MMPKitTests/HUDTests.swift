@@ -96,6 +96,19 @@ struct HUDTests {
         if case .text? = HUDEvent.volume(0.5, muted: true).wings.trailing {} else { Issue.record("muted must be text") }
     }
 
+    @Test("Mascot reacts to every HUD event the same way in and out of the island")
+    func mascotReactions() {
+        func mood(_ e: HUDEvent) -> BulkMood? { IslandModel.mascotReaction(to: e.wings) }
+        #expect(mood(.volume(0.5, muted: false)) == .volume)
+        #expect(mood(.volume(0.5, muted: true)) == .volume)
+        #expect(mood(.brightness(0.3)) == .volume)
+        #expect(mood(.charging(40)) == .charge)
+        #expect(mood(.charged) == .full)
+        #expect(mood(.lowBattery(20, critical: false)) == .low20)
+        #expect(mood(.lowBattery(10, critical: true)) == .low)
+        #expect(mood(.headphones(80)) == .pods)
+    }
+
     @Test("HUD stays off for those who had the island off, others get it on")
     func migration() {
         let off = defaults(["module.notch.enabled": false])

@@ -68,8 +68,22 @@ final class IslandWindow {
 
     func remove() {
         hideWork?.cancel()
+        echoWork?.cancel()
         panel.orderOut(nil)
         panel.close()
+    }
+
+    private var echoWork: DispatchWorkItem?
+    private var echoNumber = 0
+
+    /// HUD показан тостом на этом экране: остров молчит, маскот реагирует, пока тост виден.
+    func echo(_ e: HUDEvent, for seconds: TimeInterval) {
+        echoWork?.cancel()
+        if model.hudEcho?.event.kind != e.kind { echoNumber += 1 }
+        model.hudEcho = HUDEcho(event: e, number: echoNumber)
+        let work = DispatchWorkItem { [weak self] in self?.model.hudEcho = nil }
+        echoWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     /// Показать содержимое; новое событие сразу заменяет предыдущее.

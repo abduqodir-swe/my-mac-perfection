@@ -128,24 +128,28 @@ extension IslandModel {
     /// Какая реакция положена на это содержимое острова.
     var mascotReaction: BulkMood? {
         switch content {
-        case .wings(let w):
-            if w.kind == "volume" || w.kind == "brightness" { return .volume }
-            if w.symbol == "battery.100.bolt" { return .full }
-            if w.symbol == "bolt.fill", w.leading == String(localized: "Заряд") { return .charge }
-            if w.leading == String(localized: "Низкий заряд") {
-                if case .text(let t)? = w.trailing, let n = Int(t.filter(\.isNumber)), n <= 10 { return .low }
-                return .low20
-            }
-            if w.symbol.contains("airpods") || w.symbol.contains("headphones") { return .pods }
-            // Микрофон: реакция — сама молния (застёгивается по флагу микрофона).
-            if w.kind == IslandModel.micKind { return nil }
-            return .nod
+        case .wings(let w): return Self.mascotReaction(to: w)
         case .notification, .offer, .banner: return .notif
         case .agent(let n): return n.waiting ? nil : .agentDone
         case .event: return .meet
         case .downloaded: return .downloadDone
         default: return nil
         }
+    }
+
+    /// Реакция на событие в крыльях — или на такое же, показанное тостом вне острова.
+    static func mascotReaction(to w: Wings) -> BulkMood? {
+        if w.kind == HUDEvent.volume || w.kind == HUDEvent.brightness { return .volume }
+        if w.symbol == "battery.100.bolt" { return .full }
+        if w.symbol == "bolt.fill", w.leading == String(localized: "Заряд") { return .charge }
+        if w.leading == String(localized: "Низкий заряд") {
+            if case .text(let t)? = w.trailing, let n = Int(t.filter(\.isNumber)), n <= 10 { return .low }
+            return .low20
+        }
+        if w.symbol.contains("airpods") || w.symbol.contains("headphones") { return .pods }
+        // Микрофон: реакция — сама молния (застёгивается по флагу микрофона).
+        if w.kind == micKind { return nil }
+        return .nod
     }
 
     var mascotSnapshot: BulkSnapshot {
@@ -159,6 +163,12 @@ extension IslandModel {
             case .meter(let v)?: s.volume = v
             default: s.volume = 0
             }
+        }
+        // HUD показан вне острова, а остров в покое — маскот отзывается на него, сидя в своём крыле.
+        if content.isIdle, let echo = hudEcho {
+            s.reaction = Self.mascotReaction(to: echo.event.wings)
+            s.contentKey = "hud\(echo.number)·\(echo.event.symbol)"
+            if echo.event.kind == HUDEvent.volume || echo.event.kind == HUDEvent.brightness { s.volume = echo.event.level ?? 0 }
         }
         s.hasPlayer = player?.info != nil
         s.musicPlaying = live != nil

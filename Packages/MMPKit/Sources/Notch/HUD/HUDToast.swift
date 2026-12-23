@@ -17,6 +17,7 @@ final class HUDPresenter {
         }
         guard let screen = NSScreen.underMouse else { return }
         toast.show(e, look: look.withoutIsland.fitting(e), on: screen, for: seconds)
+        IslandController.current?.window(for: screen)?.echo(e, for: seconds)
     }
 
     /// Показать с начала: видимый тост сперва уходит, чтобы появление проиграло заново.

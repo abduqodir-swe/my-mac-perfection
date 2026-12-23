@@ -28,6 +28,12 @@ struct Banner: Equatable {
     var text: String
 }
 
+/// Событие HUD вне острова. Номер меняется с каждым новым показом: громкость ещё раз — то же событие.
+struct HUDEcho: Equatable {
+    var event: HUDEvent
+    var number: Int
+}
+
 enum IslandContent: Equatable {
     case idle
     case wings(Wings)
@@ -120,6 +126,8 @@ enum IslandContent: Equatable {
         dropWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + phase.duration, execute: work)
     }
+    /// Событие HUD, которое сейчас показано тостом вне острова: остров его не рисует, но маскот на него отзывается.
+    var hudEcho: HUDEcho?
     /// Номер показа: новое событие того же вида заново проигрывает появление содержимого.
     var revision = 0
     var hovering = false {

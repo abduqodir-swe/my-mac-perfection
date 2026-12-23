@@ -73,6 +73,13 @@ final class IslandWindow {
         panel.close()
     }
 
+    /// Где встанут края острова с этим содержимым — туда стекается поток зарядки. Координаты экрана от верхнего левого угла.
+    func landing(for content: IslandContent, on frame: NSRect) -> ChargeEffectView.Target {
+        let g = model.geometry, size = model.baseSize(for: content)
+        let right = g.trailing ? frame.width - IslandGeometry.sideMargin : g.notch.midX - frame.minX + size.width / 2
+        return .init(left: right - size.width, right: right, y: g.topGap + size.height / 2)
+    }
+
     private var echoWork: DispatchWorkItem?
     private var echoNumber = 0
 

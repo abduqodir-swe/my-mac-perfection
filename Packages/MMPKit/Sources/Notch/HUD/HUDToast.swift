@@ -5,9 +5,17 @@ import SwiftUI
 /// Решает, где показать событие: в острове или тостом на экране под курсором.
 final class HUDPresenter {
     private let toast = HUDToast()
+    private let charge = ChargeOverlay()
     private var replayWork: DispatchWorkItem?
 
     func show(_ e: HUDEvent, for seconds: TimeInterval) {
+        if e.mood != nil {
+            // Зарядка показывается по-своему: тост и эффект на весь экран.
+            guard let screen = NSScreen.underMouse else { return }
+            toast.hide()
+            charge.show(e, on: screen)
+            return
+        }
         let look = HUDLook.current
         ArtworkAccent.update(IslandController.current?.nowPlaying?.info)
         if look.form.inIsland, let w = IslandController.current?.window() {
@@ -23,6 +31,7 @@ final class HUDPresenter {
     /// Показать с начала: видимый тост сперва уходит, чтобы появление проиграло заново.
     func replay(_ e: HUDEvent, for seconds: TimeInterval) {
         replayWork?.cancel()
+        if e.mood != nil { charge.close() }
         guard toast.isVisible else { return show(e, for: seconds) }
         toast.hide()
         let work = DispatchWorkItem { [weak self] in self?.show(e, for: seconds) }
@@ -33,8 +42,9 @@ final class HUDPresenter {
     func hide() {
         replayWork?.cancel()
         toast.hide()
+        charge.close()
     }
-    var window: NSWindow? { toast.window }
+    var window: NSWindow? { charge.window ?? toast.window }
 }
 
 @Observable final class HUDToastModel {

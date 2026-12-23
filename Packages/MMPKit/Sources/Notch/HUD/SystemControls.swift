@@ -208,6 +208,8 @@ struct PowerState: Equatable {
     var charging: Bool
     var percent: Int
     var hasBattery: Bool
+    /// Минут до полного (от сети) или до разрядки; nil — система ещё не посчитала.
+    var minutes: Int?
 
     static var current: PowerState {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
@@ -219,10 +221,12 @@ struct PowerState: Equatable {
                   (d[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType else { continue }
             let cur = d[kIOPSCurrentCapacityKey] as? Int ?? 0
             let max = d[kIOPSMaxCapacityKey] as? Int ?? 100
-            return PowerState(onAC: (d[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue,
+            let onAC = (d[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue
+            let minutes = d[onAC ? kIOPSTimeToFullChargeKey : kIOPSTimeToEmptyKey] as? Int ?? -1
+            return PowerState(onAC: onAC,
                               charging: d[kIOPSIsChargingKey] as? Bool ?? false,
                               percent: max > 0 ? Int((Double(cur) / Double(max) * 100).rounded()) : cur,
-                              hasBattery: true)
+                              hasBattery: true, minutes: minutes > 0 ? minutes : nil)
         }
         return PowerState(onAC: true, charging: false, percent: 100, hasBattery: false)
     }

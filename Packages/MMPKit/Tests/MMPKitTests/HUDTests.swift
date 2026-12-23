@@ -90,8 +90,8 @@ struct HUDTests {
     @Test("Island wings keep their old meaning")
     func wings() {
         #expect(HUDEvent.volume(0.5, muted: false).wings.trailing == .meter(0.5))
-        #expect(HUDEvent.charging(80).wings.trailing == .text("80%"))
-        #expect(HUDEvent.charging(80).wings.battery == nil)
+        #expect(HUDEvent.charge(.plugged, percent: 80).wings.trailing == .text("80%"))
+        #expect(HUDEvent.charge(.plugged, percent: 80).wings.battery == nil)
         #expect(HUDEvent.headphones(72).wings.battery == 72)
         if case .text? = HUDEvent.volume(0.5, muted: true).wings.trailing {} else { Issue.record("muted must be text") }
     }
@@ -102,11 +102,53 @@ struct HUDTests {
         #expect(mood(.volume(0.5, muted: false)) == .volume)
         #expect(mood(.volume(0.5, muted: true)) == .volume)
         #expect(mood(.brightness(0.3)) == .volume)
-        #expect(mood(.charging(40)) == .charge)
-        #expect(mood(.charged) == .full)
-        #expect(mood(.lowBattery(20, critical: false)) == .low20)
-        #expect(mood(.lowBattery(10, critical: true)) == .low)
+        #expect(mood(.charge(.plugged, percent: 40)) == .charge)
+        #expect(mood(.charge(.limit, percent: 80)) == .charge)
+        #expect(mood(.charge(.full, percent: 100)) == .full)
+        #expect(mood(.charge(.low, percent: 20)) == .low20)
+        #expect(mood(.charge(.critical, percent: 5)) == .low)
+        #expect(mood(.charge(.unplugged, percent: 50)) == .nod)
         #expect(mood(.headphones(80)) == .pods)
+    }
+
+    private func power(_ percent: Int, ac: Bool) -> PowerState {
+        PowerState(onAC: ac, charging: ac, percent: percent, hasBattery: true)
+    }
+
+    @Test("Charge events: cable in and out, and each level only when it is crossed")
+    func chargeEvents() {
+        let p = ChargePrefs()
+        #expect(p.mood(from: power(64, ac: false), to: power(64, ac: true)) == .plugged)
+        #expect(p.mood(from: power(100, ac: false), to: power(100, ac: true)) == .full)
+        #expect(p.mood(from: power(64, ac: true), to: power(64, ac: false)) == .unplugged)
+        #expect(p.mood(from: power(79, ac: true), to: power(80, ac: true)) == .limit)
+        #expect(p.mood(from: power(80, ac: true), to: power(81, ac: true)) == nil)
+        #expect(p.mood(from: power(99, ac: true), to: power(100, ac: true)) == .full)
+        #expect(p.mood(from: power(21, ac: false), to: power(20, ac: false)) == .low)
+        #expect(p.mood(from: power(20, ac: false), to: power(19, ac: false)) == nil)
+        #expect(p.mood(from: power(6, ac: false), to: power(5, ac: false)) == .critical)
+        // Mac проспал оба порога — важнее критический.
+        #expect(p.mood(from: power(30, ac: false), to: power(4, ac: false)) == .critical)
+    }
+
+    @Test("Switched-off charge events stay silent, custom levels are used and kept in range")
+    func chargeSettings() {
+        let p = ChargePrefs(defaults([ChargePrefs.plugKey: false, ChargePrefs.limitKey: 70, ChargePrefs.lowOnKey: false, ChargePrefs.criticalKey: 0]))
+        #expect(p.mood(from: power(64, ac: false), to: power(64, ac: true)) == nil)
+        #expect(p.mood(from: power(69, ac: true), to: power(70, ac: true)) == .limit)
+        #expect(p.mood(from: power(21, ac: false), to: power(20, ac: false)) == nil)
+        #expect(p.critical == 1)
+        #expect(ChargePrefs(defaults([:])) == ChargePrefs())
+        #expect(ChargePrefs().style == .stream && ChargePrefs().effect == .sparks)
+    }
+
+    @Test("Text never promises what is not known yet")
+    func chargeText() {
+        #expect(HUDEvent.charge(.plugged, percent: 80, charging: false).note == nil)
+        #expect(HUDEvent.charge(.plugged, percent: 80, charging: false).title != HUDEvent.charge(.plugged, percent: 80).title)
+        #expect(HUDEvent.charge(.plugged, percent: 64, minutes: 48).note?.contains("48") == true)
+        #expect(HUDEvent.charge(.unplugged, percent: 64).note == nil)
+        #expect(HUDEvent.charge(.critical, percent: 5).note != nil)
     }
 
     @Test("HUD stays off for those who had the island off, others get it on")

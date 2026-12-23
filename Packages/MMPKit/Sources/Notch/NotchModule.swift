@@ -371,7 +371,6 @@ public final class NotchModule: Module {
         }
         switch arg {
         case "volume": c.show(.wings(Wings(symbol: "speaker.wave.2.fill", tint: tint, leading: nil, trailing: .meter(0.6))), on: screen, for: 4)
-        case "charge": c.show(.wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: "Заряд", trailing: .text("82%"))), on: screen, for: 4)
         case "cut": c.show(.wings(Wings(symbol: "scissors", tint: ModuleColor.finder.color, leading: "Вырезано", trailing: .text("3 объекта"))), on: screen, for: 4)
         case "banner": c.show(.banner(Banner(symbol: "photo", tint: ModuleColor.finder.color, text: "Картинка сохранена в «Загрузки»")), on: screen, for: 4)
         case "mic on", "mic off":

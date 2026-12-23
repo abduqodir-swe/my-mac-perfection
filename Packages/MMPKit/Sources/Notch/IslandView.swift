@@ -45,7 +45,11 @@ struct IslandRootView: View {
             }
             .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
             .overlay {
-                if case .wings(let w) = model.content, case .meter(let v)? = w.trailing, !model.mascotOwnsWings {
+                if case .wings(let w) = model.content, let v = w.rim {
+                    IslandRim(ink: HUDInk(.plain(glow: HUDLook.current.glow), value: v, tint: w.tint), ear: ear,
+                              bottom: detached ? model.floatRadius : model.bottomRadius)
+                        .transition(.opacity)
+                } else if case .wings(let w) = model.content, case .meter(let v)? = w.trailing, !model.mascotOwnsWings {
                     let look = HUDLook.current
                     if look.form == .rim {
                         IslandRim(ink: HUDInk(look, value: v, tint: w.tint), ear: ear, bottom: detached ? model.floatRadius : model.bottomRadius)

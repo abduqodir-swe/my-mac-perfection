@@ -1,8 +1,28 @@
 import Core
 import SwiftUI
 
-/// Страница модуля: живой пример, выбор вида, оформление и список событий.
+/// Страница модуля: два раздела — показатели и зарядка.
 struct HUDSettings: View {
+    let module: HUDModule
+    /// Открытый раздел — удобство интерфейса, а не настройка модуля.
+    @AppStorage("ui.hud.tab") private var tab = "levels"
+
+    var body: some View {
+        SettingsSection {
+            Picker("", selection: $tab) {
+                Text("Показатели").tag("levels")
+                Text("Зарядка").tag("charge")
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .frame(maxWidth: .infinity)
+            .modifier(FreeRow())
+        }
+        if tab == "charge" { ChargeSettings(module: module) } else { HUDLevelSettings(module: module) }
+    }
+}
+
+/// Громкость, яркость и наушники: живой пример, выбор вида, оформление и список событий.
+struct HUDLevelSettings: View {
     let module: HUDModule
     @AppStorage(HUDLook.formKey) private var form = HUDLook().form
     @AppStorage(HUDLook.hybridKey) private var hybrid = HUDLook().hybrid
@@ -13,7 +33,6 @@ struct HUDSettings: View {
     @AppStorage(HUDLook.backdropKey) private var backdrop = HUDLook().backdrop
     @AppStorage(HUDLook.placeKey) private var place = HUDLook().place
     @AppStorage(HUDController.keysKey) private var keysOn = true
-    @AppStorage(HUDController.powerKey) private var powerOn = true
     @AppStorage(HUDController.deviceKey) private var deviceOn = true
     @State private var level = 0.82
     @State private var sample = Sample.volume
@@ -102,7 +121,6 @@ struct HUDSettings: View {
                     toggle($keysOn, String(localized: "Громкость и яркость"))
                 }
             }
-            Row(String(localized: "Зарядка")) { EmptyView() } trailing: { toggle($powerOn, String(localized: "Зарядка")) }
             Row(String(localized: "Наушники и колонки")) { EmptyView() } trailing: { toggle($deviceOn, String(localized: "Наушники и колонки")) }
         }
     }
@@ -169,7 +187,7 @@ private struct HUDStage: View {
 }
 
 /// Обои примера: спокойные, но не ровные — видно и стекло, и свечение.
-private struct HUDWallpaper: View {
+struct HUDWallpaper: View {
     var body: some View {
         LinearGradient(colors: [Color(hex: 0x1D3557), Color(hex: 0x3B3A6B), Color(hex: 0x6B3F63)],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -177,18 +195,22 @@ private struct HUDWallpaper: View {
 }
 
 /// Крылья острова с этим событием — тем же видом, что и у настоящего острова.
-private struct HUDIslandSample: View {
+struct HUDIslandSample: View {
     let event: HUDEvent
     let look: HUDLook
+    /// Свои крылья (зарядка); nil — крылья события.
+    var wings: Wings?
 
     var body: some View {
-        let wings = event.wings, notch = CGSize(width: 180, height: 32), side = IslandModel.side(for: wings)
+        let wings = wings ?? event.wings, notch = CGSize(width: 180, height: 32), side = IslandModel.side(for: wings)
         WingsView(wings: wings, notch: notch, side: side, look: look)
             .padding(.horizontal, 7)
             .frame(width: notch.width + 2 * side + 14, height: notch.height + 4)
             .background(.black, in: IslandShape(ear: 7, bottom: Radius.islandWings))
             .overlay {
-                if look.form == .rim, case .meter(let v)? = wings.trailing {
+                if let v = wings.rim {
+                    IslandRim(ink: HUDInk(look, value: v, tint: wings.tint), ear: 7, bottom: Radius.islandWings)
+                } else if look.form == .rim, case .meter(let v)? = wings.trailing {
                     IslandRim(ink: HUDInk(look, value: v, tint: wings.tint), ear: 7, bottom: Radius.islandWings)
                 }
             }
@@ -242,7 +264,7 @@ private struct HUDFormCard: View {
     }
 }
 
-private extension Color {
+extension Color {
     /// Рамка выбранного: в системных видах — системный акцент.
     static func accentOf(_ style: ThemeStyle) -> Color { style.systemControls ? .accentColor : Palette.accent }
 }

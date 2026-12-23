@@ -18,6 +18,8 @@ final class HUDController {
     private weak var hub: InputHub?
     private let power = PowerWatcher()
     private var lastPower = PowerState.current
+    /// Когда подключили зарядку: первые секунды ждём, пойдёт ли ток.
+    private var pluggedAt: Date?
     private var stopDeviceWatch: (() -> Void)?
     private var lastDevice = AudioOutput.device
     private var deviceWork: DispatchWorkItem?
@@ -137,15 +139,14 @@ final class HUDController {
         let now = PowerState.current
         let was = lastPower
         lastPower = now
-        guard powerOn, now.hasBattery else { return }
-        if now.onAC && !was.onAC {
-            log.info("Зарядка подключена, \(now.percent)%")
-            presenter.show(.charging(now.percent), for: 2.0)
-        } else if now.onAC, now.percent >= 100, was.percent < 100 {
-            presenter.show(.charged, for: 2.0)
-        } else if !now.onAC, let level = [20, 10].first(where: { now.percent <= $0 && was.percent > $0 }) {
-            log.info("Низкий заряд: \(now.percent)%")
-            presenter.show(.lowBattery(now.percent, critical: level == 10), for: 3.0)
+        guard powerOn else { return }
+        if let mood = ChargePrefs.current.mood(from: was, to: now) {
+            log.info("Заряд: \(mood.rawValue, privacy: .public), \(now.percent)%")
+            pluggedAt = mood == .plugged ? Date() : nil
+            presenter.show(.charge(mood, percent: now.percent, charging: now.charging, minutes: now.minutes), for: mood.seconds)
+        } else if let at = pluggedAt, now.onAC, now.charging, now != was, Date().timeIntervalSince(at) < 3 {
+            // Ток пошёл через секунду-две после подключения: «Подключено» → «Заряжается».
+            presenter.show(.charge(.plugged, percent: now.percent, minutes: now.minutes), for: ChargeMood.plugged.seconds)
         }
     }
 
@@ -255,19 +256,6 @@ extension HUDEvent {
 
     static func brightness(_ v: Double) -> HUDEvent {
         HUDEvent(kind: brightness, symbol: v < 0.5 ? "sun.min.fill" : "sun.max.fill", tint: Palette.accent, level: v)
-    }
-
-    static func charging(_ percent: Int) -> HUDEvent {
-        HUDEvent(kind: power, symbol: "bolt.fill", tint: Palette.success, title: String(localized: "Заряд"), battery: percent)
-    }
-
-    static var charged: HUDEvent {
-        HUDEvent(kind: power, symbol: "battery.100.bolt", tint: Palette.success, title: String(localized: "Заряжено"), battery: 100)
-    }
-
-    static func lowBattery(_ percent: Int, critical: Bool) -> HUDEvent {
-        HUDEvent(kind: power, symbol: critical ? "battery.0percent" : "battery.25percent", tint: Palette.danger,
-                 title: String(localized: "Низкий заряд"), battery: percent)
     }
 
     /// Наушники для примера в настройках и самопроверки.

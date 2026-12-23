@@ -3081,6 +3081,16 @@
         }
       }
     },
+    "Анимации зарядки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charging animations"
+          }
+        }
+      }
+    },
     "Анимации только на активном экране": {
       "localizations": {
         "en": {
@@ -3178,6 +3188,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No battery"
+          }
+        }
+      }
+    },
+    "Батарейка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery"
           }
         }
       }
@@ -3311,6 +3331,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plain"
+          }
+        }
+      }
+    },
+    "Без эффекта": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No effect"
           }
         }
       }
@@ -3805,6 +3835,16 @@
         }
       }
     },
+    "В центре": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Center"
+          }
+        }
+      }
+    },
     "ВРЕМЯ ВЫШЛО": {
       "extractionState": "stale",
       "localizations": {
@@ -4093,6 +4133,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Home style"
+          }
+        }
+      }
+    },
+    "Вид и эффект": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Style and effect"
           }
         }
       }
@@ -4491,6 +4541,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Join"
+          }
+        }
+      }
+    },
+    "Волна от разъёма": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port wave"
           }
         }
       }
@@ -6442,6 +6502,16 @@
         }
       }
     },
+    "До полного %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ until full"
+          }
+        }
+      }
+    },
     "До полного заряда %lld ч %lld мин": {
       "localizations": {
         "en": {
@@ -6972,6 +7042,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Liquid Glass"
+          }
+        }
+      }
+    },
+    "Жидкость": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liquid"
           }
         }
       }
@@ -7781,6 +7861,26 @@
         }
       }
     },
+    "Зарядка отключена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charger disconnected"
+          }
+        }
+      }
+    },
+    "Зарядка подключена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charger connected"
+          }
+        }
+      }
+    },
     "Заряжается": {
       "localizations": {
         "en": {
@@ -7807,6 +7907,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Charged"
+          }
+        }
+      }
+    },
+    "Заряжено до": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charged to"
+          }
+        }
+      }
+    },
+    "Заряжено до %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charged to %lld%%"
           }
         }
       }
@@ -8571,6 +8691,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clipboard exclusions and links"
+          }
+        }
+      }
+    },
+    "Искры": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparks"
           }
         }
       }
@@ -9378,6 +9508,16 @@
         }
       }
     },
+    "Когда показывать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When to show"
+          }
+        }
+      }
+    },
     "Когда тащишь окно к вырезу": {
       "localizations": {
         "en": {
@@ -9689,6 +9829,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Red"
+          }
+        }
+      }
+    },
+    "Критический заряд": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Critical battery"
           }
         }
       }
@@ -10083,6 +10233,16 @@
         }
       }
     },
+    "Мало заряда": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low battery"
+          }
+        }
+      }
+    },
     "Маркер": {
       "localizations": {
         "en": {
@@ -10435,6 +10595,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Time for a break"
+          }
+        }
+      }
+    },
+    "Можно отключать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can unplug"
           }
         }
       }
@@ -12149,6 +12319,7 @@
       }
     },
     "Низкий заряд": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -14946,6 +15117,16 @@
         }
       }
     },
+    "Пилюля": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pill"
+          }
+        }
+      }
+    },
     "Пилюля тёплого света": {
       "localizations": {
         "en": {
@@ -15302,6 +15483,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connected"
+          }
+        }
+      }
+    },
+    "Подключи зарядку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plug in your charger"
           }
         }
       }
@@ -15664,6 +15855,16 @@
         }
       }
     },
+    "Показатели": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Levels"
+          }
+        }
+      }
+    },
     "Показать": {
       "localizations": {
         "en": {
@@ -15767,6 +15968,16 @@
         }
       }
     },
+    "Показывать зарядку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show charging"
+          }
+        }
+      }
+    },
     "Показывать курсы": {
       "localizations": {
         "en": {
@@ -15843,6 +16054,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Full Disk Access"
+          }
+        }
+      }
+    },
+    "Полный заряд": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fully charged"
           }
         }
       }
@@ -16219,6 +16440,16 @@
         }
       }
     },
+    "Поток в остров": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Island stream"
+          }
+        }
+      }
+    },
     "Потоки": {
       "localizations": {
         "en": {
@@ -16579,6 +16810,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "HUD example: %@"
+          }
+        }
+      }
+    },
+    "Пример зарядки: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charging example: %@"
           }
         }
       }
@@ -17800,6 +18041,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Top"
+          }
+        }
+      }
+    },
+    "Свет по краям": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edge light"
           }
         }
       }
@@ -19375,6 +19626,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mark as not completed"
+          }
+        }
+      }
+    },
+    "Событие": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
           }
         }
       }
@@ -21752,6 +22013,16 @@
         }
       }
     },
+    "Хватит на %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ left"
+          }
+        }
+      }
+    },
     "Хватит на %lld ч %lld мин": {
       "localizations": {
         "en": {
@@ -22821,6 +23092,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This folder is hard to find: it is hidden or missing"
+          }
+        }
+      }
+    },
+    "Эффект на экране": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen effect"
           }
         }
       }

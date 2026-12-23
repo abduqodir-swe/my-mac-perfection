@@ -140,11 +140,14 @@ extension IslandModel {
     /// Реакция на событие в крыльях — или на такое же, показанное тостом вне острова.
     static func mascotReaction(to w: Wings) -> BulkMood? {
         if w.kind == HUDEvent.volume || w.kind == HUDEvent.brightness { return .volume }
-        if w.symbol == "battery.100.bolt" { return .full }
-        if w.symbol == "bolt.fill", w.leading == String(localized: "Заряд") { return .charge }
-        if w.leading == String(localized: "Низкий заряд") {
-            if case .text(let t)? = w.trailing, let n = Int(t.filter(\.isNumber)), n <= 10 { return .low }
-            return .low20
+        if w.kind == HUDEvent.power {
+            return switch w.symbol {
+            case ChargeMood.full.symbol: .full
+            case ChargeMood.plugged.symbol: .charge
+            case ChargeMood.critical.symbol: .low
+            case ChargeMood.low.symbol: .low20
+            default: .nod
+            }
         }
         if w.symbol.contains("airpods") || w.symbol.contains("headphones") { return .pods }
         // Микрофон: реакция — сама молния (застёгивается по флагу микрофона).

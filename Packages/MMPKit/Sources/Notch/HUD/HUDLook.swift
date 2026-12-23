@@ -153,6 +153,15 @@ struct HUDLook: Equatable {
 
     static var current: HUDLook { HUDLook(.standard) }
 
+    /// Одноцветная шкала цветом события — кромка острова при зарядке.
+    static func plain(glow: HUDGlow) -> HUDLook {
+        var l = HUDLook()
+        l.hybrid = false
+        l.color = .tint
+        l.glow = glow
+        return l
+    }
+
     init() {}
 
     init(_ d: UserDefaults) {
@@ -206,6 +215,10 @@ struct HUDEvent: Equatable {
     /// Заряд, %.
     var battery: Int?
     var muted = false
+    /// Вторая строка: сколько осталось до полного или до разрядки.
+    var note: String?
+    /// Событие заряда — его показывает `ChargeOverlay`.
+    var mood: ChargeMood?
 
     static let volume = "volume", brightness = "brightness", power = "power", device = "device"
 
@@ -219,7 +232,7 @@ struct HUDEvent: Equatable {
             else if muted || (kind == Self.volume && level == 0) { .text(String(localized: "без звука")) }
             else { level.map(WingValue.meter) }
         return Wings(symbol: symbol, tint: tint, leading: title, trailing: trailing,
-                     kind: kind == Self.volume || kind == Self.brightness ? kind : "",
+                     kind: kind == Self.device ? "" : kind,
                      battery: kind == Self.device ? battery : nil)
     }
 }

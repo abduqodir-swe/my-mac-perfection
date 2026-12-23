@@ -50,7 +50,8 @@ public final class HUDModule: Module {
     public func debug(_ arg: String) -> String {
         let p = arg.split(separator: " ").map(String.init)
         let keys = ["form": HUDLook.formKey, "color": HUDLook.colorKey, "glow": HUDLook.glowKey, "arrival": HUDLook.arrivalKey,
-                    "backdrop": HUDLook.backdropKey, "place": HUDLook.placeKey]
+                    "backdrop": HUDLook.backdropKey, "place": HUDLook.placeKey,
+                    "cstyle": ChargePrefs.styleKey, "ceffect": ChargePrefs.effectKey, "cplace": ChargePrefs.placeKey]
         let flags = ["hybrid": HUDLook.hybridKey, "zones": HUDLook.zonesKey]
         switch p.first {
         case "vol": controller?.showVolume()
@@ -59,9 +60,11 @@ public final class HUDModule: Module {
         case "demo": presenter.show(.volume((p.count > 1 ? Double(p[1]) ?? 60 : 60) / 100, muted: false), for: 5)
         case "mute": presenter.show(.volume(0.5, muted: true), for: 5)
         case "sun": presenter.show(.brightness((p.count > 1 ? Double(p[1]) ?? 60 : 60) / 100), for: 5)
-        case "charge": presenter.show(.charging(p.count > 1 ? Int(p[1]) ?? 80 : 80), for: 5)
-        case "low": presenter.show(.lowBattery(20, critical: false), for: 5)
-        case "full": presenter.show(.charged, for: 5)
+        case let k? where ChargeMood(rawValue: k) != nil:
+            // hud <plugged|unplugged|limit|full|low|critical> [%] [минут]
+            let mood = ChargeMood(rawValue: k)!
+            let usual = [ChargeMood.plugged: 64, .unplugged: 64, .limit: 80, .full: 100, .low: 20, .critical: 5][mood]!
+            presenter.show(.charge(mood, percent: p.count > 1 ? Int(p[1]) ?? usual : usual, minutes: p.count > 2 ? Int(p[2]) : nil), for: 3)
         case "buds": presenter.show(.headphones(p.count > 1 ? Int(p[1]) : nil), for: 5)
         case "reset": (Array(keys.values) + Array(flags.values)).forEach(UserDefaults.standard.removeObject(forKey:))
         case let k? where keys[k] != nil && p.count > 1: UserDefaults.standard.set(p[1], forKey: keys[k]!)
@@ -69,6 +72,7 @@ public final class HUDModule: Module {
         default: break
         }
         let l = HUDLook.current
-        return "\(l.form) гибрид \(l.hybrid) по зонам \(l.zones) цвет \(l.color) свечение \(l.glow) появление \(l.arrival) фон \(l.backdrop) место \(l.place) окно \(presenter.window?.windowNumber ?? 0)"
+        let c = ChargePrefs.current
+        return "зарядка \(c.style) \(c.effect) \(c.place) | \(l.form) гибрид \(l.hybrid) по зонам \(l.zones) цвет \(l.color) свечение \(l.glow) появление \(l.arrival) фон \(l.backdrop) место \(l.place) окно \(presenter.window?.windowNumber ?? 0)"
     }
 }

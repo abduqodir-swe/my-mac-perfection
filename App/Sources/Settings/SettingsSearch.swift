@@ -87,6 +87,7 @@ enum SettingsSearch {
 
         // HUD
         add("h.look", String(localized: "Вид HUD: цифра, капсула, кольцо, полоска"), "hud", "тост место на экране цвет свечение анимация гибридный hud style toast ring capsule glow color")
+        add("h.charge", String(localized: "Анимации зарядки"), "hud", "батарея заряд свечение экрана искры волна жидкость пилюля battery charging animation glow sparks liquid low")
         add("h.what", String(localized: "Громкость, яркость и зарядка"), "hud", "наушники hud volume brightness battery airpods bluetooth")
 
         // Буфер

@@ -296,6 +296,12 @@ final class LayoutFix {
             log.info("Раскладка: включена одна раскладка — переводить не во что")
             return
         }
+        if SecureInput.isOn {
+            // Нажатий не видно, а запомненные раньше — уже не последние: стёрли бы не то.
+            typed = []
+            fixBlind(all: all, current: cur)
+            return
+        }
         if let selected = Self.selectedText(), !selected.isEmpty {
             fixSelection(selected, all: all, current: cur)
             return
@@ -316,6 +322,86 @@ final class LayoutFix {
         target.select()
         Haptics.tap()
         log.info("Раскладка: слово из \(end - start) знаков → \(target.name, privacy: .public)")
+    }
+
+    // MARK: Защищённый ввод держит другая программа
+
+    /// Букв перехватчик не видит (защищённый ввод завис у программы в фоне), а сам двойной ⇧ — видит.
+    /// Тогда слово берём прямо из поля. В настоящем поле пароля не читаем и не трогаем ничего.
+    private func fixBlind(all: [KeyLayout], current cur: KeyLayout, retry: Bool = true) {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard let front, SecureInput.holderPID != front.processIdentifier else {
+            log.info("Раскладка: поле пароля — не трогаем")
+            return
+        }
+        let field = Self.focused()
+        if let field, Self.isPassword(field) {
+            log.info("Раскладка: поле пароля — не трогаем")
+            return
+        }
+        if let field, let selected = Self.selectedText(), !selected.isEmpty, Self.textBeforeCaret(field) == nil {
+            fixSelection(selected, all: all, current: cur)
+            return
+        }
+        guard let field, let before = Self.textBeforeCaret(field) else {
+            // Приложения на Electron отдают текст, только если их об этом попросить; ответ готов не сразу.
+            if retry, AXUIElementSetAttributeValue(AXUIElementCreateApplication(front.processIdentifier),
+                                                   "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier else { return }
+                    self?.fixBlind(all: all, current: cur, retry: false)
+                }
+                return
+            }
+            let holder = SecureInput.holder ?? "macOS"
+            log.notice("Раскладка: защищённый ввод держит \(holder, privacy: .public), текст поля не читается")
+            Toasts.shared.show(String(localized: "Ввод заблокировал «\(holder)»"), symbol: "lock.fill", tint: Palette.warning)
+            return
+        }
+        let word = Self.lastWord(before)
+        guard !word.isEmpty, let (out, to) = Self.convert(word, all: all, current: cur), out != word else {
+            log.info("Раскладка: нечего исправлять")
+            return
+        }
+        Self.erase(word.count)
+        Self.type(out)
+        to.select()
+        Haptics.tap()
+        log.info("Раскладка: защищённый ввод, слово из поля, \(word.count) знаков → \(to.name, privacy: .public)")
+    }
+
+    /// Последнее слово вместе с пробелами после него; перевод строки — граница.
+    static func lastWord(_ text: String) -> String {
+        let chars = Array(text)
+        var start = chars.count
+        while start > 0, chars[start - 1] == " " { start -= 1 }
+        guard start > 0, !chars[start - 1].isWhitespace else { return "" }
+        while start > 0, !chars[start - 1].isWhitespace { start -= 1 }
+        return String(chars[start...])
+    }
+
+    private static func isPassword(_ el: AXUIElement) -> Bool {
+        var v: CFTypeRef?
+        return AXUIElementCopyAttributeValue(el, kAXSubroleAttribute as CFString, &v) == .success
+            && (v as? String) == (kAXSecureTextFieldSubrole as String)
+    }
+
+    /// Текст перед курсором (не больше 80 знаков); nil — поле его не отдаёт или что-то выделено.
+    private static func textBeforeCaret(_ el: AXUIElement) -> String? {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &v) == .success,
+              let raw = v, CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+        var caret = CFRange()
+        guard AXValueGetValue(raw as! AXValue, .cfRange, &caret), caret.length == 0, caret.location > 0 else { return nil }
+        let from = max(0, caret.location - 80)
+        var range = CFRange(location: from, length: caret.location - from)
+        var out: CFTypeRef?
+        if let param = AXValueCreate(.cfRange, &range),
+           AXUIElementCopyParameterizedAttributeValue(el, kAXStringForRangeParameterizedAttribute as CFString, param, &out) == .success,
+           let s = out as? String, !s.isEmpty { return s }
+        guard AXUIElementCopyAttributeValue(el, kAXValueAttribute as CFString, &out) == .success, let all = out as? NSString,
+              caret.location <= all.length else { return nil }
+        return all.substring(with: NSRange(location: from, length: caret.location - from))
     }
 
     /// Выделенный текст: каждый символ — та же клавиша в другой раскладке. Направление — по тому,

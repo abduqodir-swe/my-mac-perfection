@@ -461,24 +461,25 @@ struct EmojiSection: View {
 enum SecureInput {
     static var isOn: Bool { IsSecureEventInputEnabled() }
 
-    /// Кто держит (имя процесса), если macOS это сообщает.
-    static var holder: String? {
+    /// Процесс, который держит защищённый ввод, если macOS это сообщает.
+    static var holderPID: pid_t? {
         guard let root = IORegistryGetRootEntry(kIOMainPortDefault) as io_registry_entry_t?,
               let v = IORegistryEntrySearchCFProperty(root, kIOServicePlane, "IOConsoleUsers" as CFString, kCFAllocatorDefault,
                                                       IOOptionBits(kIORegistryIterateRecursively)) as? [[String: Any]] else { return nil }
         for user in v {
-            if let pid = user["kCGSSessionSecureInputPID"] as? Int, let app = NSRunningApplication(processIdentifier: pid_t(pid)) {
-                return app.localizedName ?? app.bundleIdentifier
-            }
-            if let pid = user["kCGSSessionSecureInputPID"] as? Int {
-                var buf = [CChar](repeating: 0, count: 1024)
-                if proc_pidpath(Int32(pid), &buf, 1024) > 0 {
-                    let path = String(decoding: buf.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
-                    return URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-                }
-            }
+            if let pid = user["kCGSSessionSecureInputPID"] as? Int { return pid_t(pid) }
         }
         return nil
+    }
+
+    /// Его имя.
+    static var holder: String? {
+        guard let pid = holderPID else { return nil }
+        if let app = NSRunningApplication(processIdentifier: pid) { return app.localizedName ?? app.bundleIdentifier }
+        var buf = [CChar](repeating: 0, count: 1024)
+        guard proc_pidpath(pid, &buf, 1024) > 0 else { return nil }
+        let path = String(decoding: buf.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+        return URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
     }
 }
 
@@ -495,7 +496,9 @@ struct SecureInputBanner: View {
                     Row(String(localized: "Защищённый ввод включён"), subtitle: holder.map { String(localized: "Держит «\($0)»") }) {
                         StatusDot(Palette.warning)
                     } trailing: {
-                        InfoButton(String(localized: "Пока он включён, эмодзи, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля, заблокируй экран клавишами ⌃⌘Q и войди снова."))
+                        InfoButton(holder == nil || holder == "loginwindow"
+                            ? String(localized: "Пока он включён, эмодзи, фиксы Finder и защита от ⌘Q не видят нажатий. Если ты не в поле пароля, заблокируй экран клавишами ⌃⌘Q и войди снова.")
+                            : String(localized: "Пока он включён, эмодзи, фиксы Finder и защита от ⌘Q не видят нажатий. Открой эту программу и щёлкни вне поля пароля; не помогло — перезапусти её."))
                     }
                 }
             }

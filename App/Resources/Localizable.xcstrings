@@ -3955,6 +3955,16 @@
         }
       }
     },
+    "Ввод заблокировал «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is blocking input"
+          }
+        }
+      }
+    },
     "Ввод идёт в окно, а оно остаётся позади других": {
       "extractionState": "stale",
       "localizations": {
@@ -15885,6 +15895,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "While it’s on, emoji, Finder fixes and ⌘Q protection can’t see key presses. If you’re not in a password field, lock the screen with ⌃⌘Q and log in again."
+          }
+        }
+      }
+    },
+    "Пока он включён, эмодзи, фиксы Finder и защита от ⌘Q не видят нажатий. Открой эту программу и щёлкни вне поля пароля; не помогло — перезапусти её.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While it is on, emoji, Finder fixes and the ⌘Q guard cannot see your keys. Open that app and click outside the password field; if that does not help, restart it."
           }
         }
       }

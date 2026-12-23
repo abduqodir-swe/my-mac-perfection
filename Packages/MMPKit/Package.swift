@@ -105,6 +105,7 @@ let package = Package(
                 "Dock",
                 "Capture",
                 "Notch",
+                "MacFixes",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             swiftSettings: isolation

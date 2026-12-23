@@ -1,0 +1,4 @@
+{
+  "Ввод заблокировал «%@»": "“%@” is blocking input",
+  "Пока он включён, эмодзи, фиксы Finder и защита от ⌘Q не видят нажатий. Открой эту программу и щёлкни вне поля пароля; не помогло — перезапусти её.": "While it is on, emoji, Finder fixes and the ⌘Q guard cannot see your keys. Open that app and click outside the password field; if that does not help, restart it."
+}

@@ -103,6 +103,9 @@ public final class MacFixesModule: Module {
         catch { Log.logger("macfixes").notice("menufile: ошибка \(error.localizedDescription, privacy: .public)") }
     }
 
+    /// Самопроверка: то же, что двойной ⇧.
+    public func debugFixLayout() { layoutFix.fix() }
+
     /// Самопроверка: layout <текст> — во что превратится выделенный текст (без ввода в приложения).
     public func debugLayout(_ text: String) {
         let all = KeyLayout.enabled

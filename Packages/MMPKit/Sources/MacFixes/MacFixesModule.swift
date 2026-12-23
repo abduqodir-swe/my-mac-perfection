@@ -105,6 +105,8 @@ public final class MacFixesModule: Module {
 
     /// Самопроверка: то же, что двойной ⇧.
     public func debugFixLayout() { layoutFix.fix() }
+    public func debugPretendSecure(_ on: Bool) { LayoutFix.pretendSecure = on }
+    public func debugProbeField() { Log.logger("macfixes").notice("поле: \(LayoutFix.probe(), privacy: .public)") }
 
     /// Самопроверка: layout <текст> — во что превратится выделенный текст (без ввода в приложения).
     public func debugLayout(_ text: String) {

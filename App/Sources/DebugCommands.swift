@@ -116,7 +116,10 @@ enum DebugCommands {
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.dmg.offer(volume: URL(fileURLWithPath: arg))
         case "layoutfix":
             // layoutfix — как двойной ⇧: исправить слово в окне с фокусом
-            (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugFixLayout()
+            // layoutfix probe — что отдаёт поле под фокусом (без текста)
+            let m = ModuleRegistry.shared.module("macfixes") as? MacFixesModule
+            // layoutfix pretend on|off — как будто защищённый ввод держит другая программа
+            if arg == "probe" { m?.debugProbeField() } else if arg.hasPrefix("pretend ") { m?.debugPretendSecure(arg.hasSuffix("on")) } else { m?.debugFixLayout() }
         case "layout":
             // layout <текст> — во что превратит «Исправить раскладку» выделенный текст
             (ModuleRegistry.shared.module("macfixes") as? MacFixesModule)?.debugLayout(arg)

@@ -167,7 +167,10 @@ final class LayoutFix {
         }
         appObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.typed = [] }
+            MainActor.assumeIsolated {
+                self?.typed = []
+                Self.wakeFrontmost()
+            }
         }
     }
 
@@ -296,7 +299,7 @@ final class LayoutFix {
             log.info("Раскладка: включена одна раскладка — переводить не во что")
             return
         }
-        if SecureInput.isOn {
+        if SecureInput.isOn || Self.pretendSecure {
             // Нажатий не видно, а запомненные раньше — уже не последние: стёрли бы не то.
             typed = []
             fixBlind(all: all, current: cur)
@@ -328,7 +331,7 @@ final class LayoutFix {
 
     /// Букв перехватчик не видит (защищённый ввод завис у программы в фоне), а сам двойной ⇧ — видит.
     /// Тогда слово берём прямо из поля. В настоящем поле пароля не читаем и не трогаем ничего.
-    private func fixBlind(all: [KeyLayout], current cur: KeyLayout, retry: Bool = true) {
+    private func fixBlind(all: [KeyLayout], current cur: KeyLayout, since: Date = Date()) {
         let front = NSWorkspace.shared.frontmostApplication
         guard let front, SecureInput.holderPID != front.processIdentifier else {
             log.info("Раскладка: поле пароля — не трогаем")
@@ -344,17 +347,17 @@ final class LayoutFix {
             return
         }
         guard let field, let before = Self.textBeforeCaret(field) else {
-            // Приложения на Electron отдают текст, только если их об этом попросить; ответ готов не сразу.
-            if retry, AXUIElementSetAttributeValue(AXUIElementCreateApplication(front.processIdentifier),
-                                                   "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            // Приложения на Electron отдают поле не сразу: сперва видна только страница целиком. Переспрашиваем
+            // до полутора секунд — дольше ждать нельзя, человек уже печатает дальше.
+            if Date().timeIntervalSince(since) < 1.5, Self.wake(front.processIdentifier) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
                     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier else { return }
-                    self?.fixBlind(all: all, current: cur, retry: false)
+                    self?.fixBlind(all: all, current: cur, since: since)
                 }
                 return
             }
             let holder = SecureInput.holder ?? "macOS"
-            log.notice("Раскладка: защищённый ввод держит \(holder, privacy: .public), текст поля не читается")
+            log.notice("Раскладка: защищённый ввод держит \(holder, privacy: .public), текст не читается — \(Self.probe(), privacy: .public)")
             Toasts.shared.show(String(localized: "Ввод заблокировал «\(holder)»"), symbol: "lock.fill", tint: Palette.warning)
             return
         }
@@ -367,7 +370,42 @@ final class LayoutFix {
         Self.type(out)
         to.select()
         Haptics.tap()
-        log.info("Раскладка: защищённый ввод, слово из поля, \(word.count) знаков → \(to.name, privacy: .public)")
+        log.info("Раскладка: защищённый ввод, слово из поля, \(word.count) знаков → \(to.name, privacy: .public), ждали \(Int(Date().timeIntervalSince(since) * 1000)) мс")
+    }
+
+    /// Проверочный режим: вести себя так, будто защищённый ввод держит другая программа (до перезапуска).
+    static var pretendSecure = false
+
+    /// Попросить приложение на Electron отдавать свои поля. Остальные такого свойства не знают — им всё равно.
+    @discardableResult
+    private static func wake(_ pid: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        return AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success
+    }
+
+    /// Ввод заблокирован — готовим активную программу заранее, чтобы двойной ⇧ сработал сразу.
+    private static func wakeFrontmost() {
+        guard SecureInput.isOn || pretendSecure, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              pid != SecureInput.holderPID else { return }
+        wake(pid)
+    }
+
+    /// Самопроверка: что отдаёт поле под фокусом. Только виды, коды ответов и длины — без самого текста.
+    static func probe() -> String {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return "нет приложения" }
+        let ax = AXUIElementCreateApplication(app.processIdentifier)
+        func get(_ e: AXUIElement, _ a: String) -> (AXError, CFTypeRef?) { var v: CFTypeRef?; let r = AXUIElementCopyAttributeValue(e, a as CFString, &v); return (r, v) }
+        let t0 = Date()
+        let manual = AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue).rawValue
+        let (r, v) = get(ax, kAXFocusedUIElementAttribute)
+        let ms = Int(Date().timeIntervalSince(t0) * 1000)
+        guard r == .success, let v, CFGetTypeID(v) == AXUIElementGetTypeID() else { return "\(app.localizedName ?? "?"): manual \(manual), фокус \(r.rawValue), \(ms) мс" }
+        let el = v as! AXUIElement
+        let role = get(el, kAXRoleAttribute).1 as? String ?? "-", range = get(el, kAXSelectedTextRangeAttribute), value = get(el, kAXValueAttribute)
+        var caret = CFRange(location: -1, length: -1)
+        if let x = range.1, CFGetTypeID(x) == AXValueGetTypeID() { AXValueGetValue(x as! AXValue, .cfRange, &caret) }
+        return "\(app.localizedName ?? "?"): manual \(manual), \(ms) мс, \(role), курсор \(range.0.rawValue) \(caret.location)+\(caret.length), длина \(value.0.rawValue) \((value.1 as? String)?.count ?? -1), до курсора \(textBeforeCaret(el)?.count ?? -1)"
     }
 
     /// Последнее слово вместе с пробелами после него; перевод строки — граница.

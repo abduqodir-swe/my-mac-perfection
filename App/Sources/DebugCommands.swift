@@ -137,6 +137,9 @@ enum DebugCommands {
         case "island":
             // island [demo|volume|charge|cut|banner|hover] — показать состояние острова.
             (ModuleRegistry.shared.module("notch") as? NotchModule)?.debugShow(arg)
+        case "hud":
+            // hud <vol|bright|device|charge|low|full|buds [%]> | hud demo <0…100> | hud <form|color|glow|arrival|backdrop|place|hybrid|zones> <значение> | hud reset
+            if let m = ModuleRegistry.shared.module("hud") as? HUDModule { log.notice("hud: \(m.debug(arg), privacy: .public)") }
         case "media":
             // media up|down|mute|bup|bdown — медиа-клавиша через HID (проходит через наш перехватчик).
             let keys: [String: Int] = ["up": 0, "down": 1, "bup": 2, "bdown": 3, "mute": 7]

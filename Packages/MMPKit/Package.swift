@@ -104,6 +104,7 @@ let package = Package(
                 "Input",
                 "Dock",
                 "Capture",
+                "Notch",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             swiftSettings: isolation

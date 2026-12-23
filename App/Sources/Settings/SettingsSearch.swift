@@ -77,7 +77,6 @@ enum SettingsSearch {
 
         // Остров
         add("n.player", String(localized: "Плеер и эквалайзер"), "notch", "музыка треки обложка player music equalizer audio")
-        add("n.hud", String(localized: "Громкость, яркость и зарядка"), "notch", "hud volume brightness battery airpods bluetooth")
         add("n.shelf", String(localized: "Полка файлов и загрузки"), "notch", "перетаскивание downloads shelf drop files")
         add("n.timer", String(localized: "Таймер и Помодоро"), "notch", "таймер pomodoro timer focus break")
         add("n.cal", String(localized: "Календарь и встречи"), "notch", "напоминания zoom meet calendar events reminders")
@@ -85,6 +84,10 @@ enum SettingsSearch {
         add("n.mascot", String(localized: "Маскоты"), "notch", "бульк блик миг клякса mascot plop glint blink blot")
         add("n.agents", String(localized: "AI-агенты"), "notch", "claude code codex хуки hooks agent")
         add("n.notes", String(localized: "Уведомления в острове"), "notch", "баннеры уведомления notification mirror banners")
+
+        // HUD
+        add("h.look", String(localized: "Вид HUD: цифра, капсула, кольцо, полоска"), "hud", "тост место на экране цвет свечение анимация гибридный hud style toast ring capsule glow color")
+        add("h.what", String(localized: "Громкость, яркость и зарядка"), "hud", "наушники hud volume brightness battery airpods bluetooth")
 
         // Буфер
         add("c.hist", String(localized: "История буфера и лимит"), "clipboard", "копирование вставка без форматирования закрепы history paste plain pins")

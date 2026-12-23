@@ -1869,6 +1869,9 @@
         }
       }
     },
+    "HUD": {
+      "localizations": {}
+    },
     "HUD громкости и яркости выключен аварийной комбинацией": {
       "localizations": {
         "en": {
@@ -3292,6 +3295,16 @@
         }
       }
     },
+    "Без фона": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No background"
+          }
+        }
+      }
+    },
     "Без формата": {
       "localizations": {
         "en": {
@@ -3420,6 +3433,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glint is the island's living reflection: a pill of warm light with a shiny visor. The visor turns into an equalizer, a timer bar and a download bar"
+          }
+        }
+      }
+    },
+    "Блоки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocks"
           }
         }
       }
@@ -3655,6 +3678,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Join lines"
+          }
+        }
+      }
+    },
+    "В острове": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the island"
           }
         }
       }
@@ -4040,6 +4073,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Style"
+          }
+        }
+      }
+    },
+    "Вид HUD: цифра, капсула, кольцо, полоска": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUD style: number, capsule, ring, bar"
           }
         }
       }
@@ -4792,6 +4835,16 @@
         }
       }
     },
+    "Всю шкалу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole scale"
+          }
+        }
+      }
+    },
     "Всё": {
       "localizations": {
         "en": {
@@ -5111,6 +5164,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Select an area and scroll yourself, or turn on auto-scroll. Return — done, esc — cancel"
+          }
+        }
+      }
+    },
+    "Выезд": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slide"
           }
         }
       }
@@ -5539,6 +5602,16 @@
         }
       }
     },
+    "Где и как появляется": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where and how it appears"
+          }
+        }
+      }
+    },
     "Где открывать": {
       "localizations": {
         "en": {
@@ -5618,6 +5691,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hero on the Left"
+          }
+        }
+      }
+    },
+    "Гибридный цвет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hybrid color"
           }
         }
       }
@@ -5827,6 +5910,16 @@
         }
       }
     },
+    "Громкость": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
     "Громкость / яркость": {
       "localizations": {
         "en": {
@@ -5864,6 +5957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume, brightness, and power"
+          }
+        }
+      }
+    },
+    "Громкость, яркость, заряд и наушники": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume, brightness, battery and headphones"
           }
         }
       }
@@ -6305,6 +6408,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Until %@"
+          }
+        }
+      }
+    },
+    "До 75% белый, до 90% жёлтый, выше красный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "White up to 75%, yellow up to 90%, red above"
           }
         }
       }
@@ -8219,6 +8332,16 @@
         }
       }
     },
+    "Из размытия": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From blur"
+          }
+        }
+      }
+    },
     "Из слов": {
       "localizations": {
         "en": {
@@ -8868,6 +8991,16 @@
         }
       }
     },
+    "Капсула": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capsule"
+          }
+        }
+      }
+    },
     "Капсула под строкой меню, пока идёт процесс": {
       "localizations": {
         "en": {
@@ -9286,6 +9419,16 @@
         }
       }
     },
+    "Кольцо": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ring"
+          }
+        }
+      }
+    },
     "Команды": {
       "localizations": {
         "en": {
@@ -9510,6 +9653,26 @@
         }
       }
     },
+    "Край экрана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen edge"
+          }
+        }
+      }
+    },
+    "Красить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paint"
+          }
+        }
+      }
+    },
     "Красная": {
       "localizations": {
         "en": {
@@ -9540,6 +9703,16 @@
         }
       }
     },
+    "Кромка острова": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Island rim"
+          }
+        }
+      }
+    },
     "Круг": {
       "localizations": {
         "en": {
@@ -9556,6 +9729,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lap %lld"
+          }
+        }
+      }
+    },
+    "Крупная цифра": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Big number"
           }
         }
       }
@@ -10054,6 +10237,16 @@
         }
       }
     },
+    "Место": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position"
+          }
+        }
+      }
+    },
     "Месяц": {
       "localizations": {
         "en": {
@@ -10349,6 +10542,16 @@
         }
       }
     },
+    "Мягкое": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soft"
+          }
+        }
+      }
+    },
     "НА ПАУЗЕ": {
       "extractionState": "stale",
       "localizations": {
@@ -10490,6 +10693,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next display"
+          }
+        }
+      }
+    },
+    "На экране": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the screen"
           }
         }
       }
@@ -10944,6 +11157,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Actual Size"
+          }
+        }
+      }
+    },
+    "Наушники": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Headphones"
+          }
+        }
+      }
+    },
+    "Наушники и колонки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Headphones and speakers"
           }
         }
       }
@@ -11608,6 +11841,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Several at once"
+          }
+        }
+      }
+    },
+    "Нет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
           }
         }
       }
@@ -14755,6 +14998,16 @@
         }
       }
     },
+    "Планка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column"
+          }
+        }
+      }
+    },
     "Плеер": {
       "localizations": {
         "en": {
@@ -14782,6 +15035,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Player and equalizer"
+          }
+        }
+      }
+    },
+    "Плеер, полка, таймер, календарь": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player, shelf, timer, calendar"
           }
         }
       }
@@ -14846,6 +15109,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "By Last Used"
+          }
+        }
+      }
+    },
+    "По зонам": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By zones"
           }
         }
       }
@@ -15188,6 +15461,7 @@
       }
     },
     "Подтверждения, HUD, плеер, полка": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15647,6 +15921,16 @@
         }
       }
     },
+    "Полоска": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bar"
+          }
+        }
+      }
+    },
     "Полоски пляшут под настоящий звук. macOS спросит разрешение «Запись системного звука»; звук никуда не сохраняется. Выключено — имитация": {
       "extractionState": "stale",
       "localizations": {
@@ -15941,6 +16225,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Streams"
+          }
+        }
+      }
+    },
+    "Появление": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
           }
         }
       }
@@ -16275,6 +16569,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apps in the menu"
+          }
+        }
+      }
+    },
+    "Пример HUD: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUD example: %@"
           }
         }
       }
@@ -17541,6 +17845,16 @@
         }
       }
     },
+    "Свечение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glow"
+          }
+        }
+      }
+    },
     "Свечение из центра острова к краям": {
       "extractionState": "stale",
       "localizations": {
@@ -18026,6 +18340,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sydney"
+          }
+        }
+      }
+    },
+    "Сильное": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strong"
           }
         }
       }
@@ -19427,6 +19751,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Comparing files…"
+          }
+        }
+      }
+    },
+    "Сразу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instant"
           }
         }
       }
@@ -20996,6 +21330,16 @@
         }
       }
     },
+    "Уровень": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level"
+          }
+        }
+      }
+    },
     "Установить": {
       "localizations": {
         "en": {
@@ -21087,6 +21431,7 @@
       }
     },
     "Устройство звука": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -21337,6 +21682,16 @@
         }
       }
     },
+    "Фон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background"
+          }
+        }
+      }
+    },
     "Фоновые службы": {
       "localizations": {
         "en": {
@@ -21495,6 +21850,16 @@
         }
       }
     },
+    "Цвет и свечение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color and glow"
+          }
+        }
+      }
+    },
     "Цвет шкал": {
       "extractionState": "stale",
       "localizations": {
@@ -21507,6 +21872,7 @@
       }
     },
     "Цвет шкал громкости и яркости": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -21879,6 +22245,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "What’s New"
+          }
+        }
+      }
+    },
+    "Что показывать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to show"
           }
         }
       }
@@ -22465,6 +22841,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Amber"
+          }
+        }
+      }
+    },
+    "Яркость": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brightness"
           }
         }
       }

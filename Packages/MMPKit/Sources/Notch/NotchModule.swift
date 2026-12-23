@@ -5,18 +5,17 @@ import os
 
 /// «Остров»: живой остров в челке и пилюля на внешнем мониторе.
 /// Сейчас: крылья и строка под вырезом для подтверждений других модулей.
-/// Дальше (фаза 3a): HUD, плеер, полка.
+/// Громкость, яркость и наушники показывает соседний модуль `HUDModule`.
 public final class NotchModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "notch", name: String(localized: "Остров"),
-        summary: String(localized: "Подтверждения, HUD, плеер, полка"),
+        summary: String(localized: "Плеер, полка, таймер, календарь"),
         symbol: "rectangle.topthird.inset.filled", color: .notch, permissions: [.accessibility])
 
     static let toastsKey = "module.notch.toasts"
     static let liveKey = "module.notch.live"
 
     private(set) var controller: IslandController?
-    private(set) var hud: HUDController?
     private(set) var nowPlaying: NowPlaying?
     private(set) var shelf: ShelfStore?
     private(set) var timer: IslandTimer?
@@ -114,9 +113,7 @@ public final class NotchModule: Module {
         wh.start()
         c.start()
         controller = c
-        let h = HUDController(island: c, log: context.log)
-        h.start(input: context.input)
-        hud = h
+        IslandController.current = c
         np.onChange = { old, new in
             guard old?.title != new?.title || old?.playing != new?.playing else { return }
             context.log.info("Сейчас играет: \(new.map { "\($0.playing ? "▶" : "⏸") \($0.title) — \($0.artist) [\($0.bundleID)]" } ?? "ничего", privacy: .public)")
@@ -135,18 +132,12 @@ public final class NotchModule: Module {
         watchPresence()
         watchLevelsShown()
         updateAudioTap()
-        switch context.input.state {
-        case .running: return .running
-        case .suspended: return .limited(String(localized: "HUD громкости и яркости выключен аварийной комбинацией"))
-        case .noPermission: return .limited(String(localized: "HUD громкости и яркости ждёт «Универсального доступа»"))
-        default: return .limited(String(localized: "Перехватчик не создан: HUD громкости и яркости не работает"))
-        }
+        return .running
     }
 
     public func deactivate() {
         NotchDockWidgets.unregister()
-        hud?.stop()
-        hud = nil
+        IslandController.current = nil
         nowPlaying?.stop()
         nowPlaying = nil
         shelf = nil
@@ -315,14 +306,10 @@ public final class NotchModule: Module {
     public func demo() {
         guard let c = controller else { return }
         let screen = NSScreen.screens.first { !IslandGeometry(screen: $0).isVirtual }
-        let tint = ModuleColor.notch.color
         let steps: [(TimeInterval, IslandContent, TimeInterval)] = [
-            (0.0, .wings(Wings(symbol: "speaker.wave.2.fill", tint: tint, leading: nil, trailing: .meter(0.45))), 1.0),
-            (0.5, .wings(Wings(symbol: "speaker.wave.3.fill", tint: tint, leading: nil, trailing: .meter(0.75))), 1.2),
-            (1.6, .wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: String(localized: "Заряд"), trailing: .text("82%"))), 1.4),
-            (3.2, .wings(Wings(symbol: "scissors", tint: ModuleColor.finder.color, leading: String(localized: "Вырезано"),
+            (0.0, .wings(Wings(symbol: "scissors", tint: ModuleColor.finder.color, leading: String(localized: "Вырезано"),
                                trailing: .text(String(localized: "3 объекта")))), 1.4),
-            (4.8, .banner(Banner(symbol: "photo", tint: ModuleColor.finder.color,
+            (1.6, .banner(Banner(symbol: "photo", tint: ModuleColor.finder.color,
                                  text: String(localized: "Картинка сохранена в «Загрузки»"))), 1.8),
         ]
         for (at, content, hold) in steps {
@@ -522,8 +509,6 @@ public final class NotchModule: Module {
             // surface <black|glass|frosted|gradient|radial|solid> — заливка острова
             UserDefaults.standard.set(String(a.dropFirst(8)), forKey: IslandSurface.key)
             c.refresh()
-        case let a where a.hasPrefix("hudcolor "):
-            UserDefaults.standard.set(String(a.dropFirst(9)), forKey: HUDColorMode.key)
         case let a where a.hasPrefix("multi "):
             UserDefaults.standard.set(String(a.dropFirst(6)), forKey: IslandPrefs.multiKey)
             c.refresh()
@@ -550,18 +535,6 @@ public final class NotchModule: Module {
             c.window(for: screen)?.model.pull = CGFloat(Double(a.dropFirst(5)) ?? 0)
         case let a where a.hasPrefix("add "):
             shelf?.add([URL(fileURLWithPath: String(a.dropFirst(4)))])
-        case "vol": hud?.showVolume()
-        case "bright": hud?.showBrightness()
-        case "device": hud?.showDevice(force: true)
-        case "buds":
-            // Как подключение Bluetooth-наушников: имя, значок и громкость устройства.
-            // Заряд приходит чуть позже и дописывается в то же крыло.
-            var w = Wings(symbol: "headphones", tint: ModuleColor.notch.color, leading: "REDMI Buds 8 Pro", trailing: .meter(0.5))
-            c.show(.wings(w), on: screen, for: 3)
-            w.battery = 72
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [w] in c.show(.wings(w), on: screen, for: 2.4) }
-        case "power": hud?.debugPower("charge")
-        case "low": hud?.debugPower("low")
         case "devices":
             let list = AudioOutput.outputDevices.map { "\($0.id == AudioOutput.device ? "●" : "○") \($0.shortName) [\($0.symbol)]" }
             log?.notice("devices: \(list.joined(separator: ", "), privacy: .public)")
@@ -577,9 +550,6 @@ public final class NotchModule: Module {
 struct NotchSettings: View {
     let module: NotchModule
     @AppStorage(NotchModule.toastsKey) private var toastsOn = true
-    @AppStorage(HUDController.keysKey) private var keysOn = true
-    @AppStorage(HUDController.powerKey) private var powerOn = true
-    @AppStorage(HUDController.deviceKey) private var deviceOn = true
     @AppStorage(NotchModule.liveKey) private var liveOn = true
     @AppStorage(NotchModule.downloadsKey) private var downloadsOn = true
     @AppStorage(NotchModule.liveEQKey) private var liveEQ = true
@@ -617,7 +587,6 @@ struct NotchSettings: View {
     @AppStorage(IslandSurface.colorAKey) private var colorA = 0x1B1B3A
     @AppStorage(IslandSurface.colorBKey) private var colorB = 0x5B2A86
     @AppStorage(IslandSurface.realNotchKey) private var surfaceOnNotch = false
-    @AppStorage(HUDColorMode.key) private var hudColor = HUDColorMode.color.rawValue
     @AppStorage(IslandPrefs.styleBuiltInKey) private var styleBuiltIn = IslandStyle.notch.rawValue
     @AppStorage(IslandPrefs.styleExternalKey) private var styleExternal = IslandStyle.notch.rawValue
     @AppStorage(IslandPrefs.arrivalKey) private var arrival = IslandArrival.drop.rawValue
@@ -702,14 +671,6 @@ struct NotchSettings: View {
     /// Индикаторы у челки и подтверждения других модулей.
     private var indicatorsSection: some View {
         SettingsSection(String(localized: "Индикаторы")) {
-            Row(String(localized: "Громкость и яркость")) { EmptyView() } trailing: {
-                HStack(spacing: Spacing.s) {
-                    InfoButton(String(localized: "Заменяет системный индикатор. С ⌥ шаг вдвое меньше, с ⌥⇧ вчетверо."))
-                    toggle($keysOn, String(localized: "Громкость и яркость"))
-                }
-            }
-            toggleRow(String(localized: "Зарядка"), isOn: $powerOn)
-            toggleRow(String(localized: "Устройство звука"), isOn: $deviceOn)
             toggleRow(String(localized: "Загрузки"), isOn: $downloadsOn)
                 .onChange(of: downloadsOn) { _, on in module.setDownloads(on) }
             toggleRow(String(localized: "Подтверждения действий"), isOn: $toastsOn)
@@ -861,7 +822,7 @@ struct NotchSettings: View {
         }
     }
 
-    /// Вид острова: заливка, свои цвета, цвет шкал громкости и яркости.
+    /// Вид острова: заливка и свои цвета.
     private var lookSection: some View {
         let current = IslandSurface(rawValue: surface) ?? .black
         return SettingsSection(String(localized: "Вид острова")) {
@@ -889,12 +850,6 @@ struct NotchSettings: View {
             if current != .black {
                 toggleRow(String(localized: "Заливка на экране с челкой"), isOn: $surfaceOnNotch)
                     .onChange(of: surfaceOnNotch) { _, _ in module.islandPrefsChanged() }
-            }
-            Row(String(localized: "Цвет шкал громкости и яркости")) { EmptyView() } trailing: {
-                Picker("", selection: $hudColor) {
-                    ForEach(HUDColorMode.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                .pickerStyle(.menu).labelsHidden().fixedSize()
             }
         }
     }

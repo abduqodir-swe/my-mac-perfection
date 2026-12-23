@@ -30,7 +30,7 @@ public enum Palette {
 
 /// Цвет модуля. Используется только в плитке значка, тумблере и заголовке модуля.
 public enum ModuleColor: String, CaseIterable, Sendable {
-    case clipboard, finder, notch, windows, capture, cleaner, input, launcher, system, dock
+    case clipboard, finder, notch, windows, capture, cleaner, input, launcher, system, dock, hud
 
     public var color: Color { Color(light: Self.darker(base), dark: base) }
 
@@ -47,6 +47,7 @@ public enum ModuleColor: String, CaseIterable, Sendable {
         case .launcher: Color(hex: 0xA78BFA)
         case .system: Color(hex: 0x94A3B8)
         case .dock: Color(hex: 0x38BDF8)
+        case .hud: Color(hex: 0x2DD4BF)
         }
     }
 

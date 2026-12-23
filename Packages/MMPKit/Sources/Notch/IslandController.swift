@@ -511,6 +511,9 @@ final class IslandWindow {
 
 /// Острова на всех экранах: заводятся и снимаются по набору экранов.
 final class IslandController: ToastPresenter, OfferPresenter {
+    /// Работающий остров — для соседнего модуля HUD. nil, пока остров выключен.
+    static weak var current: IslandController?
+
     private(set) var windows: [CGDirectDisplayID: IslandWindow] = [:]
     private var observers: [NSObjectProtocol] = []
     private var monitors: [Any] = []

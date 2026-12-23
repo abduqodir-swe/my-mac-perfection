@@ -3,7 +3,8 @@ import Core
 import SwiftUI
 import os
 
-/// Свой HUD в крыльях острова: громкость, яркость, зарядка, низкий заряд, смена устройства звука.
+/// События своего HUD: громкость, яркость, зарядка, низкий заряд, смена устройства звука.
+/// Как и где их показать, решает `HUDPresenter`.
 /// Медиа-клавиши громкости и яркости проглатываются в InputHub — системный индикатор не появляется,
 /// значение меняем сами (фаза 0, 4а).
 final class HUDController {
@@ -11,7 +12,7 @@ final class HUDController {
     static let powerKey = "module.notch.hud.power"
     static let deviceKey = "module.notch.hud.device"
 
-    private let island: IslandController
+    private let presenter: HUDPresenter
     private let log: Logger
     private var token: InputHandlerToken?
     private weak var hub: InputHub?
@@ -31,8 +32,8 @@ final class HUDController {
     private static let volumeKeys: Set<Int> = [soundUp, soundDown, mute]
     private static let brightnessKeys: Set<Int> = [brightUp, brightDown]
 
-    init(island: IslandController, log: Logger) {
-        self.island = island
+    init(presenter: HUDPresenter, log: Logger) {
+        self.presenter = presenter
         self.log = log
         UserDefaults.standard.register(defaults: [Self.keysKey: true, Self.powerKey: true, Self.deviceKey: true])
     }
@@ -44,7 +45,7 @@ final class HUDController {
     func start(input: InputHub) {
         hub = input
         // Тип 14 — NX_SYSDEFINED. Приоритет выше Mac Fixes: громкость и яркость решаем первыми.
-        token = input.register(owner: "notch.hud", priority: 200, events: [CGEventType(rawValue: 14)!]) { [unowned self] _, event in
+        token = input.register(owner: "hud", priority: 200, events: [CGEventType(rawValue: 14)!]) { [unowned self] _, event in
             self.handle(event)
         }
         lastPower = PowerState.current
@@ -61,6 +62,7 @@ final class HUDController {
         stopDeviceWatch = nil
         deviceWork?.cancel()
         batteryGeneration &+= 1
+        presenter.hide()
     }
 
     // MARK: Клавиши
@@ -117,17 +119,11 @@ final class HUDController {
     }
 
     func showVolume() {
-        let muted = AudioOutput.muted
-        let v = Double(AudioOutput.volume ?? 0)
-        island.show(.wings(Wings(symbol: Self.volumeSymbol(v, muted: muted), tint: ModuleColor.notch.color,
-                                 leading: nil, trailing: muted || v == 0 ? .text(String(localized: "без звука")) : .meter(v),
-                                 kind: "volume")), for: 1.5)
+        presenter.show(.volume(Double(AudioOutput.volume ?? 0), muted: AudioOutput.muted), for: 1.5)
     }
 
     func showBrightness() {
-        let b = Double(Brightness.value ?? 0)
-        island.show(.wings(Wings(symbol: b < 0.5 ? "sun.min.fill" : "sun.max.fill", tint: Palette.accent,
-                                 leading: nil, trailing: .meter(b), kind: "brightness")), for: 1.5)
+        presenter.show(.brightness(Double(Brightness.value ?? 0)), for: 1.5)
     }
 
     static func volumeSymbol(_ v: Double, muted: Bool) -> String {
@@ -144,28 +140,12 @@ final class HUDController {
         guard powerOn, now.hasBattery else { return }
         if now.onAC && !was.onAC {
             log.info("Зарядка подключена, \(now.percent)%")
-            island.show(.wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: String(localized: "Заряд"),
-                                     trailing: .text("\(now.percent)%"))), for: 2.0)
+            presenter.show(.charging(now.percent), for: 2.0)
         } else if now.onAC, now.percent >= 100, was.percent < 100 {
-            island.show(.wings(Wings(symbol: "battery.100.bolt", tint: Palette.success, leading: String(localized: "Заряжено"),
-                                     trailing: .text("100%"))), for: 2.0)
+            presenter.show(.charged, for: 2.0)
         } else if !now.onAC, let level = [20, 10].first(where: { now.percent <= $0 && was.percent > $0 }) {
             log.info("Низкий заряд: \(now.percent)%")
-            island.show(.wings(Wings(symbol: level == 10 ? "battery.0percent" : "battery.25percent", tint: Palette.danger,
-                                     leading: String(localized: "Низкий заряд"), trailing: .text("\(now.percent)%"))), for: 3.0)
-        }
-    }
-
-    /// Самопроверка: показать уведомления питания без настоящей зарядки.
-    func debugPower(_ kind: String) {
-        let p = PowerState.current.percent
-        switch kind {
-        case "low":
-            island.show(.wings(Wings(symbol: "battery.25percent", tint: Palette.danger, leading: String(localized: "Низкий заряд"),
-                                     trailing: .text("20%"))), for: 3.0)
-        default:
-            island.show(.wings(Wings(symbol: "bolt.fill", tint: Palette.success, leading: String(localized: "Заряд"),
-                                     trailing: .text("\(p)%"))), for: 2.0)
+            presenter.show(.lowBattery(now.percent, critical: level == 10), for: 3.0)
         }
     }
 
@@ -191,10 +171,10 @@ final class HUDController {
             : AudioOutput.isBluetooth ? "headphones" : "hifispeaker.fill"
         log.info("Устройство звука: \(name, privacy: .public)")
         let v = AudioOutput.muted ? 0 : Double(AudioOutput.volume ?? 0)
-        let wings = Wings(symbol: symbol, tint: ModuleColor.notch.color, leading: name,
-                          trailing: AudioOutput.hasVolume ? .meter(v) : nil)
+        let event = HUDEvent(kind: HUDEvent.device, symbol: symbol, tint: ModuleColor.notch.color, title: name,
+                             level: AudioOutput.hasVolume ? v : nil)
         let bt = AudioOutput.isBluetooth
-        island.show(.wings(wings), for: bt ? 3.0 : 2.0)
+        presenter.show(event, for: bt ? 3.0 : 2.0)
         batteryGeneration &+= 1
         // Заряд наушников система узнаёт не сразу (часто — когда их достают из футляра): спрашиваем 20 с,
         // всё реже (каждый опрос — системный отчёт, это дорого). Устройство, которое дважды не сообщило заряд, —
@@ -203,11 +183,11 @@ final class HUDController {
             let name = AudioOutput.name
             if let m = batteryMisses[name], Date().timeIntervalSince(m.at) > 600 { batteryMisses[name] = nil }
             let delays: [Double] = (batteryMisses[name]?.count ?? 0) >= 2 ? [0.5, 2.0] : [0.3, 1.0, 1.5, 2.5, 4.0, 5.0, 6.0]
-            fetchBattery(device: id, name: name, wings: wings, delays: delays, generation: batteryGeneration)
+            fetchBattery(device: id, name: name, event: event, delays: delays, generation: batteryGeneration)
         }
     }
 
-    private func fetchBattery(device: UInt32, name: String, wings: Wings, delays: [Double], generation: Int) {
+    private func fetchBattery(device: UInt32, name: String, event: HUDEvent, delays: [Double], generation: Int) {
         guard let d = delays.first else {
             // Старше часа — забываем, чтобы словарь не рос.
             let now = Date()
@@ -223,14 +203,14 @@ final class HUDController {
                 DispatchQueue.main.async {
                     guard let self, self.batteryGeneration == generation, AudioOutput.device == device else { return }
                     if let level {
-                        var w = wings
-                        w.battery = level
+                        var e = event
+                        e.battery = level
                         self.batteryMisses[name] = nil
                         self.log.info("Заряд наушников: \(level)%")
-                        // Те же значок и имя — открытое крыло обновится на месте, закрытое коротко покажется снова.
-                        self.island.show(.wings(w), for: 2.2)
+                        // То же событие — открытый HUD обновится на месте, закрытый коротко покажется снова.
+                        self.presenter.show(e, for: 2.2)
                     } else {
-                        self.fetchBattery(device: device, name: name, wings: wings, delays: Array(delays.dropFirst()), generation: generation)
+                        self.fetchBattery(device: device, name: name, event: event, delays: Array(delays.dropFirst()), generation: generation)
                     }
                 }
             }
@@ -264,5 +244,34 @@ final class HUDController {
 
     private static func short(_ s: String) -> String {
         s.count > 18 ? String(s.prefix(17)) + "…" : s
+    }
+}
+
+extension HUDEvent {
+    static func volume(_ v: Double, muted: Bool) -> HUDEvent {
+        HUDEvent(kind: volume, symbol: HUDController.volumeSymbol(v, muted: muted), tint: ModuleColor.notch.color,
+                 level: muted ? 0 : v, muted: muted)
+    }
+
+    static func brightness(_ v: Double) -> HUDEvent {
+        HUDEvent(kind: brightness, symbol: v < 0.5 ? "sun.min.fill" : "sun.max.fill", tint: Palette.accent, level: v)
+    }
+
+    static func charging(_ percent: Int) -> HUDEvent {
+        HUDEvent(kind: power, symbol: "bolt.fill", tint: Palette.success, title: String(localized: "Заряд"), battery: percent)
+    }
+
+    static var charged: HUDEvent {
+        HUDEvent(kind: power, symbol: "battery.100.bolt", tint: Palette.success, title: String(localized: "Заряжено"), battery: 100)
+    }
+
+    static func lowBattery(_ percent: Int, critical: Bool) -> HUDEvent {
+        HUDEvent(kind: power, symbol: critical ? "battery.0percent" : "battery.25percent", tint: Palette.danger,
+                 title: String(localized: "Низкий заряд"), battery: percent)
+    }
+
+    /// Наушники для примера в настройках и самопроверки.
+    static func headphones(_ percent: Int?, level: Double = 0.5) -> HUDEvent {
+        HUDEvent(kind: device, symbol: "airpods", tint: ModuleColor.notch.color, title: "AirPods", level: level, battery: percent)
     }
 }

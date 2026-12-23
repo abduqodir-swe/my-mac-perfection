@@ -8,7 +8,8 @@ One menu-bar app for macOS that replaces a dozen small utilities. Everything liv
 
 | Module | What it does |
 |---|---|
-| Island | The notch grows into an "island": media player, volume and brightness HUD, file shelf, timer and Pomodoro, calendar with join buttons, widgets in a row, AI-agent status, notification mirror, mascots |
+| Island | The notch grows into an "island": media player, file shelf, timer and Pomodoro, calendar with join buttons, widgets in a row, AI-agent status, notification mirror, mascots |
+| HUD | Your own volume, brightness, battery and headphones indicator: 8 looks in the island or anywhere on the screen, color by level, glow |
 | Clipboard | Searchable history with pins, previews and paste without formatting |
 | Mac Fixes | Cut and paste files in Finder with ⌘X, ⌘Q protection, paste images as files, DMG installer, keyboard layout fix, emoji picker, Finder context menu |
 | Windows | Snapping to edges, layout shortcuts, layout map at the notch, focus follows mouse, Dock previews, window switcher |

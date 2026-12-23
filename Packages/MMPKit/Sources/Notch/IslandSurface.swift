@@ -64,41 +64,6 @@ struct IslandFill<S: Shape>: View {
     }
 }
 
-/// Цвет шкал громкости и яркости.
-enum HUDColorMode: String, CaseIterable, Identifiable {
-    /// Цвет события (громкость — свой, яркость — свой): как было.
-    case color
-    /// Цвет обложки играющей песни.
-    case artwork
-    /// Переход от холодного к тёплому по шкале.
-    case gradient
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .color: String(localized: "Цветной")
-        case .artwork: String(localized: "Под обложку")
-        case .gradient: String(localized: "Градиент")
-        }
-    }
-
-    static let key = "module.notch.hudColor"
-    static var current: HUDColorMode { HUDColorMode(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .color }
-
-    /// Цвет сегмента `i` из `count`.
-    func color(_ i: Int, of count: Int, tint: Color) -> Color {
-        switch self {
-        case .color:
-            return tint
-        case .artwork:
-            return ArtworkAccent.latest ?? tint
-        case .gradient:
-            let k = Double(i) / Double(max(count - 1, 1))
-            return Color(red: 0.31 + 0.69 * k, green: 0.76 - 0.32 * k, blue: 1.0 - 0.36 * k)
-        }
-    }
-}
-
 /// Цвет обложки: средний цвет картинки, подтянутый по яркости, чтобы светился на чёрном.
 enum ArtworkAccent {
     private(set) static var latest: Color?

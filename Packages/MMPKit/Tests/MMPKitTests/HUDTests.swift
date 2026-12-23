@@ -1,0 +1,111 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import Notch
+
+@Suite("HUD") @MainActor
+struct HUDTests {
+    private func defaults(_ values: [String: Any]) -> UserDefaults {
+        let name = "mmp.tests.hud.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: name)!
+        d.removePersistentDomain(forName: name)
+        for (k, v) in values { d.set(v, forKey: k) }
+        return d
+    }
+
+    @Test("Hybrid colour: white up to 75%, yellow up to 90%, red above, tolerant to read-back noise")
+    func zones() {
+        #expect(HUDInk.zone(0) == .calm)
+        #expect(HUDInk.zone(0.75) == .calm)
+        #expect(HUDInk.zone(0.7500012) == .calm)
+        #expect(HUDInk.zone(0.76) == .high)
+        #expect(HUDInk.zone(0.90) == .high)
+        #expect(HUDInk.zone(0.91) == .peak)
+        #expect(HUDInk.zone(1) == .peak)
+    }
+
+    @Test("Whole-scale hybrid paints everything by level, zones paint each part by its place")
+    func hybridModes() {
+        var look = HUDLook()
+        #expect(HUDInk(look, value: 0.95, tint: .blue).color(at: 0.1) == HUDInk.peak)
+        look.zones = true
+        #expect(HUDInk(look, value: 0.95, tint: .blue).color(at: 0.1) == .white)
+        #expect(HUDInk(look, value: 0.95, tint: .blue).tip == HUDInk.peak)
+        look.hybrid = false
+        look.color = .tint
+        #expect(HUDInk(look, value: 0.95, tint: .blue).tip == .blue)
+    }
+
+    @Test("Battery is the other way round: low is red")
+    func batteryColours() {
+        let look = HUDLook()
+        #expect(HUDInk(look, value: 0.10, battery: true, tint: .blue).tip == HUDInk.peak)
+        #expect(HUDInk(look, value: 0.25, battery: true, tint: .blue).tip == HUDInk.high)
+        #expect(HUDInk(look, value: 0.95, battery: true, tint: .blue).tip == HUDInk.charged)
+    }
+
+    @Test("Defaults are the chosen ones, unknown values fall back to them")
+    func readsSettings() {
+        #expect(HUDLook(defaults([:])) == HUDLook())
+        #expect(HUDLook().form == .digit && HUDLook().place == .bottom && HUDLook().arrival == .instant)
+        let l = HUDLook(defaults([HUDLook.formKey: "ring", HUDLook.glowKey: "nope", HUDLook.hybridKey: false]))
+        #expect(l.form == .ring && l.glow == .strong && !l.hybrid)
+    }
+
+    @Test("Looks that cannot show an event give way to the capsule in the same place")
+    func fitting() {
+        var look = HUDLook()
+        look.place = .right
+        for form in [HUDForm.vertical, .edge] {
+            look.form = form
+            #expect(look.fitting(.volume(0.5, muted: false)).form == form)
+            #expect(look.fitting(.headphones(80)).form == .capsule)
+            #expect(look.fitting(.headphones(80)).place == .right)
+        }
+        look.form = .edge
+        #expect(look.fitting(.volume(0.5, muted: true)).form == .capsule)
+        look.form = .bar
+        #expect(look.withoutIsland.form == .capsule && look.withoutIsland.place == .top)
+    }
+
+    @Test("Toast window stays on its screen, clear of the notch and of the Dock")
+    func placement() {
+        let f = NSRect(x: 1470, y: -200, width: 1512, height: 982), v = NSRect(x: 1470, y: -130, width: 1512, height: 875)
+        for form in HUDForm.allCases where !form.inIsland {
+            for place in HUDPlace.allCases {
+                var look = HUDLook()
+                look.form = form
+                look.place = place
+                let (r, _) = HUDToast.place(look, frame: f, visible: v, notch: 32)
+                #expect(f.contains(r), "\(form) \(place)")
+            }
+        }
+        var look = HUDLook()
+        look.place = .top
+        #expect(HUDToast.place(look, frame: f, visible: v, notch: 32).1.top >= 37)
+        look.place = .bottom
+        #expect(HUDToast.place(look, frame: f, visible: v, notch: 32).1.bottom >= 94)
+    }
+
+    @Test("Island wings keep their old meaning")
+    func wings() {
+        #expect(HUDEvent.volume(0.5, muted: false).wings.trailing == .meter(0.5))
+        #expect(HUDEvent.charging(80).wings.trailing == .text("80%"))
+        #expect(HUDEvent.charging(80).wings.battery == nil)
+        #expect(HUDEvent.headphones(72).wings.battery == 72)
+        if case .text? = HUDEvent.volume(0.5, muted: true).wings.trailing {} else { Issue.record("muted must be text") }
+    }
+
+    @Test("HUD stays off for those who had the island off, others get it on")
+    func migration() {
+        let off = defaults(["module.notch.enabled": false])
+        HUDModule.migrate(off)
+        #expect(off.object(forKey: "module.hud.enabled") as? Bool == false)
+        let kept = defaults(["module.notch.enabled": false, "module.hud.enabled": true])
+        HUDModule.migrate(kept)
+        #expect(kept.object(forKey: "module.hud.enabled") as? Bool == true)
+        let fresh = defaults([:])
+        HUDModule.migrate(fresh)
+        #expect(fresh.object(forKey: "module.hud.enabled") == nil)
+    }
+}

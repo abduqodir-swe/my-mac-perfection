@@ -44,6 +44,15 @@ struct IslandRootView: View {
                 }
             }
             .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
+            .overlay {
+                if case .wings(let w) = model.content, case .meter(let v)? = w.trailing, !model.mascotOwnsWings {
+                    let look = HUDLook.current
+                    if look.form == .rim {
+                        IslandRim(ink: HUDInk(look, value: v, tint: w.tint), ear: ear, bottom: detached ? model.floatRadius : model.bottomRadius)
+                            .transition(.opacity)
+                    }
+                }
+            }
             // Невидимая копия шапки в естественную ширину: модель узнаёт, сколько ей нужно места.
             // Ширина нужна только раскрытому острову (и один раз на старте) — в покое копию не держим,
             // иначе её часы тикают на каждом экране без конца.
@@ -241,6 +250,8 @@ struct WingsView: View {
     let side: CGFloat
     /// Крыло, занятое маскотом: значок и подпись уходят в крыло напротив, правой части нет.
     var mascot: HorizontalEdge?
+    /// Вид шкалы; nil — выбранный в настройках HUD.
+    var look: HUDLook?
 
     var body: some View {
         if let m = mascot {
@@ -304,7 +315,21 @@ struct WingsView: View {
                         .lineLimit(1).fixedSize()
                         .contentTransition(.numericText())
                 case .meter(let v):
-                    SegmentedMeter(value: v, tint: wings.tint)
+                    let look = look ?? .current
+                    let ink = HUDInk(look, value: v, tint: wings.tint)
+                    switch look.form {
+                    case .bar:
+                        HUDTrack(ink: ink, length: IslandModel.meterWidth, thickness: 6, glowScale: 0.8)
+                    case .rim:
+                        // Шкала бежит по кромке острова (`IslandRootView`), в крыле — число.
+                        let p = Int((v * 100).rounded())
+                        Text(verbatim: "\(p)%").font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(ink.tip)
+                            .contentTransition(.numericText(value: Double(p)))
+                            .animation(Springs.control, value: p)
+                    default:
+                        SegmentedMeter(ink: ink)
+                    }
                 case .symbol(let s):
                     Image(systemName: s).font(.system(size: 15, weight: .semibold)).foregroundStyle(wings.tint)
                 case nil:
@@ -332,36 +357,6 @@ struct BatteryBadge: View {
         .foregroundStyle(p <= 15 ? Palette.danger : p <= 30 ? Palette.warning : Palette.success)
         .fixedSize()
         .transition(.opacity.combined(with: .scale(scale: 0.8)))
-    }
-}
-
-/// Шкала из 16 сегментов: громкость, яркость. Крайний заполненный сегмент чуть выше и светится —
-/// видно, куда сдвинулось значение. Части сегмента заполняются долей (шаги ½ и ¼).
-struct SegmentedMeter: View {
-    let value: Double
-    let tint: Color
-    static let count = 16
-
-    var body: some View {
-        let v = max(0, min(1, value)) * Double(Self.count)
-        let lead = Int(v.rounded(.up)) - 1
-        let mode = HUDColorMode.current
-        HStack(spacing: 1.5) {
-            ForEach(0..<Self.count, id: \.self) { i in
-                let fill = min(max(v - Double(i), 0), 1)
-                let tint = mode.color(i, of: Self.count, tint: self.tint)
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.16))
-                    GeometryReader { g in
-                        Capsule().fill(tint).frame(width: g.size.width * fill)
-                    }
-                }
-                .frame(height: i == lead ? 9 : 6)
-                .shadow(color: i == lead ? tint.opacity(0.9) : .clear, radius: 4)
-            }
-        }
-        .frame(width: IslandModel.meterWidth, height: 10)
-        .animation(.spring(response: 0.22, dampingFraction: 0.75), value: value)
     }
 }
 

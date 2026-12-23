@@ -2,14 +2,22 @@
 """List catalog keys that still lack English, grouped by source file (from the build's .stringsdata).
 
 Usage: missing.py [PATH_PREFIX ...]   — only keys used in files under these prefixes (relative to repo).
+       missing.py --check             — catalogs only, no build needed: exit 1 if any key lacks English (CI).
 Output: one block per key: the key (JSON-quoted), comment if any, and file:line where it is used.
 """
 import glob, json, os, plistlib, subprocess, sys
 root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-prefixes = [os.path.join(root, p) for p in sys.argv[1:]] or [root]
+check = '--check' in sys.argv[1:]
+prefixes = [os.path.join(root, p) for p in sys.argv[1:] if p != '--check'] or [root]
 cat = json.load(open(os.path.join(root, 'App/Resources/Localizable.xcstrings'), encoding='utf-8'))['strings']
 fm = os.path.join(root, 'FinderMenu/Localizable.xcstrings')
 if os.path.exists(fm): cat.update(json.load(open(fm, encoding='utf-8'))['strings'])
+if check:
+    missing = sorted(k for k, e in cat.items()
+                     if 'en' not in e.get('localizations', {}) and any('Ѐ' <= ch <= 'ӿ' for ch in k))
+    for k in missing: print(json.dumps(k, ensure_ascii=False))
+    print(f'# {len(missing)} keys without English, {len(cat)} checked')
+    sys.exit(1 if missing else 0)
 tr = {}
 for f in glob.glob(os.path.join(os.path.dirname(__file__), 'en', '*.json')): tr.update(json.load(open(f, encoding='utf-8')))
 uses = {}

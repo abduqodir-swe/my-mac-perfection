@@ -36,4 +36,4 @@ Before opening a pull request that adds or edits user-visible text:
 
 1. Follow `scripts/l10n/RULES.md` and `scripts/l10n/TRANSLATE.md`.
 2. Build the app, run `scripts/l10n/sync.sh`, add English translations, and run `python3 scripts/l10n/apply.py`.
-3. Verify `python3 scripts/l10n/missing.py` prints `# 0 keys`.
+3. Verify `python3 scripts/l10n/missing.py --check` passes.

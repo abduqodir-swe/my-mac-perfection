@@ -12,14 +12,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check for missing English translations
-        run: |
-          out=$(python3 scripts/l10n/missing.py)
-          echo "$out"
-          echo "$out" | grep -q "^# 0 keys$"
+        run: python3 scripts/l10n/missing.py --check
 
   tests:
     name: MMPKit Unit Tests
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - name: Run Swift tests

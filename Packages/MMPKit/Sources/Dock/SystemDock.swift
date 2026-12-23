@@ -14,6 +14,14 @@ nonisolated enum SystemDock {
         var delay: Double?
         /// Процесс, который спрятал Dock: только его сторож вправе вернуть Dock после его конца.
         var owner: Int32?
+
+        /// Наша задержка, прочитанная как «исходная» (прошлый запуск не успел вернуть Dock), — не выбор
+        /// пользователя: с ней Dock после выхода остался бы спрятан навсегда.
+        var withoutOurDelay: Saved {
+            var s = self
+            if let d = delay, d >= SystemDock.ourDelay { s.delay = nil }
+            return s
+        }
     }
 
     private static let domain = "com.apple.dock"
@@ -30,7 +38,7 @@ nonisolated enum SystemDock {
 
     /// Значения системного Dock, как их видит пользователь (не наши временные).
     static var original: Saved {
-        if let d = try? Data(contentsOf: restoreFile), let s = try? JSONDecoder().decode(Saved.self, from: d) { return s }
+        if let d = try? Data(contentsOf: restoreFile), let s = try? JSONDecoder().decode(Saved.self, from: d) { return s.withoutOurDelay }
         return current()
     }
 
@@ -39,6 +47,9 @@ nonisolated enum SystemDock {
         return Saved(autohide: d?.object(forKey: "autohide") as? Bool,
                      delay: (d?.object(forKey: "autohide-delay") as? NSNumber)?.doubleValue)
     }
+
+    /// Задержка, которой мы прячем Dock.
+    static let ourDelay = 1000.0
 
     // MARK: Спрятать и вернуть
 
@@ -54,17 +65,34 @@ nonisolated enum SystemDock {
         try? data.write(to: restoreFile, options: .atomic)
     }
 
+    nonisolated(unsafe) private static var rehiddenAt = Date.distantPast
+
+    /// Пока наш Док работает, автоскрытие системного могли выключить (⌥⌘D, Системные настройки) —
+    /// тогда на экране оба. Прячем снова, не чаще раза в 30 с. true — пришлось прятать.
+    static func ensureHidden() -> Bool {
+        guard memory != nil else { return false }
+        let now = current()
+        guard now.autohide != true || (now.delay ?? 0) < ourDelay, Date().timeIntervalSince(rehiddenAt) > 30 else { return false }
+        rehiddenAt = Date()
+        conceal()
+        return true
+    }
+
+    private static func conceal() {
+        run("/usr/bin/defaults", ["write", domain, "autohide", "-bool", "true"])
+        run("/usr/bin/defaults", ["write", domain, "autohide-delay", "-float", "1000"])
+        run("/usr/bin/killall", ["Dock"])
+    }
+
     /// Спрятать системный Dock и поставить сторожа. Повторный вызов не трогает сохранённые значения.
     static func hide() {
         // Значения пользователя пишутся один раз; при повторном прятании (новый запуск после сбоя)
         // сохраняются прежние, меняется только владелец.
-        var saved = hiddenByUs ? original : current()
+        var saved = hiddenByUs ? original : current().withoutOurDelay
         saved.owner = ProcessInfo.processInfo.processIdentifier
         memory = saved
         if let data = try? JSONEncoder().encode(saved) { try? data.write(to: restoreFile, options: .atomic) }
-        run("/usr/bin/defaults", ["write", domain, "autohide", "-bool", "true"])
-        run("/usr/bin/defaults", ["write", domain, "autohide-delay", "-float", "1000"])
-        run("/usr/bin/killall", ["Dock"])
+        conceal()
         startWatchdog()
     }
 

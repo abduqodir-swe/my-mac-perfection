@@ -50,7 +50,7 @@ struct DockWidgetFace: View {
         Group {
             if let w = DockCatalog.widget(id) {
                 // Раз в секунду, пока лицо видно: спрятанный Док и спящий Mac лица не перерисовывают.
-                TimelineView(FaceTick(paused: !model.active || !(inStack || model.shown))) { _ in
+                TimelineView(FaceTick(paused: !model.active || !(inStack || model.visible))) { _ in
                     if compact {
                         badge(w.face(), d: t * 0.7)
                     } else {

@@ -36,7 +36,7 @@ struct DockFolderTile: View {
             if let d = downloads?.watcher.active.first {
                 VStack {
                     Spacer()
-                    ProgressPill(progress: d.progress, paused: !model.shown || !model.active)
+                    ProgressPill(progress: d.progress, paused: !model.visible || !model.active)
                         .frame(width: size * 0.82, height: max(5, size * 0.1))
                         .padding(.bottom, size * 0.04)
                 }

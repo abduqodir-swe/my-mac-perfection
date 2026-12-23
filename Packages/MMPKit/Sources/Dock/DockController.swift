@@ -20,6 +20,7 @@ final class DockController: DockActions {
     private var distObservers: [NSObjectProtocol] = []
     private var pollTimer: Timer?
     private var ticks = 0
+    private let systemWatch = SystemDockWatch()
     private lazy var card = DockCardController(model: model)
     /// Виджеты, которым уже сказали «тебя видно», и их выключатели. Выключатель запомнен:
     /// модуль, убравший виджет, его из каталога уже убрал, а замеры выключить всё равно надо.
@@ -137,6 +138,8 @@ final class DockController: DockActions {
             browser = nil
             DispatchQueue.main.async { self.track(NSEvent.mouseLocation) }
         }
+        systemWatch.onChange = { [weak self] in self?.yield($0) }
+        systemWatch.start()
         trackWidgets()
         updateWidgets()
         refreshRunning()
@@ -168,6 +171,7 @@ final class DockController: DockActions {
             guard model.active else { return }
         }
         if trashSource == nil { watchTrash() }
+        if SystemDock.ensureHidden() { log?.notice("dock: системный Dock снова спрятан — его автоскрытие выключили") }
         // Спрятанный Док не опрашивает другие приложения: обновится, когда покажется.
         guard model.shown else { SystemDock.ensureRecord(); return }
         ticks &+= 1
@@ -213,6 +217,7 @@ final class DockController: DockActions {
         unwatchDue = false
         widgetGen &+= 1
         card.close(animated: false)
+        systemWatch.stop()
         model.downloads?.stop()
         downloadsRunning = false
         trashSource?.cancel()
@@ -300,8 +305,27 @@ final class DockController: DockActions {
 
     // MARK: Указатель
 
+    /// Системный Dock на экране (Mission Control) — уходим и не ловим мышь; ушёл — возвращаемся.
+    private func yield(_ on: Bool) {
+        guard panel != nil else { return }
+        log?.notice("dock: системный Dock \(on ? "на экране, наш уступает" : "ушёл, наш вернулся", privacy: .public)")
+        if on {
+            card.close()
+            hideWork?.cancel()
+            hideWork = nil
+            model.mouseX = nil
+            model.drag = nil
+            model.dragRemove = false
+            model.widgetDrag = nil
+            panel?.ignoresMouseEvents = true
+            DockExtras.shared.hoveredApp = nil
+        }
+        model.yielding = on
+        if !on { track(NSEvent.mouseLocation) }
+    }
+
     private func track(_ p: NSPoint) {
-        guard let panel else { return }
+        guard let panel, !model.yielding else { return }
         if !model.active, Date().timeIntervalSince(activeCheckedAt) > 2 { refreshActive() }
         let dragging = model.drag != nil || model.widgetDrag != nil
         // Указатель далеко от Дока и делать нечего (не наведён, не тащим, прятать не надо) —

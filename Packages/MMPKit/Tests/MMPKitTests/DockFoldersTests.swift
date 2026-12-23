@@ -75,3 +75,13 @@ struct DockFoldersTests {
         #expect(b.stack.count == 1 && !b.canGoBack)
     }
 }
+
+@Suite("System Dock restore") @MainActor
+struct SystemDockRestoreTests {
+    @Test("Our own hiding delay is never taken for the user's setting")
+    func dropsOurDelay() {
+        #expect(SystemDock.Saved(autohide: true, delay: 1000).withoutOurDelay.delay == nil)
+        #expect(SystemDock.Saved(autohide: true, delay: 0.5).withoutOurDelay.delay == 0.5)
+        #expect(SystemDock.Saved(autohide: false, delay: nil).withoutOurDelay.autohide == false)
+    }
+}

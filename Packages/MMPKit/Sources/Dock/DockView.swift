@@ -62,9 +62,9 @@ struct DockView: View {
             .coordinateSpace(name: "dockbar")
             .onDrop(of: [.fileURL], delegate: BarDrop(model: model))
             .padding(model.crossEdge, DockModel.bottomGap)
-            .offset(x: model.shown ? 0 : (model.position == .left ? -hide : (model.position == .right ? hide : 0)),
-                    y: model.shown || model.vertical ? 0 : hide)
-            .animation(.spring(duration: 0.32, bounce: 0.12), value: model.shown)
+            .offset(x: model.visible ? 0 : (model.position == .left ? -hide : (model.position == .right ? hide : 0)),
+                    y: model.visible || model.vertical ? 0 : hide)
+            .animation(.spring(duration: 0.32, bounce: 0.12), value: model.visible)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.colorScheme, .dark)

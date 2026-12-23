@@ -9,14 +9,14 @@ extension KeyboardShortcuts.Name {
 }
 
 /// Модуль «Ввод»: режим чистки, дальше — Hyper key, прокрутка, кнопки мыши, сниппеты.
+/// Стуки живут в своём модуле — `KnockModule`.
 public final class InputModule: Module {
     public let descriptor = ModuleDescriptor(
         id: "input", name: String(localized: "Ввод"),
-        summary: String(localized: "Стуки по корпусу, режим чистки"),
+        summary: String(localized: "Режим чистки"),
         symbol: "keyboard", color: .input, permissions: [.accessibility])
 
     let cleaning = CleaningMode()
-    let knocks = Knocks()
     private var running = false
     private static var hotkeyRegistered = false
 
@@ -24,8 +24,6 @@ public final class InputModule: Module {
 
     public func activate(_ context: ModuleContext) async throws -> ModuleActivation {
         cleaning.configure(defaults: context.defaults, log: context.log)
-        knocks.configure(log: context.log)
-        if knocks.isEnabled { knocks.start() }
         running = true
         if !Self.hotkeyRegistered {
             Self.hotkeyRegistered = true
@@ -42,23 +40,10 @@ public final class InputModule: Module {
         running = false
         Hotkeys.disable(hotkeys.map(\.name))
         cleaning.stop()
-        knocks.stop()
     }
 
     public func settingsView() -> AnyView {
-        AnyView(Group {
-            KnockSettings(knocks: knocks)
-            CleaningSettings(mode: cleaning)
-        })
-    }
-
-    /// Самопроверка: knock <n> — как будто постучали n раз; knock level — уровень дрожи сейчас.
-    public func debugKnock(_ arg: String) -> String {
-        if let n = Int(arg) { knocks.debugGesture(n); return "стук ×\(n)" }
-        #if DEBUG
-        if arg.hasPrefix("dump ") { return "записано \(knocks.debugDump(String(arg.dropFirst(5)))) отсчётов" }
-        #endif
-        return "датчик \(Knocks.available ? "есть" : "нет"), запущен \(knocks.running), уровень \(String(format: "%.3f", knocks.rawLevel)) g, последний \(knocks.lastGesture.map { "×\($0.count)" } ?? "-")"
+        AnyView(CleaningSettings(mode: cleaning))
     }
 
     public var quickActions: [QuickAction] {

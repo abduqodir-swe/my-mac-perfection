@@ -3751,6 +3751,16 @@
         }
       }
     },
+    "В твоём Mac есть датчик вибрации": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Mac has a vibration sensor"
+          }
+        }
+      }
+    },
     "В файле %@ раздел hooks неожиданного вида. Ничего не изменено.": {
       "localizations": {
         "en": {
@@ -9235,6 +9245,36 @@
         }
       }
     },
+    "Команды": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commands"
+          }
+        }
+      }
+    },
+    "Команды по стуку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Knock commands"
+          }
+        }
+      }
+    },
+    "Команды по стуку рядом с Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commands from a knock near your Mac"
+          }
+        }
+      }
+    },
     "Комета": {
       "localizations": {
         "en": {
@@ -12547,6 +12587,16 @@
         }
       }
     },
+    "Он чувствует, когда ты стучишь по столу или по корпусу ноутбука. Мы ловим этот сигнал и превращаем его в команду.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It can feel you knock on the desk or on the laptop itself. We pick up that signal and turn it into a command."
+          }
+        }
+      }
+    },
     "Она станет героем": {
       "extractionState": "stale",
       "localizations": {
@@ -12717,6 +12767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop"
+          }
+        }
+      }
+    },
+    "Остановить ролик": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause the clip"
           }
         }
       }
@@ -15268,6 +15328,16 @@
         }
       }
     },
+    "Показать ролик": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play the clip"
+          }
+        }
+      }
+    },
     "Показать скрытые файлы; спрятать или показать выделенное": {
       "extractionState": "stale",
       "localizations": {
@@ -16173,6 +16243,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check Again"
+          }
+        }
+      }
+    },
+    "Проверка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try it out"
           }
         }
       }
@@ -17094,6 +17174,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pink"
+          }
+        }
+      }
+    },
+    "Ролик: рука стучит по столу рядом с Mac, и на экране срабатывает команда": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clip: a hand knocks on the desk next to a Mac, and a command runs on its screen"
           }
         }
       }
@@ -19515,7 +19605,18 @@
         }
       }
     },
+    "Стуки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Knocks"
+          }
+        }
+      }
+    },
     "Стуки по корпусу": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -19537,6 +19638,7 @@
       }
     },
     "Стуки по корпусу, режим чистки": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {

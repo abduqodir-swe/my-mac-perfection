@@ -16,7 +16,8 @@ One menu-bar app for macOS that replaces a dozen small utilities. Everything liv
 | Apps | Cleanup of developer junk and caches, large files and duplicates, uninstaller with leftovers, app and Homebrew updates |
 | App Menu | A full-screen app launcher opened by a pinch or a shortcut |
 | System | Keep awake, live monitoring, quick toggles (including a microphone kill switch for all apps), busy ports, a screen saver with 13 styles |
-| Input | Knock on the case to run actions, cleaning mode that locks keyboard and trackpad |
+| Knocks | Knock once, twice or three times to run a command, using the built-in motion sensor |
+| Input | Cleaning mode that locks keyboard and trackpad |
 
 The interface is available in English and Russian. Settings come in six looks, including a native macOS one.
 

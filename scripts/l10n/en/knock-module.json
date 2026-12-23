@@ -1,0 +1,12 @@
+{
+  "Стуки": "Knocks",
+  "Команды по стуку рядом с Mac": "Commands from a knock near your Mac",
+  "Команды по стуку": "Knock commands",
+  "Команды": "Commands",
+  "Проверка": "Try it out",
+  "В твоём Mac есть датчик вибрации": "Your Mac has a vibration sensor",
+  "Он чувствует, когда ты стучишь по столу или по корпусу ноутбука. Мы ловим этот сигнал и превращаем его в команду.": "It can feel you knock on the desk or on the laptop itself. We pick up that signal and turn it into a command.",
+  "Ролик: рука стучит по столу рядом с Mac, и на экране срабатывает команда": "Clip: a hand knocks on the desk next to a Mac, and a command runs on its screen",
+  "Остановить ролик": "Pause the clip",
+  "Показать ролик": "Play the clip"
+}

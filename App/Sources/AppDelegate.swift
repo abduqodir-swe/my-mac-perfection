@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.notice("Запуск \(Bundle.main.bundleIdentifier ?? "?", privacy: .public) \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?", privacy: .public)")
 
         launchGuard = LaunchGuard()
-        var modules: [any Module] = [NotchModule(), ClipboardModule(), MacFixesModule(), WindowsModule(), CaptureModule(), CleanerModule(), LauncherModule(), SystemModule(), DockModule(), InputModule()]
+        var modules: [any Module] = [NotchModule(), ClipboardModule(), MacFixesModule(), WindowsModule(), CaptureModule(), CleanerModule(), LauncherModule(), SystemModule(), DockModule(), KnockModule(), InputModule()]
         #if DEBUG
         modules += [KeyCounterModule(), CrashModule()]
         #endif

@@ -301,7 +301,6 @@ nonisolated final class KnockDetector: @unchecked Sendable {
 
 /// Что делать на 1, 2 и 3 стука. Действия — музыка и быстрые действия модулей («Не спать», «Снимок»…).
 @Observable final class Knocks {
-    static let enabledKey = "module.input.knock.enabled"
     static let levelKey = "module.input.knock.level"
 
     /// Чувствительность распознавания: насколько сильным должен быть стук.
@@ -349,10 +348,9 @@ nonisolated final class KnockDetector: @unchecked Sendable {
     @ObservationIgnored private var pauses: Set<Pause> = []
     @ObservationIgnored private var sensorOn = false
     @ObservationIgnored private var meters = 0
-    @ObservationIgnored private var log = Log.logger("input")
+    @ObservationIgnored private var log = Log.logger("knock")
     @ObservationIgnored private(set) var running = false
 
-    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
     static var available: Bool { MotionSensor.available }
 
     /// По умолчанию — средняя: на высокой ловились резкие нажатия клавиш и Mac, поставленный на стол.
@@ -506,6 +504,17 @@ nonisolated final class KnockDetector: @unchecked Sendable {
         return list
     }
 
+    /// Что эта команда меняет на экране в обучающем ролике.
+    static func effect(_ id: String) -> KnockScene.Effect {
+        switch id {
+        case "media.playPause": .playPause
+        case "media.next": .nextTrack
+        case "media.previous": .previousTrack
+        case "media.mute": .mute
+        default: .other
+        }
+    }
+
     /// Медиаклавиша, как с клавиатуры (16 — Play, 17 — следующий, 18 — предыдущий, 7 — без звука).
     static func mediaKey(_ key: Int) {
         for down in [true, false] {
@@ -518,55 +527,72 @@ nonisolated final class KnockDetector: @unchecked Sendable {
     }
 }
 
-/// Настройки «Стуки по корпусу».
+/// Настройки модуля «Стуки»: ролик с объяснением, под ним — команды и чувствительность.
 struct KnockSettings: View {
     let knocks: Knocks
-    @AppStorage(Knocks.enabledKey) private var on = false
     @AppStorage(Knocks.toastKey) private var toast = true
     @State private var level = Knocks.level
     @State private var picks: [Int: String] = [:]
 
+    private var on: Bool { ModuleRegistry.shared.isEnabled(KnockModule.id) }
+
+    private func pick(_ n: Int) -> String {
+        picks[n] ?? UserDefaults.standard.string(forKey: Knocks.actionKey(n)) ?? Knocks.defaults[n] ?? ""
+    }
+
     var body: some View {
-        SettingsSection(String(localized: "Стуки по корпусу")) {
-            Row(String(localized: "Включено"), subtitle: Knocks.available ? nil : String(localized: "На этом Mac датчика движения нет")) {
+        // Без датчика рассказывать не о чем: причину показывает карточка состояния модуля.
+        if Knocks.available {
+            SettingsSection { KnockTutorial(scene: scene) }
+            if on { controls }
+        } else if !on {
+            SettingsSection { Row(String(localized: "На этом Mac датчика движения нет")) { EmptyView() } }
+        }
+    }
+
+    /// Ролик показывает команду, которая и правда сработает: два стука, а если на них ничего нет — другой жест.
+    private var scene: KnockScene {
+        for n in [2, 1, 3] {
+            guard let a = Knocks.actions.first(where: { $0.id == pick(n) }) else { continue }
+            return KnockScene(knocks: n, effect: Knocks.effect(a.id), title: a.title, symbol: a.symbol)
+        }
+        return KnockScene(title: String(localized: "Пауза / воспроизведение"))
+    }
+
+    @ViewBuilder private var controls: some View {
+        SettingsSection(String(localized: "Команды")) {
+            ForEach(1...3, id: \.self) { n in
+                Row(Knocks.word(n)) {
+                    EmptyView()
+                } trailing: {
+                    Picker("", selection: Binding(
+                        get: { pick(n) },
+                        set: { picks[n] = $0; UserDefaults.standard.set($0, forKey: Knocks.actionKey(n)) })) {
+                        Text("Ничего").tag("")
+                        ForEach(Knocks.actions) { a in Label(a.title, systemImage: a.symbol).tag(a.id) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
+            }
+            Row(String(localized: "Показывать, что сработало"), subtitle: String(localized: "Подпись в острове")) {
                 EmptyView()
             } trailing: {
-                Toggle("", isOn: $on).toggleStyle(TintedToggleStyle()).labelsHidden()
-                    .disabled(!Knocks.available)
-            }
-            if on {
-                ForEach(1...3, id: \.self) { n in
-                    Row(Knocks.word(n)) {
-                        EmptyView()
-                    } trailing: {
-                        Picker("", selection: Binding(
-                            get: { picks[n] ?? UserDefaults.standard.string(forKey: Knocks.actionKey(n)) ?? Knocks.defaults[n] ?? "" },
-                            set: { picks[n] = $0; UserDefaults.standard.set($0, forKey: Knocks.actionKey(n)) })) {
-                            Text("Ничего").tag("")
-                            ForEach(Knocks.actions) { a in Label(a.title, systemImage: a.symbol).tag(a.id) }
-                        }
-                        .pickerStyle(.menu).labelsHidden().fixedSize()
-                    }
-                }
-                Row(String(localized: "Чувствительность"), subtitle: level.about) {
-                    EmptyView()
-                } trailing: {
-                    Picker("", selection: $level) {
-                        ForEach(Knocks.Level.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    .onChange(of: level) { _, l in knocks.setLevel(l) }
-                }
-                KnockMeter(knocks: knocks, threshold: level.threshold, tint: Palette.accent)
-                    .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
-                Row(String(localized: "Показывать, что сработало"), subtitle: String(localized: "Подпись в острове")) {
-                    EmptyView()
-                } trailing: {
-                    Toggle("", isOn: $toast).toggleStyle(TintedToggleStyle()).labelsHidden()
-                }
+                Toggle("", isOn: $toast).toggleStyle(TintedToggleStyle()).labelsHidden()
             }
         }
-        .onChange(of: on) { _, v in v ? knocks.start() : knocks.stop() }
+        SettingsSection(String(localized: "Проверка")) {
+            Row(String(localized: "Чувствительность"), subtitle: level.about) {
+                EmptyView()
+            } trailing: {
+                Picker("", selection: $level) {
+                    ForEach(Knocks.Level.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .onChange(of: level) { _, l in knocks.setLevel(l) }
+            }
+            KnockMeter(knocks: knocks, threshold: level.threshold, tint: Palette.accent)
+                .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
+        }
     }
 }
 

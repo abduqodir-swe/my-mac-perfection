@@ -192,7 +192,7 @@ enum DebugCommands {
             }
         case "knock":
             // knock <1|2|3> — как будто постучали; knock — состояние датчика
-            if let m = ModuleRegistry.shared.module("input") as? InputModule { log.notice("knock: \(m.debugKnock(arg), privacy: .public)") }
+            if let m = ModuleRegistry.shared.module("knock") as? KnockModule { log.notice("knock: \(m.debugKnock(arg), privacy: .public)") }
         case "type":
             // type <текст> — напечатать текст через систему (как с клавиатуры) в окно с фокусом.
             let src = CGEventSource(stateID: .hidSystemState)

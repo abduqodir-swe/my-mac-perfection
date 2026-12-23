@@ -125,7 +125,7 @@ enum SettingsSearch {
         add("d.dock", String(localized: "Свой Dock вместо системного"), "dock", "док панель значки увеличение автоскрытие корзина dock magnification autohide trash")
 
         // Ввод
-        add("i.knock", String(localized: "Стуки по корпусу"), "input", "акселерометр датчик движения knock accelerometer tap")
+        add("i.knock", String(localized: "Команды по стуку"), "knock", "стуки по корпусу столу акселерометр датчик движения вибрация knock accelerometer tap vibration")
         add("i.clean", String(localized: "Режим чистки клавиатуры и трекпада"), "input", "блокировка протереть cleaning mode lock keyboard")
 
         return list

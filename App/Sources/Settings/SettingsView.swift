@@ -5,7 +5,7 @@ import SwiftUI
 final class SettingsWindowController {
     static let shared = SettingsWindowController()
     let nav = SettingsNavigation()
-    private lazy var window = AppWindow(title: String(localized: "Настройки"), size: NSSize(width: 780, height: 520)) { [nav] in
+    private lazy var window = AppWindow(title: String(localized: "Настройки"), size: NSSize(width: 780, height: 640)) { [nav] in
         AnyView(SettingsView(registry: AppDelegate.shared.registry, launchGuard: AppDelegate.shared.launchGuard, nav: nav))
     }
 
@@ -145,7 +145,7 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Spacer().frame(height: 36)
+            Spacer().frame(height: 12)
             searchField.padding(.bottom, Spacing.s)
             if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 ScrollView {
@@ -160,20 +160,36 @@ struct SettingsView: View {
                     }
                 }
             } else {
-                item(.overview, String(localized: "Обзор"), "square.grid.2x2")
-                item(.permissions, String(localized: "Разрешения"), "lock.shield")
-                item(.hotkeys, String(localized: "Хоткеи"), "command")
-                item(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right")
-                item(.diagnostics, String(localized: "Диагностика"), "stethoscope")
-                SectionLabel(String(localized: "Модули")).padding(.horizontal, Spacing.s).padding(.top, Spacing.l).padding(.bottom, 4)
-                ForEach(modules, id: \.descriptor.id) { m in
-                    item(.module(m.descriptor.id), m.descriptor.name, m.descriptor.symbol, m.descriptor.color.color,
-                         dimmed: !registry.isEnabled(m.descriptor.id), problem: problem(m.descriptor.id))
-                }
-                Spacer()
+                sidebarItems
             }
         }
         .padding(.horizontal, Spacing.s)
+    }
+
+    /// Разделов больше, чем помещается в невысокое окно, — список прокручивается, выбранный раздел всегда виден.
+    private var sidebarItems: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    item(.overview, String(localized: "Обзор"), "square.grid.2x2").id(SettingsPage.overview)
+                    item(.permissions, String(localized: "Разрешения"), "lock.shield").id(SettingsPage.permissions)
+                    item(.hotkeys, String(localized: "Хоткеи"), "command").id(SettingsPage.hotkeys)
+                    item(.transfer, String(localized: "Перенос настроек"), "arrow.left.arrow.right").id(SettingsPage.transfer)
+                    item(.diagnostics, String(localized: "Диагностика"), "stethoscope").id(SettingsPage.diagnostics)
+                    SectionLabel(String(localized: "Модули")).padding(.horizontal, Spacing.s).padding(.top, Spacing.l).padding(.bottom, 4)
+                    ForEach(modules, id: \.descriptor.id) { m in
+                        item(.module(m.descriptor.id), m.descriptor.name, m.descriptor.symbol, m.descriptor.color.color,
+                             dimmed: !registry.isEnabled(m.descriptor.id), problem: problem(m.descriptor.id))
+                            .id(SettingsPage.module(m.descriptor.id))
+                    }
+                }
+                .padding(.bottom, Spacing.s)
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+            .onAppear { proxy.scrollTo(nav.page) }
+            .onChange(of: nav.page) { _, p in proxy.scrollTo(p) }
+        }
     }
 
     private var searchField: some View {

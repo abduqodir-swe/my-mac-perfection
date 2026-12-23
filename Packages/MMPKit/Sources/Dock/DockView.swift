@@ -30,10 +30,9 @@ struct DockView: View {
                     case .mini(let m):
                         MiniTile(model: model, mini: m, size: model.size(at: i, centers: centers), labelled: hovered == i,
                                  actions: actions)
-                    case .folder:
-                        if let f = model.folder {
-                            DockFolderTile(model: model, folder: f, size: model.size(at: i, centers: centers), labelled: hovered == i, actions: actions)
-                        }
+                    case .folder(let path):
+                        DockFolderTile(model: model, path: path, downloads: path == DockModel.downloadsPath ? model.downloads : nil,
+                                       size: model.size(at: i, centers: centers), labelled: hovered == i, actions: actions)
                     case .widget(let id):
                         DockWidgetFace(model: model, id: id, actions: actions, compact: model.vertical)
                     case .placeholder:
@@ -188,7 +187,7 @@ private struct MiniTile: View {
     func widgetDragEnded(_ id: String, to p: NSPoint, up: Bool)
     func removeWidget(_ id: String)
     func restore(_ mini: DockModel.Mini)
-    func folderTap()
+    func folderTap(_ path: String)
 }
 
 /// Один значок: нажатие, перетаскивание, правый щелчок, приём файлов.
@@ -337,7 +336,7 @@ private struct DockTile: View {
     }
 }
 
-/// Файлы, брошенные на полосу между значками: приложения закрепляются на этом месте.
+/// Файлы, брошенные на полосу между значками: приложения закрепляются на этом месте, папки встают у корзины.
 private struct BarDrop: DropDelegate {
     let model: DockModel
 
@@ -356,6 +355,7 @@ private struct BarDrop: DropDelegate {
                 model.pin(u.standardizedFileURL.path, at: at)
                 at += 1
             }
+            withAnimation(.spring(duration: 0.3)) { for u in urls { model.addFolder(u) } }
         }
         return true
     }

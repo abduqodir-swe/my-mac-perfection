@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import Observation
 import SwiftUI
 
@@ -71,9 +72,10 @@ import SwiftUI
     enum ScreenMode: String, CaseIterable { case main, follow }
     var screenMode: ScreenMode { didSet { UserDefaults.standard.set(screenMode.rawValue, forKey: Self.key("screen")) } }
 
-    /// Папка «Загрузки» у корзины.
-    var showDownloads: Bool { didSet { UserDefaults.standard.set(showDownloads, forKey: Self.key("downloads")); recomputeSlots() } }
-    @ObservationIgnored var folder: DownloadsFolder? { didSet { recomputeSlots() } }
+    /// Папки у корзины (пути), по порядку. «Загрузки» — такая же папка, но с полоской загрузки.
+    var folders: [String] { didSet { UserDefaults.standard.set(folders, forKey: Self.key("folders")); recomputeSlots() } }
+    /// Слежка за «Загрузками» — задаёт контроллер.
+    var downloads: DownloadsFolder?
 
     /// Показывать свёрнутые окна у корзины.
     var showMinimized: Bool { didSet { UserDefaults.standard.set(showMinimized, forKey: Self.key("minimized")); recomputeSlots() } }
@@ -107,7 +109,7 @@ import SwiftUI
             ?? Position(rawValue: sys?.string(forKey: "orientation") ?? "") ?? .bottom
         screenMode = ScreenMode(rawValue: d.string(forKey: Self.key("screen")) ?? "") ?? .main
         showMinimized = d.object(forKey: Self.key("minimized")) as? Bool ?? true
-        showDownloads = d.object(forKey: Self.key("downloads")) as? Bool ?? true
+        folders = Self.savedFolders(d)
         shown = !autohide
         rebuild()
         appCount = apps.count
@@ -221,6 +223,65 @@ import SwiftUI
 
     func unpin(_ path: String) { pinned.removeAll { $0 == path } }
 
+    // MARK: Папки
+
+    static let downloadsPath = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].standardizedFileURL.path
+
+    /// Сохранённые папки; раньше были только «Загрузки» с тумблером — его выбор остаётся в силе.
+    static func savedFolders(_ d: UserDefaults) -> [String] {
+        if let list = d.stringArray(forKey: key("folders")) { return list }
+        return d.object(forKey: key("downloads")) as? Bool ?? true ? [downloadsPath] : []
+    }
+
+    /// Имя карточки и рамки папки: «folder:<путь>».
+    static let folderPrefix = "folder:"
+    static func folderID(_ path: String) -> String { folderPrefix + path }
+
+    /// Папка, а не файл и не приложение или другой пакет.
+    static func isFolder(_ url: URL) -> Bool {
+        let v = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        return v?.isDirectory == true && v?.isPackage != true
+    }
+
+    func addFolder(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        guard !folders.contains(path), Self.isFolder(url) else { return }
+        folders.append(path)
+    }
+
+    func removeFolder(_ path: String) { folders.removeAll { $0 == path } }
+
+    /// Вернуть «Загрузки» (первыми) или убрать.
+    var showDownloads: Bool {
+        get { folders.contains(Self.downloadsPath) }
+        set {
+            guard newValue != showDownloads else { return }
+            if newValue { folders.insert(Self.downloadsPath, at: 0) } else { removeFolder(Self.downloadsPath) }
+        }
+    }
+
+    /// Выбрать папки в окне открытия.
+    func chooseFolders() {
+        DockExtras.shared.closeCard()
+        NSApp.activate()
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.allowsMultipleSelection = true
+        p.prompt = String(localized: "Добавить")
+        p.message = String(localized: "Папки появятся в Доке у корзины")
+        guard p.runModal() == .OK else { return }
+        withAnimation(.spring(duration: 0.3)) { for u in p.urls { addFolder(u) } }
+    }
+
+    func folderIcon(_ path: String) -> NSImage {
+        if let i = icons[path] { return i }
+        let i = NSWorkspace.shared.icon(forFile: path)
+        i.size = NSSize(width: 256, height: 256)
+        icons[path] = i
+        return i
+    }
+
     // MARK: Виджеты среди значков
 
     /// Запись виджета в общем порядке значков: «widget:<id>».
@@ -308,7 +369,7 @@ import SwiftUI
     enum Slot: Identifiable, Equatable {
         case app(Item)
         case mini(Mini)
-        case folder
+        case folder(String)
         case widget(String)
         case separator(String)
         case trash(Item)
@@ -324,7 +385,7 @@ import SwiftUI
             case .separator(let s): "sep:" + s
             case .placeholder(let n): "gap:\(n)"
             case .mini(let m): "mini:" + m.id
-            case .folder: "folder:downloads"
+            case .folder(let p): DockModel.folderID(p)
             case .control: "control"
             }
         }
@@ -337,6 +398,7 @@ import SwiftUI
         }
 
         var isMini: Bool { if case .mini = self { true } else { false } }
+        var isFolder: Bool { if case .folder = self { true } else { false } }
     }
 
     /// Выбранные виджеты по порядку (id из каталога).
@@ -392,7 +454,7 @@ import SwiftUI
         let n = icons + inline + seps + k + (c != nil ? 1 : 0)
         return 2 * pad + CGFloat(icons) * t + CGFloat(seps) * Self.separatorWidth
             + CGFloat(k + inline) * wl + (c ?? 0) + CGFloat(n - 1) * g
-            + CGFloat((showMinimized ? minimized.count : 0) + (hasFolder ? 1 : 0)) * (t + g)
+            + CGFloat((showMinimized ? minimized.count : 0) + folders.count) * (t + g)
     }
 
     func toggleWidget(_ id: String) {
@@ -439,13 +501,11 @@ import SwiftUI
             if control != nil { out.append(.control) }
         }
         out.append(.separator("trash"))
-        if hasFolder { out.append(.folder) }
+        out += folders.map(Slot.folder)
         if showMinimized { out += minimized.map(Slot.mini) }
         out.append(.trash(trashItem))
         return out
     }
-
-    var hasFolder: Bool { showDownloads && folder != nil }
 
     /// Ширина лица виджета (в полосе снизу и в стопке).
     var widgetWidth: CGFloat { (CGFloat(tile) * 2.75).rounded() }
@@ -525,7 +585,7 @@ import SwiftUI
         guard let mx = mouseX else { return nil }
         let c = baseCenters
         let sl = slots
-        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }), sl[i].item != nil || sl[i].isMini || sl[i] == .folder,
+        guard let i = c.indices.min(by: { abs(c[$0] - mx) < abs(c[$1] - mx) }), sl[i].item != nil || sl[i].isMini || sl[i].isFolder,
               abs(c[i] - mx) <= (CGFloat(tile) + gap) / 2 else { return nil }
         return i
     }

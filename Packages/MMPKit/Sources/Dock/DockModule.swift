@@ -68,7 +68,20 @@ public final class DockModule: Module {
             // card <id> — открыть карточку виджета (как долгое нажатие); card off — закрыть
             if p.count > 1, p[1] == "off" { DockExtras.shared.closeCard() } else if p.count > 1 { m.shown = true; c.widgetHold(p[1]) }
         case "tap": if p.count > 1 { c.widgetTap(p[1]) }
-        case "folder": m.shown = true; c.folderTap()
+        case "folder":
+            // folder [n] — карточка папки; folder add|remove <путь>; folder enter <имя>; folder back
+            switch p.count > 1 ? p[1] : "0" {
+            case "add": m.addFolder(URL(fileURLWithPath: p.dropFirst(2).joined(separator: " ")))
+            case "remove": m.removeFolder(p.dropFirst(2).joined(separator: " "))
+            case "enter":
+                let name = p.dropFirst(2).joined(separator: " ")
+                if let f = c.browser?.current.files.first(where: { $0.isFolder && $0.name == name }) {
+                    withAnimation(.spring(duration: 0.3, bounce: 0)) { c.browser?.enter(f.url) }
+                }
+            case "back": withAnimation(.spring(duration: 0.3, bounce: 0)) { c.browser?.back() }
+            case let n: if let i = Int(n), m.folders.indices.contains(i) { m.shown = true; c.folderTap(m.folders[i]) }
+            }
+            log.notice("dock: папок \(m.folders.count) в карточке: глубина \(c.browser?.stack.count ?? 0) объектов \(c.browser?.current.files.count ?? 0) состояние \(String(describing: c.browser?.current.status), privacy: .public)")
         case "inline":
             // inline <id> <n> — виджет среди значков перед n-й видимой записью; inline <id> off — вернуть
             guard p.count > 2 else { return }
@@ -132,6 +145,7 @@ private struct DockSettingsContent: View {
                     }
                 }
             }
+            DockFoldersSection(model: model)
             DockWidgetsSection(model: model)
             SettingsSection(String(localized: "Поведение"),
                             footer: String(localized: "Пока модуль работает, системный Dock спрятан. Выключите модуль или закройте приложение — системный вернётся как был, даже после сбоя.")) {
@@ -152,10 +166,6 @@ private struct DockSettingsContent: View {
                         }
                         .pickerStyle(.menu).labelsHidden().fixedSize()
                     }
-                }
-                Row(String(localized: "Папка «Загрузки»"),
-                    subtitle: String(localized: "Свежие файлы стопкой, полоска идущей загрузки; щелчок — все файлы по дням")) { EmptyView() } trailing: {
-                    Toggle("", isOn: $model.showDownloads).toggleStyle(TintedToggleStyle()).labelsHidden()
                 }
                 Row(String(localized: "Свёрнутые окна у корзины"),
                     subtitle: String(localized: "Щелчок по окну разворачивает его")) { EmptyView() } trailing: {
@@ -179,8 +189,38 @@ private struct DockSettingsContent: View {
         .onChange(of: model.large) { _, _ in relayout() }
         .onChange(of: model.magnify) { _, _ in relayout() }
         .onChange(of: model.position) { _, _ in relayout() }
-        .onChange(of: model.showDownloads) { _, _ in relayout() }
         .onChange(of: model.screenMode) { _, _ in relayout() }
+    }
+}
+
+/// Папки у корзины: «Загрузки» тумблером, остальные — списком.
+private struct DockFoldersSection: View {
+    @Bindable var model: DockModel
+
+    var body: some View {
+        SettingsSection(String(localized: "Папки"),
+                        footer: String(localized: "Щелчок по папке открывает её прямо над Доком: можно заходить во вложенные папки и возвращаться назад. Папку можно и перетащить на Док из Finder.")) {
+            Row(DockModel.displayName(URL(fileURLWithPath: DockModel.downloadsPath)),
+                subtitle: String(localized: "Свежие файлы стопкой, полоска идущей загрузки")) {
+                icon(DockModel.downloadsPath)
+            } trailing: {
+                Toggle("", isOn: $model.showDownloads).toggleStyle(TintedToggleStyle()).labelsHidden()
+            }
+            ForEach(model.folders.filter { $0 != DockModel.downloadsPath }, id: \.self) { path in
+                Row(DockModel.displayName(URL(fileURLWithPath: path)), subtitle: (path as NSString).abbreviatingWithTildeInPath) {
+                    icon(path)
+                } trailing: {
+                    Button(String(localized: "Убрать")) { model.removeFolder(path) }.buttonStyle(.secondary)
+                }
+            }
+            Row(String(localized: "Другая папка")) { EmptyView() } trailing: {
+                Button(String(localized: "Добавить папку…")) { model.chooseFolders() }.buttonStyle(.secondary)
+            }
+        }
+    }
+
+    private func icon(_ path: String) -> some View {
+        Image(nsImage: model.folderIcon(path)).resizable().interpolation(.high).frame(width: 26, height: 26)
     }
 }
 

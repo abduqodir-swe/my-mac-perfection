@@ -102,6 +102,7 @@ let package = Package(
                 "Clipboard",
                 "Windows",
                 "Input",
+                "Dock",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             swiftSettings: isolation

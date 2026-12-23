@@ -3598,6 +3598,7 @@
       }
     },
     "В «Загрузках» пусто": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6374,6 +6375,16 @@
         }
       }
     },
+    "Добавить папку…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Folder…"
+          }
+        }
+      }
+    },
     "Добавить приложение": {
       "extractionState": "stale",
       "localizations": {
@@ -6553,6 +6564,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clean up after deleted apps"
+          }
+        }
+      }
+    },
+    "Другая папка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another folder"
           }
         }
       }
@@ -7847,6 +7868,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "May contain music downloaded for offline listening"
+          }
+        }
+      }
+    },
+    "Здесь пусто": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing here"
           }
         }
       }
@@ -13856,6 +13887,7 @@
       }
     },
     "Папка «Загрузки»": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -13871,6 +13903,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save folder"
+          }
+        }
+      }
+    },
+    "Папка не найдена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder not found"
           }
         }
       }
@@ -13902,6 +13944,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Git repository folder"
+          }
+        }
+      }
+    },
+    "Папки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders"
+          }
+        }
+      }
+    },
+    "Папки в Доке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders in the Dock"
+          }
+        }
+      }
+    },
+    "Папки появятся в Доке у корзины": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folders will appear in the Dock next to the Trash"
           }
         }
       }
@@ -17356,7 +17428,18 @@
         }
       }
     },
+    "Свежие файлы стопкой, полоска идущей загрузки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A stack of recent files and a progress bar for active downloads"
+          }
+        }
+      }
+    },
     "Свежие файлы стопкой, полоска идущей загрузки; щелчок — все файлы по дням": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -21952,6 +22035,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click the island to open the list of activities and pick the main one. Click the strip at the top to open the island itself."
+          }
+        }
+      }
+    },
+    "Щелчок по папке открывает её прямо над Доком: можно заходить во вложенные папки и возвращаться назад. Папку можно и перетащить на Док из Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a folder to open it right above the Dock: go into subfolders and come back. You can also drag a folder from Finder onto the Dock."
           }
         }
       }

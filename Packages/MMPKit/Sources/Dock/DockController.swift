@@ -133,6 +133,8 @@ final class DockController: DockActions {
 
         card.onClose = { [weak self] in
             guard let self else { return }
+            browser?.close()
+            browser = nil
             DispatchQueue.main.async { self.track(NSEvent.mouseLocation) }
         }
         trackWidgets()
@@ -211,8 +213,8 @@ final class DockController: DockActions {
         unwatchDue = false
         widgetGen &+= 1
         card.close(animated: false)
-        model.folder?.stop()
-        folderRunning = false
+        model.downloads?.stop()
+        downloadsRunning = false
         trashSource?.cancel()
         trashSource = nil
         removeMiniObservers()
@@ -257,7 +259,7 @@ final class DockController: DockActions {
         case .right: NSRect(x: f.maxX - h, y: screen.visibleFrame.minY, width: h, height: screen.visibleFrame.height)
         }
         panel.setFrame(r, display: true)
-        syncFolder()
+        syncFolders()
         DispatchQueue.main.async { [weak self] in self?.updateWidgets() }
     }
 
@@ -502,28 +504,43 @@ final class DockController: DockActions {
         return out
     }
 
-    // MARK: Папка «Загрузки»
+    // MARK: Папки
 
-    private var folderRunning = false
+    private var downloadsRunning = false
+    /// Путь по папкам в открытой карточке. Не «Загрузки» читаются, только пока карточка открыта.
+    private(set) var browser: FolderBrowser?
 
-    /// Следить за «Загрузками», только пока папка в Доке.
-    private func syncFolder() {
-        if model.folder == nil { model.folder = DownloadsFolder(log: log ?? Logger(subsystem: "dock", category: "dock")) }
+    /// Следить за «Загрузками», только пока они в Доке; карточку убранной папки закрыть.
+    private func syncFolders() {
+        if let id = model.cardOpen, id.hasPrefix(DockModel.folderPrefix),
+           !model.folders.contains(String(id.dropFirst(DockModel.folderPrefix.count))) { card.close() }
         let want = model.showDownloads && panel != nil
-        guard want != folderRunning, let f = model.folder else { return }
-        folderRunning = want
-        want ? f.start() : f.stop()
+        guard want != downloadsRunning else { return }
+        downloadsRunning = want
+        if want {
+            let f = model.downloads ?? DownloadsFolder(log: log ?? Logger(subsystem: "dock", category: "dock"))
+            model.downloads = f
+            f.start()
+        } else {
+            model.downloads?.stop()
+        }
     }
 
-    func folderTap() {
-        guard let f = model.folder else { return }
-        if model.cardOpen == "dock.downloads" { card.close(); return }
-        if let j = card.justClosed, j.id == "dock.downloads", Date().timeIntervalSince(j.at) < 0.4 { return }
+    func folderTap(_ path: String) {
+        let id = DockModel.folderID(path)
+        if model.cardOpen == id { card.close(); return }
+        if let j = card.justClosed, j.id == id, Date().timeIntervalSince(j.at) < 0.4 { return }
+        // Прежняя карточка при закрытии останавливает свой путь по папкам — закрываем до создания нового.
+        card.close(animated: false)
+        let isDownloads = path == DockModel.downloadsPath
+        let b = FolderBrowser(root: URL(fileURLWithPath: path), downloads: isDownloads ? model.downloads : nil)
+        browser = b
+        let symbol = isDownloads ? "arrow.down.circle.fill" : "folder.fill"
         openCard(DockExtras.Widget(
-            id: "dock.downloads", title: String(localized: "Загрузки"), symbol: "arrow.down.circle.fill", tint: .blue, group: .tools,
+            id: id, title: DockModel.displayName(URL(fileURLWithPath: path)), symbol: symbol, tint: .blue, group: .tools,
             cardSize: CGSize(width: 340, height: 400),
-            face: { .init(symbol: "arrow.down.circle.fill", tint: .blue, value: "", label: "") },
-            card: { AnyView(DownloadsCard(folder: f)) }))
+            face: { .init(symbol: symbol, tint: .blue, value: "", label: "") },
+            card: { [model] in AnyView(FolderCard(browser: b, model: model)) }))
     }
 
     // MARK: Свёрнутые окна
@@ -714,7 +731,7 @@ final class DockController: DockActions {
         withObservationTracking {
             _ = DockExtras.shared.widgets.count
             _ = IslandExtras.shared.widgets.count
-            _ = (model.overflow, model.page, model.appCount, model.tile, model.pinned, model.widgetIDs)
+            _ = (model.overflow, model.page, model.appCount, model.tile, model.pinned, model.widgetIDs, model.folders)
             _ = (model.shown, model.active, model.cardOpen)
         } onChange: { [weak self] in
             DispatchQueue.main.async { self?.widgetsChanged(gen) }
@@ -724,6 +741,7 @@ final class DockController: DockActions {
     private func widgetsChanged(_ gen: Int) {
         guard gen == widgetGen, panel != nil else { return }
         trackWidgets()
+        syncFolders()
         updateWidgets()
     }
 
@@ -936,7 +954,7 @@ final class DockController: DockActions {
         hideWork?.cancel()
         hideWork = nil
         // Виджет не в полосе (из стопки) или сама стопка — карточка растёт над кнопкой стопки.
-        let inRow = model.shownWidgets.contains(w.id) || model.inlineWidgets.contains(w.id) || w.id == "dock.downloads"
+        let inRow = model.shownWidgets.contains(w.id) || model.inlineWidgets.contains(w.id) || w.id.hasPrefix(DockModel.folderPrefix)
         let anchor = inRow ? w.id : "control"
         card.open(w, from: panel, anchor: anchor)
     }

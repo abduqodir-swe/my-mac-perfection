@@ -188,6 +188,7 @@ private struct MiniTile: View {
     func removeWidget(_ id: String)
     func restore(_ mini: DockModel.Mini)
     func folderTap(_ path: String)
+    func folderDragEnded(_ path: String)
 }
 
 /// Один значок: нажатие, перетаскивание, правый щелчок, приём файлов.

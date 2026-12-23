@@ -255,6 +255,21 @@ import SwiftUI
 
     func removeFolder(_ path: String) { folders.removeAll { $0 == path } }
 
+    /// Переставить папку на место номер `index` среди папок (живое перетаскивание).
+    func moveFolder(_ path: String, to index: Int) {
+        guard let f = Self.moved(path, to: index, in: folders) else { return }
+        withAnimation(.spring(duration: 0.25)) { folders = f }
+    }
+
+    /// Список с переставленной папкой; nil — менять нечего.
+    static func moved(_ path: String, to index: Int, in list: [String]) -> [String]? {
+        guard let from = list.firstIndex(of: path), list.indices.contains(index), from != index else { return nil }
+        var f = list
+        f.remove(at: from)
+        f.insert(path, at: index)
+        return f
+    }
+
     /// Вернуть «Загрузки» (первыми) или убрать.
     var showDownloads: Bool {
         get { folders.contains(Self.downloadsPath) }

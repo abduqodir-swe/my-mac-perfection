@@ -1039,10 +1039,15 @@ final class DockController: DockActions {
         }
     }
 
-    func dragEnded(_ item: DockModel.Item) {
+    func dragEnded(_ item: DockModel.Item) { finishDrag { self.model.unpin(item.id) } }
+
+    func folderDragEnded(_ path: String) { finishDrag { self.model.removeFolder(path) } }
+
+    /// Отпустили значок или папку: далеко от Дока — убрать, иначе встать на место.
+    private func finishDrag(remove action: () -> Void) {
         let remove = model.dragRemove
         withAnimation(.spring(duration: 0.3)) {
-            if remove { model.unpin(item.id) }
+            if remove { action() }
             model.drag = nil
             model.dragRemove = false
         }

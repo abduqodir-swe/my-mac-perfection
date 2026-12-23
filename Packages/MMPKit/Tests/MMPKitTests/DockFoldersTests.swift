@@ -53,6 +53,15 @@ struct DockFoldersTests {
         #expect(FolderListing.read(URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)"), order: .name).1 == .missing)
     }
 
+    @Test("Moving a folder keeps the others in order and ignores places outside the list")
+    func reorders() {
+        #expect(DockModel.moved("a", to: 2, in: ["a", "b", "c"]) == ["b", "c", "a"])
+        #expect(DockModel.moved("c", to: 0, in: ["a", "b", "c"]) == ["c", "a", "b"])
+        #expect(DockModel.moved("b", to: 1, in: ["a", "b", "c"]) == nil)
+        #expect(DockModel.moved("a", to: 3, in: ["a", "b", "c"]) == nil)
+        #expect(DockModel.moved("x", to: 0, in: ["a"]) == nil)
+    }
+
     @Test("Going into folders and back keeps the visited ones and never leaves the root")
     func navigates() throws {
         let root = try makeTree()

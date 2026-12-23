@@ -15,6 +15,11 @@ struct DockFolderTile: View {
     let labelled: Bool
     let actions: DockActions
     @State private var pressed = false
+    /// Где взяли папку и середина её места в тот момент; nil — не тащим.
+    @State private var grab: (point: CGPoint, center: CGFloat)?
+
+    private var id: String { DockModel.folderID(path) }
+    private var isDragged: Bool { model.drag?.id == id }
 
     var body: some View {
         let top = Array((downloads?.listing.files ?? []).prefix(3))
@@ -44,7 +49,7 @@ struct DockFolderTile: View {
         }
         .frame(width: size, height: size)
         .animation(.spring(duration: 0.4), value: top.map(\.id))
-        .brightness(pressed ? -0.25 : 0)
+        .brightness(pressed && grab == nil ? -0.25 : 0)
         .keyframeAnimator(initialValue: 0.0, trigger: downloads?.hops ?? 0) { [dir = model.outward(1)] v, y in
             v.offset(x: -dir.width * y, y: -dir.height * y)
         } keyframes: { _ in
@@ -55,19 +60,59 @@ struct DockFolderTile: View {
                 CubicKeyframe(0, duration: 0.14)
             }
         }
-        .tileLabel(model, labelled ? name : nil, size: size)
+        .tileLabel(model, isDragged && model.dragRemove ? String(localized: "Убрать") : (labelled && model.drag == nil ? name : nil), size: size)
+        .opacity(isDragged && model.dragRemove ? 0.45 : 1)
+        .offset(x: isDragged ? model.drag?.dx ?? 0 : 0, y: isDragged ? model.drag?.dy ?? 0 : 0)
+        .zIndex(isDragged ? 1 : 0)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in pressed = true }
-            .onEnded { _ in pressed = false; actions.folderTap(path) })
+        .gesture(press)
         .contextMenu {
             Button(String(localized: "Открыть в Finder")) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
             Divider()
             Button(String(localized: "Добавить папку…")) { model.chooseFolders() }
             Button(String(localized: "Убрать из Дока")) { withAnimation(.spring(duration: 0.3)) { model.removeFolder(path) } }
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.widgetFrames[DockModel.folderID(path)] = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.widgetFrames[id] = $0 }
         .accessibilityLabel(name)
+    }
+
+    /// Как у значков: без сдвига — открыть, вдоль Дока — переставить, прочь от него — убрать.
+    private var press: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("dockbar"))
+            .onChanged { v in
+                pressed = true
+                if grab == nil, hypot(v.translation.width, v.translation.height) > 6, let c = home {
+                    grab = (v.startLocation, c)
+                }
+                guard let grab else { return }
+                model.dragRemove = model.away(v.translation) > CGFloat(model.tile) * 1.1
+                reorder(to: model.along(v.location))
+                // Вдоль Дока сдвиг считаем от нынешнего места: после перестановки оно другое. К краю экрана не тянем.
+                let along = model.along(v.location) - model.along(grab.point) - ((home ?? grab.center) - grab.center)
+                let across = model.outward(max(0, model.away(v.translation)))
+                model.drag = model.vertical ? (id, across.width, along) : (id, along, across.height)
+            }
+            .onEnded { _ in
+                let dragged = grab != nil
+                pressed = false
+                grab = nil
+                if dragged { actions.folderDragEnded(path) } else { actions.folderTap(path) }
+            }
+    }
+
+    /// Середина места папки в полосе при обычном размере значков.
+    private var home: CGFloat? {
+        model.slots.firstIndex(of: .folder(path)).map { model.baseCenters[$0] }
+    }
+
+    /// Живая перестановка: папка встаёт на место той, над чьей серединой указатель.
+    private func reorder(to x: CGFloat) {
+        guard !model.dragRemove else { return }
+        let centers = model.baseCenters
+        let places = model.slots.indices.filter { model.slots[$0].isFolder }
+        guard let i = places.indices.min(by: { abs(centers[places[$0]] - x) < abs(centers[places[$1]] - x) }),
+              abs(centers[places[i]] - x) < CGFloat(model.tile) / 2 else { return }
+        model.moveFolder(path, to: i)
     }
 }
 

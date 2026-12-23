@@ -103,6 +103,7 @@ let package = Package(
                 "Windows",
                 "Input",
                 "Dock",
+                "Capture",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             swiftSettings: isolation

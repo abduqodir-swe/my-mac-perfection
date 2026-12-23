@@ -6054,6 +6054,16 @@
         }
       }
     },
+    "Действует на новые снимки, старые остаются на месте.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to new screenshots; existing ones stay where they are."
+          }
+        }
+      }
+    },
     "Дели": {
       "localizations": {
         "en": {
@@ -9578,6 +9588,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Who’s using a port"
+          }
+        }
+      }
+    },
+    "Куда сохранять": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where to save"
+          }
+        }
+      }
+    },
+    "Куда сохранять снимки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where to save screenshots"
           }
         }
       }
@@ -13898,6 +13928,7 @@
       }
     },
     "Папка для сохранения": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -18811,12 +18842,32 @@
         }
       }
     },
+    "Снимки macOS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS screenshots"
+          }
+        }
+      }
+    },
     "Снимки области, окна и прокрутки": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Area, window, and scrolling screenshots"
+          }
+        }
+      }
+    },
+    "Снимки приложения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshots from this app"
           }
         }
       }
@@ -19193,6 +19244,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "Сохранять в ту же папку, что и снимки приложения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to the same folder as this app's screenshots"
           }
         }
       }
@@ -20252,6 +20313,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Three knocks"
+          }
+        }
+      }
+    },
+    "Туда же": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same folder"
           }
         }
       }
@@ -22364,6 +22435,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Another app uses this group too"
+          }
+        }
+      }
+    },
+    "Эту папку трудно найти: она скрыта или её нет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder is hard to find: it is hidden or missing"
           }
         }
       }

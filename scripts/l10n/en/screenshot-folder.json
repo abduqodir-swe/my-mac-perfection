@@ -1,0 +1,10 @@
+{
+  "Куда сохранять": "Where to save",
+  "Куда сохранять снимки": "Where to save screenshots",
+  "Действует на новые снимки, старые остаются на месте.": "Applies to new screenshots; existing ones stay where they are.",
+  "Снимки приложения": "Screenshots from this app",
+  "Снимки macOS": "macOS screenshots",
+  "Эту папку трудно найти: она скрыта или её нет": "This folder is hard to find: it is hidden or missing",
+  "Туда же": "Same folder",
+  "Сохранять в ту же папку, что и снимки приложения": "Save to the same folder as this app's screenshots"
+}

@@ -107,6 +107,7 @@ enum SettingsSearch {
 
         // Снимки
         add("s.cap", String(localized: "Снимки области, окна и прокрутки"), "capture", "скриншот длинный редактор screenshot scroll editor")
+        add("s.folder", String(localized: "Куда сохранять снимки"), "capture", "папка место скриншоты сохранение screenshot save folder location")
         add("s.ocr", String(localized: "Распознавание текста, QR, закреп, линейка"), "capture", "ocr qr pin ruler измерение пиксели")
 
         // Приложения

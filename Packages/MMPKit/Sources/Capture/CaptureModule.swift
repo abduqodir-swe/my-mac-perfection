@@ -549,12 +549,42 @@ enum SystemScreenshotKeys {
     }
 }
 
+/// Куда macOS кладёт свои снимки (⌘⇧3, ⌘⇧4, ⌘⇧5): ключ `location` в com.apple.screencapture, без него — рабочий стол.
+enum SystemScreenshotFolder {
+    static let domain = "com.apple.screencapture"
+
+    static func current(in domain: String = domain) -> URL {
+        CFPreferencesAppSynchronize(domain as CFString)
+        guard let p = CFPreferencesCopyAppValue("location" as CFString, domain as CFString) as? String, !p.isEmpty else {
+            return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+        }
+        return URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
+    }
+
+    static func set(_ url: URL, in domain: String = domain) {
+        // Папки может ещё не быть (наша появляется с первым снимком): в отсутствующую macOS не сохранит.
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        CFPreferencesSetAppValue("location" as CFString, url.path as CFString, domain as CFString)
+        CFPreferencesAppSynchronize(domain as CFString)
+    }
+
+    /// Папка пропала или спрятана в «Библиотеке»: снимки там не найти.
+    static func isHidden(_ url: URL) -> Bool {
+        let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library").path + "/"
+        let cloud = library + "Mobile Documents/", drives = library + "CloudStorage/"
+        let p = url.path + "/"
+        if p.hasPrefix(library), !p.hasPrefix(cloud), !p.hasPrefix(drives) { return true }
+        return !FileManager.default.fileExists(atPath: url.path)
+    }
+}
+
 struct CaptureSettings: View {
     @AppStorage(CaptureModule.styleKey) private var style = SelectionStyle.frozen.rawValue
     @AppStorage(CaptureModule.soundKey) private var sound = true
     @AppStorage(ThumbnailCenter.lifetimeKey) private var lifetime = 0
     @AppStorage(CaptureFiles.folderKey) private var folder = ""
     @State private var systemOn = SystemScreenshotKeys.enabled
+    @State private var systemFolder = SystemScreenshotFolder.current()
 
     var body: some View {
         // Без перехвата клавиш esc и пробел при выделении не работают, автопрокрутка — тоже.
@@ -586,6 +616,7 @@ struct CaptureSettings: View {
                     .task {
                         while !Task.isCancelled {
                             withAnimation { systemOn = SystemScreenshotKeys.enabled }
+                            systemFolder = SystemScreenshotFolder.current()
                             try? await Task.sleep(for: .seconds(2))
                         }
                     }
@@ -627,20 +658,45 @@ struct CaptureSettings: View {
                     Toggle("", isOn: $sound).toggleStyle(TintedToggleStyle()).labelsHidden()
                         .accessibilityLabel("Звук затвора")
                 }
-                Row(String(localized: "Папка для сохранения"), subtitle: CaptureFiles.folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) { EmptyView() } trailing: {
-                    Button("Выбрать…") { choose() }.buttonStyle(.secondary)
+            }
+            SettingsSection(String(localized: "Куда сохранять"),
+                            footer: String(localized: "Действует на новые снимки, старые остаются на месте.")) {
+                Row(String(localized: "Снимки приложения"), subtitle: Self.short(CaptureFiles.folder)) { EmptyView() } trailing: {
+                    Button("Выбрать…") { choose(from: CaptureFiles.folder) { folder = $0.path } }.buttonStyle(.secondary)
+                }
+                Row(String(localized: "Снимки macOS"), subtitle: Self.short(systemFolder)) {
+                    if SystemScreenshotFolder.isHidden(systemFolder) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
+                            .help(String(localized: "Эту папку трудно найти: она скрыта или её нет"))
+                    }
+                } trailing: {
+                    HStack(spacing: Spacing.s) {
+                        if systemFolder.standardizedFileURL.path != CaptureFiles.folder.standardizedFileURL.path {
+                            Button(String(localized: "Туда же")) { setSystem(CaptureFiles.folder) }.buttonStyle(.secondary)
+                                .help(String(localized: "Сохранять в ту же папку, что и снимки приложения"))
+                        }
+                        Button("Выбрать…") { choose(from: systemFolder) { setSystem($0) } }.buttonStyle(.secondary)
+                    }
+                    .fixedSize()
                 }
             }
         }
     }
 
-    private func choose() {
+    private static func short(_ url: URL) -> String { (url.path as NSString).abbreviatingWithTildeInPath }
+
+    private func setSystem(_ url: URL) {
+        SystemScreenshotFolder.set(url)
+        withAnimation { systemFolder = SystemScreenshotFolder.current() }
+    }
+
+    private func choose(from current: URL, _ done: (URL) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.directoryURL = CaptureFiles.folder
+        panel.directoryURL = current
         panel.prompt = String(localized: "Выбрать")
-        if panel.runModal() == .OK, let url = panel.url { folder = url.path }
+        if panel.runModal() == .OK, let url = panel.url { done(url) }
     }
 }

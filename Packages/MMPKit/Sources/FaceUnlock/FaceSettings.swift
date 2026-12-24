@@ -3,6 +3,7 @@ import SwiftUI
 
 struct FaceSettings: View {
     let store: FaceStore
+    var island: FaceIsland?
     @State private var scan: FaceScan?
     @State private var askErase = false
     @State private var renaming: FaceLook?
@@ -47,6 +48,10 @@ struct FaceSettings: View {
             SettingsSection("Dev") {
                 Row("Проверить узнавание") { EmptyView() } trailing: {
                     Button { test() } label: { Text(verbatim: "Начать") }.buttonStyle(.secondary).off(!on || !store.canTest || store.asking)
+                }
+                Row("Анимация") { EmptyView() } trailing: {
+                    Button { island?.demo(true) } label: { Text(verbatim: "Узнал") }.buttonStyle(.secondary).off(!on)
+                    Button { island?.demo(false) } label: { Text(verbatim: "Не узнал") }.buttonStyle(.secondary).off(!on)
                 }
             }
             #endif

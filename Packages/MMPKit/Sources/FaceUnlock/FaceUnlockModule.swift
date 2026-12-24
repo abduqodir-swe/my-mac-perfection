@@ -12,6 +12,7 @@ public final class FaceUnlockModule: Module {
         symbol: "person.fill.viewfinder", color: .face, permissions: [.camera], enabledByDefault: false)
 
     let store = FaceStore()
+    let island = FaceIsland()
 
     public init() {}
 
@@ -22,9 +23,24 @@ public final class FaceUnlockModule: Module {
         return .running
     }
 
-    public func deactivate() { store.lock() }
+    public func deactivate() {
+        store.lock()
+        island.close()
+    }
 
-    public func settingsView() -> AnyView { AnyView(FaceSettings(store: store)) }
+    public func settingsView() -> AnyView { AnyView(FaceSettings(store: store, island: island)) }
+
+    #if DEBUG
+    /// Самопроверка: face ok | no | scan | hide — только показать анимацию, ничего не открывает.
+    public func debug(_ arg: String) {
+        switch arg {
+        case "ok", "no": island.demo(arg == "ok")
+        case "scan": island.scan()
+        case "hide": island.hide()
+        default: break
+        }
+    }
+    #endif
 
     /// Удаление приложения: лицо стираем сразу, а не через Корзину.
     public static func eraseData() { try? FaceVault.standard.erase() }

@@ -175,6 +175,22 @@ struct FaceUnlockTests {
         #expect(e.count == 0)
     }
 
+    @Test("Dots stay inside the picture, gather into a check mark and move without jumps")
+    func dots() {
+        let d = FaceDots.shared
+        func inside(_ f: [FaceDots.Dot]) -> Bool { f.allSatisfy { abs($0.x) < 52 && abs($0.y) < 52 && $0.radius > 0 && (0 ... 1).contains($0.opacity) } }
+        #expect((0 ..< 200).allSatisfy { inside(d.frame(Double($0) * 0.05, answer: nil, ok: true)) })
+        #expect((0 ... 40).allSatisfy { inside(d.frame(3, answer: Double($0) / 40, ok: true)) && inside(d.frame(3, answer: Double($0) / 40, ok: false)) })
+        // Ответ начинается с того же кадра, на котором кончился поиск.
+        for (a, b) in zip(d.frame(2, answer: nil, ok: true), d.frame(2, answer: 0, ok: true)) { #expect(hypot(a.x - b.x, a.y - b.y) < 0.01) }
+        let end = d.frame(2, answer: 1, ok: true)
+        #expect(end.allSatisfy { $0.tint == 1 && $0.opacity == 1 })
+        // Галочка: правый конец выше левого, нижняя точка между ними.
+        let left = end.min { $0.x < $1.x }!, right = end.max { $0.x < $1.x }!, low = end.max { $0.y < $1.y }!
+        #expect(right.y < left.y && low.x > left.x && low.x < right.x)
+        #expect(d.frame(1, answer: nil, ok: true, still: true).map(\.x) == d.frame(2, answer: nil, ok: true, still: true).map(\.x))
+    }
+
     @Test("The sealed file opens only with its own key and only unchanged")
     func vault() throws {
         let key = P256.KeyAgreement.PrivateKey()

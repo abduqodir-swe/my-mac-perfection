@@ -19,25 +19,24 @@ import os
     private(set) var aim = CGPoint.zero
     /// Круг почти полный и дальше не идёт: можно закончить так.
     private(set) var canFinish = false
-    private(set) var answer = FaceVerdict.Answer.looking
+    private(set) var gate = FaceGate.State.looking
     private(set) var score: Float = 0
-    private(set) var faces = 0
-    /// Имя узнанного облика.
-    private(set) var matched: String?
+    /// Что видит проверка — строкой, для dev-окна.
+    private(set) var reading = ""
 
     @ObservationIgnored let camera = FaceCamera()
-    @ObservationIgnored private let looks: [FaceLook]
-    @ObservationIgnored private let onPrints: ([FacePrint]) -> Void
+    @ObservationIgnored private let onPrints: ([FacePrint], Double?) -> Void
     @ObservationIgnored private var enrollment = FaceEnrollment()
     @ObservationIgnored private var hintAsked: (hint: FaceEnrollment.Hint, since: Double) = (.ok, 0)
     @ObservationIgnored private var movedAt = 0.0
-    @ObservationIgnored private var verdict = FaceVerdict()
+    @ObservationIgnored private var check: FaceGate
     @ObservationIgnored private var stopped = false
     @ObservationIgnored private var stats: [Float] = []
     @ObservationIgnored private let log = Log.logger("faceunlock")
 
-    init(mode: Mode, looks: [FaceLook], onPrints: @escaping ([FacePrint]) -> Void = { _ in }) {
-        self.mode = mode; self.looks = looks; self.onPrints = onPrints
+    init(mode: Mode, looks: [FaceLook], attention: Bool = true, onPrints: @escaping ([FacePrint], Double?) -> Void = { _, _ in }) {
+        self.mode = mode; self.onPrints = onPrints
+        check = FaceGate(looks: looks, attention: attention)
     }
 
     func start() async {
@@ -82,7 +81,7 @@ import os
         aim = .zero
         stop()
         log.notice("Запись: отпечатков \(self.enrollment.prints.count), делений \(self.enrollment.count), знаки \(self.enrollment.signs, privacy: .public)")
-        onPrints(enrollment.prints)
+        onPrints(enrollment.prints, enrollment.eyes)
     }
 
     /// Замечание показываем, только если оно держится: на одном плохом кадре текст не должен мигать.
@@ -93,7 +92,6 @@ import os
 
     private func take(_ f: FaceFrame) {
         guard phase == .running, !stopped else { return }
-        faces = f.faces
         switch mode {
         case .enroll:
             let now = ProcessInfo.processInfo.systemUptime
@@ -109,14 +107,15 @@ import os
             canFinish = enrollment.enough && now - movedAt > 4
             if enrollment.done { finish() }
         case .test:
-            let m = f.faces == 1 ? f.print.flatMap { FaceMatcher.best($0, in: looks) } : nil
-            verdict.add(m?.score)
-            if let m { stats.append(m.score) }
-            let next = verdict.answer
-            score = verdict.average
-            if next != answer { log.notice("Проверка: \(String(describing: next), privacy: .public), сходство \(self.score), лиц \(f.faces)") }
-            answer = next
-            matched = answer == .you ? looks.first { $0.id == m?.look }?.name : nil
+            let next = check.add(f, at: ProcessInfo.processInfo.systemUptime)
+            score = check.verdict.average
+            if let last = check.verdict.scores.last { stats.append(last) }
+            let live = check.liveness
+            reading = "глаза \(Int(f.eyes * 100)) · \(Int(f.yaw))°/\(Int(f.pitch))°" + (live.blinked ? " · моргнул" : "") + (live.deep ? " · объём" : "") + (f.framed ? " · рамка" : "")
+            if next != gate {
+                log.notice("Проверка: \(String(describing: next), privacy: .public), сходство \(self.score), лиц \(f.faces), \(self.reading, privacy: .public)")
+            }
+            gate = next
         }
     }
 }
@@ -125,8 +124,8 @@ import os
 extension FaceScan {
     /// Состояние для проверки вида, без камеры.
     func pose(_ p: Phase, hint h: FaceEnrollment.Hint = .ok, lit n: Range<Int> = 0 ..< 0, way w: FaceWay? = nil, aim a: CGPoint = .zero,
-              answer v: FaceVerdict.Answer = .looking, score c: Float = 0) {
-        phase = p; hint = h; way = w; aim = a; answer = v; score = c; faces = 1; stopped = true
+              gate v: FaceGate.State = .looking, score c: Float = 0) {
+        phase = p; hint = h; way = w; aim = a; gate = v; score = c; stopped = true
         lit = lit.indices.map(n.contains)
         target = w.map { w in Set((-3 ... 3).map { (w.rawValue * 6 + $0 + 48) % 48 }.filter { !lit[$0] }) } ?? []
     }

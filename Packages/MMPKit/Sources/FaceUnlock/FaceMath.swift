@@ -27,6 +27,8 @@ public nonisolated struct FaceLook: Codable, Equatable, Identifiable, Sendable {
     var enabled = true
     var created = Date()
     var prints: [FacePrint]
+    /// Насколько у человека обычно открыты глаза; nil — запись старая.
+    var eyes: Double?
 }
 
 /// Выравнивание: глаза, нос и углы рта ставятся на места, к которым модель привыкла при обучении.
@@ -67,6 +69,10 @@ nonisolated struct FaceFrame: Sendable {
     /// Кончик носа в осях лица, в долях расстояния от глаз до рта: вправо по снимку от середины глаз и вниз от их линии.
     var noseX = 0.0
     var noseY = 0.0
+    /// Насколько открыты глаза: высота к ширине.
+    var eyes = 0.0
+    /// Вокруг лица видна рамка: телефон, лист, экран.
+    var framed = false
     /// Высота лица в долях высоты кадра.
     var size = 0.0
     /// Оценка снимка системой: свет, резкость, поза. 0…1.
@@ -144,6 +150,12 @@ nonisolated struct FaceEnrollment: Sendable {
     private var across = Sign(), along = Sign()
     private var lastTick = 0
     private var last = -Double.infinity
+
+    /// Обычная открытость глаз — по кадрам, где человек смотрит прямо.
+    var eyes: Double? {
+        let e = front.map(\.eyes).filter { $0 > 0 }.sorted()
+        return e.isEmpty ? nil : e[e.count / 2]
+    }
 
     var isFront: Bool { front.count < Self.frontCount }
     var done: Bool { !isFront && !lit.contains(false) }

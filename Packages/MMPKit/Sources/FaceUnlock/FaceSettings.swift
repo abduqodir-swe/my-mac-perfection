@@ -44,6 +44,16 @@ struct FaceSettings: View {
                     }
                 }
             }
+            if store.state != .empty {
+                SettingsSection {
+                    Row(String(localized: "Требовать внимание")) { EmptyView() } trailing: {
+                        Toggle("", isOn: Binding(get: { store.attention }, set: { on in Task { await store.setAttention(on) } }))
+                            .toggleStyle(TintedToggleStyle()).labelsHidden()
+                            .accessibilityLabel(String(localized: "Требовать внимание"))
+                            .off(!on || store.asking)
+                    }
+                }
+            }
             #if DEBUG
             SettingsSection("Dev") {
                 Row("Проверить узнавание") { EmptyView() } trailing: {
@@ -85,8 +95,8 @@ struct FaceSettings: View {
     private func enroll(_ id: UUID? = nil) {
         Task {
             guard await store.unlock(String(localized: "записать лицо")) else { return }
-            scan = FaceScan(mode: .enroll, looks: []) { prints in
-                if let id { store.replace(id, prints) } else { store.add(prints) }
+            scan = FaceScan(mode: .enroll, looks: []) { prints, eyes in
+                if let id { store.replace(id, prints, eyes: eyes) } else { store.add(prints, eyes: eyes) }
             }
         }
     }
@@ -95,7 +105,7 @@ struct FaceSettings: View {
     private func test() {
         Task {
             guard await store.unlock("проверить узнавание") else { return }
-            scan = FaceScan(mode: .test, looks: store.looks)
+            scan = FaceScan(mode: .test, looks: store.looks, attention: store.attention)
         }
     }
     #endif

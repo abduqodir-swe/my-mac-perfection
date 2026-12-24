@@ -47,13 +47,16 @@ struct FacePanel: View {
     private var level: some View {
         VStack(spacing: Spacing.xs) {
             GeometryReader { g in
-                Meter(Double(scan.score), tint: FaceRing.tint(scan.answer))
+                Meter(Double(scan.score), tint: FaceRing.tint(scan.gate))
                 Rectangle().fill(Palette.textPrimary).frame(width: 2, height: 11)
                     .offset(x: g.size.width * Double(FaceMatcher.threshold) - 1, y: -3)
             }
             .frame(height: 5)
             Text(verbatim: "\(Int((max(scan.score, 0) * 100).rounded())) / \(Int(FaceMatcher.threshold * 100))")
                 .font(Typo.caption).monospacedDigit().foregroundStyle(Palette.textSecondary)
+            Text(verbatim: scan.reading)
+                .font(Typo.caption).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                .lineLimit(1).fixedSize()
         }
         .padding(.horizontal, Spacing.l)
     }
@@ -66,15 +69,20 @@ struct FacePanel: View {
         case .finished: return String(localized: "Лицо записано")
         case .running: break
         }
+        #if DEBUG
         if scan.mode == .test {
-            if scan.faces == 0 { return String(localized: "Лица не видно") }
-            switch scan.answer {
-            case .looking: return String(localized: "Посмотри прямо в камеру")
-            case .you: return String(localized: "Это ты")
-            case .unsure: return String(localized: "Не уверен")
-            case .stranger: return String(localized: "Не ты")
+            switch scan.gate {
+            case .looking: return "Ищу лицо"
+            case .open: return "Это ты"
+            case .waiting: return "Это ты. Моргни"
+            case .closed: return "Это ты. Открой глаза"
+            case .away: return "Это ты. Посмотри на экран"
+            case .photo: return "Это снимок"
+            case .unsure: return "Не уверен"
+            case .stranger: return "Не ты"
             }
         }
+        #endif
         switch scan.hint {
         case .ok: break
         case .noFace: return String(localized: "Лица не видно")
@@ -109,11 +117,11 @@ struct FaceRing: View {
     private static let short: CGFloat = 11
     private static let size = circle + 2 * (long + 9)
 
-    static func tint(_ a: FaceVerdict.Answer) -> Color {
-        switch a {
-        case .you: Palette.success
-        case .unsure: Palette.warning
-        case .stranger: Palette.danger
+    static func tint(_ s: FaceGate.State) -> Color {
+        switch s {
+        case .open: Palette.success
+        case .unsure, .waiting, .closed, .away: Palette.warning
+        case .stranger, .photo: Palette.danger
         case .looking: Palette.fillStrong
         }
     }
@@ -132,11 +140,11 @@ struct FaceRing: View {
 
     private func tick(_ i: Int) -> some View {
         let test = scan.mode == .test
-        let on = test ? scan.answer != .looking : scan.lit[i]
+        let on = test ? scan.gate != .looking : scan.lit[i]
         let next = scan.target.contains(i)
         let height = on ? Self.long : Self.short
         return Capsule()
-            .fill(on ? (test ? Self.tint(scan.answer) : Palette.success) : (next ? Palette.textPrimary : Palette.fillStrong))
+            .fill(on ? (test ? Self.tint(scan.gate) : Palette.success) : (next ? Palette.textPrimary : Palette.fillStrong))
             .frame(width: 4, height: height)
             // Внутренний край стоит на месте, палочка растёт наружу.
             .offset(y: -(Self.circle / 2 + 8 + height / 2))

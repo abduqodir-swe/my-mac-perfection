@@ -175,6 +175,104 @@ struct FaceUnlockTests {
         #expect(e.count == 0)
     }
 
+    // MARK: Внимание и живость
+
+    private struct Scene { var yaw = 0.0, pitch = 0.0, nose = 0.02, eyes = 0.3, framed = false, print: FacePrint? = nil }
+
+    /// 15 кадров в секунду по сценарию; возвращает последнее состояние и все встреченные.
+    private func play(_ g: inout FaceGate, from t0: Double = 0, seconds: Double, _ f: (Double) -> Scene) -> Set<String> {
+        var seen: Set<String> = []
+        for i in 0 ..< Int(seconds * 15) {
+            let t = Double(i) / 15, s = f(t)
+            var x = frame(yaw: s.yaw, pitch: s.pitch, s.print)
+            // Точки лица всегда немного дрожат.
+            let tremble = sin(Double(i) * 12.9898) * 0.012
+            x.noseX = s.nose + tremble; x.eyes = s.eyes * (1 + tremble * 4); x.framed = s.framed
+            seen.insert("\(g.add(x, at: t0 + t))")
+        }
+        return seen
+    }
+
+    private var mine: [FaceLook] { [FaceLook(name: "a", prints: Array(repeating: print(1), count: 5), eyes: 0.3)] }
+    private func blink(_ t: Double) -> Double { (1.0 ..< 1.2).contains(t) ? 0.08 : 0.3 }
+
+    @Test("The owner who blinks is let in, a still picture never is")
+    func blinkOpens() {
+        var g = FaceGate(looks: mine, attention: true)
+        _ = play(&g, seconds: 2) { Scene(eyes: self.blink($0)) }
+        #expect(g.state == .open)
+        g = FaceGate(looks: mine, attention: true)
+        #expect(!play(&g, seconds: 20) { _ in Scene() }.contains("open"))
+        #expect(g.state == .waiting)
+    }
+
+    @Test("Turning a real head shows depth, turning a flat photo does not", arguments: [1.0, -1.0])
+    func depth(sign: Double) {
+        var g = FaceGate(looks: mine, attention: true)
+        _ = play(&g, seconds: 2) { let y = sin($0 * 3) * 9; return Scene(yaw: y, nose: 0.02 + sign * y / 100) }
+        #expect(g.state == .open)
+        g = FaceGate(looks: mine, attention: true)
+        #expect(!play(&g, seconds: 20) { Scene(yaw: sin($0 * 3) * 14, pitch: sin($0 * 2) * 8) }.contains("open"))
+        // Кивок прикрывает глаза на снимке, но это не моргание.
+        g = FaceGate(looks: mine, attention: true)
+        #expect(!play(&g, seconds: 10) { let p = sin($0 * 5) * 15; return Scene(pitch: p, eyes: p > 10 ? 0.12 : 0.3) }.contains("open"))
+    }
+
+    @Test("A frame around the face means a photo even if it blinks like a video")
+    func frameMeansPhoto() {
+        var g = FaceGate(looks: mine, attention: true)
+        let seen = play(&g, seconds: 3) { Scene(eyes: self.blink($0), framed: Int($0 * 15) % 3 == 0) }
+        #expect(!seen.contains("open") && g.state == .photo)
+    }
+
+    @Test("A stranger's blink does not count for the owner's photo shown next")
+    func swap() {
+        var g = FaceGate(looks: mine, attention: false)
+        _ = play(&g, seconds: 2) { Scene(eyes: self.blink($0), print: self.print(0.1, axis: 5)) }
+        #expect(g.state == .stranger)
+        #expect(!play(&g, from: 2, seconds: 5) { _ in Scene() }.contains("open"))
+    }
+
+    @Test("Attention: closed eyes and a turned head are refused, and only while the switch is on")
+    func attention() {
+        for (scene, name) in [(Scene(eyes: 0.08), FaceGate.State.closed), (Scene(yaw: 30, nose: 0.3), .away)] {
+            var g = FaceGate(looks: mine, attention: true)
+            _ = play(&g, seconds: 2) { Scene(eyes: self.blink($0)) }
+            #expect(g.state == .open)
+            _ = play(&g, from: 2, seconds: 1) { _ in scene }
+            #expect(g.state == name)
+            g = FaceGate(looks: mine, attention: false)
+            _ = play(&g, seconds: 2) { Scene(eyes: self.blink($0)) }
+            _ = play(&g, from: 2, seconds: 1) { _ in scene }
+            #expect(g.state == .open)
+        }
+    }
+
+    @Test("Only a whole outline in front of the neck is a photo frame")
+    func outline() {
+        let face = CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.25)
+        func quad(_ r: CGRect) -> [CGPoint] { [CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.minY)] }
+        #expect(FaceLiveness.isFrame(quad(CGRect(x: 0.35, y: 0.25, width: 0.3, height: 0.5)), around: face))
+        // Окно или картина за спиной: нижний край выше подбородка.
+        #expect(!FaceLiveness.isFrame(quad(CGRect(x: 0.2, y: 0.45, width: 0.6, height: 0.5)), around: face))
+        // Дверь во весь кадр и рамка сбоку от лица.
+        #expect(!FaceLiveness.isFrame(quad(CGRect(x: 0.1, y: 0.02, width: 0.8, height: 0.95)), around: face))
+        #expect(!FaceLiveness.isFrame(quad(CGRect(x: 0.05, y: 0.2, width: 0.3, height: 0.5)), around: face))
+    }
+
+    @Test("The attention switch is stored with the face and cannot be flipped in the file; old files still open")
+    func attentionStored() throws {
+        let key = P256.KeyAgreement.PrivateKey(), look = FaceLook(name: "a", prints: [print(1)])
+        let agree: (P256.KeyAgreement.PublicKey) throws -> SharedSecret = { try key.sharedSecretFromKeyAgreement(with: $0) }
+        let f = try FaceVault.seal(.init(looks: [look], attention: true), key: Data(), publicKey: key.publicKey)
+        #expect(f.attention == true)
+        #expect(try FaceVault.unseal(f, agree: agree).attention == true)
+        var forged = f
+        forged.attention = false
+        #expect(throws: (any Error).self) { try FaceVault.unseal(forged, agree: agree) }
+        #expect(try FaceVault.unseal(FaceVault.seal(.init(looks: [look]), key: Data(), publicKey: key.publicKey), agree: agree).attention == nil)
+    }
+
     @Test("Dots stay inside the picture, gather into a check mark and move without jumps")
     func dots() {
         let d = FaceDots.shared

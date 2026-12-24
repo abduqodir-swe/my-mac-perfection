@@ -10,6 +10,8 @@ import os
 
     private(set) var state: State
     private(set) var looks: [FaceLook] = []
+    /// «Требовать внимание».
+    private(set) var attention = true
     /// Идёт запрос Touch ID.
     private(set) var asking = false
     var problem: String?
@@ -20,7 +22,10 @@ import os
     init(vault: FaceVault = .standard) {
         self.vault = vault
         state = Self.closed(vault)
+        attention = Self.attention(vault)
     }
+
+    private static func attention(_ v: FaceVault) -> Bool { (try? v.read())?.attention ?? true }
 
     private static func closed(_ v: FaceVault) -> State {
         guard v.exists else { return .empty }
@@ -40,7 +45,9 @@ import os
         defer { asking = false }
         problem = nil
         do {
-            looks = try await vault.open(reason: reason).looks
+            let p = try await vault.open(reason: reason)
+            looks = p.looks
+            attention = p.attention ?? true
             state = .open
             log.notice("Лица открыты: \(self.looks.count)")
             return true
@@ -60,15 +67,22 @@ import os
     func lock() {
         looks = []
         state = Self.closed(vault)
+        attention = Self.attention(vault)
     }
 
-    func add(_ prints: [FacePrint]) {
+    /// Переключатель защиты хранится вместе с лицом: сменить его может только хозяин.
+    func setAttention(_ on: Bool) async {
+        guard await unlock(String(localized: "изменить защиту")) else { return }
+        save(looks, attention: on)
+    }
+
+    func add(_ prints: [FacePrint], eyes: Double?) {
         let name = looks.isEmpty ? String(localized: "Основной") : String(localized: "Облик \(looks.count + 1)")
-        change { $0.append(FaceLook(name: name, prints: prints)) }
+        change { $0.append(FaceLook(name: name, prints: prints, eyes: eyes)) }
     }
 
     /// Записать облик заново: имя и тумблер остаются.
-    func replace(_ id: UUID, _ prints: [FacePrint]) { edit(id) { $0.prints = prints; $0.created = Date() } }
+    func replace(_ id: UUID, _ prints: [FacePrint], eyes: Double?) { edit(id) { $0.prints = prints; $0.eyes = eyes; $0.created = Date() } }
 
     func setEnabled(_ id: UUID, _ on: Bool) { edit(id) { $0.enabled = on } }
 
@@ -87,6 +101,7 @@ import os
         do {
             try vault.erase()
             looks = []
+            attention = true
             state = .empty
             problem = nil
             log.notice("Данные лица удалены")
@@ -101,12 +116,17 @@ import os
 
     /// Сначала на диск, потом в память: показываем только то, что сохранилось.
     private func change(_ f: (inout [FaceLook]) -> Void) {
-        guard state == .open else { return }
         var next = looks
         f(&next)
+        save(next, attention: attention)
+    }
+
+    private func save(_ next: [FaceLook], attention on: Bool) {
+        guard state == .open else { return }
         do {
-            try vault.save(.init(looks: next))
+            try vault.save(.init(looks: next, attention: on))
             looks = next
+            attention = on
             problem = nil
         } catch {
             problem = String(localized: "Не удалось сохранить: \(error.localizedDescription)")

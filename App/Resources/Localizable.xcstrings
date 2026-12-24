@@ -21426,6 +21426,16 @@
         }
       }
     },
+    "Требовать внимание": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Require Attention"
+          }
+        }
+      }
+    },
     "Трети": {
       "localizations": {
         "en": {
@@ -24175,6 +24185,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "of %@"
+          }
+        }
+      }
+    },
+    "изменить защиту": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "change protection"
           }
         }
       }

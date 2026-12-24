@@ -8,6 +8,7 @@ nonisolated final class FaceEngine: @unchecked Sendable {
     private let model: MLModel
     private let context = CIContext(options: [.workingColorSpace: NSNull(), .cacheIntermediates: false])
     private let face: CVPixelBuffer
+    private var turn = 0
 
     enum Failure: Error { case noModel }
 
@@ -47,11 +48,38 @@ nonisolated final class FaceEngine: @unchecked Sendable {
         try handler.perform([marks, quality])
         out.quality = quality.results?.first?.faceCaptureQuality ?? 0
         let size = CGSize(width: CVPixelBufferGetWidth(px), height: CVPixelBufferGetHeight(px))
+        // Рамку ищем через два кадра на третий: она дороже остального, а телефон у лица так быстро не исчезает.
+        turn += 1
+        if turn % 3 == 0 { out.framed = try isFramed(handler, main.boundingBox) }
+        if let l = marks.results?.first?.landmarks {
+            out.eyes = max(Self.open(l.leftEye?.pointsInImage(imageSize: size)), Self.open(l.rightEye?.pointsInImage(imageSize: size)))
+        }
         guard let l = marks.results?.first?.landmarks, let points = Self.points(l, size),
               let t = FaceAlign.transform(from: points) else { return out }
         (out.noseX, out.noseY) = Self.nose(points)
         out.print = try embed(CIImage(cvPixelBuffer: px).transformed(by: t))
         return out
+    }
+
+    private func isFramed(_ handler: VNImageRequestHandler, _ box: CGRect) throws -> Bool {
+        let find = VNDetectRectanglesRequest()
+        find.minimumAspectRatio = 0.35
+        find.maximumAspectRatio = 1
+        find.minimumSize = 0.2
+        find.minimumConfidence = 0.6
+        find.quadratureTolerance = 25
+        find.maximumObservations = 8
+        try handler.perform([find])
+        return (find.results ?? []).contains { FaceLiveness.isFrame([$0.topLeft, $0.topRight, $0.bottomRight, $0.bottomLeft], around: box) }
+    }
+
+    /// Насколько открыт глаз: высота его контура к ширине, вдоль самого глаза.
+    static func open(_ p: [CGPoint]?) -> Double {
+        guard let p, p.count >= 4, let a = p.min(by: { $0.x < $1.x }), let b = p.max(by: { $0.x < $1.x }) else { return 0 }
+        let w = hypot(b.x - a.x, b.y - a.y)
+        guard w > 1 else { return 0 }
+        let off = p.map { (($0.x - a.x) * (b.y - a.y) - ($0.y - a.y) * (b.x - a.x)) / w }
+        return Double((off.max()! - off.min()!) / w)
     }
 
     /// Отпечаток уже выровненного лица 112×112.

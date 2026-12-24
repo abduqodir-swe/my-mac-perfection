@@ -107,8 +107,13 @@ nonisolated struct FaceLiveness: Sendable {
 nonisolated struct FaceGate: Sendable {
     enum State: Equatable, Sendable { case looking, stranger, unsure, photo, closed, away, waiting, open }
 
+    /// Лицо мельче — человек далеко: за Mac сидит не он.
+    static let near = 0.18
+
     let looks: [FaceLook]
     let attention: Bool
+    /// Видели хоть одно лицо: поиск был не впустую.
+    private(set) var sawFace = false
     private(set) var state = State.looking
     private(set) var verdict = FaceVerdict()
     private(set) var liveness = FaceLiveness()
@@ -118,7 +123,9 @@ nonisolated struct FaceGate: Sendable {
 
     @discardableResult
     mutating func add(_ f: FaceFrame, at t: Double) -> State {
-        let match = f.faces == 1 ? f.print.flatMap { FaceMatcher.best($0, in: looks) } : nil
+        let close = f.faces > 0 && f.size >= Self.near
+        sawFace = sawFace || close
+        let match = f.faces == 1 && close ? f.print.flatMap { FaceMatcher.best($0, in: looks) } : nil
         verdict.add(match?.score)
         guard let match else {
             liveness.reset()

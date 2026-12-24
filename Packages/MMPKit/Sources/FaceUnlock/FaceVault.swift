@@ -2,9 +2,12 @@ import CryptoKit
 import Foundation
 import LocalAuthentication
 
-/// Хранилище лица: один зашифрованный файл. Закрытый ключ живёт в Secure Enclave этого Mac и работает только
-/// после Touch ID (или пароля), поэтому скопированный файл нигде больше не откроется. Записать новое можно без
-/// Touch ID: для этого хватает открытого ключа.
+/// Хранилище лица и пароля: один зашифрованный файл. Закрытый ключ живёт в Secure Enclave этого Mac и работает
+/// только после Touch ID (или пароля), поэтому скопированный файл нигде больше не откроется.
+///
+/// Файл может переписать любая программа пользователя, поэтому при записи из него не берётся ничего: ключ каждый
+/// раз новый. Иначе достаточно было бы подложить свой открытый ключ и дождаться сохранения. В шифр подмешана
+/// добавка из связки ключей (`FacePepper`), тоже новая на каждую запись: старая копия файла после неё не открывается.
 nonisolated struct FaceVault: Sendable {
     struct Payload: Codable, Equatable, Sendable {
         var looks: [FaceLook] = []
@@ -17,9 +20,10 @@ nonisolated struct FaceVault: Sendable {
     /// Что лежит на диске. `looks` — только число обликов, `attention` и `unlocks` — тумблеры: их видно, не открывая файл,
     /// но подменить нельзя, шифр их проверяет.
     struct File: Codable, Sendable {
-        var version = 1
+        var version = 2
+        /// Имя добавки в связке ключей; nil — файл первой версии.
+        var id: String?
         let key: Data
-        let publicKey: Data
         let ephemeral: Data
         let looks: Int
         var attention: Bool?
@@ -27,9 +31,26 @@ nonisolated struct FaceVault: Sendable {
         let box: Data
     }
 
+    typealias Key = (blob: Data, publicKey: P256.KeyAgreement.PublicKey)
+
     enum Failure: Error, Equatable { case cancelled, noEnclave, unreadable, auth(String) }
 
     let url: URL
+    var pepper = FacePepper.keychain
+    /// Новый ключ; в тестах — обычный, там Secure Enclave может не быть.
+    var makeKey: @Sendable () throws -> Key = {
+        let k = try SecureEnclave.P256.KeyAgreement.PrivateKey(accessControl: FaceVault.access())
+        return (k.dataRepresentation, k.publicKey)
+    }
+
+    /// Файлы первой версии были только в отладочной сборке: там их ещё открываем, у пользователей их нет.
+    private static var oldest: Int {
+        #if DEBUG
+        1
+        #else
+        2
+        #endif
+    }
 
     static var standard: FaceVault {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -43,12 +64,14 @@ nonisolated struct FaceVault: Sendable {
     var count: Int? { (try? read())?.looks }
 
     func read() throws -> File {
-        guard let d = try? Data(contentsOf: url), let f = try? PropertyListDecoder().decode(File.self, from: d), f.version == 1
+        guard let d = try? Data(contentsOf: url), let f = try? PropertyListDecoder().decode(File.self, from: d), (Self.oldest ... 2).contains(f.version)
         else { throw Failure.unreadable }
         return f
     }
 
     func erase() throws {
+        // Без добавки не откроется ни сам файл, ни его копии в резервных копиях.
+        pepper.keep(nil)
         guard exists else { return }
         try FileManager.default.removeItem(at: url)
     }
@@ -68,31 +91,29 @@ nonisolated struct FaceVault: Sendable {
             default: throw Failure.auth(e.localizedDescription)
             }
         }
-        guard exists else {
-            let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(accessControl: access)
-            try write(Payload(), key: key.dataRepresentation, publicKey: key.publicKey)
-            return Payload()
-        }
+        guard exists else { return Payload() }
         let f = try read()
         do {
             let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: f.key, authenticationContext: context)
-            return try Self.unseal(f) { try key.sharedSecretFromKeyAgreement(with: $0) }
+            let p = try unseal(f) { try key.sharedSecretFromKeyAgreement(with: $0) }
+            if f.version < 2 { try save(p) }
+            return p
         } catch { throw Failure.unreadable }
     }
 
-    /// Записать: прежний ключ, новое содержимое.
+    /// Записать всё заново: новый ключ, новая добавка. С диска не читаем ничего.
     func save(_ p: Payload) throws {
-        let f = try read()
-        try write(p, key: f.key, publicKey: P256.KeyAgreement.PublicKey(rawRepresentation: f.publicKey))
-    }
-
-    func write(_ p: Payload, key: Data, publicKey: P256.KeyAgreement.PublicKey) throws {
-        let f = try Self.seal(p, key: key, publicKey: publicKey)
+        let id = UUID().uuidString, salt = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        let f = try Self.seal(p, key: makeKey(), id: id, pepper: salt)
         let enc = PropertyListEncoder()
         enc.outputFormat = .binary
+        let data = try enc.encode(f)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try enc.encode(f).write(to: url, options: .atomic)
+        // Сначала добавка, потом файл, потом старые добавки: сбой посередине ничего не запрёт.
+        try pepper.add(id, salt)
+        try data.write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        pepper.keep(id)
     }
 
     // MARK: Шифрование
@@ -104,20 +125,25 @@ nonisolated struct FaceVault: Sendable {
         return a
     }
 
-    /// На каждую запись — новая одноразовая пара; общий с нашим ключом секрет и есть ключ шифрования.
-    static func seal(_ p: Payload, key: Data, publicKey: P256.KeyAgreement.PublicKey) throws -> File {
+    /// Общий секрет одноразовой пары и нашего ключа вместе с добавкой и есть ключ шифрования.
+    static func seal(_ p: Payload, key: Key, id: String, pepper: Data) throws -> File {
         let once = P256.KeyAgreement.PrivateKey()
         let pub = once.publicKey.rawRepresentation
-        let sym = symmetric(try once.sharedSecretFromKeyAgreement(with: publicKey), pub)
+        let sym = symmetric(try once.sharedSecretFromKeyAgreement(with: key.publicKey), pub + pepper)
         let data = try PropertyListEncoder().encode(p)
-        let box = try AES.GCM.seal(data, using: sym, authenticating: tag(p.looks.count, p.attention, p.password != nil ? true : nil)).combined!
-        return File(key: key, publicKey: publicKey.rawRepresentation, ephemeral: pub, looks: p.looks.count, attention: p.attention,
-                    unlocks: p.password != nil ? true : nil, box: box)
+        let unlocks: Bool? = p.password != nil ? true : nil
+        let box = try AES.GCM.seal(data, using: sym, authenticating: tag(p.looks.count, p.attention, unlocks)).combined!
+        return File(id: id, key: key.blob, ephemeral: pub, looks: p.looks.count, attention: p.attention, unlocks: unlocks, box: box)
     }
 
-    static func unseal(_ f: File, agree: (P256.KeyAgreement.PublicKey) throws -> SharedSecret) throws -> Payload {
-        let sym = symmetric(try agree(P256.KeyAgreement.PublicKey(rawRepresentation: f.ephemeral)), f.ephemeral)
-        let data = try AES.GCM.open(AES.GCM.SealedBox(combined: f.box), using: sym, authenticating: tag(f.looks, f.attention, f.unlocks))
+    func unseal(_ f: File, agree: (P256.KeyAgreement.PublicKey) throws -> SharedSecret) throws -> Payload {
+        var salt = f.ephemeral
+        if f.version >= 2 {
+            guard let id = f.id, let extra = pepper.read(id) else { throw Failure.unreadable }
+            salt += extra
+        }
+        let sym = Self.symmetric(try agree(P256.KeyAgreement.PublicKey(rawRepresentation: f.ephemeral)), salt)
+        let data = try AES.GCM.open(AES.GCM.SealedBox(combined: f.box), using: sym, authenticating: Self.tag(f.looks, f.attention, f.unlocks))
         return try PropertyListDecoder().decode(Payload.self, from: data)
     }
 
@@ -128,4 +154,41 @@ nonisolated struct FaceVault: Sendable {
     private static func tag(_ looks: Int, _ attention: Bool?, _ unlocks: Bool?) -> Data {
         Data(("v1 \(looks)" + (attention.map { $0 ? " a1" : " a0" } ?? "") + (unlocks.map { $0 ? " u1" : " u0" } ?? "")).utf8)
     }
+}
+
+/// Добавка к шифру в связке ключей. Прочитать её без вопроса пользователю может только наше приложение: связка
+/// сверяет подпись. Хранится одна — от последней записи.
+nonisolated struct FacePepper: Sendable {
+    let add: @Sendable (String, Data) throws -> Void
+    let read: @Sendable (String) -> Data?
+    /// Оставить только эту; nil — стереть все.
+    let keep: @Sendable (String?) -> Void
+
+    static let keychain: FacePepper = {
+        let service = (Bundle.main.bundleIdentifier ?? "com.mymacperfection.app") + ".face"
+        @Sendable func item(_ id: String?) -> [CFString: Any] {
+            var q: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service]
+            if let id { q[kSecAttrAccount] = id }
+            return q
+        }
+        return FacePepper(add: { id, data in
+            var q = item(id)
+            q[kSecValueData] = data
+            q[kSecAttrLabel] = "My Mac Perfection Face Unlock"
+            let e = SecItemAdd(q as CFDictionary, nil)
+            guard e == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(e)) }
+        }, read: { id in
+            var q = item(id)
+            q[kSecReturnData] = true
+            var out: CFTypeRef?
+            return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+        }, keep: { id in
+            var q = item(nil)
+            q[kSecReturnAttributes] = true
+            q[kSecMatchLimit] = kSecMatchLimitAll
+            var out: CFTypeRef?
+            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let all = out as? [[CFString: Any]] else { return }
+            for a in all.compactMap({ $0[kSecAttrAccount] as? String }) where a != id { SecItemDelete(item(a) as CFDictionary) }
+        })
+    }()
 }

@@ -18,7 +18,7 @@ struct FaceSettings: View {
     var body: some View {
         Group {
             SettingsSection {
-                switch store.state {
+                switch store.hasFace ? store.state : .empty {
                 case .empty:
                     Row(String(localized: "Лицо")) { EmptyView() } trailing: {
                         Button("Записать") { enroll() }.buttonStyle(.primary).off(!on || store.asking)
@@ -37,7 +37,7 @@ struct FaceSettings: View {
                 if let p = store.problem {
                     Row(p) { StatusDot(Palette.danger) }
                 }
-                if store.state != .empty {
+                if store.hasFace {
                     Row(String(localized: "Удалить данные лица")) { EmptyView() } trailing: {
                         Button("Удалить") { askErase = true }.buttonStyle(.danger)
                             .alert("Удалить данные лица?", isPresented: $askErase) {
@@ -47,7 +47,7 @@ struct FaceSettings: View {
                     }
                 }
             }
-            if store.state != .empty {
+            if store.hasFace {
                 SettingsSection {
                     Row(String(localized: "Разблокировать Mac")) { EmptyView() } trailing: {
                         Toggle("", isOn: Binding(get: { store.unlocks }, set: { $0 ? startUnlocking() : stopUnlocking() }))
@@ -66,7 +66,7 @@ struct FaceSettings: View {
             #if DEBUG
             SettingsSection("Dev") {
                 Row("Проверить узнавание") { EmptyView() } trailing: {
-                    Button { test() } label: { Text(verbatim: "Начать") }.buttonStyle(.secondary).off(!on || !store.canTest || store.asking)
+                    Button { test() } label: { Text(verbatim: "Начать") }.buttonStyle(.secondary).off(!on || !store.hasFace || store.asking)
                 }
                 Row("Анимация") { EmptyView() } trailing: {
                     Button { island?.demo(true) } label: { Text(verbatim: "Узнал") }.buttonStyle(.secondary).off(!on)
@@ -100,7 +100,7 @@ struct FaceSettings: View {
             } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel(String(localized: "Действия"))
-            Toggle("", isOn: Binding(get: { look.enabled }, set: { store.setEnabled(look.id, $0) }))
+            Toggle("", isOn: Binding(get: { look.enabled }, set: { on in Task { await store.setEnabled(look.id, on) } }))
                 .toggleStyle(TintedToggleStyle()).labelsHidden()
                 .accessibilityLabel(look.name)
         }
@@ -121,8 +121,8 @@ struct FaceSettings: View {
     private func enroll(_ id: UUID? = nil) {
         Task {
             guard await store.confirm(String(localized: "записать лицо")) else { return }
-            scan = FaceScan(mode: .enroll, looks: []) { prints, eyes in
-                if let id { store.replace(id, prints, eyes: eyes) } else { store.add(prints, eyes: eyes) }
+            scan = FaceScan(mode: .enroll, looks: []) { prints, eyes, camera in
+                if let id { store.replace(id, prints, eyes: eyes, camera: camera) } else { store.add(prints, eyes: eyes, camera: camera) }
             }
         }
     }

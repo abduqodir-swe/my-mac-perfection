@@ -21,6 +21,8 @@ import os
     @ObservationIgnored var onChange: () -> Void = {}
 
     @ObservationIgnored private var password: Data?
+    /// Меняется при каждом запирании: ответ Touch ID, пришедший после него, уже не нужен.
+    @ObservationIgnored private var epoch = 0
     @ObservationIgnored private let vault: FaceVault
     @ObservationIgnored private let log = Log.logger("faceunlock")
 
@@ -41,8 +43,8 @@ import os
         unlocks = f?.unlocks ?? false
     }
 
-    /// Есть с кем сравнивать.
-    var canTest: Bool { state != .empty }
+    /// Лицо записано. Открыто, но пусто — это «ещё не записали».
+    var hasFace: Bool { state == .open ? !looks.isEmpty : state != .empty }
 
     /// Открыть, если ещё закрыто. false — пользователь отказался или не вышло (причина в `problem`).
     func unlock(_ reason: String) async -> Bool {
@@ -57,8 +59,10 @@ import os
         asking = true
         defer { asking = false }
         problem = nil
+        let was = epoch
         do {
             let p = try await vault.open(reason: reason)
+            guard was == epoch else { return false }
             looks = p.looks
             attention = p.attention ?? true
             password = p.password
@@ -81,6 +85,7 @@ import os
     }
 
     func lock() {
+        epoch += 1
         looks = []
         password = nil
         readHeader()
@@ -106,15 +111,24 @@ import os
         setPassword(nil)
     }
 
-    func add(_ prints: [FacePrint], eyes: Double?) {
+    /// Камеры, которыми записывали включённые облики.
+    var cameras: Set<String> { Set(looks.filter(\.enabled).compactMap(\.camera)) }
+
+    func add(_ prints: [FacePrint], eyes: Double?, camera: String?) {
         let name = looks.isEmpty ? String(localized: "Основной") : String(localized: "Облик \(looks.count + 1)")
-        change { $0.append(FaceLook(name: name, prints: prints, eyes: eyes)) }
+        change { $0.append(FaceLook(name: name, prints: prints, eyes: eyes, camera: camera)) }
     }
 
     /// Записать облик заново: имя и тумблер остаются.
-    func replace(_ id: UUID, _ prints: [FacePrint], eyes: Double?) { edit(id) { $0.prints = prints; $0.eyes = eyes; $0.created = Date() } }
+    func replace(_ id: UUID, _ prints: [FacePrint], eyes: Double?, camera: String?) {
+        edit(id) { $0.prints = prints; $0.eyes = eyes; $0.camera = camera; $0.created = Date() }
+    }
 
-    func setEnabled(_ id: UUID, _ on: Bool) { edit(id) { $0.enabled = on } }
+    /// Включить облик — всё равно что добавить: только с Touch ID.
+    func setEnabled(_ id: UUID, _ on: Bool) async {
+        if on { guard await confirm(String(localized: "изменить защиту")) else { return } }
+        edit(id) { $0.enabled = on }
+    }
 
     func rename(_ id: UUID, _ name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -155,7 +169,8 @@ import os
 
     /// Сначала на диск, потом в память: показываем только то, что сохранилось.
     private func save(looks l: [FaceLook]? = nil, attention a: Bool? = nil, password p: Data?? = .none) {
-        guard state == .open else { return }
+        // На запертом экране защиту не меняем: запись лица могла остаться открытой.
+        guard state == .open, !FaceLock.isLocked else { return }
         let next = FaceVault.Payload(looks: l ?? looks, attention: a ?? attention, password: p ?? password)
         do {
             try vault.save(next)

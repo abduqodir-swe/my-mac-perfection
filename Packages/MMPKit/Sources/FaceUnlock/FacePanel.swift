@@ -40,6 +40,7 @@ struct FacePanel: View {
         .background(Palette.window)
         .task { await scan.start() }
         .onDisappear { scan.stop() }
+        .onChange(of: scan.cancelled) { close() }
     }
 
     #if DEBUG

@@ -11,9 +11,19 @@ nonisolated final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBuff
 
     enum Failure: Error { case noCamera, refused }
 
-    static var device: AVCaptureDevice? {
-        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified) ?? AVCaptureDevice.default(for: .video)
+    /// Встроенная, а без неё — внешняя. `known` — на экране блокировки годится только внешняя, которой записывали лицо:
+    /// иначе в запертый Mac без своей камеры можно воткнуть «камеру», которая показывает видео с хозяином.
+    static func device(known: Set<String>?) -> AVCaptureDevice? {
+        if let own = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified) { return own }
+        guard let known else { return AVCaptureDevice.default(for: .video) }
+        return known.lazy.compactMap { AVCaptureDevice(uniqueID: $0) }.first
     }
+
+    private let known: Set<String>?
+    /// Какая камера снимает. Только после `start`.
+    private(set) var id: String?
+
+    init(known: Set<String>? = nil) { self.known = known }
 
     func start(_ frame: @escaping @Sendable (CVPixelBuffer) -> Void) async throws {
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in
@@ -37,7 +47,7 @@ nonisolated final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBuff
 
     private func configure() throws {
         guard !ready else { return }
-        guard let dev = Self.device else { throw Failure.noCamera }
+        guard let dev = Self.device(known: known) else { throw Failure.noCamera }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         let input = try AVCaptureDeviceInput(device: dev)
@@ -57,6 +67,7 @@ nonisolated final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBuff
             session.sessionPreset = p
             break
         }
+        id = dev.uniqueID
         ready = true
     }
 

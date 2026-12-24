@@ -260,19 +260,6 @@ struct FaceUnlockTests {
         #expect(!FaceLiveness.isFrame(quad(CGRect(x: 0.05, y: 0.2, width: 0.3, height: 0.5)), around: face))
     }
 
-    @Test("The attention switch is stored with the face and cannot be flipped in the file; old files still open")
-    func attentionStored() throws {
-        let key = P256.KeyAgreement.PrivateKey(), look = FaceLook(name: "a", prints: [print(1)])
-        let agree: (P256.KeyAgreement.PublicKey) throws -> SharedSecret = { try key.sharedSecretFromKeyAgreement(with: $0) }
-        let f = try FaceVault.seal(.init(looks: [look], attention: true), key: Data(), publicKey: key.publicKey)
-        #expect(f.attention == true)
-        #expect(try FaceVault.unseal(f, agree: agree).attention == true)
-        var forged = f
-        forged.attention = false
-        #expect(throws: (any Error).self) { try FaceVault.unseal(forged, agree: agree) }
-        #expect(try FaceVault.unseal(FaceVault.seal(.init(looks: [look]), key: Data(), publicKey: key.publicKey), agree: agree).attention == nil)
-    }
-
     // MARK: Правила разблокировки
 
     @Test("Five misses, two days or a refused password leave only the password and Touch ID")
@@ -284,13 +271,44 @@ struct FaceUnlockTests {
         #expect(p.allows(t))
         p.missed()
         #expect(!p.allows(t))
-        p.unlocked(byFace: false, now: t)
+        p.unlocked(.hand, now: t)
         #expect(p.allows(t.addingTimeInterval(47 * 3600)))
         #expect(!p.allows(t.addingTimeInterval(48 * 3600)))
         #expect(!p.allows(t.addingTimeInterval(-60)))
-        // Лицо двое суток не продлевает.
-        p.unlocked(byFace: true, now: t.addingTimeInterval(40 * 3600))
-        #expect(!p.allows(t.addingTimeInterval(49 * 3600)))
+        // Лицо двое суток не продлевает, и «непонятно кто» — тоже.
+        for how in [FacePolicy.Opened.face, .unclear] {
+            p.unlocked(how, now: t.addingTimeInterval(40 * 3600))
+            #expect(!p.allows(t.addingTimeInterval(49 * 3600)))
+        }
+    }
+
+    @Test("A photo cannot be tried forever: ten searches with a face and no answer end it")
+    func vain() {
+        let t = Date(timeIntervalSince1970: 1_000_000)
+        var p = FacePolicy(now: t)
+        for _ in 0 ..< 9 { p.searchedInVain() }
+        #expect(p.allows(t))
+        p.searchedInVain()
+        #expect(!p.allows(t))
+        p.unlocked(.hand, now: t)
+        #expect(p.allows(t))
+        // Ворота помнят, было ли в кадре лицо.
+        var g = FaceGate(looks: mine, attention: true)
+        _ = g.add(frame(faces: 0), at: 0)
+        #expect(!g.sawFace)
+        _ = play(&g, seconds: 1) { _ in Scene() }
+        #expect(g.sawFace && g.state == .waiting)
+    }
+
+    @Test("The owner across the room does not open the Mac for the person at the keyboard")
+    func farAway() {
+        var g = FaceGate(looks: mine, attention: true)
+        for i in 0 ..< 60 {
+            var f = frame(size: 0.12)
+            f.eyes = blink(Double(i) / 15)
+            _ = g.add(f, at: Double(i) / 15)
+        }
+        #expect(g.state == .looking && !g.sawFace)
     }
 
     @Test("A wrong password is typed once per lock, and after two locks only a new one helps")
@@ -299,10 +317,10 @@ struct FaceUnlockTests {
         var p = FacePolicy(now: t)
         p.passwordFailed()
         #expect(!p.allows(t) && !p.stale)
-        p.unlocked(byFace: false, now: t)
+        p.unlocked(.hand, now: t)
         #expect(p.allows(t))
         p.passwordFailed()
-        p.unlocked(byFace: false, now: t)
+        p.unlocked(.unclear, now: t)
         #expect(!p.allows(t) && p.stale)
         p.passwordChanged()
         #expect(p.allows(t) && !p.stale)
@@ -333,19 +351,21 @@ struct FaceUnlockTests {
         #expect(x.tick(now: 0.25, count: 10, awake: true) == true)
     }
 
-    @Test("The password lives in the same box as the face: neither can be swapped without the other")
-    func passwordSealed() throws {
-        let key = P256.KeyAgreement.PrivateKey(), look = FaceLook(name: "a", prints: [print(1)])
-        let agree: (P256.KeyAgreement.PublicKey) throws -> SharedSecret = { try key.sharedSecretFromKeyAgreement(with: $0) }
-        let f = try FaceVault.seal(.init(looks: [look], attention: true, password: Data("пример-1".utf8)), key: Data(), publicKey: key.publicKey)
-        #expect(f.unlocks == true && f.box.range(of: Data("пример-1".utf8)) == nil)
-        #expect(try FaceVault.unseal(f, agree: agree).password == Data("пример-1".utf8))
-        // Чужой файл с чужим лицом записать можно, но пароля в нём нет.
-        let other = try FaceVault.seal(.init(looks: [look]), key: Data(), publicKey: key.publicKey)
-        #expect(try FaceVault.unseal(other, agree: agree).password == nil)
-        var forged = f
-        forged.unlocks = nil
-        #expect(throws: (any Error).self) { try FaceVault.unseal(forged, agree: agree) }
+    @Test("Launched on the locked screen, Touch ID is asked once the Mac is open; a refusal is respected")
+    func confirmAfterLaunch() {
+        var c = FaceConfirm(needed: true)
+        #expect(c.due(open: false) == false)
+        #expect(c.due(open: true) == true)
+        #expect(c.due(open: true) == false)
+        // Экран заперся, пока висел запрос, — спросим ещё раз.
+        c.failed(open: false)
+        #expect(c.due(open: false) == false)
+        #expect(c.due(open: true) == true)
+        // Человек нажал «Отмена».
+        c.failed(open: true)
+        #expect(c.due(open: true) == false)
+        var none = FaceConfirm(needed: false)
+        #expect(none.due(open: true) == false)
     }
 
     @Test("Nothing is typed while the screen is not locked")
@@ -371,35 +391,107 @@ struct FaceUnlockTests {
         #expect(d.frame(1, answer: nil, ok: true, still: true).map(\.x) == d.frame(2, answer: nil, ok: true, still: true).map(\.x))
     }
 
-    @Test("The sealed file opens only with its own key and only unchanged")
-    func vault() throws {
-        let key = P256.KeyAgreement.PrivateKey()
-        let p = FaceVault.Payload(looks: [FaceLook(name: "Основной", prints: [print(0.7)])])
-        let f = try FaceVault.seal(p, key: Data(), publicKey: key.publicKey)
-        #expect(try FaceVault.unseal(f) { try key.sharedSecretFromKeyAgreement(with: $0) } == p)
-        #expect(!f.box.contains(Data("Основной".utf8)))
-        #expect(throws: (any Error).self) { try FaceVault.unseal(f) { try P256.KeyAgreement.PrivateKey().sharedSecretFromKeyAgreement(with: $0) } }
-        let forged = FaceVault.File(key: f.key, publicKey: f.publicKey, ephemeral: f.ephemeral, looks: 5, box: f.box)
-        #expect(throws: (any Error).self) { try FaceVault.unseal(forged) { try key.sharedSecretFromKeyAgreement(with: $0) } }
+    /// Связка ключей и Secure Enclave понарошку: на машине сборки их нет.
+    private nonisolated final class Fake: @unchecked Sendable {
+        private let lock = NSLock()
+        private var salts: [String: Data] = [:]
+        private var keys: [Data: P256.KeyAgreement.PrivateKey] = [:]
+        var count: Int { lock.withLock { salts.count } }
+
+        var pepper: FacePepper {
+            FacePepper(add: { id, d in self.lock.withLock { self.salts[id] = d } }, read: { id in self.lock.withLock { self.salts[id] } },
+                       keep: { id in self.lock.withLock { self.salts = self.salts.filter { $0.key == id } } })
+        }
+
+        func make() -> FaceVault.Key {
+            let k = P256.KeyAgreement.PrivateKey(), blob = Data(UUID().uuidString.utf8)
+            lock.withLock { keys[blob] = k }
+            return (blob, k.publicKey)
+        }
+
+        func open(_ v: FaceVault) throws -> FaceVault.Payload {
+            let f = try v.read()
+            return try v.unseal(f) { pub in
+                guard let k = self.lock.withLock({ self.keys[f.key] }) else { throw FaceVault.Failure.unreadable }
+                return try k.sharedSecretFromKeyAgreement(with: pub)
+            }
+        }
     }
 
-    @Test("The file is private, saving keeps the key, erasing leaves nothing")
+    private func vault() -> (FaceVault, Fake) {
+        let fake = Fake()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mmp-face-\(UUID().uuidString)/face.sealed")
+        return (FaceVault(url: url, pepper: fake.pepper, makeKey: { fake.make() }), fake)
+    }
+
+    private func rewrite(_ v: FaceVault, _ f: [String: Any]) throws {
+        try PropertyListSerialization.data(fromPropertyList: f, format: .binary, options: 0).write(to: v.url)
+    }
+
+    private func plist(_ v: FaceVault) throws -> [String: Any] {
+        try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: v.url), format: nil) as? [String: Any])
+    }
+
+    private var full: FaceVault.Payload { .init(looks: [FaceLook(name: "Основной", prints: [print(0.7)])], attention: true, password: Data("пример-1".utf8)) }
+
+    @Test("The file is private, opens only unchanged and hides the name and the password")
     func vaultFile() throws {
-        let v = FaceVault(url: FileManager.default.temporaryDirectory.appendingPathComponent("mmp-face-\(UUID().uuidString)/face.sealed"))
+        let (v, fake) = vault(), full = full
         defer { try? FileManager.default.removeItem(at: v.url.deletingLastPathComponent()) }
         #expect(!v.exists && v.count == nil)
-        let key = P256.KeyAgreement.PrivateKey()
-        try v.write(.init(), key: Data([1, 2]), publicKey: key.publicKey)
-        #expect(v.count == 0)
-        try v.save(.init(looks: [FaceLook(name: "a", prints: [print(1)])]))
+        try v.save(full)
         #expect(v.count == 1)
-        #expect(try v.read().key == Data([1, 2]))
+        #expect(try fake.open(v) == full)
         #expect(try FileManager.default.attributesOfItem(atPath: v.url.path)[.posixPermissions] as? Int == 0o600)
-        #expect(try FaceVault.unseal(v.read()) { try key.sharedSecretFromKeyAgreement(with: $0) }.looks.count == 1)
+        let raw = try Data(contentsOf: v.url)
+        #expect(raw.range(of: Data("пример-1".utf8)) == nil && raw.range(of: Data("Основной".utf8)) == nil)
+        for (key, value) in [("looks", 5), ("attention", false), ("unlocks", false)] as [(String, Any)] {
+            var f = try plist(v)
+            let was = try Data(contentsOf: v.url)
+            f[key] = value
+            try rewrite(v, f)
+            #expect(throws: (any Error).self) { try fake.open(v) }
+            try was.write(to: v.url)
+        }
+        #expect(try fake.open(v) == full)
         try Data("мусор".utf8).write(to: v.url)
         #expect(v.exists && v.count == nil)
         try v.erase()
-        #expect(!v.exists)
+        #expect(!v.exists && fake.count == 0)
+    }
+
+    @Test("A key planted in the file is never used: the next save cannot be read with it")
+    func plantedKey() throws {
+        let (v, fake) = vault()
+        defer { try? FileManager.default.removeItem(at: v.url.deletingLastPathComponent()) }
+        try v.save(.init(looks: full.looks))
+        let thief = fake.make(), own = try v.read().key
+        var f = try plist(v)
+        f["key"] = thief.blob
+        f["publicKey"] = thief.publicKey.rawRepresentation
+        try rewrite(v, f)
+        try v.save(full)
+        let saved = try v.read()
+        #expect(saved.key != thief.blob && saved.key != own)
+        #expect(try fake.open(v).password == full.password)
+        #expect(try plist(v)["publicKey"] == nil)
+    }
+
+    @Test("An old copy of the file does not open after a new save or after erasing")
+    func rollback() throws {
+        let (v, fake) = vault()
+        defer { try? FileManager.default.removeItem(at: v.url.deletingLastPathComponent()) }
+        try v.save(full)
+        let old = try Data(contentsOf: v.url)
+        try v.save(.init(looks: full.looks, attention: true))
+        #expect(fake.count == 1)
+        try old.write(to: v.url)
+        #expect(throws: (any Error).self) { try fake.open(v) }
+        try v.save(full)
+        let copy = try Data(contentsOf: v.url)
+        try v.erase()
+        try copy.write(to: v.url)
+        #expect(throws: (any Error).self) { try fake.open(v) }
     }
 
     @Test("The bundled model loads and gives a stable print of 128 numbers")

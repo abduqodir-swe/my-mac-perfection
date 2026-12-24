@@ -29,6 +29,8 @@ public nonisolated struct FaceLook: Codable, Equatable, Identifiable, Sendable {
     var prints: [FacePrint]
     /// Насколько у человека обычно открыты глаза; nil — запись старая.
     var eyes: Double?
+    /// Камера, которой записали: другой внешней камере при разблокировке не верим.
+    var camera: String?
 }
 
 /// Выравнивание: глаза, нос и углы рта ставятся на места, к которым модель привыкла при обучении.

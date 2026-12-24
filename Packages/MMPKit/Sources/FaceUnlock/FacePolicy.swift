@@ -5,10 +5,15 @@ import Foundation
 nonisolated struct FacePolicy: Sendable {
     /// Столько раз подряд не узнали — дальше только пароль или Touch ID.
     static let maxMisses = 5
+    /// Столько поисков с лицом в кадре, но без ответа — тоже: иначе фото можно подбирать всю ночь.
+    static let maxVain = 10
     /// Столько часов без пароля и Touch ID — тоже.
     static let maxAge: TimeInterval = 48 * 3600
 
+    enum Opened: Sendable { case face, hand, unclear }
+
     private(set) var misses = 0
+    private(set) var vain = 0
     /// Пароль ввели, а Mac не открылся: в этой блокировке больше не пробуем, чтобы система не заперла учётную запись.
     private(set) var refused = false
     /// Сколько блокировок подряд пароль не подошёл.
@@ -20,23 +25,48 @@ nonisolated struct FacePolicy: Sendable {
     func allows(_ now: Date) -> Bool {
         let age = now.timeIntervalSince(hand)
         // Часы перевели назад — не доверяем.
-        return misses < Self.maxMisses && !refused && refusals < 2 && age >= 0 && age < Self.maxAge
+        return misses < Self.maxMisses && vain < Self.maxVain && !refused && refusals < 2 && age >= 0 && age < Self.maxAge
     }
 
     mutating func missed() { misses += 1 }
+    /// Лицо было, а ни узнать, ни поверить не вышло.
+    mutating func searchedInVain() { vain += 1 }
     mutating func passwordFailed() { refused = true; refusals += 1 }
 
-    /// Mac открыт. Нашим вводом — счётчик ошибок пароля обнуляется; руками — обнуляется всё, кроме него.
-    mutating func unlocked(byFace: Bool, now: Date) {
+    /// Mac открыт. Нашим вводом — счётчик ошибок пароля обнуляется; руками — отсчёт двух суток начинается заново;
+    /// не поймёшь (пароль ввели мы, а открылось не сразу) — ни то ни другое.
+    mutating func unlocked(_ how: Opened, now: Date) {
         misses = 0
+        vain = 0
         refused = false
-        if byFace { refusals = 0 } else { hand = now }
+        switch how {
+        case .face: refusals = 0
+        case .hand: hand = now
+        case .unclear: break
+        }
     }
 
     /// Пароль записали заново.
     mutating func passwordChanged() { refused = false; refusals = 0 }
     /// Пора просить обновить пароль.
     var stale: Bool { refusals >= 2 }
+}
+
+/// Touch ID после запуска: спросить один раз, как только экран открыт. Приложение могло запуститься на запертом
+/// экране, а запрос — прерваться блокировкой: тогда спрашиваем после неё. Отказ — до следующего запуска молчим.
+nonisolated struct FaceConfirm: Sendable {
+    private var wanted: Bool
+    init(needed: Bool) { wanted = needed }
+
+    /// true — спрашивать сейчас.
+    mutating func due(open: Bool) -> Bool {
+        guard wanted, open else { return false }
+        wanted = false
+        return true
+    }
+
+    /// Ответа не дождались: `open` — экран всё ещё открыт, значит, человек отказался сам.
+    mutating func failed(open: Bool) { if !open { wanted = true } }
 }
 
 /// Когда на экране блокировки включать камеру. Проснулся дисплей — сразу. Заблокировали сами — от первого

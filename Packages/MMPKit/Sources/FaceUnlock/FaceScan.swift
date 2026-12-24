@@ -24,8 +24,16 @@ import os
     /// Что видит проверка — строкой, для dev-окна.
     private(set) var reading = ""
 
+    /// Сеанс прервали: экран заперт, модуль выключен или запись затянулась.
+    private(set) var cancelled = false
+    /// Открытый сейчас сеанс — чтобы остановить его вместе с модулем.
+    @ObservationIgnored private(set) static weak var current: FaceScan?
+    /// Дольше запись не живёт: Touch ID спрашивали в её начале.
+    private static let longest = 120.0
+
     @ObservationIgnored let camera = FaceCamera()
-    @ObservationIgnored private let onPrints: ([FacePrint], Double?) -> Void
+    @ObservationIgnored private var lockObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private let onPrints: ([FacePrint], Double?, String?) -> Void
     @ObservationIgnored private var enrollment = FaceEnrollment()
     @ObservationIgnored private var hintAsked: (hint: FaceEnrollment.Hint, since: Double) = (.ok, 0)
     @ObservationIgnored private var movedAt = 0.0
@@ -34,13 +42,20 @@ import os
     @ObservationIgnored private var stats: [Float] = []
     @ObservationIgnored private let log = Log.logger("faceunlock")
 
-    init(mode: Mode, looks: [FaceLook], attention: Bool = true, onPrints: @escaping ([FacePrint], Double?) -> Void = { _, _ in }) {
+    init(mode: Mode, looks: [FaceLook], attention: Bool = true, onPrints: @escaping ([FacePrint], Double?, String?) -> Void = { _, _, _ in }) {
         self.mode = mode; self.onPrints = onPrints
         check = FaceGate(looks: looks, attention: attention)
     }
 
     func start() async {
         guard phase == .starting, !stopped else { return }
+        Self.current = self
+        lockObserver = DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cancel() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longest) { [weak self] in
+            if let self, self.phase != .finished { self.cancel() }
+        }
         do {
             // Модель грузится доли секунды — не на главном потоке.
             let engine = try await Task.detached(priority: .userInitiated) { try FaceEngine() }.value
@@ -61,9 +76,18 @@ import os
         }
     }
 
+    /// Прервать без результата; окно закроется само.
+    func cancel() {
+        guard !stopped else { return }
+        stop()
+        cancelled = true
+    }
+
     func stop() {
         guard !stopped else { return }
         stopped = true
+        if let lockObserver { DistributedNotificationCenter.default().removeObserver(lockObserver) }
+        lockObserver = nil
         camera.stop()
         // Только числа сходства: по ним подбираем порог.
         if mode == .test, !stats.isEmpty {
@@ -74,14 +98,16 @@ import os
     }
 
     func finish() {
-        guard phase == .running, mode == .enroll, enrollment.enough else { return }
+        guard phase == .running, mode == .enroll, !stopped, enrollment.enough else { return }
+        // Уведомление о блокировке могло ещё не дойти.
+        guard !FaceLock.isLocked else { cancel(); return }
         phase = .finished
         lit = lit.map { _ in true }
         target = []
         aim = .zero
         stop()
         log.notice("Запись: отпечатков \(self.enrollment.prints.count), делений \(self.enrollment.count), знаки \(self.enrollment.signs, privacy: .public)")
-        onPrints(enrollment.prints, enrollment.eyes)
+        onPrints(enrollment.prints, enrollment.eyes, camera.id)
     }
 
     /// Замечание показываем, только если оно держится: на одном плохом кадре текст не должен мигать.

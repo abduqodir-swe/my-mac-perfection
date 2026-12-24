@@ -5,9 +5,13 @@ import OpenDirectory
 /// Экран блокировки: заперт ли он и ввод пароля в него.
 nonisolated enum FaceLock {
     /// Спрашиваем систему, а не верим уведомлению: его может прислать любой процесс.
-    static var isLocked: Bool {
-        guard let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        return d["CGSSessionScreenIsLocked"] as? Bool == true && d["kCGSSessionOnConsoleKey"] as? Bool != false
+    static var isLocked: Bool { screen == .locked }
+
+    /// `away` — на экране другой пользователь или состояние неизвестно: не заперт и не открыт.
+    enum Screen: Sendable { case locked, open, away }
+    static var screen: Screen {
+        guard let d = CGSessionCopyCurrentDictionary() as? [String: Any], d["kCGSSessionOnConsoleKey"] as? Bool != false else { return .away }
+        return d["CGSSessionScreenIsLocked"] as? Bool == true ? .locked : .open
     }
 
     /// Печатать больше нельзя: экран открывают. Ставится из любого потока раньше, чем придёт «разблокирован».
@@ -24,7 +28,9 @@ nonisolated enum FaceLock {
     /// посреди ввода, в чужое окно не попадёт ни символа. Перед каждой клавишей — проверка, что экран ещё заперт.
     static func type(_ password: Data, stop: Stop) throws {
         guard AXIsProcessTrusted() else { throw Failure.notTrusted }
-        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.loginwindow").first?.processIdentifier
+        // Назваться «com.apple.loginwindow» может любая программа, а лежать в защищённой системной папке — нет.
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.loginwindow")
+            .first(where: { $0.bundleURL?.path == "/System/Library/CoreServices/loginwindow.app" })?.processIdentifier
         else { throw Failure.noLoginWindow }
         let source = CGEventSource(stateID: .hidSystemState)
 

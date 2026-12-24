@@ -1,0 +1,217 @@
+import AppKit
+import Core
+import os
+
+/// Разблокировка: экран заперт → пора искать → камера и «Точки» → хозяин смотрит и живой → пароль.
+/// Всё, что решает «можно», — в `FacePolicy`, `FaceTrigger` и `FaceGate`; здесь только порядок действий.
+final class FaceUnlocker {
+    private let store: FaceStore
+    private let island: FaceIsland
+    private let log: Logger
+    private var policy = FacePolicy(now: Date())
+    private var trigger: FaceTrigger?
+    private var timer: Timer?
+    private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
+    private var wokeAt = -Double.infinity
+    private var engine: FaceEngine?
+    private var loading = false
+    /// Модель не загрузилась: в этой блокировке больше не пробуем.
+    private var broken = false
+
+    // Один поиск.
+    private var camera: FaceCamera?
+    private var gate: FaceGate?
+    private var search = 0
+    private var badSince: Double?
+    /// Ставится, как только экран начинают открывать; своя на каждую блокировку.
+    private var stop = FaceLock.Stop()
+    private var typed = false
+
+    /// Сколько ищем лицо, с.
+    private static let patience = 8.0
+    /// Чужое лицо должно держаться столько, чтобы считать это промахом.
+    private static let sure = 1.2
+
+    init(store: FaceStore, island: FaceIsland, log: Logger) {
+        self.store = store; self.island = island; self.log = log
+        let d = DistributedNotificationCenter.default(), w = NSWorkspace.shared.notificationCenter
+        func on(_ c: NotificationCenter, _ n: String, _ f: @escaping @MainActor (FaceUnlocker) -> Void) {
+            observers.append((c, c.addObserver(forName: .init(n), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if let self { f(self) } }
+            }))
+        }
+        on(d, "com.apple.screenIsLocked") { $0.locked() }
+        on(d, "com.apple.screenIsUnlocked") { $0.unlocked() }
+        // Эти приходят чуть раньше «разблокирован»: печать прекращаем по первому же.
+        on(d, "com.apple.screenLockUIIsHidden") { $0.stop.set() }
+        on(d, "com.apple.shieldWindowLowered") { $0.stop.set() }
+        on(w, NSWorkspace.screensDidWakeNotification.rawValue) { $0.wokeAt = Self.now }
+        on(w, NSWorkspace.sessionDidResignActiveNotification.rawValue) { $0.quit() }
+    }
+
+    func close() {
+        observers.forEach { $0.0.removeObserver($0.1) }
+        observers = []
+        quit()
+    }
+
+    func passwordChanged() { policy.passwordChanged() }
+    /// Хозяин подтвердил себя Touch ID.
+    func confirmed() { policy.unlocked(byFace: false, now: Date()) }
+
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
+    private static var awake: Bool { CGDisplayIsAsleep(CGMainDisplayID()) == 0 }
+
+    // MARK: Блокировка
+
+    private func locked() {
+        guard timer == nil, store.secret != nil, FaceLock.isLocked else { return }
+        stop = FaceLock.Stop()
+        typed = false
+        broken = false
+        let now = Self.now
+        trigger = FaceTrigger(now: now, count: FaceLock.touches, awake: Self.awake, fresh: now - wokeAt < 5)
+        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        load()
+        log.notice("Экран заперт, лицо \(self.policy.allows(Date()) ? "ждём" : "не принимается", privacy: .public)")
+    }
+
+    private func unlocked() {
+        stop.set()
+        endSearch()
+        // Уведомление может прислать любая программа: верим, только если экран и правда открыт.
+        after(0.3) { if !FaceLock.isLocked { self.opened() } }
+    }
+
+    private func opened() {
+        guard timer != nil else { return }
+        policy.unlocked(byFace: typed, now: Date())
+        log.notice("Экран открыт \(self.typed ? "лицом" : "руками", privacy: .public)")
+        if !typed {
+            island.hide()
+            if policy.stale {
+                Toasts.shared.show(String(localized: "Face Unlock: пароль от Mac не подошёл, запиши его заново"), symbol: "key.fill", tint: Palette.warning)
+            }
+        }
+        quit()
+    }
+
+    /// Всё остановить и отпустить: экран открыт, сменили пользователя, модуль выключают.
+    private func quit() {
+        timer?.invalidate()
+        timer = nil
+        trigger = nil
+        endSearch()
+        engine = nil
+    }
+
+    private func tick() {
+        guard FaceLock.isLocked else { return }
+        let go = trigger?.tick(now: Self.now, count: FaceLock.touches, awake: Self.awake) ?? false
+        // Дисплей погас посреди поиска — камеру гасим: сама она его будить не должна.
+        if camera != nil, !Self.awake { endSearch(); island.hide(); return }
+        guard go, camera == nil, !typed else { return }
+        guard policy.allows(Date()) else { return }
+        log.notice("Ищу лицо")
+        find()
+    }
+
+    private func load() {
+        guard engine == nil, !loading else { return }
+        loading = true
+        Task {
+            engine = try? await Task.detached(priority: .userInitiated) { try FaceEngine() }.value
+            loading = false
+            broken = engine == nil
+            if timer == nil { engine = nil }
+        }
+    }
+
+    // MARK: Поиск
+
+    private func find() {
+        guard let engine else { if broken { return }; load(); after(0.4) { if self.timer != nil, self.camera == nil, !self.typed { self.find() } }; return }
+        guard store.secret != nil else { return }
+        search += 1
+        let id = search
+        let c = FaceCamera()
+        camera = c
+        gate = FaceGate(looks: store.looks, attention: store.attention)
+        badSince = nil
+        island.scan(overLock: true)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await c.start { [weak self] px in
+                    guard let f = try? engine.analyze(px) else { return }
+                    Task { @MainActor in self?.take(f, id) }
+                }
+                // Пока камера включалась, поиск могли отменить.
+                if search != id || camera !== c { c.stop() }
+            } catch {
+                log.error("Камера: \(error.localizedDescription, privacy: .public)")
+                if search == id { endSearch(); island.hide() }
+            }
+        }
+        after(Self.patience) { [self] in
+            guard self.search == id, self.camera != nil else { return }
+            self.log.notice("Лицо не дождались: \(String(describing: self.gate?.state ?? .looking), privacy: .public)")
+            self.endSearch()
+            self.island.hide()
+        }
+    }
+
+    private func take(_ f: FaceFrame, _ id: Int) {
+        guard search == id, camera != nil, !typed else { return }
+        let now = Self.now
+        let was = gate?.state
+        let s = gate?.add(f, at: now) ?? .looking
+        if s != was { log.notice("Поиск: \(String(describing: s), privacy: .public), сходство \(self.gate?.verdict.average ?? 0)") }
+        switch s {
+        case .open: enter()
+        case .stranger, .photo:
+            if badSince == nil { badSince = now }
+            if now - badSince! >= Self.sure {
+                policy.missed()
+                log.notice("Не пустили: \(String(describing: s), privacy: .public), промахов \(self.policy.misses)")
+                endSearch()
+                island.finish(false)
+            }
+        default: badSince = nil
+        }
+    }
+
+    private func endSearch() {
+        search += 1
+        camera?.stop()
+        camera = nil
+        gate = nil
+        trigger?.searched(now: Self.now)
+    }
+
+    private func enter() {
+        guard let secret = store.secret, FaceLock.isLocked, policy.allows(Date()) else { return }
+        typed = true
+        log.notice("Узнал, ввожу пароль")
+        endSearch()
+        island.finish(true)
+        let stop = stop, log = log
+        Task.detached(priority: .userInitiated) {
+            do { try FaceLock.type(secret, stop: stop) } catch FaceLock.Failure.dismissed {
+                log.notice("Ввод остановлен: экран уже открывают")
+            } catch { log.error("Ввод не начат: \(String(describing: error), privacy: .public)") }
+        }
+        after(4) {
+            guard self.timer != nil, self.typed, FaceLock.isLocked else { return }
+            self.typed = false
+            self.policy.passwordFailed()
+            self.log.error("Пароль введён, а экран заперт")
+        }
+    }
+
+    private func after(_ s: Double, _ f: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in if self != nil { f() } }
+    }
+}

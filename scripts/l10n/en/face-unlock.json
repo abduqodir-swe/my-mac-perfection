@@ -43,5 +43,12 @@
   "Поверни голову влево": "Turn your head to the left",
   "Подними голову и поверни влево": "Tilt your head up and to the left",
   "Требовать внимание": "Require Attention",
-  "изменить защиту": "change protection"
+  "изменить защиту": "change protection",
+  "Разблокировать Mac": "Unlock Mac",
+  "Пароль от Mac": "Mac Password",
+  "Пароль не подошёл": "Wrong password",
+  "Face Unlock слабее Touch ID: видео с тобой может его обмануть.": "Face Unlock is weaker than Touch ID: a video of you can fool it.",
+  "включить Face Unlock": "turn on Face Unlock",
+  "включить разблокировку лицом": "turn on unlocking with your face",
+  "Face Unlock: пароль от Mac не подошёл, запиши его заново": "Face Unlock: the Mac password didn't work, enter it again"
 }

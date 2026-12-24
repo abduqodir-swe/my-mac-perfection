@@ -273,6 +273,88 @@ struct FaceUnlockTests {
         #expect(try FaceVault.unseal(FaceVault.seal(.init(looks: [look]), key: Data(), publicKey: key.publicKey), agree: agree).attention == nil)
     }
 
+    // MARK: Правила разблокировки
+
+    @Test("Five misses, two days or a refused password leave only the password and Touch ID")
+    func policy() {
+        let t = Date(timeIntervalSince1970: 1_000_000)
+        var p = FacePolicy(now: t)
+        #expect(p.allows(t))
+        for _ in 0 ..< 4 { p.missed() }
+        #expect(p.allows(t))
+        p.missed()
+        #expect(!p.allows(t))
+        p.unlocked(byFace: false, now: t)
+        #expect(p.allows(t.addingTimeInterval(47 * 3600)))
+        #expect(!p.allows(t.addingTimeInterval(48 * 3600)))
+        #expect(!p.allows(t.addingTimeInterval(-60)))
+        // Лицо двое суток не продлевает.
+        p.unlocked(byFace: true, now: t.addingTimeInterval(40 * 3600))
+        #expect(!p.allows(t.addingTimeInterval(49 * 3600)))
+    }
+
+    @Test("A wrong password is typed once per lock, and after two locks only a new one helps")
+    func wrongPassword() {
+        let t = Date(timeIntervalSince1970: 1_000_000)
+        var p = FacePolicy(now: t)
+        p.passwordFailed()
+        #expect(!p.allows(t) && !p.stale)
+        p.unlocked(byFace: false, now: t)
+        #expect(p.allows(t))
+        p.passwordFailed()
+        p.unlocked(byFace: false, now: t)
+        #expect(!p.allows(t) && p.stale)
+        p.passwordChanged()
+        #expect(p.allows(t) && !p.stale)
+    }
+
+    @Test("Waking the display looks for a face at once; after a manual lock any touch does, but not in the first second")
+    func trigger() {
+        var x = FaceTrigger(now: 0, count: 10, awake: false, fresh: false)
+        #expect(x.tick(now: 5, count: 10, awake: false) == false)
+        #expect(x.tick(now: 6, count: 10, awake: true) == true)
+        #expect(x.tick(now: 6.25, count: 10, awake: true) == false)
+        // Заперли сами: рука ещё движется — рано; никто не трогает — камера молчит сколько угодно.
+        x = FaceTrigger(now: 0, count: 10, awake: true, fresh: false)
+        #expect(x.tick(now: 0.25, count: 11, awake: true) == false)
+        #expect(x.tick(now: 0.75, count: 12, awake: true) == false)
+        #expect(x.tick(now: 60, count: 12, awake: true) == false)
+        #expect(x.tick(now: 60.25, count: 13, awake: true) == true)
+        // Мышь не останавливалась ни на миг — через секунду всё равно ищем.
+        x = FaceTrigger(now: 0, count: 0, awake: true, fresh: false)
+        let first = (1 ... 20).first { x.tick(now: Double($0) * 0.25, count: UInt64($0), awake: true) }
+        #expect(first == 4)
+        // Не нашли — следующий раз от движения через секунду.
+        x.searched(now: 16)
+        #expect(x.tick(now: 16.5, count: 32, awake: true) == false)
+        #expect(x.tick(now: 17.25, count: 33, awake: true) == true)
+        // Проснулся вместе с блокировкой.
+        x = FaceTrigger(now: 0, count: 10, awake: true, fresh: true)
+        #expect(x.tick(now: 0.25, count: 10, awake: true) == true)
+    }
+
+    @Test("The password lives in the same box as the face: neither can be swapped without the other")
+    func passwordSealed() throws {
+        let key = P256.KeyAgreement.PrivateKey(), look = FaceLook(name: "a", prints: [print(1)])
+        let agree: (P256.KeyAgreement.PublicKey) throws -> SharedSecret = { try key.sharedSecretFromKeyAgreement(with: $0) }
+        let f = try FaceVault.seal(.init(looks: [look], attention: true, password: Data("пример-1".utf8)), key: Data(), publicKey: key.publicKey)
+        #expect(f.unlocks == true && f.box.range(of: Data("пример-1".utf8)) == nil)
+        #expect(try FaceVault.unseal(f, agree: agree).password == Data("пример-1".utf8))
+        // Чужой файл с чужим лицом записать можно, но пароля в нём нет.
+        let other = try FaceVault.seal(.init(looks: [look]), key: Data(), publicKey: key.publicKey)
+        #expect(try FaceVault.unseal(other, agree: agree).password == nil)
+        var forged = f
+        forged.unlocks = nil
+        #expect(throws: (any Error).self) { try FaceVault.unseal(forged, agree: agree) }
+    }
+
+    @Test("Nothing is typed while the screen is not locked")
+    func typingGuard() {
+        // Экран на время теста открыт (на CI — тоже): ввод обязан отказаться.
+        guard !FaceLock.isLocked else { return }
+        #expect(throws: (any Error).self) { try FaceLock.type(Data("x".utf8), stop: FaceLock.Stop()) }
+    }
+
     @Test("Dots stay inside the picture, gather into a check mark and move without jumps")
     func dots() {
         let d = FaceDots.shared

@@ -4,10 +4,13 @@ import SwiftUI
 struct FaceSettings: View {
     let store: FaceStore
     var island: FaceIsland?
+    /// Пароль записали заново.
+    var onPassword: () -> Void = {}
     @State private var scan: FaceScan?
     @State private var askErase = false
     @State private var renaming: FaceLook?
     @State private var newName = ""
+    @State private var askPassword = false
 
     /// Камера включается только у работающего модуля.
     private var on: Bool { ModuleRegistry.shared?.status(FaceUnlockModule.id) == .running }
@@ -46,6 +49,12 @@ struct FaceSettings: View {
             }
             if store.state != .empty {
                 SettingsSection {
+                    Row(String(localized: "Разблокировать Mac")) { EmptyView() } trailing: {
+                        Toggle("", isOn: Binding(get: { store.unlocks }, set: { $0 ? startUnlocking() : stopUnlocking() }))
+                            .toggleStyle(TintedToggleStyle()).labelsHidden()
+                            .accessibilityLabel(String(localized: "Разблокировать Mac"))
+                            .off(!on || store.asking)
+                    }
                     Row(String(localized: "Требовать внимание")) { EmptyView() } trailing: {
                         Toggle("", isOn: Binding(get: { store.attention }, set: { on in Task { await store.setAttention(on) } }))
                             .toggleStyle(TintedToggleStyle()).labelsHidden()
@@ -65,6 +74,12 @@ struct FaceSettings: View {
                 }
             }
             #endif
+        }
+        .sheet(isPresented: $askPassword) {
+            FacePasswordPanel { p in
+                store.setPassword(p)
+                onPassword()
+            }
         }
         .sheet(item: $scan) { s in FacePanel(scan: s) { scan = nil } }
         .alert("Название облика", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -91,10 +106,21 @@ struct FaceSettings: View {
         }
     }
 
-    /// Новый облик или, если указан `id`, прежний заново.
+    private func startUnlocking() {
+        // Пароль вводится событиями клавиатуры, а их macOS разрешает только с «Универсальным доступом».
+        guard PermissionCenter.shared.isGranted(.accessibility) else {
+            PermissionCenter.shared.request(.accessibility)
+            return
+        }
+        Task { if await store.confirm(String(localized: "включить разблокировку лицом")) { askPassword = true } }
+    }
+
+    private func stopUnlocking() { Task { await store.forgetPassword() } }
+
+    /// Новый облик или, если указан `id`, прежний заново. Touch ID — каждый раз.
     private func enroll(_ id: UUID? = nil) {
         Task {
-            guard await store.unlock(String(localized: "записать лицо")) else { return }
+            guard await store.confirm(String(localized: "записать лицо")) else { return }
             scan = FaceScan(mode: .enroll, looks: []) { prints, eyes in
                 if let id { store.replace(id, prints, eyes: eyes) } else { store.add(prints, eyes: eyes) }
             }

@@ -19,12 +19,13 @@ final class FaceIsland {
     private let model = FaceIslandModel()
     private var panel: NSPanel?
     private var generation = 0
+    private var raised = false
     private static let size = NSSize(width: 420, height: 240)
     /// Сколько ответ виден после того, как сложился.
     private static let hold = 0.55
 
-    /// Начать поиск.
-    func scan() {
+    /// Начать поиск. `overLock` — показать поверх экрана блокировки.
+    func scan(overLock: Bool = false) {
         generation += 1
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
         let n = screen.islandNotch
@@ -37,6 +38,7 @@ final class FaceIsland {
         p.setFrame(NSRect(x: (n.rect.midX - Self.size.width / 2).rounded(), y: screen.frame.maxY - Self.size.height,
                           width: Self.size.width, height: Self.size.height), display: true)
         p.orderFrontRegardless()
+        if overLock, !raised { FaceLockSpace.shared?.raise(p); raised = true }
         // Сначала окно в размер выреза, со следующего прохода — растёт.
         DispatchQueue.main.async { [self] in withAnimation(Springs.island) { model.open = true } }
     }
@@ -52,6 +54,7 @@ final class FaceIsland {
         generation += 1
         withAnimation(.easeInOut(duration: 0.28)) { model.open = false }
         after(0.34) {
+            self.lower()
             self.panel?.orderOut(nil)
             then()
         }
@@ -61,8 +64,14 @@ final class FaceIsland {
     func close() {
         generation += 1
         model.open = false
+        lower()
         panel?.close()
         panel = nil
+    }
+
+    private func lower() {
+        if raised, let panel { FaceLockSpace.shared?.lower(panel) }
+        raised = false
     }
 
     #if DEBUG

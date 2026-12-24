@@ -1755,6 +1755,26 @@
         }
       }
     },
+    "Face Unlock слабее Touch ID: видео с тобой может его обмануть.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face Unlock is weaker than Touch ID: a video of you can fool it."
+          }
+        }
+      }
+    },
+    "Face Unlock: пароль от Mac не подошёл, запиши его заново": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face Unlock: the Mac password didn't work, enter it again"
+          }
+        }
+      }
+    },
     "Finder": {
       "localizations": {}
     },
@@ -14857,6 +14877,26 @@
         }
       }
     },
+    "Пароль не подошёл": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong password"
+          }
+        }
+      }
+    },
+    "Пароль от Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac Password"
+          }
+        }
+      }
+    },
     "Пароль скопирован": {
       "localizations": {
         "en": {
@@ -17894,6 +17934,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Radial"
+          }
+        }
+      }
+    },
+    "Разблокировать Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Mac"
           }
         }
       }
@@ -23870,6 +23920,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "on"
+          }
+        }
+      }
+    },
+    "включить Face Unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "turn on Face Unlock"
+          }
+        }
+      }
+    },
+    "включить разблокировку лицом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "turn on unlocking with your face"
           }
         }
       }

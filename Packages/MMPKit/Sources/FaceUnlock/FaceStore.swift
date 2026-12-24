@@ -3,8 +3,8 @@ import Foundation
 import Observation
 import os
 
-/// Записанные лица. На диске зашифрованы (`FaceVault`); открываются по Touch ID один раз и живут в памяти,
-/// пока включён модуль.
+/// Записанные лица, пароль и тумблеры защиты. На диске зашифрованы одним куском (`FaceVault`): подменить лицо,
+/// не потеряв пароль, нельзя. Открываются по Touch ID один раз и живут в памяти, пока включён модуль.
 @Observable final class FaceStore {
     enum State: Equatable { case empty, locked(Int), open }
 
@@ -12,26 +12,33 @@ import os
     private(set) var looks: [FaceLook] = []
     /// «Требовать внимание».
     private(set) var attention = true
+    /// «Разблокировать Mac»: пароль записан.
+    private(set) var unlocks = false
     /// Идёт запрос Touch ID.
     private(set) var asking = false
     var problem: String?
+    /// Что-то открыли, закрыли или сменили.
+    @ObservationIgnored var onChange: () -> Void = {}
 
+    @ObservationIgnored private var password: Data?
     @ObservationIgnored private let vault: FaceVault
     @ObservationIgnored private let log = Log.logger("faceunlock")
 
     init(vault: FaceVault = .standard) {
         self.vault = vault
-        state = Self.closed(vault)
-        attention = Self.attention(vault)
+        state = .empty
+        readHeader()
     }
 
-    private static func attention(_ v: FaceVault) -> Bool { (try? v.read())?.attention ?? true }
-
-    private static func closed(_ v: FaceVault) -> State {
-        guard v.exists else { return .empty }
+    /// То, что видно, не открывая файл.
+    private func readHeader() {
+        guard vault.exists else { state = .empty; attention = true; unlocks = false; return }
         // Файл есть, но не читается — всё равно «закрыт»: при открытии скажем, что с ним.
-        let n = v.count ?? 1
-        return n == 0 ? .empty : .locked(n)
+        let f = try? vault.read()
+        let n = f?.looks ?? 1
+        state = n == 0 ? .empty : .locked(n)
+        attention = f?.attention ?? true
+        unlocks = f?.unlocks ?? false
     }
 
     /// Есть с кем сравнивать.
@@ -40,6 +47,12 @@ import os
     /// Открыть, если ещё закрыто. false — пользователь отказался или не вышло (причина в `problem`).
     func unlock(_ reason: String) async -> Bool {
         if state == .open { return true }
+        return await confirm(reason)
+    }
+
+    /// Спросить Touch ID заново, даже если открыто. Для всего, что ослабляет защиту: иначе любой, кто сел за
+    /// незапертый Mac, добавил бы своё лицо.
+    func confirm(_ reason: String) async -> Bool {
         guard !asking else { return false }
         asking = true
         defer { asking = false }
@@ -48,8 +61,11 @@ import os
             let p = try await vault.open(reason: reason)
             looks = p.looks
             attention = p.attention ?? true
+            password = p.password
+            unlocks = p.password != nil
             state = .open
             log.notice("Лица открыты: \(self.looks.count)")
+            onChange()
             return true
         } catch FaceVault.Failure.cancelled {
             return false
@@ -66,14 +82,28 @@ import os
 
     func lock() {
         looks = []
-        state = Self.closed(vault)
-        attention = Self.attention(vault)
+        password = nil
+        readHeader()
+        onChange()
     }
 
-    /// Переключатель защиты хранится вместе с лицом: сменить его может только хозяин.
+    /// Пароль для экрана блокировки. Есть, только пока открыто и записано хотя бы одно включённое лицо.
+    var secret: Data? { state == .open && looks.contains(where: \.enabled) ? password : nil }
+
+    // MARK: Изменения
+
     func setAttention(_ on: Bool) async {
+        guard on ? await unlock(String(localized: "изменить защиту")) : await confirm(String(localized: "изменить защиту")) else { return }
+        save(attention: on)
+    }
+
+    /// Записать пароль: вызывающий уже спросил Touch ID и проверил пароль у системы.
+    func setPassword(_ p: Data?) { save(password: .some(p)) }
+
+    /// Выключить разблокировку: пароль стирается. Защиту это не ослабляет, поэтому Touch ID — только чтобы открыть файл.
+    func forgetPassword() async {
         guard await unlock(String(localized: "изменить защиту")) else { return }
-        save(looks, attention: on)
+        setPassword(nil)
     }
 
     func add(_ prints: [FacePrint], eyes: Double?) {
@@ -93,7 +123,7 @@ import os
     }
 
     func remove(_ id: UUID) {
-        // Последний облик — удаляем весь файл вместе с ключом.
+        // Последний облик — удаляем весь файл вместе с ключом и паролем.
         if looks.count == 1, looks.first?.id == id { eraseAll() } else { change { $0.removeAll { $0.id == id } } }
     }
 
@@ -101,36 +131,43 @@ import os
         do {
             try vault.erase()
             looks = []
+            password = nil
             attention = true
+            unlocks = false
             state = .empty
             problem = nil
             log.notice("Данные лица удалены")
         } catch {
             problem = String(localized: "Не удалось удалить данные: \(error.localizedDescription)")
         }
+        onChange()
     }
 
     private func edit(_ id: UUID, _ f: (inout FaceLook) -> Void) {
         change { all in if let i = all.firstIndex(where: { $0.id == id }) { f(&all[i]) } }
     }
 
-    /// Сначала на диск, потом в память: показываем только то, что сохранилось.
     private func change(_ f: (inout [FaceLook]) -> Void) {
         var next = looks
         f(&next)
-        save(next, attention: attention)
+        save(looks: next)
     }
 
-    private func save(_ next: [FaceLook], attention on: Bool) {
+    /// Сначала на диск, потом в память: показываем только то, что сохранилось.
+    private func save(looks l: [FaceLook]? = nil, attention a: Bool? = nil, password p: Data?? = .none) {
         guard state == .open else { return }
+        let next = FaceVault.Payload(looks: l ?? looks, attention: a ?? attention, password: p ?? password)
         do {
-            try vault.save(.init(looks: next, attention: on))
-            looks = next
-            attention = on
+            try vault.save(next)
+            looks = next.looks
+            attention = next.attention ?? true
+            password = next.password
+            unlocks = next.password != nil
             problem = nil
         } catch {
             problem = String(localized: "Не удалось сохранить: \(error.localizedDescription)")
             log.error("Лица не сохранились: \(error.localizedDescription, privacy: .public)")
         }
+        onChange()
     }
 }

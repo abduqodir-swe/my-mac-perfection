@@ -13,6 +13,7 @@ public final class FaceUnlockModule: Module {
 
     let store = FaceStore()
     let island = FaceIsland()
+    private var unlocker: FaceUnlocker?
 
     public init() {}
 
@@ -20,15 +21,23 @@ public final class FaceUnlockModule: Module {
         guard FaceVault.available else {
             return .limited(String(localized: "На этом Mac нет Secure Enclave, без него лицо не сохранить безопасно."))
         }
+        let u = FaceUnlocker(store: store, island: island, log: context.log)
+        unlocker = u
+        // Без Touch ID после запуска пароль не прочитать: просим один раз, сразу. Отказ — разблокировка молчит.
+        if store.unlocks, !FaceLock.isLocked {
+            Task { if await store.unlock(String(localized: "включить Face Unlock")) { u.confirmed() } }
+        }
         return .running
     }
 
     public func deactivate() {
+        unlocker?.close()
+        unlocker = nil
         store.lock()
         island.close()
     }
 
-    public func settingsView() -> AnyView { AnyView(FaceSettings(store: store, island: island)) }
+    public func settingsView() -> AnyView { AnyView(FaceSettings(store: store, island: island) { [weak self] in self?.unlocker?.passwordChanged() }) }
 
     #if DEBUG
     /// Самопроверка: face ok | no | scan | hide — только показать анимацию, ничего не открывает.

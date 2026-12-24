@@ -10,9 +10,11 @@ nonisolated struct FaceVault: Sendable {
         var looks: [FaceLook] = []
         /// «Требовать внимание»; nil в старых файлах — включено.
         var attention: Bool?
+        /// Пароль от Mac; nil — разблокировка выключена.
+        var password: Data?
     }
 
-    /// Что лежит на диске. `looks` — только число обликов, `attention` — тумблер: их видно, не открывая файл,
+    /// Что лежит на диске. `looks` — только число обликов, `attention` и `unlocks` — тумблеры: их видно, не открывая файл,
     /// но подменить нельзя, шифр их проверяет.
     struct File: Codable, Sendable {
         var version = 1
@@ -21,6 +23,7 @@ nonisolated struct FaceVault: Sendable {
         let ephemeral: Data
         let looks: Int
         var attention: Bool?
+        var unlocks: Bool?
         let box: Data
     }
 
@@ -107,13 +110,14 @@ nonisolated struct FaceVault: Sendable {
         let pub = once.publicKey.rawRepresentation
         let sym = symmetric(try once.sharedSecretFromKeyAgreement(with: publicKey), pub)
         let data = try PropertyListEncoder().encode(p)
-        let box = try AES.GCM.seal(data, using: sym, authenticating: tag(p.looks.count, p.attention)).combined!
-        return File(key: key, publicKey: publicKey.rawRepresentation, ephemeral: pub, looks: p.looks.count, attention: p.attention, box: box)
+        let box = try AES.GCM.seal(data, using: sym, authenticating: tag(p.looks.count, p.attention, p.password != nil ? true : nil)).combined!
+        return File(key: key, publicKey: publicKey.rawRepresentation, ephemeral: pub, looks: p.looks.count, attention: p.attention,
+                    unlocks: p.password != nil ? true : nil, box: box)
     }
 
     static func unseal(_ f: File, agree: (P256.KeyAgreement.PublicKey) throws -> SharedSecret) throws -> Payload {
         let sym = symmetric(try agree(P256.KeyAgreement.PublicKey(rawRepresentation: f.ephemeral)), f.ephemeral)
-        let data = try AES.GCM.open(AES.GCM.SealedBox(combined: f.box), using: sym, authenticating: tag(f.looks, f.attention))
+        let data = try AES.GCM.open(AES.GCM.SealedBox(combined: f.box), using: sym, authenticating: tag(f.looks, f.attention, f.unlocks))
         return try PropertyListDecoder().decode(Payload.self, from: data)
     }
 
@@ -121,7 +125,7 @@ nonisolated struct FaceVault: Sendable {
         s.hkdfDerivedSymmetricKey(using: SHA256.self, salt: salt, sharedInfo: Data("mmp.face.v1".utf8), outputByteCount: 32)
     }
 
-    private static func tag(_ looks: Int, _ attention: Bool?) -> Data {
-        Data(("v1 \(looks)" + (attention.map { $0 ? " a1" : " a0" } ?? "")).utf8)
+    private static func tag(_ looks: Int, _ attention: Bool?, _ unlocks: Bool?) -> Data {
+        Data(("v1 \(looks)" + (attention.map { $0 ? " a1" : " a0" } ?? "") + (unlocks.map { $0 ? " u1" : " u0" } ?? "")).utf8)
     }
 }

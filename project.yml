@@ -46,6 +46,12 @@ targets:
       - path: Vendor/MediaRemoteAdapter
         type: folder
         buildPhase: resources
+      # Модель лица для Face Unlock (Apache-2.0), собрана scripts/faceml/convert.py. Xcode компилирует её в .mlmodelc.
+      - path: Vendor/SFace/SFace.mlpackage
+        type: file
+        buildPhase: sources
+      - path: Vendor/SFace/SFace-LICENSE.txt
+        buildPhase: resources
     dependencies:
       # Расширение Finder (пункты правого клика) — внутри приложения, в PlugIns.
       - target: FinderMenu
@@ -79,6 +85,8 @@ targets:
         product: MacSystem
       - package: MMPKit
         product: Dock
+      - package: MMPKit
+        product: FaceUnlock
     info:
       path: App/Resources/Info.plist
       properties:
@@ -99,11 +107,14 @@ targets:
         NSCalendarsFullAccessUsageDescription: Чтобы показывать ближайшие встречи в острове и напоминать о них.
         NSRemindersFullAccessUsageDescription: Чтобы показывать напоминания в календаре острова.
         NSBluetoothAlwaysUsageDescription: Чтобы включать и выключать Bluetooth быстрым тумблером и на время сна.
+        NSCameraUsageDescription: Чтобы узнавать тебя по лицу. Фото и видео никуда не сохраняются.
         NSAudioCaptureUsageDescription: Чтобы полоски эквалайзера в острове двигались под настоящую музыку. Звук никуда не записывается.
     settings:
       base:
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: App/Resources/MyMacPerfection.entitlements
+        # Модель грузим сами, класс для неё не нужен.
+        COREML_CODEGEN_LANGUAGE: None
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         # Dev-копия: свой идентификатор, чтобы не делить со стабильной хоткеи и разрешения.

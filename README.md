@@ -79,7 +79,7 @@ Russian is the source language. All strings live in `App/Resources/Localizable.x
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). `Vendor/MediaRemoteAdapter` is under its own BSD-3-Clause license.
+GPL-3.0, see [LICENSE](LICENSE). `Vendor/MediaRemoteAdapter` is under its own BSD-3-Clause license. The face model in `Vendor/SFace` is [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) from OpenCV Zoo, Apache-2.0.
 
 ---
 

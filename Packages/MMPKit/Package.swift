@@ -25,6 +25,7 @@ let package = Package(
         .library(name: "Launcher", targets: ["Launcher"]),
         .library(name: "MacSystem", targets: ["MacSystem"]),
         .library(name: "Dock", targets: ["Dock"]),
+        .library(name: "FaceUnlock", targets: ["FaceUnlock"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "2.3.0"),
@@ -90,6 +91,11 @@ let package = Package(
             swiftSettings: isolation
         ),
         .target(
+            name: "FaceUnlock",
+            dependencies: ["Core"],
+            swiftSettings: isolation
+        ),
+        .target(
             name: "TestModules",
             dependencies: ["Core"],
             swiftSettings: isolation
@@ -106,6 +112,7 @@ let package = Package(
                 "Capture",
                 "Notch",
                 "MacFixes",
+                "FaceUnlock",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             swiftSettings: isolation

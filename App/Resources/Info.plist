@@ -32,6 +32,8 @@
 	<string>Чтобы включать и выключать Bluetooth быстрым тумблером и на время сна.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Чтобы показывать ближайшие встречи в острове и напоминать о них.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Чтобы узнавать тебя по лицу. Фото и видео никуда не сохраняются.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
 	<key>NSRemindersFullAccessUsageDescription</key>

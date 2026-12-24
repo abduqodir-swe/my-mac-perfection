@@ -906,6 +906,59 @@
         }
       }
     },
+    "%lld обликов": {
+      "comment": "plural",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld look"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld looks"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld облика"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld обликов"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld облик"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld облика"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld объектов": {
       "comment": "plural",
       "localizations": {
@@ -1929,6 +1982,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mac sleeps as usual"
+          }
+        }
+      }
+    },
+    "Mac лицом пока не открывается: сначала проверяем, что приложение не путает людей.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your face doesn't unlock the Mac yet: first we make sure the app doesn't mix people up."
           }
         }
       }
@@ -3681,6 +3744,26 @@
         }
       }
     },
+    "В кадре несколько лиц": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several faces in view"
+          }
+        }
+      }
+    },
+    "В кадре несколько лиц, нужен ты один": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several faces in view, only you should be there"
+          }
+        }
+      }
+    },
     "В ней показываются курсы. Пусто — валюта региона Mac (%@)": {
       "extractionState": "stale",
       "localizations": {
@@ -4316,6 +4399,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Labeled tabs on both sides of the notch"
+          }
+        }
+      }
+    },
+    "Включаю камеру": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning on the camera"
           }
         }
       }
@@ -6277,6 +6370,16 @@
         }
       }
     },
+    "Держи голову ровно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep your head level"
+          }
+        }
+      }
+    },
     "Держи дольше": {
       "localizations": {
         "en": {
@@ -6832,6 +6935,16 @@
         }
       }
     },
+    "Другой облик": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another look"
+          }
+        }
+      }
+    },
     "Другой…": {
       "localizations": {
         "en": {
@@ -6899,6 +7012,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yerevan"
+          }
+        }
+      }
+    },
+    "Если в очках или с бородой узнаёт хуже": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If glasses or a beard make recognition worse"
           }
         }
       }
@@ -6991,6 +7114,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not scanned yet"
+          }
+        }
+      }
+    },
+    "Ещё чуть-чуть": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A little more"
           }
         }
       }
@@ -7737,6 +7870,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ports in Use"
+          }
+        }
+      }
+    },
+    "Записанное лицо не открывается на этом Mac. Удали данные и запиши его заново.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved face can't be opened on this Mac. Delete the data and add your face again."
+          }
+        }
+      }
+    },
+    "Записать лицо": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Face"
           }
         }
       }
@@ -9202,6 +9355,36 @@
         }
       }
     },
+    "Камера": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera"
+          }
+        }
+      }
+    },
+    "Камера не включилась: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The camera didn't start: %@"
+          }
+        }
+      }
+    },
+    "Камера не найдена.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No camera found."
+          }
+        }
+      }
+    },
     "Капля": {
       "localizations": {
         "en": {
@@ -10179,6 +10362,46 @@
         }
       }
     },
+    "Лица не видно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No face in view"
+          }
+        }
+      }
+    },
+    "Лицо": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face"
+          }
+        }
+      }
+    },
+    "Лицо записано": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face added"
+          }
+        }
+      }
+    },
+    "Лицо не записано": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No face added"
+          }
+        }
+      }
+    },
     "Личное": {
       "localizations": {
         "en": {
@@ -11019,6 +11242,16 @@
         }
       }
     },
+    "На этом Mac нет Secure Enclave, без него лицо не сохранить безопасно.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac has no Secure Enclave, so your face can't be stored safely."
+          }
+        }
+      }
+    },
     "На этом месте уже есть новый файл": {
       "localizations": {
         "en": {
@@ -11245,6 +11478,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Back  Esc"
+          }
+        }
+      }
+    },
+    "Название": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "Название облика": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look Name"
           }
         }
       }
@@ -11710,6 +11963,16 @@
         }
       }
     },
+    "Не получилось": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That didn't work"
+          }
+        }
+      }
+    },
     "Не получилось установить «%@». Открой образ ещё раз и повтори.": {
       "localizations": {
         "en": {
@@ -11863,6 +12126,26 @@
         }
       }
     },
+    "Не ты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not you"
+          }
+        }
+      }
+    },
+    "Не уверен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not sure"
+          }
+        }
+      }
+    },
     "Не удалось заглушить: %@": {
       "localizations": {
         "en": {
@@ -11996,12 +12279,32 @@
         }
       }
     },
+    "Не удалось сохранить: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save: %@"
+          }
+        }
+      }
+    },
     "Не удалось убрать: %lld": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Couldn’t remove: %lld"
+          }
+        }
+      }
+    },
+    "Не удалось удалить данные: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the data: %@"
           }
         }
       }
@@ -12092,6 +12395,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unknown owner"
+          }
+        }
+      }
+    },
+    "Немного поверни голову вбок": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn your head slightly to one side"
           }
         }
       }
@@ -12354,6 +12667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No devices"
+          }
+        }
+      }
+    },
+    "Нет файла модели. Переустанови приложение.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model file is missing. Reinstall the app."
           }
         }
       }
@@ -12750,6 +13073,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Area or window"
+          }
+        }
+      }
+    },
+    "Облик %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look %lld"
           }
         }
       }
@@ -13251,6 +13584,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "General"
+          }
+        }
+      }
+    },
+    "Основной": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main"
           }
         }
       }
@@ -14759,6 +15102,16 @@
         }
       }
     },
+    "Переименовать…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename…"
+          }
+        }
+      }
+    },
     "Перейти": {
       "extractionState": "stale",
       "localizations": {
@@ -15381,6 +15734,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The Keep Awake tile turns it on"
+          }
+        }
+      }
+    },
+    "Плохо видно: добавь света и не двигайся": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hard to see: add some light and hold still"
           }
         }
       }
@@ -16408,6 +16771,16 @@
         }
       }
     },
+    "Попробуй при разном свете и попроси посмотреть кого-нибудь ещё": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try different lighting and ask someone else to look"
+          }
+        }
+      }
+    },
     "Порт или приложение": {
       "localizations": {
         "en": {
@@ -16522,6 +16895,36 @@
         }
       }
     },
+    "Посмотри в камеру": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look at the camera"
+          }
+        }
+      }
+    },
+    "Посмотри в камеру и немного поверни голову": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look at the camera and turn your head a little"
+          }
+        }
+      }
+    },
+    "Посмотри прямо в камеру": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look straight at the camera"
+          }
+        }
+      }
+    },
     "Поставим её в систему; потом выбери «My Mac Perfection» в Системных настройках → Заставка": {
       "extractionState": "stale",
       "localizations": {
@@ -16610,6 +17013,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Streams"
+          }
+        }
+      }
+    },
+    "Похоже, это другой человек": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This looks like someone else"
           }
         }
       }
@@ -17045,6 +17458,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check Again"
+          }
+        }
+      }
+    },
+    "Проверить узнавание": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test recognition"
           }
         }
       }
@@ -19355,6 +19778,16 @@
         }
       }
     },
+    "Слегка подними или опусти голову": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilt your head slightly up or down"
+          }
+        }
+      }
+    },
     "Следующая копия не попадёт в историю": {
       "extractionState": "stale",
       "localizations": {
@@ -19424,6 +19857,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Too fast, go back up a little"
+          }
+        }
+      }
+    },
+    "Слишком сильно, вернись немного": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too far, come back a little"
+          }
+        }
+      }
+    },
+    "Слишком сильно, поверни обратно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too far, turn back a little"
           }
         }
       }
@@ -19926,6 +20379,16 @@
         }
       }
     },
+    "Сотрутся все облики. Вернуть их нельзя, только записать заново.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All looks will be erased. They can't be restored, only added again."
+          }
+        }
+      }
+    },
     "Сохранено в «%@»": {
       "localizations": {
         "en": {
@@ -20197,6 +20660,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Instant"
+          }
+        }
+      }
+    },
+    "Сразу и насовсем": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immediately and for good"
           }
         }
       }
@@ -20572,6 +21045,32 @@
         }
       }
     },
+    "Сходство %lld из 100, нужно %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Similarity %lld out of 100, %lld needed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Сходство %1$lld из 100, нужно %2$lld"
+          }
+        }
+      }
+    },
+    "Сядь ближе": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move closer"
+          }
+        }
+      }
+    },
     "ТАЙМЕР": {
       "extractionState": "stale",
       "localizations": {
@@ -20671,6 +21170,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Timer running"
+          }
+        }
+      }
+    },
+    "Так, держи": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good, hold it"
           }
         }
       }
@@ -20868,6 +21377,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temperature"
+          }
+        }
+      }
+    },
+    "Теперь в другую сторону": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now to the other side"
+          }
+        }
+      }
+    },
+    "Теперь проверь, узнаёт ли тебя приложение.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now check that the app recognizes you."
           }
         }
       }
@@ -21599,6 +22128,26 @@
         }
       }
     },
+    "Удалить данные лица": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete face data"
+          }
+        }
+      }
+    },
+    "Удалить данные лица?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete face data?"
+          }
+        }
+      }
+    },
     "Удалить зону": {
       "localizations": {
         "en": {
@@ -21760,6 +22309,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Narrow and Wide"
+          }
+        }
+      }
+    },
+    "Узнавание лица в Face Unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face recognition in Face Unlock"
+          }
+        }
+      }
+    },
+    "Узнаёт тебя по камере": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognizes you with the camera"
           }
         }
       }
@@ -22214,6 +22783,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Photography"
+          }
+        }
+      }
+    },
+    "Фото не сохраняются: остаётся только зашифрованный числовой отпечаток, и открывается он по Touch ID на этом Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos are never saved. Only an encrypted numeric print is kept, and it opens with Touch ID on this Mac."
           }
         }
       }
@@ -23272,6 +23851,16 @@
         }
       }
     },
+    "Эта сторона уже есть, нужна другая": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That side is done, turn the other way"
+          }
+        }
+      }
+    },
     "Это место уже снято, прокрути ниже": {
       "localizations": {
         "en": {
@@ -23288,6 +23877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This is an allowed folder itself: %@"
+          }
+        }
+      }
+    },
+    "Это ты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's you"
           }
         }
       }
@@ -23718,6 +24317,16 @@
         }
       }
     },
+    "записать лицо": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "add your face"
+          }
+        }
+      }
+    },
     "запись файла": {
       "localizations": {
         "en": {
@@ -24043,6 +24652,16 @@
         }
       }
     },
+    "показать записанные лица": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "show the saved faces"
+          }
+        }
+      }
+    },
     "показать рабочий стол": {
       "localizations": {
         "en": {
@@ -24089,6 +24708,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "the app didn’t quit"
+          }
+        }
+      }
+    },
+    "проверить узнавание": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "test recognition"
           }
         }
       }

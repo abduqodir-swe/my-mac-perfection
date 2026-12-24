@@ -6,6 +6,7 @@ import MacSystem
 import Dock
 import Clipboard
 import Core
+import FaceUnlock
 import Input
 import MacFixes
 import Notch
@@ -40,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.notice("Запуск \(Bundle.main.bundleIdentifier ?? "?", privacy: .public) \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?", privacy: .public)")
 
         launchGuard = LaunchGuard()
-        var modules: [any Module] = [NotchModule(), HUDModule(), ClipboardModule(), MacFixesModule(), WindowsModule(), CaptureModule(), CleanerModule(), LauncherModule(), SystemModule(), DockModule(), KnockModule(), InputModule()]
+        var modules: [any Module] = [NotchModule(), HUDModule(), ClipboardModule(), MacFixesModule(), WindowsModule(), CaptureModule(), CleanerModule(), LauncherModule(), SystemModule(), DockModule(), FaceUnlockModule(), KnockModule(), InputModule()]
         #if DEBUG
         modules += [KeyCounterModule(), CrashModule()]
         #endif

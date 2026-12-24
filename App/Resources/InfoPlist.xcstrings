@@ -19,36 +19,19 @@
         }
       }
     },
-    "NSCalendarsFullAccessUsageDescription": {
+    "NSAudioCaptureUsageDescription": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чтобы показывать ближайшие встречи в острове и напоминать о них."
+            "value": "Чтобы полоски эквалайзера в острове двигались под настоящую музыку. Звук никуда не записывается."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To show upcoming events in the island and remind you about them."
-          }
-        }
-      }
-    },
-    "NSRemindersFullAccessUsageDescription": {
-      "extractionState": "manual",
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Чтобы показывать напоминания в календаре острова."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "To show your reminders in the island calendar."
+            "value": "So the equalizer bars in the island move to the real music. No sound is recorded."
           }
         }
       }
@@ -70,19 +53,53 @@
         }
       }
     },
-    "NSAudioCaptureUsageDescription": {
+    "NSCalendarsFullAccessUsageDescription": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чтобы полоски эквалайзера в острове двигались под настоящую музыку. Звук никуда не записывается."
+            "value": "Чтобы показывать ближайшие встречи в острове и напоминать о них."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "So the equalizer bars in the island move to the real music. No sound is recorded."
+            "value": "To show upcoming events in the island and remind you about them."
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To recognize you by your face. Photos and video are never saved."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы узнавать тебя по лицу. Фото и видео никуда не сохраняются."
+          }
+        }
+      }
+    },
+    "NSRemindersFullAccessUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы показывать напоминания в календаре острова."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To show your reminders in the island calendar."
           }
         }
       }

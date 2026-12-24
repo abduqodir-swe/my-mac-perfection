@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import FaceUnlock
 import MacSystem
 import Notch
 
@@ -33,6 +34,8 @@ enum SelfUninstall {
         // Вернуть сон и убрать правило sudo для «Не спать с закрытой крышкой» (спросит пароль).
         LidAwake.uninstallRule()
         SettingsWindowController.shared.close()
+        // Данные лица — сразу и насовсем, в Корзине им не место.
+        FaceUnlockModule.eraseData()
 
         // 2. Перенести в Корзину заставку и данные приложения.
         var toTrash: [URL] = [

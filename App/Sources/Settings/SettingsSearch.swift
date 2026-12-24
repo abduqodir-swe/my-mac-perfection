@@ -90,6 +90,10 @@ enum SettingsSearch {
         add("h.charge", String(localized: "Анимации зарядки"), "hud", "батарея заряд свечение экрана искры волна жидкость пилюля battery charging animation glow sparks liquid low")
         add("h.what", String(localized: "Громкость, яркость и зарядка"), "hud", "наушники hud volume brightness battery airpods bluetooth")
 
+        // Face Unlock
+        add("f.look", String(localized: "Записать лицо"), "faceunlock", "камера распознавание узнавание облик очки face id camera recognition enroll look")
+        add("f.test", String(localized: "Проверить узнавание"), "faceunlock", "лицо тест камера сходство face test match")
+
         // Буфер
         add("c.hist", String(localized: "История буфера и лимит"), "clipboard", "копирование вставка без форматирования закрепы history paste plain pins")
         add("c.excl", String(localized: "Исключения буфера и ссылки"), "clipboard", "пароли приватность utm очистка ссылок ignored apps passwords clean links")

@@ -1,10 +1,11 @@
 import AppKit
 import ApplicationServices
+import AVFoundation
 import CoreGraphics
 
 /// Разрешения, которые нужны модулям.
 public enum Permission: String, CaseIterable, Identifiable, Sendable {
-    case accessibility, screenRecording, fullDiskAccess, clipboard
+    case accessibility, screenRecording, fullDiskAccess, clipboard, camera
 
     public var id: String { rawValue }
 
@@ -14,6 +15,7 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
         case .screenRecording: String(localized: "Запись экрана")
         case .fullDiskAccess: String(localized: "Полный доступ к диску")
         case .clipboard: String(localized: "Доступ к буферу обмена")
+        case .camera: String(localized: "Камера")
         }
     }
 
@@ -24,6 +26,7 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
         case .screenRecording: String(localized: "Снимки экрана и окон, распознавание текста")
         case .fullDiskAccess: String(localized: "Поиск кешей и остатков приложений при очистке")
         case .clipboard: String(localized: "История буфера без системных предупреждений")
+        case .camera: String(localized: "Узнавание лица в Face Unlock")
         }
     }
 
@@ -33,6 +36,7 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
         case .screenRecording: "Privacy_ScreenCapture"
         case .fullDiskAccess: "Privacy_AllFiles"
         case .clipboard: "Privacy_Pasteboard"
+        case .camera: "Privacy_Camera"
         }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
     }
@@ -127,6 +131,16 @@ public enum PermissionState: Equatable, Sendable {
             if !CGRequestScreenCaptureAccess() { NSWorkspace.shared.open(p.settingsURL) }
         case .fullDiskAccess, .clipboard:
             NSWorkspace.shared.open(p.settingsURL)
+        case .camera:
+            // Системный вопрос бывает один раз; после отказа — только настройки.
+            guard AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined else {
+                NSWorkspace.shared.open(p.settingsURL)
+                return
+            }
+            Task {
+                _ = await AVCaptureDevice.requestAccess(for: .video)
+                refresh()
+            }
         }
     }
 
@@ -150,6 +164,12 @@ public enum PermissionState: Equatable, Sendable {
             case .alwaysDeny: return .denied
             case .ask: return .unknown
             @unknown default: return .unknown
+            }
+        case .camera:
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized: return .granted
+            case .notDetermined: return .unknown
+            default: return .denied
             }
         }
     }

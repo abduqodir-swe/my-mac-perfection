@@ -375,7 +375,10 @@ private final class EmojiPanel {
         if origin.y < vf.minY { origin.y = p.y + 24 }
         origin.x = min(max(origin.x, vf.minX + 4), vf.maxX - s.width - 4)
         panel.setFrameOrigin(origin)
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        if !panel.isVisible {
+            panel.appearance = PanelStyle.appearance
+            panel.orderFrontRegardless()
+        }
     }
 
     func hide() { panel.orderOut(nil) }
@@ -385,6 +388,13 @@ private final class EmojiPanel {
 private struct EmojiGrid: View {
     let picker: EmojiPicker
 
+    var body: some View { EmojiCells(picker: picker).panelLook() }
+}
+
+private struct EmojiCells: View {
+    let picker: EmojiPicker
+    @Environment(\.themeStyle) private var style
+
     var body: some View {
         let list = picker.results
         let sel = min(picker.selected, max(list.count - 1, 0))
@@ -393,9 +403,9 @@ private struct EmojiGrid: View {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, e in
                     Text(e.emoji).font(.system(size: 24))
                         .frame(width: 38, height: 38)
-                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(i == sel ? 0.16 : 0)))
-                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.accent, lineWidth: i == sel ? 1.5 : 0))
-                        .scaleEffect(i == sel ? 1.06 : 1)
+                        .background(RoundedRectangle(cornerRadius: cell, style: .continuous).fill(fill(i == sel)))
+                        .overlay(RoundedRectangle(cornerRadius: cell, style: .continuous).strokeBorder(Palette.accent, lineWidth: i == sel && style != .native ? 1.5 : 0))
+                        .scaleEffect(i == sel && style != .native ? 1.06 : 1)
                         .contentShape(Rectangle())
                         .onTapGesture { picker.pick(i) }
                 }
@@ -415,9 +425,28 @@ private struct EmojiGrid: View {
         }
         .padding(6)
         .frame(width: EmojiPanel.size.width, height: EmojiPanel.size.height, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: 0x2A2A2F)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
-        .environment(\.colorScheme, .dark)
+        .modifier(EmojiBackground())
+    }
+
+    private var cell: CGFloat { style == .native ? 6 : 9 }
+
+    private func fill(_ selected: Bool) -> Color {
+        guard selected else { return .clear }
+        return style == .native ? Color(nsColor: .selectedContentBackgroundColor) : Color.white.opacity(0.16)
+    }
+}
+
+private struct EmojiBackground: ViewModifier {
+    @Environment(\.themeStyle) private var style
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if style == .native {
+            content.systemSurface(radius: 10)
+        } else {
+            content
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: 0x2A2A2F)))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+        }
     }
 }
 

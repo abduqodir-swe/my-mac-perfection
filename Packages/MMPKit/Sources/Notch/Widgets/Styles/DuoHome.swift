@@ -672,10 +672,6 @@ struct IslandIconHeader: View {
     }
 }
 
-extension Notification.Name {
-    /// Открыть настройки приложения (из острова; слушает приложение).
-    public static let mmpOpenSettings = Notification.Name("mmp.openSettings")
-}
 
 /// Быстрая кнопка шапки: вторичный значок, под курсором — основной с подложкой.
 private struct HeaderButton: View {

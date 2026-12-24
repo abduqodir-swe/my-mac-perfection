@@ -260,6 +260,20 @@ nonisolated struct ClipContent: Sendable {
         compactIfNeeded()
     }
 
+    /// Стереть записи с этой картинкой, закреплённые тоже (✕ на карточке снимка).
+    func deleteImage(_ png: Data) {
+        try? db?.write { try Self.deleteImage($0, png: png) }
+        try? reload()
+        compactIfNeeded()
+    }
+
+    nonisolated static func deleteImage(_ db: Database, png: Data) throws {
+        // Удалённое затираем нулями, чтобы картинка не оставалась в свободных страницах файла.
+        try db.execute(sql: "PRAGMA secure_delete = ON")
+        try db.execute(sql: "DELETE FROM item WHERE id IN (SELECT itemId FROM content WHERE type = ? AND value = ?)",
+                       arguments: [NSPasteboard.PasteboardType.png.rawValue, png])
+    }
+
     /// Закрепить со свободной буквой или открепить.
     func togglePin(_ item: ClipItem) {
         let used = Set(items.compactMap(\.pin))

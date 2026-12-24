@@ -65,6 +65,11 @@ enum DebugCommands {
         case "theme":
             // theme island|light|auto|basic|glass — оформление окна настроек и главного меню
             if let t = AppTheme(rawValue: arg) { UserDefaults.standard.set(t.rawValue, forKey: AppTheme.key) }
+        case "panelstyle":
+            // panelstyle island|system [auto|light|dark] — вид всплывающих окон
+            let p = arg.split(separator: " ").map(String.init)
+            if let s = p.first.flatMap(PanelStyle.init) { UserDefaults.standard.set(s.rawValue, forKey: PanelStyle.key) }
+            if p.count > 1, let t = PanelTone(rawValue: p[1]) { UserDefaults.standard.set(t.rawValue, forKey: PanelTone.key) }
         case "onboarding":
             OnboardingWindowController.shared.debugStep(arg)
         case "key":

@@ -18,7 +18,7 @@ struct ShotActions {
 @Observable final class CardModel {
     enum Kind {
         case shot(Shot)
-        /// Распознанный текст и QR или сохранённый файл: заголовок, текст, ссылка (файл — «Показать в Finder»).
+        /// Распознанный текст и QR: заголовок, текст, ссылка.
         case text(title: String, body: String, link: URL?)
     }
     let kind: Kind
@@ -89,13 +89,6 @@ final class ThumbnailCenter {
         add(model, size: CGSize(width: 280, height: link == nil ? 118 : 146), screen: screen, fadeIn: true)
     }
 
-    /// Файл сохранён: «Сохранено в «папка»» (имя папки как в Finder) и «Показать в Finder».
-    func showSaved(_ url: URL, from rect: NSRect, screen: NSScreen) {
-        let folder = FileManager.default.displayName(atPath: url.deletingLastPathComponent().path)
-        let model = CardModel(.text(title: String(localized: "Сохранено в «\(folder)»"), body: url.lastPathComponent, link: url))
-        add(model, size: CGSize(width: 280, height: 100), screen: screen, fadeIn: true)
-    }
-
     private static func flightStart(_ rect: NSRect) -> NSRect {
         rect.width < 60 || rect.height < 60 ? NSRect(x: rect.midX - 30, y: rect.midY - 30, width: 60, height: 60) : rect
     }
@@ -104,6 +97,7 @@ final class ThumbnailCenter {
     private func add(_ model: CardModel, size: CGSize, screen: NSScreen, fadeIn: Bool) -> Entry {
         let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         CaptureExclusion.add(p)
+        p.appearance = PanelStyle.appearance
         p.isOpaque = false
         p.backgroundColor = .clear
         // Тень окна по форме карточки: как у плавающих панелей. Пересчитывается, когда карточка проявилась.
@@ -256,25 +250,32 @@ struct CardView: View {
         }
         .clipShape(shape)
         // Обводка как у панелей, чуть плотнее: карточка лежит на любом фоне.
-        .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
         .padding(0.5)
         .onHover { h in
             withAnimation(.easeOut(duration: 0.12)) { model.hover = h }
             onHover(h)
             if h, case .shot(let shot) = model.kind, model.dragURL == nil { prepareDrag(shot) }
         }
-        .environment(\.colorScheme, .dark)
+        .modifier(CardLook(text: isText))
     }
 
+    private var isText: Bool { if case .text = model.kind { true } else { false } }
+
+    /// У снимка ✕ не только убирает карточку, но и стирает его из буфера обмена и истории.
     private var closeButton: some View {
-        Button(action: onClose) {
+        let hint = isText ? String(localized: "Закрыть") : String(localized: "Закрыть и стереть из буфера")
+        return Button {
+            if case .shot(let shot) = model.kind { shot.forget() }
+            onClose()
+        } label: {
             Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
                 .frame(width: 20, height: 20)
                 .background(Circle().fill(Color.black.opacity(0.75)))
         }
         .buttonStyle(TapButtonStyle())
-        .help("Закрыть")
-        .accessibilityLabel("Закрыть")
+        .help(hint)
+        .accessibilityLabel(hint)
     }
 
     @ViewBuilder private func shotBody(_ shot: Shot) -> some View {
@@ -362,20 +363,19 @@ struct CardView: View {
     }
 
     @ViewBuilder private func textBody(_ title: String, _ text: String, _ link: URL?) -> some View {
-        let file = link?.isFileURL == true
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: file ? "square.and.arrow.down" : link == nil ? "text.viewfinder" : "qrcode.viewfinder")
+                Image(systemName: link == nil ? "text.viewfinder" : "qrcode.viewfinder")
                     .foregroundStyle(ModuleColor.capture.color)
                 Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textPrimary).lineLimit(1)
             }
             Text(text).font(.system(size: 12)).foregroundStyle(Palette.textSecondary)
-                .lineLimit(file ? 1 : link == nil ? 4 : 3).truncationMode(file ? .middle : .tail)
+                .lineLimit(link == nil ? 4 : 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
             if let link {
-                Button(file ? String(localized: "Показать в Finder") : String(localized: "Открыть ссылку")) {
-                    if file { NSWorkspace.shared.activateFileViewerSelecting([link]) } else { NSWorkspace.shared.open(link) }
+                Button(String(localized: "Открыть ссылку")) {
+                    NSWorkspace.shared.open(link)
                     onClose()
                 }
                 .buttonStyle(.secondary)
@@ -384,6 +384,14 @@ struct CardView: View {
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.panelSolid)
+    }
+}
+
+/// Снимок всегда тёмный (плитки лежат на фото), текстовая карточка следует виду всплывающих окон.
+private struct CardLook: ViewModifier {
+    let text: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if text { content.panelLook() } else { content.environment(\.colorScheme, .dark) }
     }
 }
 

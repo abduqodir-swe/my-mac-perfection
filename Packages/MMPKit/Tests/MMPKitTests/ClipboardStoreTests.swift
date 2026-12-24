@@ -26,6 +26,33 @@ struct ClipboardStoreTests {
         #expect(ClipboardStore.hash(plain) != ClipboardStore.hash(different))
     }
 
+    @Test("Closing a screenshot card erases that image from history, pinned or not, and nothing else")
+    func deleteImageRemovesOnlyThatImage() throws {
+        let db = try DatabaseQueue()
+        let png = NSPasteboard.PasteboardType.png.rawValue
+        let shot = Data([1, 2, 3]), other = Data([4, 5, 6])
+        try db.write { db in
+            try db.create(table: "item") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("pin", .text)
+            }
+            try db.create(table: "content") { t in
+                t.column("itemId", .integer).notNull().references("item", onDelete: .cascade)
+                t.column("type", .text).notNull()
+                t.column("value", .blob).notNull()
+            }
+            for (id, pin, data) in [(1, nil, shot), (2, "b", shot), (3, nil, other)] as [(Int, String?, Data)] {
+                try db.execute(sql: "INSERT INTO item (id, pin) VALUES (?, ?)", arguments: [id, pin])
+                try db.execute(sql: "INSERT INTO content (itemId, type, value) VALUES (?, ?, ?)", arguments: [id, png, data])
+            }
+            try ClipboardStore.deleteImage(db, png: shot)
+        }
+        let left = try db.read { try Int.fetchAll($0, sql: "SELECT id FROM item") }
+        let contents = try db.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM content") }
+        #expect(left == [3])
+        #expect(contents == 1)
+    }
+
     @Test("Trim keeps pinned items and enforces both count and image byte limits")
     func trimAndImageBudget() throws {
         let db = try DatabaseQueue()

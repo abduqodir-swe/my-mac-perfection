@@ -338,6 +338,7 @@ final class ScrollSession {
     private func panel(_ frame: NSRect, mouse: Bool) -> NSPanel {
         let p = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         CaptureExclusion.add(p)
+        p.appearance = PanelStyle.appearance
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false
@@ -451,7 +452,7 @@ struct ScrollHUD: View {
         .padding(Spacing.m)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.panelSolid.opacity(0.97)))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tint.opacity(0.35), lineWidth: 1))
-        .environment(\.colorScheme, .dark)
+        .panelLook()
     }
 }
 

@@ -163,6 +163,8 @@ final class ShotCache {
     private var dir: URL?
     /// Временный файл записан: PNG в памяти не держим, при надобности перечитываем из него.
     private var written: URL?
+    /// Номер просьбы, по которой этот снимок последний раз копировали в буфер.
+    var copyTicket = 0
 
     /// Общая папка временных файлов снимков в `$TMPDIR`.
     nonisolated static var tempRoot: URL {
@@ -266,20 +268,35 @@ struct Shot {
 
     /// Номер последней просьбы скопировать снимок: из нескольких подряд в буфер попадает последняя.
     private static var copyRequest = 0
+    /// Счётчик буфера после нашей же очистки (✕): для ждущей копии это не «буфер заняли другим».
+    private static var clearedCount = -1
 
     /// В буфер обмена: PNG (TIFF система добавит сама для старых приложений). Не ждёт кодирования:
     /// данные кладутся, когда готовы, и только если за это время буфер никто не менял.
     /// Два снимка подряд: прошлый не пишет (иначе его запись сменила бы буфер, и новый бы не попал).
-    func copy() {
-        let pb = NSPasteboard.general
+    func copy(to pb: NSPasteboard = .general) {
         let count = pb.changeCount
         Self.copyRequest += 1
         let ticket = Self.copyRequest
+        cache.copyTicket = ticket
         let task = cache.pngTask()
         Task { @MainActor in
-            guard let data = await task.value, ticket == Self.copyRequest, pb.changeCount == count else { return }
+            guard let data = await task.value, ticket == Self.copyRequest,
+                  pb.changeCount == count || pb.changeCount == Self.clearedCount else { return }
             pb.clearContents()
             pb.setData(data, forType: .png)
+        }
+    }
+
+    /// ✕ на карточке: снимок больше не нужен — убрать из буфера обмена (если там всё ещё он) и из истории.
+    func forget(from pb: NSPasteboard = .general) {
+        // Ещё не дошедшая до буфера копия этого снимка отменяется; копию другого, более нового, не трогаем.
+        if Self.copyRequest == cache.copyTicket { Self.copyRequest += 1 }
+        let task = cache.pngTask()
+        Task { @MainActor in
+            guard let data = await task.value else { return }
+            if pb.data(forType: .png) == data { Self.clearedCount = pb.clearContents() }
+            NotificationCenter.default.post(name: .mmpForgetImage, object: data)
         }
     }
 }

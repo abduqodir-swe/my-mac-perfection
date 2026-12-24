@@ -189,6 +189,8 @@ final class WindowSwitcher {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         panel.setFrame(screen.frame, display: false)
+        // «Ряд» и «Сетка» — плашки и следуют виду всплывающих окон; «Остров» и «Карусель» всегда тёмные.
+        panel.appearance = model.style == .row || model.style == .grid ? PanelStyle.appearance : NSAppearance(named: .darkAqua)
         panel.orderFrontRegardless()
         withAnimation(model.style == .row || model.style == .grid ? Springs.panel : Springs.island) { model.visible = true }
         if let shoot = pendingThumbs {

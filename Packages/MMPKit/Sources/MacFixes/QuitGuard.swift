@@ -187,6 +187,7 @@ final class QuitGuardHUD {
             p.setFrameOrigin(NSPoint(x: s.frame.midX - Self.size.width / 2, y: s.frame.minY + s.frame.height * 0.12))
         }
         hideWork?.cancel()
+        p.appearance = PanelStyle.appearance
         p.orderFrontRegardless()
     }
 
@@ -251,7 +252,7 @@ struct QuitHUDView: View {
         HStack(spacing: Spacing.m) {
             // Кольцо прогресса со значком приложения внутри.
             ZStack {
-                Circle().stroke(Color.white.opacity(0.14), lineWidth: 3)
+                Circle().stroke(Color.primary.opacity(0.14), lineWidth: 3)
                 Circle()
                     .trim(from: 0, to: model.progress)
                     // Прогресс нейтральный, как у системных HUD: цвет здесь ничего не добавляет.
@@ -286,7 +287,7 @@ struct QuitHUDView: View {
         .animation(visible ? Springs.panel : .easeOut(duration: 0.14), value: visible)
         .animation(.spring(response: 0.22, dampingFraction: 0.55), value: model.phase == .done)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .environment(\.colorScheme, .dark)
+        .panelLook()
     }
 }
 

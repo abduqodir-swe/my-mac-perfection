@@ -106,10 +106,10 @@ struct EditorView: View {
                 .onAppear { apply(fit) }
                 .onChange(of: fit) { _, f in apply(f) }
             }
-            .background(Color(white: 0.09))
+            .modifier(CanvasBackdrop())
             EditorBottomBar(model: model, onSave: onSave, onCopy: onCopy, onPin: onPin)
         }
-        .environment(\.colorScheme, .dark)
+        .panelLook()
     }
 
     private struct Fit: Equatable {
@@ -132,6 +132,14 @@ struct EditorView: View {
     private func apply(_ f: Fit) {
         model.zoom = f.zoom
         model.tall = f.tall
+    }
+}
+
+/// Поле вокруг снимка: в «Острове» почти чёрное, в системном виде — как в «Просмотре».
+private struct CanvasBackdrop: ViewModifier {
+    @Environment(\.themeStyle) private var style
+    func body(content: Content) -> some View {
+        content.background(style == .native ? Color(nsColor: .underPageBackgroundColor) : Color(white: 0.09))
     }
 }
 
@@ -162,7 +170,7 @@ struct EditorToolbar: View {
                     let on = model.ink == ink
                     Button { model.ink = ink } label: {
                         Circle().fill(ink.line)
-                            .overlay(Circle().strokeBorder(Color.white.opacity(ink == .black ? 0.4 : 0), lineWidth: 1))
+                            .overlay(Circle().strokeBorder(Color.primary.opacity(ink == .black ? 0.4 : 0), lineWidth: 1))
                             .frame(width: 16, height: 16)
                             .padding(3)
                             // Выбранный — белое кольцо с зазором: видно на любом цвете, в том числе на жёлтом.
@@ -499,7 +507,7 @@ final class EditorCenter {
         w.titleVisibility = .hidden
         w.title = String(localized: "Правка снимка")
         w.identifier = EditorWindows.id
-        w.appearance = NSAppearance(named: .darkAqua)
+        w.appearance = PanelStyle.appearance
         w.isReleasedWhenClosed = false
         w.minSize = NSSize(width: 640, height: 420)
         let finished = { () -> Shot? in

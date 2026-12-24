@@ -373,12 +373,14 @@ public final class CaptureModule: Module {
         return "строк"
     }
 
-    /// Сохранить в папку: карточка «Сохранено в …» с «Показать в Finder»; ошибка — тост с причиной. true — файл записан.
+    /// Сохранить в папку: короткий тост, без карточки (сохранили сами — показывать нечего); ошибка — тост с причиной. true — файл записан.
     @discardableResult
     private func save(_ shot: Shot) async -> Bool {
         do {
             let url = try await CaptureFiles.save(shot)
-            thumbs.showSaved(url, from: shot.rect, screen: shot.screen)
+            // Имя папки — как его показывает Finder.
+            let folder = FileManager.default.displayName(atPath: url.deletingLastPathComponent().path)
+            Toasts.shared.show(String(localized: "Сохранено в «\(folder)»"), on: shot.screen)
             return true
         } catch {
             let text = (error as? CaptureFiles.SaveError)?.message ?? String(localized: "Не удалось сохранить")

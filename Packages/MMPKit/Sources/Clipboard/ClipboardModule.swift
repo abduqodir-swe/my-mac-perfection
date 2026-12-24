@@ -46,6 +46,11 @@ public final class ClipboardModule: Module {
                 guard let self, self.running else { return }
                 self.pastePlainNow()
             }
+            // Снимок закрыли крестиком — в истории его тоже не оставляем (и при выключенном потом модуле).
+            NotificationCenter.default.addObserver(forName: .mmpForgetImage, object: nil, queue: .main) { [weak self] note in
+                guard let png = note.object as? Data else { return }
+                MainActor.assumeIsolated { self?.store.deleteImage(png) }
+            }
             NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { if ClipPrefs.clearOnQuit { self?.store.clear(includingPinned: false) } }
             }

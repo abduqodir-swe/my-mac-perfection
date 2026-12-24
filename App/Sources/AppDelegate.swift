@@ -76,9 +76,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyboardShortcuts.onKeyUp(for: .showHotkeys) { [weak self] in
             if let r = self?.registry { HotkeysSheetController.shared.toggle(registry: r) }
         }
-        // Шестерёнка в шапке острова.
-        NotificationCenter.default.addObserver(forName: .mmpOpenSettings, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { SettingsWindowController.shared.show() }
+        // Шестерёнка в шапке острова и «Настройки…» в буфере (с именем модуля — сразу его страница).
+        NotificationCenter.default.addObserver(forName: .mmpOpenSettings, object: nil, queue: .main) { note in
+            let module = note.object as? String
+            MainActor.assumeIsolated { SettingsWindowController.shared.show(module.map(SettingsPage.module)) }
         }
 
         SettingsTransfer.shared.startAutoBackup()

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Плавающая панель: тёмный полупрозрачный материал, скругление 20, обводка 1 pt, тень.
+/// Плавающая панель: полупрозрачный материал (по умолчанию тёмный), скругление, обводка 1 pt, тень.
 /// Окно не анимируется — анимируется содержимое внутри него. На экране одновременно не больше одной панели.
 public final class FloatingPanelController {
     public static private(set) var current: FloatingPanelController?
@@ -20,13 +20,17 @@ public final class FloatingPanelController {
     static let shadowMargin = NSEdgeInsets(top: 4, left: 40, bottom: 56, right: 40)
 
     private var themeBinder: ThemeWindowBinder?
+    /// Следует выбранному виду всплывающих окон (`PanelStyle`).
+    private let styled: Bool
     /// Содержимое создаётся при показе и убирается после закрытия: спрятанное дерево SwiftUI
     /// иначе живёт всю сессию, наблюдает модели и крутит свои `TimelineView` в невидимом окне.
     private let makeHost: () -> NSView
     private var hosted = false
 
-    /// `themed` — панель следует выбранному оформлению (главное меню); остальные всегда тёмные.
-    public init<Content: View>(themed: Bool = false, @ViewBuilder content: () -> Content) {
+    /// `themed` — панель следует выбранному оформлению (главное меню), `styled` — виду всплывающих окон
+    /// (буфер); без обоих — всегда тёмная.
+    public init<Content: View>(themed: Bool = false, styled: Bool = false, @ViewBuilder content: () -> Content) {
+        self.styled = styled
         panel = KeyablePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: true)
         panel.isOpaque = false
@@ -39,7 +43,7 @@ public final class FloatingPanelController {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.appearance = NSAppearance(named: .darkAqua)
-        let root = PanelChrome(state: state, themed: themed, content: content())
+        let root = PanelChrome(state: state, themed: themed, styled: styled, content: content())
             .padding(EdgeInsets(top: Self.shadowMargin.top, leading: Self.shadowMargin.left,
                                 bottom: Self.shadowMargin.bottom, trailing: Self.shadowMargin.right))
         makeHost = { NSHostingView(rootView: root) }
@@ -61,6 +65,8 @@ public final class FloatingPanelController {
         Self.current = self
         closeWork?.cancel()
         lastPlace = (point, anchor)
+        // Вид могли сменить с прошлого показа (или macOS стала светлой/тёмной).
+        if styled { panel.appearance = PanelStyle.appearance }
         mount()
         state.onResize = { [weak self] in self?.relayout() }
         guard place(at: point, anchor: anchor) else { return }
@@ -193,13 +199,19 @@ final class KeyablePanel: NSPanel {
 struct PanelChrome<Content: View>: View {
     let state: PanelState
     let themed: Bool
+    let styled: Bool
     let content: Content
     @AppStorage(AppTheme.key) private var themeRaw = AppTheme.island.rawValue
+    @AppStorage(PanelStyle.key) private var panelRaw = PanelStyle.island.rawValue
 
     var body: some View {
         if themed {
             PanelSurface(state: state, content: content)
                 .environment(\.themeStyle, (AppTheme(rawValue: themeRaw) ?? .island).style)
+        } else if styled {
+            // Светлое или тёмное задаёт окно, SwiftUI следует за ним.
+            PanelSurface(state: state, content: content)
+                .environment(\.themeStyle, (PanelStyle(rawValue: panelRaw) ?? .island).themeStyle)
         } else {
             PanelSurface(state: state, content: content)
                 .environment(\.colorScheme, .dark)

@@ -56,6 +56,7 @@ public final class Offers {
         p.setFrameOrigin(NSPoint(x: screen.frame.midX - Self.size.width / 2, y: screen.visibleFrame.maxY - Self.size.height))
         model.offer = offer
         model.close = { [weak self] in self?.hide() }
+        p.appearance = PanelStyle.appearance
         p.orderFrontRegardless()
         model.visible = true
         schedule(offer.seconds)
@@ -131,14 +132,21 @@ public struct OfferRow: View {
 }
 
 struct OfferButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Palette.onAccent)
-            .padding(.horizontal, 12).frame(height: 26)
-            .background(Capsule().fill(Palette.accent))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
+
+    private struct Face: View {
+        let configuration: Configuration
+        @Environment(\.themeStyle) private var style
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(style == .native ? Color.white : Palette.onAccent)
+                .padding(.horizontal, 12).frame(height: 26)
+                .background(Capsule().fill(style.accent))
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+        }
     }
 }
 
@@ -162,6 +170,6 @@ struct OfferPanelView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .environment(\.colorScheme, .dark)
+        .panelLook()
     }
 }

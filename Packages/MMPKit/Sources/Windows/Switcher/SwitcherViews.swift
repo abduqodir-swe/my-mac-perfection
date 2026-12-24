@@ -30,13 +30,14 @@ struct WindowThumb: View {
     let size: CGSize
     var radius: CGFloat = SwitcherCard.thumbRadius
     var badge = true
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
         ZStack {
             if let image {
                 Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
             } else {
-                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color(white: 0.17))
+                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(style == .native ? Color.primary.opacity(0.08) : Color(white: 0.17))
                 Image(nsImage: item.icon).resizable().frame(width: min(size.height * 0.5, 96), height: min(size.height * 0.5, 96))
             }
         }
@@ -76,6 +77,7 @@ struct SwitcherCard: View {
     static let thumbRadius: CGFloat = radius - padding
     /// Кольцо выбора — одной толщины во всех видах.
     static let ring: CGFloat = 2
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
         // Окно закрыли (W/Q) — список уже короче, а эта карточка ещё может перерисоваться.
@@ -96,7 +98,7 @@ struct SwitcherCard: View {
         }
         .padding(Self.padding)
         .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(on ? Palette.fillStrong : .clear))
-        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(on ? Palette.accent : .clear, lineWidth: Self.ring))
+        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(on ? style.accent : .clear, lineWidth: Self.ring))
         .contentShape(Rectangle())
         .onHover { if $0 { model.onHover(index) } }
         .onTapGesture { model.onClick(index) }
@@ -150,6 +152,7 @@ struct RowSwitcher: View {
         .floatingSurface(radius: Radius.panel)
         .opacity(model.visible ? 1 : 0)
         .scaleEffect(model.visible ? 1 : 0.98)
+        .panelLook()
     }
 
     /// Раскладка по строкам: окна идут подряд, пока помещаются по ширине.
@@ -264,6 +267,7 @@ struct GridSwitcher: View {
         .floatingSurface(radius: Radius.panel)
         .opacity(model.visible ? 1 : 0)
         .scaleEffect(model.visible ? 1 : 0.98)
+        .panelLook()
     }
 }
 

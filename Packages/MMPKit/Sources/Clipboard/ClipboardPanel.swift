@@ -4,7 +4,7 @@ import ImageIO
 import SwiftUI
 import os
 
-/// Панель истории буфера: открывается по хоткею у курсора или по центру экрана, фокус сразу в поиске.
+/// Панель истории буфера (в системном виде — `ClipboardSystemView`): открывается по хоткею у курсора или по центру экрана, фокус сразу в поиске.
 /// Клавиши: ↩ копировать, ⌥↩ вставить, ⌥⇧↩ вставить без форматирования (с «вставлять сразу» ↩ и ⌥↩
 /// меняются местами), ⌘1–⌘9 — запись по номеру (с ⌥ — вставить, с ⌥⇧ — без форматирования), ⌘+буква — закреплённая,
 /// ⌥P — закрепить, ⌥⌫ — удалить, ⌥⌘⌫ — очистить историю (⇧ — вместе с закреплёнными), Esc — очистить поиск, затем закрыть.
@@ -23,10 +23,14 @@ final class ClipboardPanelController {
         let model = ClipPanelModel(store: store)
         self.model = model
         var choose: ((ClipItem, ClipPanelModel.Action) -> Void)?
-        panel = FloatingPanelController {
+        var clear: ((ClipPanelModel.ClearScope) -> Void)?
+        var settings: (() -> Void)?
+        panel = FloatingPanelController(styled: true) {
             ClipboardPanelView(model: model, choose: { item, action in choose?(item, action) },
                                pin: { item in withAnimation(Springs.gesture) { store.togglePin(item) }; model.clamp() },
-                               delete: { item in store.delete(item); model.clamp() })
+                               delete: { item in store.delete(item); model.clamp() },
+                               clear: { scope in clear?(scope) },
+                               openSettings: { settings?() })
         }
         panel.closesOnEscape = false
         panel.onClose = { [weak self] in
@@ -35,6 +39,8 @@ final class ClipboardPanelController {
             Thumbnails.purgeLarge()
         }
         choose = { [weak self] item, action in self?.choose(item, action) }
+        clear = { [weak self] scope in self?.clear(scope) }
+        settings = { [weak self] in self?.openSettings() }
     }
 
     var isOpen: Bool { panel.isVisible }
@@ -68,6 +74,19 @@ final class ClipboardPanelController {
     func close() {
         panel.close()
         Thumbnails.purgeLarge()
+    }
+
+    private func clear(_ scope: ClipPanelModel.ClearScope) {
+        store.clear(includingPinned: scope == .all)
+        model.confirmClear = nil
+        model.clamp()
+        Toasts.shared.show(scope == .all ? String(localized: "История очищена") : String(localized: "Очищено, кроме закреплённого"),
+                           symbol: "trash", tint: ModuleColor.clipboard.color)
+    }
+
+    private func openSettings() {
+        panel.close()
+        NotificationCenter.default.post(name: .mmpOpenSettings, object: "clipboard")
     }
 
     // MARK: Выбор
@@ -141,10 +160,7 @@ final class ClipboardPanelController {
 
         if let pending = model.confirmClear {
             if e.keyCode == 36 || e.keyCode == 76 {
-                store.clear(includingPinned: pending == .all)
-                model.confirmClear = nil
-                Toasts.shared.show(pending == .all ? String(localized: "История очищена") : String(localized: "Очищено, кроме закреплённого"),
-                                   symbol: "trash", tint: ModuleColor.clipboard.color)
+                clear(pending)
             } else if e.keyCode == 53 { model.confirmClear = nil }
             return true
         }
@@ -168,6 +184,7 @@ final class ClipboardPanelController {
         case 51 where m == [.option, .command, .shift]: model.confirmClear = .all; return true
         default: break
         }
+        if m == [.command], e.keyCode == 43 { openSettings(); return true }   // ⌘,
         if m == [.control], ["n", "j"].contains(chars) { model.move(1); return true }
         if m == [.control], ["p", "k"].contains(chars) { model.move(-1); return true }
         if m == [.option], e.keyCode == 35 {                // ⌥P — наведённый чип или выбранная строка
@@ -262,12 +279,33 @@ struct ClipboardPanelView: View {
     let choose: (ClipItem, ClipPanelModel.Action) -> Void
     let pin: (ClipItem) -> Void
     let delete: (ClipItem) -> Void
+    let clear: (ClipPanelModel.ClearScope) -> Void
+    let openSettings: () -> Void
     @FocusState private var searchFocused: Bool
+    @Environment(\.themeStyle) private var style
 
     private static let width: CGFloat = 420
     private static let height: CGFloat = 520
 
     var body: some View {
+        Group {
+            if style == .native {
+                ClipboardSystemView(model: model, searchFocused: $searchFocused, choose: choose, pin: pin,
+                                    delete: delete, clear: clear, openSettings: openSettings)
+            } else {
+                island
+            }
+        }
+        .frame(width: Self.width, height: Self.height)
+        .onAppear { searchFocused = true }
+        // При каждом открытии возвращаем фокус в поиск: после закрытия окно теряет первого ответчика.
+        .onChange(of: model.opened) { _, _ in
+            searchFocused = false
+            DispatchQueue.main.async { searchFocused = true }
+        }
+    }
+
+    private var island: some View {
         VStack(spacing: 0) {
             search
             Rectangle().fill(Palette.panelBorder).frame(height: 1)
@@ -281,13 +319,6 @@ struct ClipboardPanelView: View {
             .animation(Springs.panel, value: model.preview?.id)
             Rectangle().fill(Palette.panelBorder).frame(height: 1)
             footer
-        }
-        .frame(width: Self.width, height: Self.height)
-        .onAppear { searchFocused = true }
-        // При каждом открытии возвращаем фокус в поиск: после закрытия окно теряет первого ответчика.
-        .onChange(of: model.opened) { _, _ in
-            searchFocused = false
-            DispatchQueue.main.async { searchFocused = true }
         }
     }
 
@@ -329,7 +360,7 @@ struct ClipboardPanelView: View {
                                 choose(r.item, model.action(for: NSEvent.modifierFlags.intersection([.option, .shift])))
                             }
                             .onHover { if $0 { model.selection = i } }
-                            .contextMenu { menu(for: r.item) }
+                            .contextMenu { ClipMenu(item: r.item, choose: choose, pin: pin, delete: delete) }
                     }
                 }
                 .padding(Spacing.s)
@@ -338,15 +369,6 @@ struct ClipboardPanelView: View {
                 if results.indices.contains(s) { proxy.scrollTo(results[s].id) }
             }
         }
-    }
-
-    @ViewBuilder private func menu(for item: ClipItem) -> some View {
-        Button("Копировать") { choose(item, .copy) }
-        Button("Вставить") { choose(item, .paste) }
-        Button("Вставить без форматирования") { choose(item, .pastePlain) }
-        Divider()
-        Button(item.pin == nil ? String(localized: "Закрепить") : String(localized: "Открепить")) { pin(item) }
-        Button("Удалить", role: .destructive) { delete(item) }
     }
 
     private var empty: some View {
@@ -393,6 +415,23 @@ struct ClipboardPanelView: View {
             KeyHint(key).fixedSize()
             Text(text).font(Typo.caption).foregroundStyle(Palette.textSecondary).lineLimit(1).fixedSize()
         }
+    }
+}
+
+/// Контекстное меню записи — общее для обоих видов панели.
+struct ClipMenu: View {
+    let item: ClipItem
+    let choose: (ClipItem, ClipPanelModel.Action) -> Void
+    let pin: (ClipItem) -> Void
+    let delete: (ClipItem) -> Void
+
+    var body: some View {
+        Button("Копировать") { choose(item, .copy) }
+        Button("Вставить") { choose(item, .paste) }
+        Button("Вставить без форматирования") { choose(item, .pastePlain) }
+        Divider()
+        Button(item.pin == nil ? String(localized: "Закрепить") : String(localized: "Открепить")) { pin(item) }
+        Button("Удалить", role: .destructive) { delete(item) }
     }
 }
 
@@ -456,6 +495,7 @@ struct ClipRow: View {
 struct ClipThumb: View {
     let item: ClipItem
     let store: ClipboardStore
+    var size: CGFloat = 28
 
     var body: some View {
         Group {
@@ -465,9 +505,9 @@ struct ClipThumb: View {
                     Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
                 } placeholder: { _ in symbol("photo") }
             case .color:
-                RoundedRectangle(cornerRadius: 6).fill(Color(hexString: item.title) ?? .gray)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.panelBorder))
-                    .padding(4)
+                RoundedRectangle(cornerRadius: size * 0.21).fill(Color(hexString: item.title) ?? .gray)
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.21).strokeBorder(Palette.panelBorder))
+                    .padding(size / 7)
             case .file:
                 if let img = Thumbnails.fileIcon(for: item, store: store) { Image(nsImage: img).resizable() } else { symbol("doc") }
             case .link: symbol("link")
@@ -475,8 +515,8 @@ struct ClipThumb: View {
             case .text: appOr("text.alignleft")
             }
         }
-        .frame(width: 28, height: 28)
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size / 4, style: .continuous))
     }
 
     @ViewBuilder private func appOr(_ s: String) -> some View {
@@ -487,8 +527,8 @@ struct ClipThumb: View {
 
     /// Значок типа без плитки: сам по себе он не содержимое.
     private func symbol(_ s: String) -> some View {
-        Image(systemName: s).font(.system(size: 15, weight: .regular)).foregroundStyle(Palette.textSecondary)
-            .frame(width: 28, height: 28)
+        Image(systemName: s).font(.system(size: size > 20 ? 15 : 11, weight: .regular)).foregroundStyle(.secondary)
+            .frame(width: size, height: size)
     }
 }
 
@@ -498,6 +538,7 @@ struct PreviewCard: View {
     let store: ClipboardStore
     /// Для какой записи миниатюру получить не удалось — тогда показываем текст.
     @State private var failedKey: String?
+    @Environment(\.themeStyle) private var style
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
@@ -527,10 +568,14 @@ struct PreviewCard: View {
             Text(details).font(Typo.caption).foregroundStyle(Palette.textSecondary)
         }
         .padding(Spacing.m)
-        .background(Palette.panelSolid, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.panelBorder))
-        .shadow(color: .black.opacity(0.4), radius: 12, y: -4)
+        .background(style == .native ? Color(nsColor: .windowBackgroundColor) : Palette.panelSolid, in: shape)
+        .overlay(shape.strokeBorder(Palette.panelBorder))
+        .shadow(color: .black.opacity(style == .native ? 0.2 : 0.4), radius: 12, y: -4)
         .padding(Spacing.s)
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: style == .native ? 8 : Radius.card, style: .continuous)
     }
 
     private var fullText: String {

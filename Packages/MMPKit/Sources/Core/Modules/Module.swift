@@ -143,3 +143,8 @@ public struct ModuleError: LocalizedError, Sendable {
     public init(_ message: String) { self.message = message }
     public var errorDescription: String? { message }
 }
+
+extension Notification.Name {
+    /// Картинку (PNG в `object`) убрать из истории буфера: снимок закрыли крестиком.
+    public static let mmpForgetImage = Notification.Name("mmp.forgetImage")
+}

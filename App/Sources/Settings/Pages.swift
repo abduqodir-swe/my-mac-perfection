@@ -120,10 +120,28 @@ struct OverviewPage: View {
     @State private var autostart = Autostart.shared
     @AppStorage("app.motion") private var motion = MotionStyle.lively.rawValue
     @AppStorage(MainMenuLayout.key) private var menuLayout = MainMenuLayout.console.rawValue
+    @AppStorage(PanelStyle.key) private var panelStyle = PanelStyle.island.rawValue
+    @AppStorage(PanelTone.key) private var panelTone = PanelTone.auto.rawValue
 
     var body: some View {
         SettingsForm(String(localized: "Обзор"), subtitle: registry.summary) {
             SettingsSection(String(localized: "Оформление")) { ThemePicker() }
+            SettingsSection(String(localized: "Всплывающие окна")) {
+                Row(String(localized: "Стиль")) { EmptyView() } trailing: {
+                    Picker("", selection: $panelStyle) {
+                        ForEach(PanelStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                if panelStyle == PanelStyle.system.rawValue {
+                    Row(String(localized: "Цвет")) { EmptyView() } trailing: {
+                        Picker("", selection: $panelTone) {
+                            ForEach(PanelTone.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }
+                }
+            }
             SettingsSection(String(localized: "Главное меню")) {
                 Row(String(localized: "Вид")) { EmptyView() } trailing: {
                     Picker("", selection: $menuLayout) {

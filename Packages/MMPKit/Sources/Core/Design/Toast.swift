@@ -63,6 +63,7 @@ public final class Toasts {
             panel.setFrameOrigin(NSPoint(x: s.frame.midX - Self.size.width / 2, y: s.visibleFrame.maxY - Self.size.height))
         }
         model.text = text; model.symbol = symbol; model.tint = tint
+        panel.appearance = PanelStyle.appearance
         panel.orderFrontRegardless()
         model.visible = true
         hideWork?.cancel()
@@ -104,18 +105,33 @@ struct ToastView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .environment(\.colorScheme, .dark)
+        .panelLook()
     }
 }
 
 extension View {
-    /// Плотная плашка в стиле плавающих панелей: та же заливка, обводка и тень, только тень мельче.
-    /// Для тостов, предложений, карточки снимка, установщика и подсказки ⌘Q.
+    /// Плашка в стиле плавающих панелей: та же заливка, обводка и тень, только тень мельче.
+    /// Для тостов, предложений, переключателя окон, установщика и подсказки ⌘Q.
     public func floatingSurface(radius: CGFloat = Radius.panel) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(Palette.panelSolid, in: shape)
-            .overlay(shape.strokeBorder(Palette.panelBorder, lineWidth: 1))
-            .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
+        modifier(FloatingSurface(radius: radius))
+    }
+}
+
+private struct FloatingSurface: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.themeStyle) private var style
+    @Environment(\.colorScheme) private var scheme
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if style == .native {
+            content.systemSurface(radius: min(radius, 14))
+                .shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.2), radius: 16, y: 8)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            content.background(Palette.panelSolid, in: shape)
+                .overlay(shape.strokeBorder(Palette.panelBorder, lineWidth: 1))
+                .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
+        }
     }
 }
 

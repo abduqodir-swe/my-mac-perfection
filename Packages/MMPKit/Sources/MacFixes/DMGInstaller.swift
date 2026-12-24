@@ -456,7 +456,6 @@ final class DMGCardController {
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.appearance = NSAppearance(named: .darkAqua)
         panel.contentView = NSHostingView(rootView: DMGCardView(job: job, model: model) { [weak self] in self?.dismiss() })
     }
 
@@ -465,6 +464,7 @@ final class DMGCardController {
         if let s = screen {
             panel.setFrameOrigin(NSPoint(x: s.visibleFrame.maxX - 420 - 8, y: s.visibleFrame.maxY - 230 - 8))
         }
+        panel.appearance = PanelStyle.appearance
         panel.orderFrontRegardless()
         model.visible = true
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
@@ -528,7 +528,7 @@ struct DMGCardView: View {
         .animation(Springs.gesture, value: job.phase)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(Spacing.l)
-        .environment(\.colorScheme, .dark)
+        .panelLook()
     }
 
     /// Фирменный момент: значок приложения перелетает в папку «Программы».

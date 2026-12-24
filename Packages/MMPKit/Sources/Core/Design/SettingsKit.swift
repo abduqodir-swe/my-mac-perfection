@@ -148,3 +148,8 @@ private struct WindowTitle: NSViewRepresentable {
         }
     }
 }
+
+extension Notification.Name {
+    /// Открыть настройки приложения; в `object` — id модуля, если нужна сразу его страница.
+    public static let mmpOpenSettings = Notification.Name("mmp.openSettings")
+}

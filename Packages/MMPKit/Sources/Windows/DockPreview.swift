@@ -169,6 +169,7 @@ final class DockPreview {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        panel.appearance = PanelStyle.appearance
         panel.orderFrontRegardless()
         withAnimation(Springs.panel) { model.visible = true }
         DockExtras.shared.previewVisible = true
@@ -247,12 +248,25 @@ struct DockPreviewView: View {
         }
         .padding(DockPreview.pad)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.panelSolid.opacity(0.96)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.panelBorder, lineWidth: 1))
+        .modifier(DockPreviewBackground())
         .padding(1)
         .opacity(model.visible ? 1 : 0)
         .scaleEffect(model.visible ? 1 : 0.94, anchor: model.edge == .bottom ? .bottom : (model.edge == .leading ? .leading : .trailing))
-        .environment(\.colorScheme, .dark)
+        .panelLook()
+    }
+}
+
+private struct DockPreviewBackground: ViewModifier {
+    @Environment(\.themeStyle) private var style
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if style == .native {
+            content.systemSurface(radius: 14)
+        } else {
+            content
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.panelSolid.opacity(0.96)))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.panelBorder, lineWidth: 1))
+        }
     }
 }
 

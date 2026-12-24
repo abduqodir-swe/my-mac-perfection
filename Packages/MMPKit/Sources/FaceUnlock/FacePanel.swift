@@ -2,36 +2,26 @@ import AVFoundation
 import Core
 import SwiftUI
 
-/// Окно камеры: круг с изображением, кольцо хода записи или ответа, одна фраза под ним.
+/// Окно камеры: лицо в круге, вокруг кольцо из делений, под ним одна фраза — что сделать сейчас.
 struct FacePanel: View {
     let scan: FaceScan
     let close: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var still
-
-    private static let circle: CGFloat = 220
 
     var body: some View {
-        VStack(spacing: Spacing.l) {
-            ZStack {
-                CameraPreview(session: scan.camera.session)
-                    .frame(width: Self.circle, height: Self.circle)
-                    .background(Color.black)
-                    .clipShape(Circle())
-                ring
-            }
-            .frame(width: Self.circle + 28, height: Self.circle + 28)
-            .accessibilityHidden(true)
+        VStack(spacing: Spacing.xl) {
+            FaceRing(scan: scan)
+                .accessibilityHidden(true)
 
-            VStack(spacing: Spacing.xs) {
-                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.textPrimary)
-                Text(detail).font(Typo.body).foregroundStyle(Palette.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(height: 62, alignment: .top)
-            .accessibilityElement(children: .combine)
+            Text(title)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Palette.textPrimary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: 44, alignment: .top)
 
-            if scan.mode == .test, scan.phase == .running { level }
+            #if DEBUG
+            if scan.mode == .test { level }
+            #endif
 
             HStack {
                 Spacer()
@@ -39,6 +29,9 @@ struct FacePanel: View {
                     Button("Готово") { close() }.buttonStyle(.primary).keyboardShortcut(.defaultAction)
                 } else {
                     Button("Отмена") { close() }.buttonStyle(.secondary).keyboardShortcut(.cancelAction)
+                    if scan.canFinish {
+                        Button("Закончить") { scan.finish() }.buttonStyle(.primary)
+                    }
                 }
             }
         }
@@ -49,96 +42,135 @@ struct FacePanel: View {
         .onDisappear { scan.stop() }
     }
 
-    // MARK: Кольцо
-
-    private var ring: some View {
-        ZStack {
-            Circle().stroke(Palette.fillStrong, lineWidth: 6)
-            Circle()
-                .trim(from: 0, to: scan.mode == .enroll ? scan.progress : (scan.answer == .looking ? 0 : 1))
-                .stroke(tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .padding(3)
-        .animation(still ? nil : .easeOut(duration: 0.25), value: scan.progress)
-        .animation(still ? nil : .easeOut(duration: 0.25), value: scan.answer)
-    }
-
-    private var tint: Color {
-        guard scan.mode == .test else { return scan.phase == .finished ? Palette.success : Palette.accent }
-        switch scan.answer {
-        case .you: return Palette.success
-        case .unsure: return Palette.warning
-        case .stranger: return Palette.danger
-        case .looking: return Palette.accent
-        }
-    }
-
-    /// Сходство числом и отметка порога: видно, с каким запасом узнаёт.
+    #if DEBUG
+    /// Сходство числом и отметка порога — только в dev-сборке.
     private var level: some View {
         VStack(spacing: Spacing.xs) {
             GeometryReader { g in
-                Meter(Double(scan.score), tint: tint)
+                Meter(Double(scan.score), tint: FaceRing.tint(scan.answer))
                 Rectangle().fill(Palette.textPrimary).frame(width: 2, height: 11)
                     .offset(x: g.size.width * Double(FaceMatcher.threshold) - 1, y: -3)
             }
             .frame(height: 5)
-            Text("Сходство \(Int((max(scan.score, 0) * 100).rounded())) из 100, нужно \(Int(FaceMatcher.threshold * 100))")
+            Text(verbatim: "\(Int((max(scan.score, 0) * 100).rounded())) / \(Int(FaceMatcher.threshold * 100))")
                 .font(Typo.caption).monospacedDigit().foregroundStyle(Palette.textSecondary)
         }
         .padding(.horizontal, Spacing.l)
     }
-
-    // MARK: Слова
+    #endif
 
     private var title: String {
         switch scan.phase {
-        case .starting: return String(localized: "Включаю камеру")
-        case .failed: return String(localized: "Не получилось")
+        case .starting: return ""
+        case .failed(let why): return why
         case .finished: return String(localized: "Лицо записано")
         case .running: break
         }
         if scan.mode == .test {
+            if scan.faces == 0 { return String(localized: "Лица не видно") }
             switch scan.answer {
-            case .looking: return String(localized: "Посмотри в камеру")
+            case .looking: return String(localized: "Посмотри прямо в камеру")
             case .you: return String(localized: "Это ты")
             case .unsure: return String(localized: "Не уверен")
             case .stranger: return String(localized: "Не ты")
             }
         }
-        switch scan.step {
-        case .front: return String(localized: "Посмотри прямо в камеру")
-        case .side: return String(localized: "Немного поверни голову вбок")
-        case .otherSide: return String(localized: "Теперь в другую сторону")
-        case .tilt: return String(localized: "Слегка подними или опусти голову")
+        switch scan.hint {
+        case .ok: break
+        case .noFace: return String(localized: "Лица не видно")
+        case .manyFaces: return String(localized: "В кадре несколько лиц")
+        case .closer: return String(localized: "Сядь ближе")
+        case .dark: return String(localized: "Слишком темно")
+        case .straight: return String(localized: "Посмотри прямо в камеру")
+        case .back: return String(localized: "Слишком сильно, поверни обратно")
+        case .stranger: return String(localized: "Это другой человек")
+        }
+        switch scan.way {
+        case nil: return String(localized: "Посмотри прямо в камеру")
+        case .up: return String(localized: "Подними голову")
+        case .upRight: return String(localized: "Подними голову и поверни вправо")
+        case .right: return String(localized: "Поверни голову вправо")
+        case .downRight: return String(localized: "Опусти голову и поверни вправо")
+        case .down: return String(localized: "Опусти голову")
+        case .downLeft: return String(localized: "Опусти голову и поверни влево")
+        case .left: return String(localized: "Поверни голову влево")
+        case .upLeft: return String(localized: "Подними голову и поверни влево")
+        }
+    }
+}
+
+/// Камера в круге и деления вокруг: записанные зелёные и длиннее, те, куда смотреть сейчас, — светлые.
+struct FaceRing: View {
+    let scan: FaceScan
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    private static let circle: CGFloat = 232
+    private static let long: CGFloat = 18
+    private static let short: CGFloat = 11
+    private static let size = circle + 2 * (long + 9)
+
+    static func tint(_ a: FaceVerdict.Answer) -> Color {
+        switch a {
+        case .you: Palette.success
+        case .unsure: Palette.warning
+        case .stranger: Palette.danger
+        case .looking: Palette.fillStrong
         }
     }
 
-    private var detail: String {
-        switch scan.phase {
-        case .starting: return ""
-        case .failed(let why): return why
-        case .finished: return String(localized: "Теперь проверь, узнаёт ли тебя приложение.")
-        case .running: break
+    var body: some View {
+        ZStack {
+            CameraPreview(session: scan.camera.session, running: scan.phase == .running)
+                .background(Color.black)
+                .overlay { if scan.mode == .enroll, scan.phase == .running, scan.way != nil { FaceCross(aim: scan.aim) } }
+                .frame(width: Self.circle, height: Self.circle)
+                .clipShape(Circle())
+            ForEach(scan.lit.indices, id: \.self) { i in tick(i) }
         }
-        if scan.mode == .test {
-            if scan.faces == 0 { return String(localized: "Лица не видно") }
-            if scan.faces > 1 { return String(localized: "В кадре несколько лиц") }
-            return scan.matched ?? ""
+        .frame(width: Self.size, height: Self.size)
+    }
+
+    private func tick(_ i: Int) -> some View {
+        let test = scan.mode == .test
+        let on = test ? scan.answer != .looking : scan.lit[i]
+        let next = scan.target.contains(i)
+        let height = on ? Self.long : Self.short
+        return Capsule()
+            .fill(on ? (test ? Self.tint(scan.answer) : Palette.success) : (next ? Palette.textPrimary : Palette.fillStrong))
+            .frame(width: 4, height: height)
+            // Внутренний край стоит на месте, палочка растёт наружу.
+            .offset(y: -(Self.circle / 2 + 8 + height / 2))
+            .rotationEffect(.degrees(Double(i) * 360 / Double(FaceEnrollment.ticks)))
+            .animation(still ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: on)
+            .animation(still ? nil : .easeOut(duration: 0.2), value: next)
+    }
+}
+
+/// Две дуги, которые гнутся вслед за головой: видно, что поворот замечен.
+private struct FaceCross: View {
+    var aim: CGPoint
+
+    var body: some View {
+        Arcs(x: min(max(aim.x, -1.4), 1.4), y: min(max(aim.y, -1.4), 1.4))
+            .stroke(Color(hex: 0xBFE3FF).opacity(0.55), lineWidth: 1.5)
+            .animation(.linear(duration: 0.1), value: aim)
+    }
+
+    private nonisolated struct Arcs: Shape {
+        var x: CGFloat, y: CGFloat
+        var animatableData: AnimatablePair<CGFloat, CGFloat> {
+            get { .init(x, y) }
+            set { x = newValue.first; y = newValue.second }
         }
-        switch scan.hint {
-        case .ok: return String(localized: "Так, держи")
-        case .noFace: return String(localized: "Лица не видно")
-        case .manyFaces: return String(localized: "В кадре несколько лиц, нужен ты один")
-        case .closer: return String(localized: "Сядь ближе")
-        case .dark: return String(localized: "Плохо видно: добавь света и не двигайся")
-        case .straight: return String(localized: "Держи голову ровно")
-        case .turnMore: return String(localized: "Ещё чуть-чуть")
-        case .turnLess: return String(localized: "Слишком сильно, поверни обратно")
-        case .otherWay: return String(localized: "Эта сторона уже есть, нужна другая")
-        case .tiltMore: return String(localized: "Ещё чуть-чуть")
-        case .tiltLess: return String(localized: "Слишком сильно, вернись немного")
-        case .stranger: return String(localized: "Похоже, это другой человек")
+
+        func path(in r: CGRect) -> Path {
+            var p = Path()
+            let bend = r.width * 0.42
+            p.move(to: CGPoint(x: r.midX, y: r.minY))
+            p.addQuadCurve(to: CGPoint(x: r.midX, y: r.maxY), control: CGPoint(x: r.midX + x * bend, y: r.midY))
+            p.move(to: CGPoint(x: r.minX, y: r.midY))
+            p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.midY), control: CGPoint(x: r.midX, y: r.midY - y * bend))
+            return p
         }
     }
 }
@@ -146,6 +178,8 @@ struct FacePanel: View {
 /// Изображение камеры, как в зеркале.
 private struct CameraPreview: NSViewRepresentable {
     let session: AVCaptureSession
+    /// Соединение появляется вместе с камерой: по смене этого значения вид обновится и отзеркалится.
+    let running: Bool
 
     func makeNSView(context: Context) -> NSView {
         let v = NSView()
@@ -157,7 +191,6 @@ private struct CameraPreview: NSViewRepresentable {
     }
 
     func updateNSView(_ v: NSView, context: Context) {
-        // Соединение появляется вместе с камерой, поэтому зеркалим при каждом обновлении.
         guard let c = (v.layer as? AVCaptureVideoPreviewLayer)?.connection, c.isVideoMirroringSupported else { return }
         c.automaticallyAdjustsVideoMirroring = false
         c.isVideoMirrored = true

@@ -906,59 +906,6 @@
         }
       }
     },
-    "%lld обликов": {
-      "comment": "plural",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld look"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld looks"
-                }
-              }
-            }
-          }
-        },
-        "ru": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld облика"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld обликов"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld облик"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld облика"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld объектов": {
       "comment": "plural",
       "localizations": {
@@ -1982,16 +1929,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mac sleeps as usual"
-          }
-        }
-      }
-    },
-    "Mac лицом пока не открывается: сначала проверяем, что приложение не путает людей.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your face doesn't unlock the Mac yet: first we make sure the app doesn't mix people up."
           }
         }
       }
@@ -3754,16 +3691,6 @@
         }
       }
     },
-    "В кадре несколько лиц, нужен ты один": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Several faces in view, only you should be there"
-          }
-        }
-      }
-    },
     "В ней показываются курсы. Пусто — валюта региона Mac (%@)": {
       "extractionState": "stale",
       "localizations": {
@@ -4399,16 +4326,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Labeled tabs on both sides of the notch"
-          }
-        }
-      }
-    },
-    "Включаю камеру": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turning on the camera"
           }
         }
       }
@@ -6370,16 +6287,6 @@
         }
       }
     },
-    "Держи голову ровно": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep your head level"
-          }
-        }
-      }
-    },
     "Держи дольше": {
       "localizations": {
         "en": {
@@ -7016,16 +6923,6 @@
         }
       }
     },
-    "Если в очках или с бородой узнаёт хуже": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If glasses or a beard make recognition worse"
-          }
-        }
-      }
-    },
     "Если открыть «Музыку» самому, она работает как обычно.": {
       "localizations": {
         "en": {
@@ -7114,16 +7011,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not scanned yet"
-          }
-        }
-      }
-    },
-    "Ещё чуть-чуть": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A little more"
           }
         }
       }
@@ -7492,6 +7379,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ends at %@"
+          }
+        }
+      }
+    },
+    "Закончить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish"
           }
         }
       }
@@ -7880,6 +7777,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "The saved face can't be opened on this Mac. Delete the data and add your face again."
+          }
+        }
+      }
+    },
+    "Записать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "Записать заново": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Again"
           }
         }
       }
@@ -10392,16 +10309,6 @@
         }
       }
     },
-    "Лицо не записано": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No face added"
-          }
-        }
-      }
-    },
     "Личное": {
       "localizations": {
         "en": {
@@ -11963,16 +11870,6 @@
         }
       }
     },
-    "Не получилось": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "That didn't work"
-          }
-        }
-      }
-    },
     "Не получилось установить «%@». Открой образ ещё раз и повтори.": {
       "localizations": {
         "en": {
@@ -12395,16 +12292,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unknown owner"
-          }
-        }
-      }
-    },
-    "Немного поверни голову вбок": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn your head slightly to one side"
           }
         }
       }
@@ -13533,6 +13420,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "They won’t go to the Trash: %@."
+          }
+        }
+      }
+    },
+    "Опусти голову": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilt your head down"
+          }
+        }
+      }
+    },
+    "Опусти голову и поверни влево": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilt your head down and to the left"
+          }
+        }
+      }
+    },
+    "Опусти голову и поверни вправо": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilt your head down and to the right"
           }
         }
       }
@@ -15738,16 +15655,6 @@
         }
       }
     },
-    "Плохо видно: добавь света и не двигайся": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hard to see: add some light and hold still"
-          }
-        }
-      }
-    },
     "Площадь": {
       "localizations": {
         "en": {
@@ -15923,6 +15830,26 @@
         }
       }
     },
+    "Поверни голову влево": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn your head to the left"
+          }
+        }
+      }
+    },
+    "Поверни голову вправо": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn your head to the right"
+          }
+        }
+      }
+    },
     "Повторное нажатие возвращает прежний размер. С ⌥ кнопка работает как в macOS.": {
       "localizations": {
         "en": {
@@ -16051,6 +15978,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Raise Window"
+          }
+        }
+      }
+    },
+    "Подними голову": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilt your head up"
+          }
+        }
+      }
+    },
+    "Подними голову и поверни влево": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilt your head up and to the left"
+          }
+        }
+      }
+    },
+    "Подними голову и поверни вправо": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilt your head up and to the right"
           }
         }
       }
@@ -16771,16 +16728,6 @@
         }
       }
     },
-    "Попробуй при разном свете и попроси посмотреть кого-нибудь ещё": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try different lighting and ask someone else to look"
-          }
-        }
-      }
-    },
     "Порт или приложение": {
       "localizations": {
         "en": {
@@ -16895,26 +16842,6 @@
         }
       }
     },
-    "Посмотри в камеру": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Look at the camera"
-          }
-        }
-      }
-    },
-    "Посмотри в камеру и немного поверни голову": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Look at the camera and turn your head a little"
-          }
-        }
-      }
-    },
     "Посмотри прямо в камеру": {
       "localizations": {
         "en": {
@@ -17013,16 +16940,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Streams"
-          }
-        }
-      }
-    },
-    "Похоже, это другой человек": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This looks like someone else"
           }
         }
       }
@@ -17458,16 +17375,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check Again"
-          }
-        }
-      }
-    },
-    "Проверить узнавание": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Test recognition"
           }
         }
       }
@@ -19778,16 +19685,6 @@
         }
       }
     },
-    "Слегка подними или опусти голову": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tilt your head slightly up or down"
-          }
-        }
-      }
-    },
     "Следующая копия не попадёт в историю": {
       "extractionState": "stale",
       "localizations": {
@@ -19861,22 +19758,22 @@
         }
       }
     },
-    "Слишком сильно, вернись немного": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Too far, come back a little"
-          }
-        }
-      }
-    },
     "Слишком сильно, поверни обратно": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Too far, turn back a little"
+          }
+        }
+      }
+    },
+    "Слишком темно": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too dark"
           }
         }
       }
@@ -20379,16 +20276,6 @@
         }
       }
     },
-    "Сотрутся все облики. Вернуть их нельзя, только записать заново.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All looks will be erased. They can't be restored, only added again."
-          }
-        }
-      }
-    },
     "Сохранено в «%@»": {
       "localizations": {
         "en": {
@@ -20660,16 +20547,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Instant"
-          }
-        }
-      }
-    },
-    "Сразу и насовсем": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immediately and for good"
           }
         }
       }
@@ -21045,22 +20922,6 @@
         }
       }
     },
-    "Сходство %lld из 100, нужно %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Similarity %lld out of 100, %lld needed"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "new",
-            "value": "Сходство %1$lld из 100, нужно %2$lld"
-          }
-        }
-      }
-    },
     "Сядь ближе": {
       "localizations": {
         "en": {
@@ -21170,16 +21031,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Timer running"
-          }
-        }
-      }
-    },
-    "Так, держи": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Good, hold it"
           }
         }
       }
@@ -21377,26 +21228,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temperature"
-          }
-        }
-      }
-    },
-    "Теперь в другую сторону": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Now to the other side"
-          }
-        }
-      }
-    },
-    "Теперь проверь, узнаёт ли тебя приложение.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Now check that the app recognizes you."
           }
         }
       }
@@ -22323,16 +22154,6 @@
         }
       }
     },
-    "Узнаёт тебя по камере": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recognizes you with the camera"
-          }
-        }
-      }
-    },
     "Уйдёт в Корзину": {
       "localizations": {
         "en": {
@@ -22783,16 +22604,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Photography"
-          }
-        }
-      }
-    },
-    "Фото не сохраняются: остаётся только зашифрованный числовой отпечаток, и открывается он по Touch ID на этом Mac.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Photos are never saved. Only an encrypted numeric print is kept, and it opens with Touch ID on this Mac."
           }
         }
       }
@@ -23851,12 +23662,12 @@
         }
       }
     },
-    "Эта сторона уже есть, нужна другая": {
+    "Это другой человек": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "That side is done, turn the other way"
+            "value": "This is someone else"
           }
         }
       }
@@ -24708,16 +24519,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "the app didn’t quit"
-          }
-        }
-      }
-    },
-    "проверить узнавание": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "test recognition"
           }
         }
       }

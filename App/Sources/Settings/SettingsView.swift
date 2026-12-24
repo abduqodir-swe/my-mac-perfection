@@ -310,8 +310,10 @@ struct ModulePage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(d.name).font(style == .native ? .title3.weight(.semibold) : Typo.windowTitle)
                         .foregroundStyle(style == .native ? Color.primary : Palette.textPrimary)
-                    Text(d.summary).font(style == .native ? .callout : Typo.caption)
-                        .foregroundStyle(style == .native ? Color.secondary : Palette.textSecondary)
+                    if !d.summary.isEmpty {
+                        Text(d.summary).font(style == .native ? .callout : Typo.caption)
+                            .foregroundStyle(style == .native ? Color.secondary : Palette.textSecondary)
+                    }
                 }
                 Spacer()
                 Toggle("", isOn: Binding(get: { registry.isEnabled(d.id) }, set: { registry.setEnabled(d.id, $0) }))

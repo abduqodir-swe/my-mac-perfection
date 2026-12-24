@@ -13,55 +13,43 @@ struct FaceSettings: View {
 
     var body: some View {
         Group {
-            SettingsSection(String(localized: "Лицо"), footer: String(localized: "Фото не сохраняются: остаётся только зашифрованный числовой отпечаток, и открывается он по Touch ID на этом Mac.")) {
+            SettingsSection {
                 switch store.state {
                 case .empty:
-                    Row(String(localized: "Лицо не записано"), subtitle: String(localized: "Посмотри в камеру и немного поверни голову")) {
-                        EmptyView()
-                    } trailing: {
-                        Button("Записать лицо") { enroll() }.buttonStyle(.primary).off(!on || store.asking)
+                    Row(String(localized: "Лицо")) { EmptyView() } trailing: {
+                        Button("Записать") { enroll() }.buttonStyle(.primary).off(!on || store.asking)
                     }
-                case .locked(let n):
-                    Row(String(localized: "Лицо записано"), subtitle: String(localized: "\(n) обликов", comment: "plural")) {
-                        EmptyView()
-                    } trailing: {
+                case .locked:
+                    Row(String(localized: "Лицо записано")) { EmptyView() } trailing: {
                         Button("Показать") { Task { _ = await store.unlock(String(localized: "показать записанные лица")) } }
                             .buttonStyle(.secondary).off(!on || store.asking)
                     }
                 case .open:
                     ForEach(store.looks) { look in row(look) }
-                    Row(String(localized: "Другой облик"), subtitle: String(localized: "Если в очках или с бородой узнаёт хуже")) {
-                        EmptyView()
-                    } trailing: {
+                    Row(String(localized: "Другой облик")) { EmptyView() } trailing: {
                         Button("Добавить") { enroll() }.buttonStyle(.secondary).off(!on)
                     }
                 }
                 if let p = store.problem {
                     Row(p) { StatusDot(Palette.danger) }
                 }
-            }
-            SettingsSection(String(localized: "Проверка"), footer: String(localized: "Mac лицом пока не открывается: сначала проверяем, что приложение не путает людей.")) {
-                Row(String(localized: "Проверить узнавание"), subtitle: String(localized: "Попробуй при разном свете и попроси посмотреть кого-нибудь ещё")) {
-                    EmptyView()
-                } trailing: {
-                    Button("Начать") { test() }.buttonStyle(.secondary).off(!on || !store.canTest || store.asking)
-                }
-            }
-            if store.state != .empty {
-                SettingsSection {
-                    Row(String(localized: "Удалить данные лица"), subtitle: String(localized: "Сразу и насовсем")) {
-                        EmptyView()
-                    } trailing: {
+                if store.state != .empty {
+                    Row(String(localized: "Удалить данные лица")) { EmptyView() } trailing: {
                         Button("Удалить") { askErase = true }.buttonStyle(.danger)
                             .alert("Удалить данные лица?", isPresented: $askErase) {
                                 Button("Удалить", role: .destructive) { store.eraseAll() }
                                 Button("Отмена", role: .cancel) {}
-                            } message: {
-                                Text("Сотрутся все облики. Вернуть их нельзя, только записать заново.")
                             }
                     }
                 }
             }
+            #if DEBUG
+            SettingsSection("Dev") {
+                Row("Проверить узнавание") { EmptyView() } trailing: {
+                    Button { test() } label: { Text(verbatim: "Начать") }.buttonStyle(.secondary).off(!on || !store.canTest || store.asking)
+                }
+            }
+            #endif
         }
         .sheet(item: $scan) { s in FacePanel(scan: s) { scan = nil } }
         .alert("Название облика", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -76,6 +64,7 @@ struct FaceSettings: View {
             EmptyView()
         } trailing: {
             Menu {
+                Button("Записать заново") { enroll(look.id) }.disabled(!on)
                 Button("Переименовать…") { newName = look.name; renaming = look }
                 Button("Удалить", role: .destructive) { store.remove(look.id) }
             } label: { Image(systemName: "ellipsis") }
@@ -87,20 +76,24 @@ struct FaceSettings: View {
         }
     }
 
-    private func enroll() {
+    /// Новый облик или, если указан `id`, прежний заново.
+    private func enroll(_ id: UUID? = nil) {
         Task {
             guard await store.unlock(String(localized: "записать лицо")) else { return }
-            // Второй облик обязан быть похож на человека, а не на первый облик: сравнение здесь не нужно.
-            scan = FaceScan(mode: .enroll, looks: []) { store.add($0) }
+            scan = FaceScan(mode: .enroll, looks: []) { prints in
+                if let id { store.replace(id, prints) } else { store.add(prints) }
+            }
         }
     }
 
+    #if DEBUG
     private func test() {
         Task {
-            guard await store.unlock(String(localized: "проверить узнавание")) else { return }
+            guard await store.unlock("проверить узнавание") else { return }
             scan = FaceScan(mode: .test, looks: store.looks)
         }
     }
+    #endif
 }
 
 /// Недоступная кнопка: в своих темах сама не бледнеет, в системных бледнеет.

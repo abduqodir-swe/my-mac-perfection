@@ -8,7 +8,7 @@ public final class FaceUnlockModule: Module {
 
     public let descriptor = ModuleDescriptor(
         id: FaceUnlockModule.id, name: "Face Unlock",
-        summary: String(localized: "Узнаёт тебя по камере"),
+        summary: "",
         symbol: "person.fill.viewfinder", color: .face, permissions: [.camera], enabledByDefault: false)
 
     let store = FaceStore()

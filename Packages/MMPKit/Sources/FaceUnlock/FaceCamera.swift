@@ -48,6 +48,11 @@ nonisolated final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBuff
         guard session.canAddInput(input), session.canAddOutput(out) else { throw Failure.refused }
         session.addInput(input)
         session.addOutput(out)
+        // Кадры — как видит камера, не зеркально: от этого зависит, где право.
+        if let c = out.connection(with: .video), c.isVideoMirroringSupported {
+            c.automaticallyAdjustsVideoMirroring = false
+            c.isVideoMirrored = false
+        }
         for p in [AVCaptureSession.Preset.hd1280x720, .vga640x480] where session.canSetSessionPreset(p) {
             session.sessionPreset = p
             break

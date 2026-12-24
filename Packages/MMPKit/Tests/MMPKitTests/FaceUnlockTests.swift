@@ -70,21 +70,86 @@ struct FaceUnlockTests {
         #expect(v.answer != .you)
     }
 
-    @Test("Enrollment works whichever side comes first and from a low camera", arguments: [1.0, -1.0], [0.0, 15.0])
-    func enrollment(sign: Double, low: Double) {
-        var e = FaceEnrollment()
-        var t = 0.0
-        func feed(_ yaw: Double, _ pitch: Double) { for _ in 0 ..< FaceEnrollment.perStep { t += 0.2; #expect(e.add(frame(yaw: yaw, pitch: low + pitch), at: t) == .ok) } }
-        feed(2, 0)
-        #expect(e.step == .side)
-        feed(20 * sign, 0)
-        #expect(e.step == .otherSide)
-        #expect(e.add(frame(yaw: 20 * sign, pitch: low), at: t + 1) == .otherWay)
-        feed(-20 * sign, 0)
-        #expect(e.step == .tilt)
-        feed(0, -10)
-        #expect(e.done && e.progress == 1)
-        #expect(e.prints.count == FaceEnrollment.perStep * 4)
+    /// Голова повёрнута: вправо и вверх — глазами самого человека. Камера видит его незеркально, поэтому при
+    /// повороте вправо нос на снимке уходит влево. Знак углов системы нам неизвестен — проверяем оба.
+    private func head(right: Double, up: Double, sign: Double = 1, low: Double = 0) -> FaceFrame {
+        var f = frame(yaw: sign * right, pitch: low + sign * up)
+        f.noseX = 0.02 - right / 60
+        f.noseY = 0.55 - up / 80
+        return f
+    }
+
+    private func straight(_ e: inout FaceEnrollment, _ t: inout Double, sign: Double = 1, low: Double = 0) {
+        for _ in 0 ..< FaceEnrollment.frontCount { t += 0.2; #expect(e.add(head(right: 0, up: 0, sign: sign, low: low), at: t) == .ok) }
+    }
+
+    @Test("Following the hints fills the whole ring, whatever the camera height and angle signs", arguments: [1.0, -1.0], [0.0, 15.0])
+    func circle(sign: Double, low: Double) {
+        var e = FaceEnrollment(), t = 0.0
+        #expect(e.way == nil && e.isFront)
+        straight(&e, &t, sign: sign, low: low)
+        #expect(e.way == .up)
+        let to: [FaceWay: (Double, Double)] = [.up: (0, 12), .upRight: (13, 8), .right: (20, 0), .downRight: (13, -8),
+                                               .down: (0, -12), .downLeft: (-13, -8), .left: (-20, 0), .upLeft: (-13, 8)]
+        var seen: [FaceWay] = [], steps = 0
+        while let way = e.way, steps < 80 {
+            if seen.last != way { seen.append(way) }
+            // Цель всегда среди незажжённых делений.
+            #expect(!e.target.isEmpty && e.target.allSatisfy { !e.lit[$0] })
+            // Ведём голову через направление туда-сюда, как это делает человек.
+            for d in [-0.35, -0.15, 0.0, 0.15, 0.35] {
+                let (r, u) = to[way]!, c = cos(d), s = sin(d)
+                let x = r / 13, y = u / 8
+                t += 0.2
+                #expect(e.add(head(right: (x * c + y * s) * 1.3 * 13, up: (y * c - x * s) * 1.3 * 8, sign: sign, low: low), at: t) == .ok)
+            }
+            steps += 1
+        }
+        #expect(e.done && e.enough)
+        #expect(Array(seen.prefix(8)) == FaceWay.allCases)
+        #expect(e.prints.count >= 16)
+    }
+
+    @Test("Turning right lights the right side of the ring, up lights the top")
+    func sides() {
+        var e = FaceEnrollment(), t = 0.0
+        straight(&e, &t)
+        _ = e.add(head(right: 5, up: 0), at: t + 1)
+        #expect(e.count == 0)
+        for i in 0 ..< 3 { _ = e.add(head(right: 20, up: 0), at: t + 2 + Double(i) * 0.2) }
+        #expect(e.lit[12] && !e.lit[36] && e.aim.x > 1)
+        for i in 0 ..< 3 { _ = e.add(head(right: 0, up: 12), at: t + 3 + Double(i) * 0.2) }
+        #expect(e.lit[0] && !e.lit[24])
+        #expect(e.add(head(right: 60, up: 0), at: t + 4) == .back)
+        #expect(!e.done && !e.enough)
+    }
+
+    @Test("A trembling nose does not throw the lines from side to side", arguments: [1.0, -1.0])
+    func steady(sign: Double) {
+        var e = FaceEnrollment(), t = 0.0
+        straight(&e, &t, sign: sign)
+        for (r, u) in [(0.0, 12.0), (20.0, 0.0)] { for _ in 0 ..< 4 { t += 0.2; _ = e.add(head(right: r, up: u, sign: sign), at: t) } }
+        // Голова медленно возвращается справа налево, а кончик носа прыгает на каждом кадре.
+        var last = CGPoint(x: 20 / 13, y: 0)
+        for i in 0 ... 40 {
+            t += 0.03
+            var f = head(right: 20 - Double(i), up: 5, sign: sign)
+            f.noseX += i % 2 == 0 ? 0.3 : -0.3
+            f.noseY += i % 2 == 0 ? -0.2 : 0.2
+            _ = e.add(f, at: t)
+            if i > 0 { #expect(hypot(e.aim.x - last.x, e.aim.y - last.y) < 0.1) }
+            last = e.aim
+        }
+        #expect(last.x < -1 && last.y > 0.5)
+    }
+
+    @Test("Nose position follows the head in the face's own axes, even when the head is tilted")
+    func nose() {
+        let p = FaceAlign.template
+        let a = FaceEngine.nose(p)
+        #expect(a.y > 0.4 && a.y < 0.7 && abs(a.x) < 0.05)
+        let b = FaceEngine.nose(p.map { $0.applying(CGAffineTransform(rotationAngle: 0.5).scaledBy(x: 3, y: 3)) })
+        #expect(abs(a.x - b.x) < 1e-6 && abs(a.y - b.y) < 1e-6)
     }
 
     @Test("Enrollment refuses another person, a crowd, a far and a dark face, and too frequent frames")
@@ -101,6 +166,13 @@ struct FaceUnlockTests {
         #expect(e.prints.count == 1)
         #expect(e.add(frame(print(0.05, axis: 4)), at: 2) == .stranger)
         #expect(e.prints.count == 1)
+        var t = 3.0
+        while e.isFront { t += 0.2; _ = e.add(frame(), at: t) }
+        var other = head(right: 20, up: 0)
+        other.print = print(0.05, axis: 4)
+        for i in 0 ..< 3 { _ = e.add(other, at: t + 1 + Double(i) * 0.2) }
+        #expect(e.add(other, at: t + 2) == .stranger)
+        #expect(e.count == 0)
     }
 
     @Test("The sealed file opens only with its own key and only unchanged")

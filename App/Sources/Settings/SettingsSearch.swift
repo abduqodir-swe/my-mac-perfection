@@ -92,7 +92,6 @@ enum SettingsSearch {
 
         // Face Unlock
         add("f.look", String(localized: "Записать лицо"), "faceunlock", "камера распознавание узнавание облик очки face id camera recognition enroll look")
-        add("f.test", String(localized: "Проверить узнавание"), "faceunlock", "лицо тест камера сходство face test match")
 
         // Буфер
         add("c.hist", String(localized: "История буфера и лимит"), "clipboard", "копирование вставка без форматирования закрепы history paste plain pins")

@@ -49,6 +49,7 @@ nonisolated final class FaceEngine: @unchecked Sendable {
         let size = CGSize(width: CVPixelBufferGetWidth(px), height: CVPixelBufferGetHeight(px))
         guard let l = marks.results?.first?.landmarks, let points = Self.points(l, size),
               let t = FaceAlign.transform(from: points) else { return out }
+        (out.noseX, out.noseY) = Self.nose(points)
         out.print = try embed(CIImage(cvPixelBuffer: px).transformed(by: t))
         return out
     }
@@ -59,6 +60,21 @@ nonisolated final class FaceEngine: @unchecked Sendable {
         let r = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["face": MLFeatureValue(pixelBuffer: face)]))
         guard let a = r.featureValue(for: "embedding")?.multiArrayValue else { return nil }
         return FacePrint((0 ..< a.count).map { a[$0].floatValue })
+    }
+
+    /// Где кончик носа относительно глаз: по нему видно, в какую сторону повернулась голова.
+    /// Мерим расстоянием от глаз до рта: расстояние между глазами при повороте сжимается, и нос «уезжал» бы вниз.
+    static func nose(_ p: [CGPoint]) -> (x: Double, y: Double) {
+        let axis = CGPoint(x: p[1].x - p[0].x, y: p[1].y - p[0].y), n = hypot(axis.x, axis.y)
+        let eyes = CGPoint(x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2)
+        func local(_ q: CGPoint) -> CGPoint {
+            let d = CGPoint(x: q.x - eyes.x, y: q.y - eyes.y)
+            return CGPoint(x: (d.x * axis.x + d.y * axis.y) / n, y: (d.x * axis.y - d.y * axis.x) / n)
+        }
+        guard n > 0 else { return (0, 0) }
+        let tip = local(p[2]), mouth = local(CGPoint(x: (p[3].x + p[4].x) / 2, y: (p[3].y + p[4].y) / 2))
+        guard mouth.y > 1 else { return (0, 0) }
+        return (tip.x / mouth.y, tip.y / mouth.y)
     }
 
     /// Пять точек лица в координатах снимка. «Левое» и «правое» — как на снимке, а не как у человека.

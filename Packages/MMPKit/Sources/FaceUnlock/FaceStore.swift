@@ -67,6 +67,9 @@ import os
         change { $0.append(FaceLook(name: name, prints: prints)) }
     }
 
+    /// Записать облик заново: имя и тумблер остаются.
+    func replace(_ id: UUID, _ prints: [FacePrint]) { edit(id) { $0.prints = prints; $0.created = Date() } }
+
     func setEnabled(_ id: UUID, _ on: Bool) { edit(id) { $0.enabled = on } }
 
     func rename(_ id: UUID, _ name: String) {

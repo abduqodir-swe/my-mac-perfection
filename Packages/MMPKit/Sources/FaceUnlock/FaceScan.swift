@@ -11,9 +11,14 @@ import os
     let id = UUID()
     let mode: Mode
     private(set) var phase = Phase.starting
-    private(set) var step = FaceEnrollment.Step.front
-    private(set) var hint = FaceEnrollment.Hint.noFace
-    private(set) var progress = 0.0
+    private(set) var hint = FaceEnrollment.Hint.ok
+    private(set) var lit = [Bool](repeating: false, count: FaceEnrollment.ticks)
+    private(set) var target: Set<Int> = []
+    /// Куда повернуть голову; nil — смотреть прямо.
+    private(set) var way: FaceWay?
+    private(set) var aim = CGPoint.zero
+    /// Круг почти полный и дальше не идёт: можно закончить так.
+    private(set) var canFinish = false
     private(set) var answer = FaceVerdict.Answer.looking
     private(set) var score: Float = 0
     private(set) var faces = 0
@@ -24,6 +29,8 @@ import os
     @ObservationIgnored private let looks: [FaceLook]
     @ObservationIgnored private let onPrints: ([FacePrint]) -> Void
     @ObservationIgnored private var enrollment = FaceEnrollment()
+    @ObservationIgnored private var hintAsked: (hint: FaceEnrollment.Hint, since: Double) = (.ok, 0)
+    @ObservationIgnored private var movedAt = 0.0
     @ObservationIgnored private var verdict = FaceVerdict()
     @ObservationIgnored private var stopped = false
     @ObservationIgnored private var stats: [Float] = []
@@ -67,19 +74,40 @@ import os
         }
     }
 
+    func finish() {
+        guard phase == .running, mode == .enroll, enrollment.enough else { return }
+        phase = .finished
+        lit = lit.map { _ in true }
+        target = []
+        aim = .zero
+        stop()
+        log.notice("Запись: отпечатков \(self.enrollment.prints.count), делений \(self.enrollment.count), знаки \(self.enrollment.signs, privacy: .public)")
+        onPrints(enrollment.prints)
+    }
+
+    /// Замечание показываем, только если оно держится: на одном плохом кадре текст не должен мигать.
+    private func say(_ h: FaceEnrollment.Hint, _ now: Double) {
+        if h != hintAsked.hint { hintAsked = (h, now) }
+        if h == .ok || now - hintAsked.since > 0.5 { hint = h }
+    }
+
     private func take(_ f: FaceFrame) {
         guard phase == .running, !stopped else { return }
         faces = f.faces
         switch mode {
         case .enroll:
-            hint = enrollment.add(f, at: ProcessInfo.processInfo.systemUptime)
-            step = enrollment.step
-            progress = enrollment.progress
-            if enrollment.done {
-                phase = .finished
-                stop()
-                onPrints(enrollment.prints)
-            }
+            let now = ProcessInfo.processInfo.systemUptime
+            say(enrollment.add(f, at: now), now)
+            let was = lit
+            lit = enrollment.lit
+            // Сглаживаем: одиночный кривой кадр линии не дёргает.
+            let to = enrollment.aim
+            aim = CGPoint(x: aim.x + (to.x - aim.x) * 0.35, y: aim.y + (to.y - aim.y) * 0.35)
+            way = enrollment.way
+            target = enrollment.target
+            if was != lit || enrollment.isFront { movedAt = now }
+            canFinish = enrollment.enough && now - movedAt > 4
+            if enrollment.done { finish() }
         case .test:
             let m = f.faces == 1 ? f.print.flatMap { FaceMatcher.best($0, in: looks) } : nil
             verdict.add(m?.score)
@@ -96,9 +124,11 @@ import os
 #if DEBUG
 extension FaceScan {
     /// Состояние для проверки вида, без камеры.
-    func pose(_ p: Phase, step s: FaceEnrollment.Step = .front, hint h: FaceEnrollment.Hint = .ok, progress g: Double = 0,
-              answer a: FaceVerdict.Answer = .looking, score c: Float = 0, name: String? = nil) {
-        phase = p; step = s; hint = h; progress = g; answer = a; score = c; matched = name; faces = 1; stopped = true
+    func pose(_ p: Phase, hint h: FaceEnrollment.Hint = .ok, lit n: Range<Int> = 0 ..< 0, way w: FaceWay? = nil, aim a: CGPoint = .zero,
+              answer v: FaceVerdict.Answer = .looking, score c: Float = 0) {
+        phase = p; hint = h; way = w; aim = a; answer = v; score = c; faces = 1; stopped = true
+        lit = lit.indices.map(n.contains)
+        target = w.map { w in Set((-3 ... 3).map { (w.rawValue * 6 + $0 + 48) % 48 }.filter { !lit[$0] }) } ?? []
     }
 }
 #endif

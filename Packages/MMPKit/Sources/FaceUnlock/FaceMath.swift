@@ -64,6 +64,9 @@ nonisolated struct FaceFrame: Sendable {
     var yaw = 0.0
     var pitch = 0.0
     var roll = 0.0
+    /// Кончик носа в осях лица, в долях расстояния от глаз до рта: вправо по снимку от середины глаз и вниз от их линии.
+    var noseX = 0.0
+    var noseY = 0.0
     /// Высота лица в долях высоты кадра.
     var size = 0.0
     /// Оценка снимка системой: свет, резкость, поза. 0…1.
@@ -116,69 +119,129 @@ nonisolated struct FaceVerdict: Sendable {
     }
 }
 
-/// Запись лица: прямо, в одну сторону, в другую и с наклоном. Какая сторона первая — неважно.
+/// Куда повернуть голову. По часовой стрелке от верха, глазами смотрящего на экран.
+nonisolated enum FaceWay: Int, CaseIterable, Sendable {
+    case up, upRight, right, downRight, down, downLeft, left, upLeft
+}
+
+/// Запись лица: сначала прямо, потом голова идёт по кругу, и пройденные деления кольца загораются.
 nonisolated struct FaceEnrollment: Sendable {
-    enum Step: Int, CaseIterable, Sendable { case front, side, otherSide, tilt }
-    enum Hint: Equatable, Sendable {
-        case ok, noFace, manyFaces, closer, dark, straight, turnMore, turnLess, otherWay, tiltMore, tiltLess, stranger
-    }
+    enum Hint: Equatable, Sendable { case ok, noFace, manyFaces, closer, dark, straight, back, stranger }
 
-    static let perStep = 5
-    /// Кадры подряд почти одинаковы: берём не чаще.
-    static let gap = 0.15
+    static let ticks = 48
+    static let frontCount = 6
+    /// Кадры подряд почти одинаковы: отпечаток берём не чаще.
+    static let gap = 0.12
+    /// Насколько повернуть голову, чтобы деление зачлось. Вверх и вниз голова ходит меньше, чем вбок.
+    static let turn = CGSize(width: 13, height: 8)
 
-    private(set) var step = Step.front
+    private(set) var lit = [Bool](repeating: false, count: ticks)
     private(set) var prints: [FacePrint] = []
-    private(set) var done = false
-    private var inStep = 0
-    private var front: [FacePrint] = []
-    /// Камера стоит ниже или выше глаз, поэтому «прямо» у каждого своё: остальные позы считаем от него.
-    private var yaws: [Double] = [], pitches: [Double] = []
-    private var side = 0.0
+    /// Куда сейчас смотрит голова: 1 — ровно столько, сколько нужно. x вправо, y вверх, как в зеркале.
+    private(set) var aim = CGPoint.zero
+    private var front: [FaceFrame] = []
+    private var base = FaceFrame()
+    private var across = Sign(), along = Sign()
+    private var lastTick = 0
     private var last = -Double.infinity
 
-    var progress: Double { done ? 1 : Double(step.rawValue * Self.perStep + inStep) / Double(Step.allCases.count * Self.perStep) }
+    var isFront: Bool { front.count < Self.frontCount }
+    var done: Bool { !isFront && !lit.contains(false) }
+    var count: Int { lit.count { $0 } }
+    /// Три четверти круга уже хватает, если дальше голова не поворачивается.
+    var enough: Bool { count >= Self.ticks * 3 / 4 }
+
+    /// Ближайшее незажжённое место по ходу часовой стрелки; nil — круг ещё не начат или уже закончен.
+    var way: FaceWay? {
+        guard !isFront, let next = (0 ..< Self.ticks).map({ (lastTick + $0) % Self.ticks }).first(where: { !lit[$0] }) else { return nil }
+        // Середина оставшегося промежутка, но не дальше соседнего направления: иначе подсказка убегает вперёд.
+        var n = 0
+        while n < 5, !lit[(next + n) % Self.ticks] { n += 1 }
+        return FaceWay(rawValue: Int((Double(next + (n - 1) / 2) / 6).rounded()) % 8)
+    }
+
+    /// Деления, к которым зовёт подсказка.
+    var target: Set<Int> {
+        guard let way else { return [] }
+        return Set((-3 ... 3).map { (way.rawValue * 6 + $0 + Self.ticks) % Self.ticks }.filter { !lit[$0] })
+    }
 
     mutating func add(_ f: FaceFrame, at t: Double) -> Hint {
         guard !done else { return .ok }
         guard f.faces > 0 else { return .noFace }
         guard f.faces == 1 else { return .manyFaces }
         guard f.size >= 0.22 else { return .closer }
-        guard f.quality >= 0.12, let print = f.print else { return .dark }
-        if let hint = pose(f) { return hint }
-        // Все позы — одного человека: подменить лицо посреди записи нельзя.
-        if let near = front.map(print.similarity).max(), near < 0.3 { return .stranger }
+        // Повёрнутое лицо система всегда оценивает ниже.
+        guard f.quality >= (isFront ? 0.12 : 0.05), let print = f.print else { return .dark }
+        return isFront ? addFront(f, print, t) : addTurn(f, print, t)
+    }
+
+    private mutating func addFront(_ f: FaceFrame, _ print: FacePrint, _ t: Double) -> Hint {
+        guard abs(f.yaw) < 12, abs(f.pitch) < 28, abs(f.roll) < 18 else { return .straight }
+        if isStranger(print) { return .stranger }
         guard t - last >= Self.gap else { return .ok }
         last = t
+        front.append(f)
         prints.append(print)
-        if step == .front { front.append(print); yaws.append(f.yaw); pitches.append(f.pitch) }
-        if step == .side, inStep == 0 { side = f.yaw - mid(yaws) }
-        inStep += 1
-        if inStep == Self.perStep {
-            inStep = 0
-            if let next = Step(rawValue: step.rawValue + 1) { step = next } else { done = true }
+        // Камера стоит ниже или выше глаз, поэтому «прямо» у каждого своё: повороты считаем от него.
+        if !isFront {
+            func mid(_ k: KeyPath<FaceFrame, Double>) -> Double { front.map { $0[keyPath: k] }.sorted()[front.count / 2] }
+            base.yaw = mid(\.yaw); base.pitch = mid(\.pitch); base.noseX = mid(\.noseX); base.noseY = mid(\.noseY)
         }
         return .ok
     }
 
-    /// Подходит ли поза шагу; nil — да.
-    private func pose(_ f: FaceFrame) -> Hint? {
-        let dy = f.yaw - mid(yaws), dp = f.pitch - mid(pitches)
-        switch step {
-        case .front:
-            return abs(f.yaw) < 12 && abs(f.pitch) < 28 && abs(f.roll) < 18 ? nil : .straight
-        case .side:
-            // Сторону запоминаем по первому кадру и дальше ждём её же.
-            if inStep > 0, dy * side < 0 { return .turnMore }
-            return abs(dy) < 12 ? .turnMore : (abs(dy) > 40 ? .turnLess : nil)
-        case .otherSide:
-            if dy * side > 0, abs(dy) >= 8 { return .otherWay }
-            return abs(dy) < 12 ? .turnMore : (abs(dy) > 40 ? .turnLess : nil)
-        case .tilt:
-            if abs(dy) > 18 { return .straight }
-            return abs(dp) < 7 ? .tiltMore : (abs(dp) > 28 ? .tiltLess : nil)
+    private mutating func addTurn(_ f: FaceFrame, _ print: FacePrint, _ t: Double) -> Hint {
+        aim = aim(f)
+        guard hypot(aim.x, aim.y) >= 1, across.sign != nil || along.sign != nil else { return .ok }
+        if abs(f.yaw - base.yaw) > 45 || abs(f.pitch - base.pitch) > 35 { return .back }
+        // Весь круг — один человек: подменить лицо посреди записи нельзя.
+        if isStranger(print) { return .stranger }
+        let turns = atan2(aim.x, aim.y) / (2 * .pi)
+        let at = (Int((turns * Double(Self.ticks)).rounded()) + Self.ticks) % Self.ticks
+        let fresh = (-2 ... 2).map { (at + $0 + Self.ticks) % Self.ticks }.filter { !lit[$0] }
+        guard !fresh.isEmpty else { return .ok }
+        // Без отпечатка деление не загорается: зелёное — значит, и правда записано.
+        guard t - last >= Self.gap else { return .ok }
+        last = t
+        prints.append(print)
+        fresh.forEach { lit[$0] = true }
+        lastTick = at
+        return .ok
+    }
+
+    private func isStranger(_ p: FacePrint) -> Bool {
+        prints.prefix(Self.frontCount).map(p.similarity).max().map { $0 < 0.3 } ?? false
+    }
+
+    /// Угол берём у системы: он ровный. Но какой знак у «вправо» и «вверх», она не обещает, поэтому один раз
+    /// узнаём его по кончику носа и дальше не меняем: у почти прямой головы нос дрожит, и сторона бы прыгала.
+    private mutating func aim(_ f: FaceFrame) -> CGPoint {
+        let yaw = f.yaw - base.yaw, pitch = f.pitch - base.pitch
+        // В незеркальном кадре нос уходит влево, когда человек поворачивается вправо.
+        let right = base.noseX - f.noseX, up = base.noseY - f.noseY
+        if abs(yaw) > 6 { across.learn(yaw * right, enough: 0.8) }
+        // Наклон учим, только пока голова не повёрнута вбок.
+        if abs(pitch) > 4, abs(yaw) < 10 { along.learn(pitch * up, enough: 0.35) }
+        // Пока знак не выучен, сторону берём у носа, но не дальше, чем повернулась голова: около нуля это ноль, без скачка.
+        func guess(_ nose: Double, _ angle: Double) -> Double { nose < 0 ? -min(-nose, abs(angle)) : min(nose, abs(angle)) }
+        let x = yaw / Self.turn.width, y = pitch / Self.turn.height
+        return CGPoint(x: across.sign.map { $0 * x } ?? guess(right / 0.11, x), y: along.sign.map { $0 * y } ?? guess(up / 0.055, y))
+    }
+
+    /// Знак угла: копим совпадения угла и сдвига носа, пока их не хватит, и запоминаем.
+    private struct Sign: Sendable {
+        private(set) var sign: Double?
+        private var sum = 0.0
+        private var seen = 0
+        mutating func learn(_ v: Double, enough: Double) {
+            guard sign == nil, v.isFinite else { return }
+            sum += v
+            seen += 1
+            if seen >= 3, abs(sum) >= enough { sign = sum > 0 ? 1 : -1 }
         }
     }
 
-    private func mid(_ a: [Double]) -> Double { a.isEmpty ? 0 : a.sorted()[a.count / 2] }
+    /// Выученные знаки — для журнала.
+    var signs: String { "\(across.sign.map { $0 > 0 ? "+" : "-" } ?? "?")\(along.sign.map { $0 > 0 ? "+" : "-" } ?? "?")" }
 }

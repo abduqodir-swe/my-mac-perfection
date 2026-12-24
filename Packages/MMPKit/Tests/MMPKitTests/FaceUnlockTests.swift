@@ -368,6 +368,27 @@ struct FaceUnlockTests {
         #expect(none.due(open: true) == false)
     }
 
+    @Test("Waiting for a blink, the dotted face turns to the person and blinks itself, without jumps")
+    func blinkHint() {
+        typealias Hint = FaceDots.Hint
+        #expect(Hint.at(0, ended: nil) == .none)
+        let shut = (0 ..< 450).map { Hint.at(Double($0) / 100, ended: nil).shut }
+        // Глаза закрываются полностью и снова открываются — раз за разом.
+        let blinks = zip(shut, shut.dropFirst()).filter { $0 <= 0.5 && $1 > 0.5 }.count
+        #expect(blinks == 3 && shut.max()! > 0.99 && shut.min()! == 0)
+        #expect(Hint.at(3, ended: nil).turn == 1)
+        #expect(Hint.at(3, ended: 0.3) == Hint(turn: 0, shut: 0))
+        // Рисунок меняется плавно: и при повороте к человеку, и при моргании, и когда ждать перестали.
+        let d = FaceDots.shared
+        func at(_ i: Int) -> [FaceDots.Dot] {
+            let t = Double(i) / 60
+            return d.frame(2 + t, answer: nil, ok: true, hint: .at(t, ended: t > 3 ? t - 3 : nil))
+        }
+        for i in 0 ..< 220 {
+            for (a, b) in zip(at(i), at(i + 1)) { #expect(hypot(a.x - b.x, a.y - b.y) < 3) }
+        }
+    }
+
     @Test("Nothing is typed while the screen is not locked")
     func typingGuard() {
         // Экран на время теста открыт (на CI — тоже): ввод обязан отказаться.

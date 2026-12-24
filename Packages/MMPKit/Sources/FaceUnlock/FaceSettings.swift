@@ -55,7 +55,8 @@ struct FaceSettings: View {
                             .accessibilityLabel(String(localized: "Разблокировать Mac"))
                             .off(!on || store.asking)
                     }
-                    Row(String(localized: "Требовать внимание")) { EmptyView() } trailing: {
+                    Row(String(localized: "Требовать внимание"),
+                        info: String(localized: "Открывает, только если глаза открыты и ты смотришь на экран.\nБез этого Mac можно открыть твоим лицом, пока ты спишь.\nМоргнуть или повернуть голову нужно в любом случае.")) { EmptyView() } trailing: {
                         Toggle("", isOn: Binding(get: { store.attention }, set: { on in Task { await store.setAttention(on) } }))
                             .toggleStyle(TintedToggleStyle()).labelsHidden()
                             .accessibilityLabel(String(localized: "Требовать внимание"))
@@ -70,6 +71,7 @@ struct FaceSettings: View {
                 }
                 Row("Анимация") { EmptyView() } trailing: {
                     Button { island?.demo(true) } label: { Text(verbatim: "Узнал") }.buttonStyle(.secondary).off(!on)
+                    Button { island?.demoBlink() } label: { Text(verbatim: "Ждёт") }.buttonStyle(.secondary).off(!on)
                     Button { island?.demo(false) } label: { Text(verbatim: "Не узнал") }.buttonStyle(.secondary).off(!on)
                 }
             }

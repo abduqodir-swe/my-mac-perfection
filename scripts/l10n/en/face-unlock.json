@@ -50,5 +50,6 @@
   "Face Unlock слабее Touch ID: видео с тобой может его обмануть.": "Face Unlock is weaker than Touch ID: a video of you can fool it.",
   "включить Face Unlock": "turn on Face Unlock",
   "включить разблокировку лицом": "turn on unlocking with your face",
-  "Face Unlock: пароль от Mac не подошёл, запиши его заново": "Face Unlock: the Mac password didn't work, enter it again"
+  "Face Unlock: пароль от Mac не подошёл, запиши его заново": "Face Unlock: the Mac password didn't work, enter it again",
+  "Открывает, только если глаза открыты и ты смотришь на экран.\nБез этого Mac можно открыть твоим лицом, пока ты спишь.\nМоргнуть или повернуть голову нужно в любом случае.": "Unlocks only if your eyes are open and you're looking at the screen.\nWithout it, your face can unlock the Mac while you sleep.\nYou need to blink or turn your head either way."
 }

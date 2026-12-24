@@ -137,13 +137,15 @@ public struct Card<Content: View>: View {
 public struct Row<Leading: View, Trailing: View>: View {
     let title: String
     let subtitle: String?
+    /// Подробности за значком ⓘ сразу после названия.
+    let info: String?
     let leading: Leading
     let trailing: Trailing
 
-    public init(_ title: String, subtitle: String? = nil,
+    public init(_ title: String, subtitle: String? = nil, info: String? = nil,
                 @ViewBuilder leading: () -> Leading = { EmptyView() },
                 @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
-        self.title = title; self.subtitle = subtitle
+        self.title = title; self.subtitle = subtitle; self.info = info
         self.leading = leading(); self.trailing = trailing()
     }
 
@@ -155,7 +157,10 @@ public struct Row<Leading: View, Trailing: View>: View {
             HStack(spacing: Spacing.s) {
                 leading
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
+                    HStack(spacing: 6) {
+                        Text(title)
+                        if let info { InfoButton(info) }
+                    }
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -174,8 +179,11 @@ public struct Row<Leading: View, Trailing: View>: View {
         return HStack(spacing: Spacing.m) {
             leading
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(basic ? .system(size: 13) : Typo.body)
-                    .foregroundStyle(basic ? Color.primary : Palette.textPrimary)
+                HStack(spacing: 6) {
+                    Text(title).font(basic ? .system(size: 13) : Typo.body)
+                        .foregroundStyle(basic ? Color.primary : Palette.textPrimary)
+                    if let info { InfoButton(info) }
+                }
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle).font(basic ? .system(size: 11) : Typo.caption)
                         .foregroundStyle(basic ? Color.secondary : Palette.textSecondary)

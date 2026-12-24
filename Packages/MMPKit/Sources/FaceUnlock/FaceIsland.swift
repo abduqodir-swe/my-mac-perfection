@@ -8,6 +8,8 @@ import SwiftUI
     var began = Date()
     /// Когда и какой пришёл ответ; nil — ещё ищет.
     var answer: (at: Date, ok: Bool)?
+    /// Ждём моргания: с какого и по какое время; nil — не ждали.
+    var hint: (from: Date, to: Date?)?
     var notch = CGSize(width: 185, height: 32)
     /// Вырез настоящий: в покое окно прячется за ним. Нарисованный — вырастает из края экрана.
     var real = true
@@ -32,6 +34,7 @@ final class FaceIsland {
         model.notch = n.rect.size
         model.real = n.real
         model.answer = nil
+        model.hint = nil
         model.began = Date()
         let p = panel ?? makePanel()
         panel = p
@@ -41,6 +44,12 @@ final class FaceIsland {
         if overLock, !raised { FaceLockSpace.shared?.raise(p); raised = true }
         // Сначала окно в размер выреза, со следующего прохода — растёт.
         DispatchQueue.main.async { [self] in withAnimation(Springs.island) { model.open = true } }
+    }
+
+    /// Показать или убрать подсказку «моргни».
+    func waitForBlink(_ on: Bool) {
+        if on, model.hint == nil || model.hint?.to != nil { model.hint = (Date(), nil) }
+        if !on, model.hint != nil, model.hint?.to == nil { model.hint?.to = Date() }
     }
 
     /// Ответ; потом окно само уходит в вырез.
@@ -79,6 +88,13 @@ final class FaceIsland {
     func demo(_ ok: Bool) {
         scan()
         after(2.2) { self.finish(ok) }
+    }
+
+    /// То же, но с подсказкой «моргни» посередине.
+    func demoBlink() {
+        scan()
+        after(1.2) { self.waitForBlink(true) }
+        after(5) { self.waitForBlink(false); self.finish(true) }
     }
     #endif
 
@@ -122,7 +138,10 @@ struct FaceIslandView: View {
                 .shadow(color: .black.opacity(model.open ? 0.5 : 0), radius: 22, y: 10)
             TimelineView(.animation(paused: !model.open)) { line in
                 let r = model.answer.map { max(line.date.timeIntervalSince($0.at), 0) / FaceDots.answer }
-                FaceDotsFrame(time: line.date.timeIntervalSince(model.began), answer: r, ok: model.answer?.ok ?? true, still: still)
+                let hint = model.hint.map { h in
+                    FaceDots.Hint.at(line.date.timeIntervalSince(h.from), ended: h.to.map { line.date.timeIntervalSince($0) })
+                }
+                FaceDotsFrame(time: line.date.timeIntervalSince(model.began), answer: r, ok: model.answer?.ok ?? true, still: still, hint: hint ?? .none)
             }
             .frame(width: Self.art, height: Self.art)
             .padding(.top, model.notch.height + 4)

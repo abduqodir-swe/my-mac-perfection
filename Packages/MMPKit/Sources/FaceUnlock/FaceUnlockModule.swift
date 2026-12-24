@@ -49,10 +49,11 @@ public final class FaceUnlockModule: Module {
     public func settingsView() -> AnyView { AnyView(FaceSettings(store: store, island: island) { [weak self] in self?.unlocker?.passwordChanged() }) }
 
     #if DEBUG
-    /// Самопроверка: face ok | no | scan | hide — только показать анимацию, ничего не открывает.
+    /// Самопроверка: face ok | no | blink | scan | hide — только показать анимацию, ничего не открывает.
     public func debug(_ arg: String) {
         switch arg {
         case "ok", "no": island.demo(arg == "ok")
+        case "blink": island.demoBlink()
         case "scan": island.scan()
         case "hide": island.hide()
         default: break

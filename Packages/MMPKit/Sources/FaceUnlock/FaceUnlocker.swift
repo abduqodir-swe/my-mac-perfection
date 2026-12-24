@@ -25,6 +25,7 @@ final class FaceUnlocker {
     private var gate: FaceGate?
     private var search = 0
     private var badSince: Double?
+    private var waitingSince: Double?
     /// Ставится, как только экран начинают открывать; своя на каждую блокировку.
     private var stop = FaceLock.Stop()
     /// Сейчас вводим или только что ввели пароль.
@@ -166,6 +167,7 @@ final class FaceUnlocker {
         camera = c
         gate = FaceGate(looks: store.looks, attention: store.attention)
         badSince = nil
+        waitingSince = nil
         island.scan(overLock: true)
         Task { [weak self] in
             guard let self else { return }
@@ -201,6 +203,7 @@ final class FaceUnlocker {
         let was = gate?.state
         let s = gate?.add(f, at: now) ?? .looking
         if s != was { log.notice("Поиск: \(String(describing: s), privacy: .public), сходство \(self.gate?.verdict.average ?? 0)") }
+        hint(s, now)
         switch s {
         case .open: enter()
         case .stranger, .photo:
@@ -212,6 +215,20 @@ final class FaceUnlocker {
                 island.finish(false)
             }
         default: badSince = nil
+        }
+    }
+
+    /// Узнали, но живость не доказана — лицо в острове моргает само. Не с первого мига: многие моргнут и так.
+    private func hint(_ s: FaceGate.State, _ now: Double) {
+        switch s {
+        case .waiting:
+            if waitingSince == nil { waitingSince = now }
+            if now - waitingSince! > 0.7 { island.waitForBlink(true) }
+        // Глаза закрыты — это и есть моргание: подсказку не дёргаем.
+        case .closed: break
+        default:
+            waitingSince = nil
+            island.waitForBlink(false)
         }
     }
 

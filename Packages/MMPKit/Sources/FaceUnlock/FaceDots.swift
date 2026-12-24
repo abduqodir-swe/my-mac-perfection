@@ -18,10 +18,34 @@ nonisolated struct FaceDots: Sendable {
     static let answer = 0.7
     static let shared = FaceDots()
 
+    /// Подсказка «моргни»: лицо поворачивается к человеку и моргает само. `turn` — насколько уже повернулось 0…1,
+    /// `shut` — насколько закрыты глаза 0…1.
+    struct Hint: Equatable, Sendable {
+        var turn = 0.0
+        var shut = 0.0
+
+        static let none = Hint()
+        /// Раз в столько секунд моргает; первый раз — как только повернулось.
+        static let every = 1.5
+        static let blink = 0.32
+
+        /// `since` — секунд, как ждём моргания; `ended` — секунд, как перестали (nil — ещё ждём).
+        static func at(_ since: Double, ended: Double?) -> Hint {
+            let fade = ended.map { 1 - min(max($0 / 0.3, 0), 1) } ?? 1
+            let turn = FaceDots.ease(min(max(since / 0.35, 0), 1)) * fade
+            let t = since - 0.4
+            guard t >= 0 else { return Hint(turn: turn) }
+            let p = t.truncatingRemainder(dividingBy: every) / blink
+            return Hint(turn: turn, shut: p < 1 ? pow(sin(p * .pi), 0.6) * fade : 0)
+        }
+    }
+
     private enum Kind: Sendable { case skin, eye, mouth }
     private struct Point: Sendable { let x, y, z: Double; let kind: Kind }
     private let points: [Point]
     private static let skin = 250
+    /// Линия глаз.
+    private static let eyes = -10.0
     /// Дорожек в мазке галочки: точки в ней видны по отдельности.
     private static let lanes = 5
     private static let check = [CGPoint(x: -25, y: 1), CGPoint(x: -8, y: 18), CGPoint(x: 27, y: -19)]
@@ -36,7 +60,7 @@ nonisolated struct FaceDots: Sendable {
         var marks: [Point] = []
         for side in [-14.0, 14.0] {
             for (dx, dy) in [(0.0, 0.0), (0, -4.2), (0, 4.2), (-3.7, -2.1), (3.7, -2.1), (-3.7, 2.1), (3.7, 2.1)] {
-                marks.append(Point(x: side + dx, y: -10 + dy, z: depth(side + dx, -10 + dy), kind: .eye))
+                marks.append(Point(x: side + dx, y: Self.eyes + dy, z: depth(side + dx, Self.eyes + dy), kind: .eye))
             }
         }
         for n in -4 ... 4 {
@@ -58,9 +82,11 @@ nonisolated struct FaceDots: Sendable {
     private static func lips(_ x: Double, _ mood: Double) -> Double { 19 + (3.5 - x * x / 30) * mood }
 
     /// `t` — секунд с начала поиска, `r` — ход ответа 0…1 (nil — ещё ищет), `still` — меньше движения.
-    func frame(_ t: Double, answer r: Double?, ok: Bool, still: Bool = false) -> [Dot] {
+    func frame(_ t: Double, answer r: Double?, ok: Bool, still: Bool = false, hint: Hint = .none) -> [Dot] {
         let p = r.map { min(max($0, 0), 1) } ?? 0, calm = 1 - min(p * 3, 1)
-        let yaw = still ? 0 : sin(t * 2.4) * 0.62 * calm, tilt = still ? 0 : sin(t * 1.6) * 0.2 * calm
+        // Ждём моргания — смотрит прямо на человека, иначе его собственного моргания не разглядеть.
+        let sway = calm * (1 - hint.turn * 0.9)
+        let yaw = still ? 0 : sin(t * 2.4) * 0.62 * sway, tilt = still ? 0 : sin(t * 1.6) * 0.2 * sway
         // Луч ходит вниз и вверх, задерживаясь у краёв.
         let beam = -cos(t * 2.6) * 52
         // Нет: голова качается из стороны в сторону и затихает.
@@ -68,12 +94,16 @@ nonisolated struct FaceDots: Sendable {
         return points.indices.map { i in
             let s = points[i], mark = s.kind != .skin
             // Не узнал — уголки рта опускаются.
-            let sy = s.kind == .mouth && !ok ? Self.lips(s.x, 1 - 2 * min(p * 4, 1)) : s.y
+            var sy = s.kind == .mouth && !ok ? Self.lips(s.x, 1 - 2 * min(p * 4, 1)) : s.y
+            // Глаз закрывается в черту на своей линии.
+            if s.kind == .eye { sy = Self.eyes + (sy - Self.eyes) * (1 - hint.shut * 0.95) }
             let x = s.x * cos(yaw) + s.z * sin(yaw), z = s.z * cos(yaw) - s.x * sin(yaw)
             let y = sy * cos(tilt) - z * sin(tilt)
             let depth = min(max(z / 40, 0), 1), light = max(0, 1 - abs(s.y - beam) / 12) * calm
             var d = Dot(x: x + shake, y: y, radius: 0.75 + depth * 0.6 + (mark ? 0.7 : 0) + light * 0.6,
                         opacity: min(0.18 + depth * 0.42 + (mark ? 0.45 : 0) + light * 0.4, 1), tint: min(p * 4, 1))
+            // Кожа чуть темнеет, чтобы глаза были главными.
+            if s.kind == .skin { d.opacity *= 1 - hint.turn * 0.4 * calm }
             guard ok, r != nil else { return d }
             // Точки уходят в галочку не разом, а волной вдоль неё, с небольшим перелётом по дуге.
             let k = Double(i) / Double(points.count - 1)
@@ -107,6 +137,7 @@ struct FaceDotsFrame: View {
     let answer: Double?
     let ok: Bool
     var still = false
+    var hint = FaceDots.Hint.none
 
     var body: some View {
         Canvas { c, size in
@@ -114,7 +145,7 @@ struct FaceDotsFrame: View {
             c.translateBy(x: size.width / 2, y: size.height / 2)
             c.scaleBy(x: s, y: s)
             let white = Color(hex: 0xF5F5F7), tone = Color(hex: ok ? 0x4ADE80 : 0xFF453A)
-            for d in FaceDots.shared.frame(time, answer: answer, ok: ok, still: still) {
+            for d in FaceDots.shared.frame(time, answer: answer, ok: ok, still: still, hint: hint) {
                 let dot = Path(ellipseIn: CGRect(x: d.x - d.radius, y: d.y - d.radius, width: d.radius * 2, height: d.radius * 2))
                 if d.tint < 1 { c.fill(dot, with: .color(white.opacity(d.opacity * (1 - d.tint)))) }
                 if d.tint > 0 { c.fill(dot, with: .color(tone.opacity(d.opacity * d.tint))) }

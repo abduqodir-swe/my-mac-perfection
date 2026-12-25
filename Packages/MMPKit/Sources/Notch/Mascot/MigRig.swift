@@ -174,14 +174,21 @@ enum MigGeometry {
         return (s, f)
     }
 
+    nonisolated static func chinHalfWidth(_ height: CGFloat) -> CGFloat { 20 + height * 1.05 }
+
+    /// Нижняя кривая подбородка слева направо — по ней же идёт полоска HUD.
+    nonisolated static func addChin(to p: inout Path, center c: CGFloat, edge E: CGFloat, bottom B: CGFloat, half cw: CGFloat) {
+        p.addCurve(to: CGPoint(x: c, y: B), control1: CGPoint(x: c - cw * 0.42, y: E), control2: CGPoint(x: c - cw * 0.55, y: B))
+        p.addCurve(to: CGPoint(x: c + cw, y: E), control1: CGPoint(x: c + cw * 0.55, y: B), control2: CGPoint(x: c + cw * 0.42, y: E))
+    }
+
     /// Капля-подбородок под камерой: выпуклость нижнего края острова.
     static func chin(center c: CGFloat, edge E: CGFloat, height ch: CGFloat) -> Path {
-        let cw = 20 + ch * 1.05
+        let cw = chinHalfWidth(ch)
         var p = Path()
         p.move(to: CGPoint(x: c - cw, y: E - 1))
         p.addLine(to: CGPoint(x: c - cw, y: E))
-        p.addCurve(to: CGPoint(x: c, y: E + ch), control1: CGPoint(x: c - cw * 0.42, y: E), control2: CGPoint(x: c - cw * 0.55, y: E + ch))
-        p.addCurve(to: CGPoint(x: c + cw, y: E), control1: CGPoint(x: c + cw * 0.55, y: E + ch), control2: CGPoint(x: c + cw * 0.42, y: E))
+        addChin(to: &p, center: c, edge: E, bottom: E + ch, half: cw)
         p.addLine(to: CGPoint(x: c + cw, y: E - 1))
         p.closeSubpath()
         return p

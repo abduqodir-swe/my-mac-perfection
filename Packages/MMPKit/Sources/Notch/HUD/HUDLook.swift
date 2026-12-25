@@ -238,7 +238,7 @@ struct HUDEvent: Equatable {
 }
 
 /// Краска шкалы: какой цвет у каждой её точки при этом уровне.
-struct HUDInk {
+struct HUDInk: Equatable {
     let look: HUDLook
     let value: Double
     var battery = false

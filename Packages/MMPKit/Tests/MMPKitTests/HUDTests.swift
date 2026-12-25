@@ -36,6 +36,17 @@ struct HUDTests {
         #expect(HUDInk(look, value: 0.95, tint: .blue).tip == .blue)
     }
 
+    @Test("The rim goes around the chin: flat without it, down to its tip with it, straight when it does not fit")
+    func rimAroundChin() {
+        let rect = CGRect(x: 0, y: 0, width: 400, height: 36)
+        func rim(_ chin: CGFloat, in rect: CGRect) -> CGRect {
+            IslandRimShape(ear: 7, bottom: 14, chin: chin).path(in: rect).boundingRect
+        }
+        #expect(rim(0, in: rect).maxY == 36)
+        #expect(abs(rim(19, in: rect).maxY - 55) < 0.01)
+        #expect(rim(19, in: CGRect(x: 0, y: 0, width: 90, height: 36)).maxY == 36)
+    }
+
     @Test("Battery is the other way round: low is red")
     func batteryColours() {
         let look = HUDLook()

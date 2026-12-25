@@ -99,13 +99,31 @@ struct SegmentedMeter: View {
 nonisolated struct IslandRimShape: Shape {
     var ear: CGFloat
     var bottom: CGFloat
+    /// Высота капли-подбородка под серединой острова; 0 — кромка прямая.
+    var chin: CGFloat = 0
+    /// Остров внутри холста побольше: его размер и к чему прижат (0,5 — середина, 1 — правый край). nil — во весь холст.
+    var island: CGSize?
+    var anchor: CGFloat = 0.5
 
     func path(in rect: CGRect) -> Path {
-        let w = rect.width, h = rect.height
+        guard let island else { return rim(rect.size) }
+        return rim(island).offsetBy(dx: (rect.width - island.width) * anchor, dy: 0)
+    }
+
+    private func rim(_ size: CGSize) -> Path {
+        let w = size.width, h = size.height
         let e = min(ear, w / 4), b = min(bottom, (w - 2 * e) / 2, h)
         var p = Path()
         p.move(to: CGPoint(x: e, y: h - b))
         p.addQuadCurve(to: CGPoint(x: e + b, y: h), control: CGPoint(x: e, y: h))
+        if chin > 0 {
+            let c = w / 2, half = MigGeometry.chinHalfWidth(chin)
+            // Пока остров ещё узкий, капля может задеть скругление — тогда кромка остаётся прямой.
+            if c - half >= e + b, c + half <= w - e - b {
+                p.addLine(to: CGPoint(x: c - half, y: h))
+                MigGeometry.addChin(to: &p, center: c, edge: h, bottom: h + chin, half: half)
+            }
+        }
         p.addLine(to: CGPoint(x: w - e - b, y: h))
         p.addQuadCurve(to: CGPoint(x: w - e, y: h - b), control: CGPoint(x: w - e, y: h))
         return p
@@ -116,18 +134,69 @@ struct IslandRim: View {
     let ink: HUDInk
     let ear: CGFloat
     let bottom: CGFloat
+    var chin: CGFloat = 0
+    var island: CGSize?
+    var anchor: CGFloat = 0.5
+    /// Ширина холста, когда остров меньше него.
+    var canvas: CGFloat = 1
 
     var body: some View {
-        let shape = IslandRimShape(ear: ear, bottom: bottom)
+        let shape = IslandRimShape(ear: ear, bottom: bottom, chin: chin, island: island, anchor: anchor)
+        // Цвета раскладываются по острову, а не по холсту.
+        let w = (island?.width ?? canvas) / canvas, x = (1 - w) * anchor
         let line = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
         ZStack {
             shape.stroke(Color.white.opacity(0.16), style: line)
             shape.trim(from: 0, to: ink.value)
-                .stroke(LinearGradient(stops: ink.stops, startPoint: .leading, endPoint: .trailing), style: line)
+                .stroke(LinearGradient(stops: ink.stops, startPoint: UnitPoint(x: x, y: 0.5), endPoint: UnitPoint(x: x + w, y: 0.5)), style: line)
                 .hudGlow(ink.look.glow, ink.tip)
         }
         .animation(hudSpring, value: ink.value)
+        // Пружина шкалы — только для шкалы: место полоски ведёт остров.
+        .geometryGroup()
         .allowsHitTesting(false)
+    }
+}
+
+/// Полоска на самом острове. Вид стоит всегда и лишь проявляется: вставленный заново, он сразу занял бы
+/// конечную ширину, пока остров ещё растёт. Размер ведёт сам, той же пружиной, что и остров, а холст
+/// неподвижен: иначе SwiftUI анимировал бы ещё и его место, и полоска отставала бы от края.
+/// С Мигом огибает его подбородок — высоту берёт у него каждый кадр.
+struct IslandRimLayer: View, Animatable {
+    let ink: HUDInk?
+    /// Размер острова вместе с «ушами».
+    var size: CGSize
+    var ear: CGFloat
+    var bottom: CGFloat
+    /// Остров прижат к правому краю экрана.
+    var trailing = false
+    var mig: MigBrain?
+    var frozen = false
+    /// Что показывали последним — с этим полоска и гаснет.
+    @State private var last: HUDInk?
+    /// Часы идут, пока полоска видна и чуть дольше: подбородок убирается вместе с ней.
+    @State private var live = false
+
+    nonisolated var animatableData: AnimatablePair<CGSize.AnimatableData, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(size.animatableData, AnimatablePair(ear, bottom)) }
+        set { size.animatableData = newValue.first; ear = newValue.second.first; bottom = newValue.second.second }
+    }
+
+    var body: some View {
+        let shown = ink ?? last ?? HUDInk(.plain(glow: .none), value: 0, tint: .clear)
+        let run = mig != nil && !frozen && (live || ink != nil)
+        TimelineView(.animation(minimumInterval: run ? mig?.interval : 1, paused: !run)) { _ in
+            IslandRim(ink: shown, ear: ear, bottom: bottom, chin: mig?.chinHeight ?? 0,
+                      island: size, anchor: trailing ? 1 : 0.5, canvas: IslandWindow.size.width)
+        }
+        .frame(width: IslandWindow.size.width, height: IslandWindow.size.height)
+        .opacity(ink == nil ? 0 : 1)
+        .onChange(of: ink, initial: true) { _, new in if let new { last = new } }
+        .task(id: ink == nil) {
+            if ink != nil { live = true; return }
+            try? await Task.sleep(for: .seconds(0.6))
+            if !Task.isCancelled { live = false }
+        }
     }
 }
 

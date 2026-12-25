@@ -820,13 +820,16 @@ import SwiftUI
         return (p, 1 - 0.6 * e, fade * min(1, CGFloat(a) / 0.12))
     }
 
+    /// Высота капли-подбородка сейчас.
+    var chinHeight: CGFloat { max(0, S.chin.v) }
+
     func frame() -> MigFrame {
         var f = MigFrame()
         f.color = col
         f.face = S.face.v
         f.center = center
         f.edge = edge
-        f.chin = max(0, S.chin.v)
+        f.chin = chinHeight
         f.inChin = slot == .chin
         f.ring = ring
         f.ringAlpha = S.ringA.v

@@ -5,6 +5,15 @@ import SwiftUI
 struct IslandRootView: View {
     let model: IslandModel
 
+    /// Полоска по кромке острова: заряд (`Wings.rim`) или шкала HUD, если выбран такой вид.
+    private var rimInk: HUDInk? {
+        guard case .wings(let w) = model.content else { return nil }
+        let look = HUDLook.current
+        if let v = w.rim { return HUDInk(.plain(glow: look.glow), value: v, tint: w.tint) }
+        guard case .meter(let v)? = w.trailing, !model.mascotOwnsWings, look.form == .rim else { return nil }
+        return HUDInk(look, value: v, tint: w.tint)
+    }
+
     var body: some View {
         let _ = model.tick
         let size = model.bodySize
@@ -18,6 +27,10 @@ struct IslandRootView: View {
         let falling: Bool = { if case .falling = model.drop { return true } else { return false } }()
         let shown = model.visible && !falling
         let gap = model.geometry.topGap
+        let migRim = model.mascotOn && MascotPrefs.kind == .mig
+        let rimSize = CGSize(width: size.width + 2 * ear, height: size.height)
+        // Край, который стоит на месте, пока остров меняет ширину.
+        let rimSide: Alignment = model.geometry.trailing ? .topTrailing : .top
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 Group {
@@ -44,18 +57,8 @@ struct IslandRootView: View {
                 }
             }
             .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
-            .overlay {
-                if case .wings(let w) = model.content, let v = w.rim {
-                    IslandRim(ink: HUDInk(.plain(glow: HUDLook.current.glow), value: v, tint: w.tint), ear: ear,
-                              bottom: detached ? model.floatRadius : model.bottomRadius)
-                        .transition(.opacity)
-                } else if case .wings(let w) = model.content, case .meter(let v)? = w.trailing, !model.mascotOwnsWings {
-                    let look = HUDLook.current
-                    if look.form == .rim {
-                        IslandRim(ink: HUDInk(look, value: v, tint: w.tint), ear: ear, bottom: detached ? model.floatRadius : model.bottomRadius)
-                            .transition(.opacity)
-                    }
-                }
+            .overlay(alignment: rimSide) {
+                if !migRim { IslandRimLayer(ink: rimInk, size: rimSize, ear: ear, bottom: detached ? model.floatRadius : model.bottomRadius, trailing: model.geometry.trailing) }
             }
             // Невидимая копия шапки в естественную ширину: модель узнаёт, сколько ей нужно места.
             // Ширина нужна только раскрытому острову (и один раз на старте) — в покое копию не держим,
@@ -78,6 +81,10 @@ struct IslandRootView: View {
             // Маскот: в крыле или каплей под островом; щелчки проходят насквозь.
             .overlay(alignment: .topTrailing) {
                 if model.mascotOn { BulkLayer(model: model, ear: ear, size: size) }
+            }
+            // Подбородок Мига — часть острова: полоска идёт поверх него и огибает его.
+            .overlay(alignment: rimSide) {
+                if migRim { IslandRimLayer(ink: rimInk, size: rimSize, ear: ear, bottom: model.bottomRadius, mig: model.mig, frozen: model.quiet) }
             }
             .contentShape(shape)
             .onTapGesture { model.onTap?() }

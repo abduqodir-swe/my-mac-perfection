@@ -255,10 +255,8 @@ struct BulkLayer: View {
         }
         // Слева — та же точка, отсчитанная от левого края острова.
         let fromRight = MascotPrefs.onLeft ? size.width + 2 * ear - fromEdge : fromEdge
-        // Мигу нужен центр острова (капля-подбородок под камерой) — отсчёт от его дома.
-        let migCenter = -(size.width / 2 - (fromEdge - ear))
         // Персонажа, сторону и силу реакций меняют в настройках — подхватываем при каждом обновлении острова.
-        let _ = configure(brain, homeY: homeY, migCenter: migCenter)
+        let _ = configure(brain, homeY: homeY)
         // Вход холста меняется только с персонажем и пряткой — остальное холст берёт у мозга сам.
         IsolatedLayer(size: Self.canvas, key: "\(kind.rawValue)·\(place == .hidden)·\(quiet)") {
             switch kind {
@@ -271,28 +269,52 @@ struct BulkLayer: View {
             }
         }
         .frame(width: Self.canvas.width, height: Self.canvas.height)
-        .offset(x: Self.canvas.width - Self.home.x - fromRight, y: homeY - Self.home.y)
+        .modifier(MigPlace(mig: model.mig, offset: CGSize(width: Self.canvas.width - Self.home.x - fromRight, height: homeY - Self.home.y),
+                           center: -(size.width / 2 - (fromEdge - ear)), edge: size.height - homeY))
         .allowsHitTesting(false)
         .onAppear { model.wireMascot() }
         .onChange(of: snap, initial: true) { _, s in brain.observe(s) }
         .onChange(of: kind) { _, _ in model.mascot.observe(snap) }
     }
 
-    private func configure(_ brain: any MascotBrain, homeY: CGFloat, migCenter: CGFloat) {
+    private func configure(_ brain: any MascotBrain, homeY: CGFloat) {
         let calm = MascotPrefs.calm, amp = MascotPrefs.amp, left = MascotPrefs.onLeft, edge = size.height - homeY
         // В покое маскот рисуется только к своим событиям — смену настроек и раскладки показываем сразу.
-        let changed = brain.calm != calm || brain.amp != amp || brain.mirrored != left || brain.edge != edge
+        // Край острова Миг получает сам, живым (`MigPlace`).
+        let own = brain is MigBrain
+        let changed = brain.calm != calm || brain.amp != amp || brain.mirrored != left || (!own && brain.edge != edge)
         brain.calm = calm
         brain.amp = amp
         brain.mirrored = left
-        brain.edge = edge
+        if !own { brain.edge = edge }
         if changed { brain.nudge() }
-        // Центр острова задаём Мигу всегда (он может стать текущим позже); сдвинулся — будим его.
-        let mig = model.mig
-        if mig.center != migCenter {
-            mig.center = migCenter
-            mig.nudge()
-        }
+    }
+}
+
+/// Ставит холст на место. Капля-подбородок Мига растёт из-под камеры: центр и нижний край острова нужны ему
+/// живыми — пока остров меняет размер, они едут той же пружиной, что и сам остров.
+private struct MigPlace: ViewModifier, Animatable {
+    let mig: MigBrain
+    var offset: CGSize
+    /// Центр острова и его нижний край относительно дома Мига.
+    var center: CGFloat
+    var edge: CGFloat
+
+    nonisolated var animatableData: AnimatablePair<CGSize.AnimatableData, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(offset.animatableData, AnimatablePair(center, edge)) }
+        set { offset.animatableData = newValue.first; center = newValue.second.first; edge = newValue.second.second }
+    }
+
+    func body(content: Content) -> some View {
+        let _ = place()
+        content.offset(offset)
+    }
+
+    private func place() {
+        guard mig.center != center || mig.edge != edge else { return }
+        mig.center = center
+        mig.edge = edge
+        mig.nudge()
     }
 }
 

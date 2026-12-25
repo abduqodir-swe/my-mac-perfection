@@ -1,7 +1,7 @@
 import Foundation
 
-/// Когда лицу верить нельзя, как бы хорошо оно ни совпало. Живёт в памяти: после перезапуска приложения
-/// всё равно нужен Touch ID.
+/// Когда лицу верить нельзя, как бы хорошо оно ни совпало. Счётчики живут в памяти: приложение, запущенное на
+/// запертом экране, молчит, пока его не откроют руками, так что перезапуском их не обнулить. Двое суток переживают перезапуск.
 nonisolated struct FacePolicy: Sendable {
     /// Столько раз подряд не узнали — дальше только пароль или Touch ID.
     static let maxMisses = 5
@@ -18,9 +18,16 @@ nonisolated struct FacePolicy: Sendable {
     private(set) var refused = false
     /// Сколько блокировок подряд пароль не подошёл.
     private(set) var refusals = 0
-    private var hand: Date
+    /// Когда хозяин последний раз вошёл паролем или Touch ID.
+    private(set) var hand: Date
 
-    init(now: Date) { hand = now }
+    init(hand: Date) { self.hand = hand }
+
+    /// После запуска: Mac включали позже — значит, пароль тогда и ввели. Запись из будущего — часы переводили, ей не верим.
+    static func lastHand(saved: Date?, boot: Date, now: Date) -> Date {
+        guard let saved, saved <= now else { return boot }
+        return max(saved, boot)
+    }
 
     func allows(_ now: Date) -> Bool {
         let age = now.timeIntervalSince(hand)
@@ -52,20 +59,20 @@ nonisolated struct FacePolicy: Sendable {
     var stale: Bool { refusals >= 2 }
 }
 
-/// Touch ID после запуска: спросить один раз, как только экран открыт. Приложение могло запуститься на запертом
-/// экране, а запрос — прерваться блокировкой: тогда спрашиваем после неё. Отказ — до следующего запуска молчим.
-nonisolated struct FaceConfirm: Sendable {
+/// Открыть записанные лица после запуска — один раз и только на открытом экране. Приложение могло запуститься на
+/// запертом: тогда лицо молчит, пока Mac не откроют руками. Не вышло на открытом экране — до следующего запуска не повторяем.
+nonisolated struct FaceStart: Sendable {
     private var wanted: Bool
     init(needed: Bool) { wanted = needed }
 
-    /// true — спрашивать сейчас.
+    /// true — открывать сейчас.
     mutating func due(open: Bool) -> Bool {
         guard wanted, open else { return false }
         wanted = false
         return true
     }
 
-    /// Ответа не дождались: `open` — экран всё ещё открыт, значит, человек отказался сам.
+    /// Не открылось: `open` — экран всё ещё открыт, значит, помешала не блокировка.
     mutating func failed(open: Bool) { if !open { wanted = true } }
 }
 

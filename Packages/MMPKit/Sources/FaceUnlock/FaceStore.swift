@@ -4,7 +4,7 @@ import Observation
 import os
 
 /// Записанные лица, пароль и тумблеры защиты. На диске зашифрованы одним куском (`FaceVault`): подменить лицо,
-/// не потеряв пароль, нельзя. Открываются по Touch ID один раз и живут в памяти, пока включён модуль.
+/// не потеряв пароль, нельзя. Открываются сами при запуске и живут в памяти, пока включён модуль.
 @Observable final class FaceStore {
     enum State: Equatable { case empty, locked(Int), open }
 
@@ -14,7 +14,7 @@ import os
     private(set) var attention = true
     /// «Разблокировать Mac»: пароль записан.
     private(set) var unlocks = false
-    /// Идёт запрос Touch ID.
+    /// Идёт запрос Touch ID или открывается файл.
     private(set) var asking = false
     var problem: String?
     /// Что-то открыли, закрыли или сменили.
@@ -46,21 +46,25 @@ import os
     /// Лицо записано. Открыто, но пусто — это «ещё не записали».
     var hasFace: Bool { state == .open ? !looks.isEmpty : state != .empty }
 
-    /// Открыть, если ещё закрыто. false — пользователь отказался или не вышло (причина в `problem`).
-    func unlock(_ reason: String) async -> Bool {
-        if state == .open { return true }
-        return await confirm(reason)
-    }
+    /// Открыть, если ещё закрыто; Touch ID не спрашивает. false — не вышло (причина в `problem`).
+    /// `reason` нужен только файлу старой версии.
+    func unlock(_ reason: String) async -> Bool { state == .open ? true : await open(reason, ask: false) }
 
-    /// Спросить Touch ID заново, даже если открыто. Для всего, что ослабляет защиту: иначе любой, кто сел за
+    /// Спросить Touch ID, даже если открыто. Для всего, что ослабляет защиту: иначе любой, кто сел за
     /// незапертый Mac, добавил бы своё лицо.
-    func confirm(_ reason: String) async -> Bool {
+    func confirm(_ reason: String) async -> Bool { await open(reason, ask: true) }
+
+    private func open(_ reason: String, ask: Bool) async -> Bool {
         guard !asking else { return false }
         asking = true
         defer { asking = false }
         problem = nil
         let was = epoch
         do {
+            // Старый файл спросит Touch ID сам: дважды не просим.
+            if ask, vault.asksNothing { try await vault.confirm(reason: reason) }
+            guard was == epoch else { return false }
+            if state == .open { return true }
             let p = try await vault.open(reason: reason)
             guard was == epoch else { return false }
             looks = p.looks
@@ -105,7 +109,7 @@ import os
     /// Записать пароль: вызывающий уже спросил Touch ID и проверил пароль у системы.
     func setPassword(_ p: Data?) { save(password: .some(p)) }
 
-    /// Выключить разблокировку: пароль стирается. Защиту это не ослабляет, поэтому Touch ID — только чтобы открыть файл.
+    /// Выключить разблокировку: пароль стирается. Защиту это не ослабляет, поэтому без Touch ID.
     func forgetPassword() async {
         guard await unlock(String(localized: "изменить защиту")) else { return }
         setPassword(nil)

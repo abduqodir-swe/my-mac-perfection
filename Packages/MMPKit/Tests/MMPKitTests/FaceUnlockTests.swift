@@ -265,7 +265,7 @@ struct FaceUnlockTests {
     @Test("Five misses, two days or a refused password leave only the password and Touch ID")
     func policy() {
         let t = Date(timeIntervalSince1970: 1_000_000)
-        var p = FacePolicy(now: t)
+        var p = FacePolicy(hand: t)
         #expect(p.allows(t))
         for _ in 0 ..< 4 { p.missed() }
         #expect(p.allows(t))
@@ -282,10 +282,21 @@ struct FaceUnlockTests {
         }
     }
 
+    @Test("Two days are counted from the last password across restarts of the app and of the Mac")
+    func lastHand() {
+        let now = Date(timeIntervalSince1970: 1_000_000), boot = now.addingTimeInterval(-60 * 3600), saved = now.addingTimeInterval(-50 * 3600)
+        // Перезапуск приложения отсчёт не обнуляет.
+        #expect(!FacePolicy(hand: FacePolicy.lastHand(saved: saved, boot: boot, now: now)).allows(now))
+        // Mac включили позже — пароль ввели тогда.
+        #expect(FacePolicy.lastHand(saved: saved, boot: now.addingTimeInterval(-60), now: now) == now.addingTimeInterval(-60))
+        #expect(FacePolicy.lastHand(saved: nil, boot: boot, now: now) == boot)
+        #expect(FacePolicy.lastHand(saved: now.addingTimeInterval(3600), boot: boot, now: now) == boot)
+    }
+
     @Test("A photo cannot be tried forever: ten searches with a face and no answer end it")
     func vain() {
         let t = Date(timeIntervalSince1970: 1_000_000)
-        var p = FacePolicy(now: t)
+        var p = FacePolicy(hand: t)
         for _ in 0 ..< 9 { p.searchedInVain() }
         #expect(p.allows(t))
         p.searchedInVain()
@@ -314,7 +325,7 @@ struct FaceUnlockTests {
     @Test("A wrong password is typed once per lock, and after two locks only a new one helps")
     func wrongPassword() {
         let t = Date(timeIntervalSince1970: 1_000_000)
-        var p = FacePolicy(now: t)
+        var p = FacePolicy(hand: t)
         p.passwordFailed()
         #expect(!p.allows(t) && !p.stale)
         p.unlocked(.hand, now: t)
@@ -351,20 +362,20 @@ struct FaceUnlockTests {
         #expect(x.tick(now: 0.25, count: 10, awake: true) == true)
     }
 
-    @Test("Launched on the locked screen, Touch ID is asked once the Mac is open; a refusal is respected")
-    func confirmAfterLaunch() {
-        var c = FaceConfirm(needed: true)
+    @Test("Launched on the locked screen, the faces open only once the Mac is open; a failure is not repeated")
+    func startAfterLaunch() {
+        var c = FaceStart(needed: true)
         #expect(c.due(open: false) == false)
         #expect(c.due(open: true) == true)
         #expect(c.due(open: true) == false)
-        // Экран заперся, пока висел запрос, — спросим ещё раз.
+        // Экран заперся посреди открытия — попробуем ещё раз.
         c.failed(open: false)
         #expect(c.due(open: false) == false)
         #expect(c.due(open: true) == true)
-        // Человек нажал «Отмена».
+        // Файл испорчен или человек отказался.
         c.failed(open: true)
         #expect(c.due(open: true) == false)
-        var none = FaceConfirm(needed: false)
+        var none = FaceStart(needed: false)
         #expect(none.due(open: true) == false)
     }
 
@@ -513,6 +524,19 @@ struct FaceUnlockTests {
         try v.erase()
         try copy.write(to: v.url)
         #expect(throws: (any Error).self) { try fake.open(v) }
+    }
+
+    @Test("At launch the file opens by itself; the old kind still wants Touch ID")
+    func opensSilently() throws {
+        let (v, _) = vault()
+        defer { try? FileManager.default.removeItem(at: v.url.deletingLastPathComponent()) }
+        #expect(v.asksNothing)
+        try v.save(full)
+        #expect(try v.read().version == 3 && v.asksNothing)
+        var f = try plist(v)
+        f["version"] = 2
+        try rewrite(v, f)
+        #expect(!v.asksNothing)
     }
 
     @Test("The bundled model loads and gives a stable print of 128 numbers")

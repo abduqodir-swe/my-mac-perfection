@@ -2,12 +2,14 @@ import CryptoKit
 import Foundation
 import LocalAuthentication
 
-/// Хранилище лица и пароля: один зашифрованный файл. Закрытый ключ живёт в Secure Enclave этого Mac и работает
-/// только после Touch ID (или пароля), поэтому скопированный файл нигде больше не откроется.
+/// Хранилище лица и пароля: один зашифрованный файл. Закрытый ключ живёт в Secure Enclave этого Mac, поэтому
+/// скопированный файл нигде больше не откроется. Открывается без вопроса: пользователь уже вошёл в Mac паролем.
+/// От других программ файл бережёт добавка из связки ключей (`FacePepper`): её отдают только нашему приложению.
+/// Touch ID (`confirm`) спрашивается отдельно, когда защиту меняют.
 ///
 /// Файл может переписать любая программа пользователя, поэтому при записи из него не берётся ничего: ключ каждый
-/// раз новый. Иначе достаточно было бы подложить свой открытый ключ и дождаться сохранения. В шифр подмешана
-/// добавка из связки ключей (`FacePepper`), тоже новая на каждую запись: старая копия файла после неё не открывается.
+/// раз новый. Иначе достаточно было бы подложить свой открытый ключ и дождаться сохранения. Добавка тоже
+/// новая на каждую запись: старая копия файла после неё не открывается.
 nonisolated struct FaceVault: Sendable {
     struct Payload: Codable, Equatable, Sendable {
         var looks: [FaceLook] = []
@@ -20,7 +22,7 @@ nonisolated struct FaceVault: Sendable {
     /// Что лежит на диске. `looks` — только число обликов, `attention` и `unlocks` — тумблеры: их видно, не открывая файл,
     /// но подменить нельзя, шифр их проверяет.
     struct File: Codable, Sendable {
-        var version = 2
+        var version = 3
         /// Имя добавки в связке ключей; nil — файл первой версии.
         var id: String?
         let key: Data
@@ -43,12 +45,13 @@ nonisolated struct FaceVault: Sendable {
         return (k.dataRepresentation, k.publicKey)
     }
 
-    /// Файлы первой версии были только в отладочной сборке: там их ещё открываем, у пользователей их нет.
+    /// Файлы первых двух версий были только в отладочной сборке: там их ещё открываем (ключ в них просит Touch ID),
+    /// у пользователей их нет.
     private static var oldest: Int {
         #if DEBUG
         1
         #else
-        2
+        3
         #endif
     }
 
@@ -64,10 +67,13 @@ nonisolated struct FaceVault: Sendable {
     var count: Int? { (try? read())?.looks }
 
     func read() throws -> File {
-        guard let d = try? Data(contentsOf: url), let f = try? PropertyListDecoder().decode(File.self, from: d), (Self.oldest ... 2).contains(f.version)
+        guard let d = try? Data(contentsOf: url), let f = try? PropertyListDecoder().decode(File.self, from: d), (Self.oldest ... 3).contains(f.version)
         else { throw Failure.unreadable }
         return f
     }
+
+    /// Файл откроется без Touch ID: он новый, испорчен или его ещё нет.
+    var asksNothing: Bool { ((try? read())?.version ?? 3) >= 3 }
 
     func erase() throws {
         // Без добавки не откроется ни сам файл, ни его копии в резервных копиях.
@@ -78,10 +84,28 @@ nonisolated struct FaceVault: Sendable {
 
     // MARK: Открыть
 
-    /// Спросить Touch ID и прочитать. Файла ещё нет — спросить и завести пустой: добавить лицо тоже может только хозяин.
+    /// Прочитать. Touch ID спрашивается, только если файл старый; потом он переписывается по-новому.
     @concurrent func open(reason: String) async throws -> Payload {
         guard Self.available else { throw Failure.noEnclave }
-        let access = try Self.access()
+        guard exists else { return Payload() }
+        let f = try read()
+        let context = f.version < 3 ? try await ask(reason) : nil
+        do {
+            let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: f.key, authenticationContext: context)
+            let p = try unseal(f) { try key.sharedSecretFromKeyAgreement(with: $0) }
+            if f.version < 3 { try save(p) }
+            return p
+        } catch { throw Failure.unreadable }
+    }
+
+    /// Убедиться, что за Mac сидит хозяин: Touch ID или пароль.
+    @concurrent func confirm(reason: String) async throws {
+        guard Self.available else { throw Failure.noEnclave }
+        _ = try await ask(reason)
+    }
+
+    private func ask(_ reason: String) async throws -> LAContext {
+        let access = try Self.access([.privateKeyUsage, .userPresence])
         let context = LAContext()
         do {
             guard try await context.evaluateAccessControl(access, operation: .useKeyKeyExchange, localizedReason: reason) else { throw Failure.cancelled }
@@ -91,14 +115,7 @@ nonisolated struct FaceVault: Sendable {
             default: throw Failure.auth(e.localizedDescription)
             }
         }
-        guard exists else { return Payload() }
-        let f = try read()
-        do {
-            let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: f.key, authenticationContext: context)
-            let p = try unseal(f) { try key.sharedSecretFromKeyAgreement(with: $0) }
-            if f.version < 2 { try save(p) }
-            return p
-        } catch { throw Failure.unreadable }
+        return context
     }
 
     /// Записать всё заново: новый ключ, новая добавка. С диска не читаем ничего.
@@ -118,9 +135,9 @@ nonisolated struct FaceVault: Sendable {
 
     // MARK: Шифрование
 
-    private static func access() throws -> SecAccessControl {
+    private static func access(_ flags: SecAccessControlCreateFlags = .privateKeyUsage) throws -> SecAccessControl {
         var e: Unmanaged<CFError>?
-        guard let a = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], &e)
+        guard let a = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, flags, &e)
         else { throw e?.takeRetainedValue() as Error? ?? Failure.noEnclave }
         return a
     }

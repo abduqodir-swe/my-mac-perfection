@@ -1,8 +1,7 @@
 import Core
 import SwiftUI
 
-/// Модуль «Face Unlock»: узнаёт хозяина по камере. Пока умеет записать лицо и проверить узнавание;
-/// Mac сам не открывает.
+/// Модуль «Face Unlock»: узнаёт хозяина по камере и открывает Mac с экрана блокировки.
 public final class FaceUnlockModule: Module {
     static let id = "faceunlock"
 
@@ -14,7 +13,7 @@ public final class FaceUnlockModule: Module {
     let store = FaceStore()
     let island = FaceIsland()
     private var unlocker: FaceUnlocker?
-    private var confirm = FaceConfirm(needed: false)
+    private var start = FaceStart(needed: false)
 
     public init() {}
 
@@ -24,17 +23,16 @@ public final class FaceUnlockModule: Module {
         }
         let u = FaceUnlocker(store: store, island: island, log: context.log)
         unlocker = u
-        // Без Touch ID после запуска пароль не прочитать: просим один раз, сразу. Отказ — разблокировка молчит.
-        confirm = FaceConfirm(needed: store.unlocks)
-        u.onOpen = { [weak self] in self?.askTouchID() }
-        askTouchID()
+        start = FaceStart(needed: store.hasFace)
+        u.onOpen = { [weak self] in self?.openStore() }
+        openStore()
         return .running
     }
 
-    private func askTouchID() {
-        guard let u = unlocker, confirm.due(open: FaceLock.screen == .open) else { return }
+    private func openStore() {
+        guard unlocker != nil, start.due(open: FaceLock.screen == .open) else { return }
         Task {
-            if await store.unlock(String(localized: "включить Face Unlock")) { u.confirmed() } else { confirm.failed(open: FaceLock.screen == .open) }
+            if await !store.unlock(String(localized: "включить Face Unlock")) { start.failed(open: FaceLock.screen == .open) }
         }
     }
 

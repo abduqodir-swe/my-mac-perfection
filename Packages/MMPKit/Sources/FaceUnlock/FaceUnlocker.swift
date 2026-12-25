@@ -10,7 +10,11 @@ final class FaceUnlocker {
     private let log: Logger
     /// Экран открыли — кто угодно.
     var onOpen: () -> Void = {}
-    private var policy = FacePolicy(now: Date())
+    private var policy = FacePolicy(hand: FaceUnlocker.lastHand) {
+        didSet { if policy.hand != oldValue.hand { UserDefaults.standard.set(policy.hand, forKey: Self.handKey) } }
+    }
+    /// Экран заперт без нас: приложение запустилось на запертом или лицо ещё не открыто. Значит, откроют его руками.
+    private var skipped = FaceLock.isLocked
     private var trigger: FaceTrigger?
     private var timer: Timer?
     private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
@@ -64,8 +68,14 @@ final class FaceUnlocker {
     }
 
     func passwordChanged() { policy.passwordChanged() }
-    /// Хозяин подтвердил себя Touch ID.
-    func confirmed() { policy.unlocked(.hand, now: Date()) }
+
+    private static let handKey = "faceunlock.lastHand"
+    private static var lastHand: Date {
+        var t = timeval(), n = MemoryLayout<timeval>.size
+        // Не узнали, когда включили Mac, — первый раз пусть введут пароль.
+        let boot = sysctlbyname("kern.boottime", &t, &n, nil, 0) == 0 ? Date(timeIntervalSince1970: Double(t.tv_sec)) : .distantPast
+        return FacePolicy.lastHand(saved: UserDefaults.standard.object(forKey: handKey) as? Date, boot: boot, now: Date())
+    }
 
     private static var now: Double { ProcessInfo.processInfo.systemUptime }
     private static var awake: Bool { CGDisplayIsAsleep(CGMainDisplayID()) == 0 }
@@ -75,9 +85,11 @@ final class FaceUnlocker {
     private func locked() {
         guard timer == nil, FaceLock.isLocked else { return }
         guard store.secret != nil else {
-            if store.unlocks { log.notice("Экран заперт, лицо молчит: после запуска не было Touch ID") }
+            skipped = true
+            if store.unlocks { log.notice("Экран заперт, лицо молчит: данные ещё не открыты") }
             return
         }
+        skipped = false
         stop = FaceLock.Stop()
         typed = false
         sentAt = nil
@@ -99,6 +111,7 @@ final class FaceUnlocker {
         after(0.3) {
             guard FaceLock.screen == .open else { return }
             self.opened()
+            if self.skipped { self.skipped = false; self.policy.unlocked(.hand, now: Date()) }
             self.onOpen()
         }
     }

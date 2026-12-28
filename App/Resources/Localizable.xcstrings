@@ -3784,6 +3784,16 @@
         }
       }
     },
+    "В отчёте: модель Mac, версии macOS и программы, место падения, какие модули работали и что было перед ним. Буфера обмена, снимков, данных лица, названий окон и твоего имени в нём нет.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A report includes your Mac model, the macOS and app versions, where the app crashed, which modules were running and what happened just before. It doesn't include your clipboard, screenshots, face data, window titles or name."
+          }
+        }
+      }
+    },
     "В панели: ⌥⌘⌫ очищает историю, ⇧⌥⌘⌫ вместе с закреплённым.": {
       "localizations": {
         "en": {
@@ -4782,7 +4792,6 @@
       }
     },
     "Всегда": {
-      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -11860,6 +11869,16 @@
         }
       }
     },
+    "Не отправлять": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't Send"
+          }
+        }
+      }
+    },
     "Не перемещено": {
       "localizations": {
         "en": {
@@ -12044,6 +12063,7 @@
       }
     },
     "Не ты": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12054,6 +12074,7 @@
       }
     },
     "Не уверен": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -12568,6 +12589,16 @@
         }
       }
     },
+    "Нет связи: отчёт уйдёт при следующем запуске": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're offline. The report will be sent next time the app opens."
+          }
+        }
+      }
+    },
     "Нет устройств": {
       "localizations": {
         "en": {
@@ -12656,6 +12687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Low battery"
+          }
+        }
+      }
+    },
+    "Никогда": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never"
           }
         }
       }
@@ -14292,6 +14333,56 @@
         }
       }
     },
+    "Отправить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        }
+      }
+    },
+    "Отправить отчёт разработчику, чтобы это исправить?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send a report to the developer so it can be fixed?"
+          }
+        }
+      }
+    },
+    "Отправлять всегда": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always send"
+          }
+        }
+      }
+    },
+    "Отправлять отчёты о падениях": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send crash reports"
+          }
+        }
+      }
+    },
+    "Отправлять отчёты о падениях. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send crash reports. %@"
+          }
+        }
+      }
+    },
     "Отпускай": {
       "localizations": {
         "en": {
@@ -14387,12 +14478,42 @@
         }
       }
     },
+    "Отчёт о падении": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crash report"
+          }
+        }
+      }
+    },
+    "Отчёт отправлен, спасибо": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report sent, thank you"
+          }
+        }
+      }
+    },
     "Отчёт сохранён": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Report saved"
+          }
+        }
+      }
+    },
+    "Отчёт хранится не дольше 90 дней и не передаётся третьим лицам.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The report is kept for up to 90 days and never shared with third parties."
           }
         }
       }
@@ -16430,6 +16551,16 @@
         }
       }
     },
+    "Показать отчёт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Report"
+          }
+        }
+      }
+    },
     "Показать ролик": {
       "localizations": {
         "en": {
@@ -16774,6 +16905,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pomodoro · %@"
+          }
+        }
+      }
+    },
+    "Помочь улучшить приложение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help improve the app"
           }
         }
       }
@@ -17567,6 +17708,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cask"
+          }
+        }
+      }
+    },
+    "Программа неожиданно закрылась": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app quit unexpectedly"
           }
         }
       }
@@ -20581,6 +20732,16 @@
         }
       }
     },
+    "Спрашивать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask"
+          }
+        }
+      }
+    },
     "Спрятано": {
       "localizations": {
         "en": {
@@ -22745,6 +22906,16 @@
         }
       }
     },
+    "Хранятся не дольше 90 дней, третьим лицам не передаются.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept for up to 90 days and never shared with third parties."
+          }
+        }
+      }
+    },
     "Хуки дописываются к существующим": {
       "extractionState": "stale",
       "localizations": {
@@ -23763,6 +23934,7 @@
       }
     },
     "Это ты": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {

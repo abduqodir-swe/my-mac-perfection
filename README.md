@@ -24,7 +24,13 @@ The interface is available in English and Russian. Settings come in six looks, i
 
 ## Privacy & Permissions
 
-My Mac Perfection has **zero telemetry, zero analytics, and no account**. Your clipboard history, screenshots, and settings stay on your Mac (`clipboard.sqlite` is stored with `0600` permissions and excluded from Time Machine backups). The only outbound network requests are optional widgets (weather, exchange rates) and checking for app updates.
+My Mac Perfection has **no analytics, no usage tracking, and no account**. Your clipboard history, screenshots, and settings stay on your Mac (`clipboard.sqlite` is stored with `0600` permissions and excluded from Time Machine backups). The only outbound network requests are optional widgets (weather, exchange rates), checking for app updates, and crash reports if you agree to send them.
+
+**Crash reports are voluntary.** Nothing is sent until you say yes: after a crash the app asks, and you can read the report first. In Settings → Diagnostics you can switch to Always or Never at any time.
+
+- What's in a report: Mac model, chip and memory, macOS and app versions, app language, the place of the crash, which modules were running, a short list of events before the crash, and a random install number that only tells repeat crashes apart.
+- What isn't: clipboard, screenshots, face data, song or window titles, your name, file paths. The server doesn't store IP addresses.
+- Reports go to the developer's own server, are deleted within 90 days, and are never shared with third parties.
 
 | Permission | Why it's needed | Optional? |
 |---|---|---|
@@ -89,7 +95,9 @@ GPL-3.0, see [LICENSE](LICENSE). `Vendor/MediaRemoteAdapter` is under its own BS
 
 Работает на macOS 15 Sequoia и новее. Скачать: последний `.dmg` на странице [Releases](https://github.com/abduqodir-swe/my-mac-perfection/releases), перетащи приложение в «Программы». Сейчас это предварительная версия без нотаризации Apple, поэтому при первом запуске macOS его заблокирует: дважды щёлкни приложение и закрой предупреждение, затем «Системные настройки → Конфиденциальность и безопасность» → «Всё равно открыть» рядом с My Mac Perfection и подтверди паролем.
 
-**Приватность:** никакой телеметрии, аналитики и облаков — история буфера, снимки и настройки хранятся только локально (база буфера закрыта правами `0600` и исключена из Time Machine). В сеть приложение ходит только за погодой, курсами валют и проверкой обновлений. Доступ к диску, Календарю, Bluetooth и системному звуку запрашивается только при включении соответствующих функций.
+**Приватность:** никакой аналитики, слежки и облаков — история буфера, снимки и настройки хранятся только локально (база буфера закрыта правами `0600` и исключена из Time Machine). В сеть приложение ходит только за погодой, курсами валют, проверкой обновлений и, если ты согласишься, с отчётом о падении. Доступ к диску, Календарю, Bluetooth и системному звуку запрашивается только при включении соответствующих функций.
+
+**Отчёты о падениях добровольные.** Без твоего согласия ничего не уходит: после падения программа спросит, а отчёт можно сначала прочитать. В «Настройки → Диагностика» выбирается «Всегда», «Спрашивать» или «Никогда». В отчёте: модель Mac, процессор и память, версии macOS и программы, язык, место падения, работавшие модули, короткий список событий перед падением и случайный номер установки, чтобы отличать повторы. Буфера, снимков, данных лица, названий песен и окон, имени и путей к файлам там нет, IP-адреса сервер не хранит. Отчёты лежат на сервере разработчика, удаляются в течение 90 дней и не передаются третьим лицам.
 
 Сборка из исходников: нужны macOS 27, Xcode 27 и XcodeGen (`brew install xcodegen`), затем `scripts/build.sh run`. ID команды разработчика можно положить в файл `.team`.
 

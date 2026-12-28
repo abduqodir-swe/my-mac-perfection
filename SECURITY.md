@@ -10,7 +10,7 @@ Please include the app version, macOS version, and minimal reproduction steps.
 
 ## Security Model
 
-- **Local-only data:** No telemetry, analytics, or crash-reporting servers.
+- **Local data:** No analytics or usage tracking. Crash reports are sent only with the user's consent (Settings → Diagnostics), contain no clipboard, screenshots, face data, names or file paths, go to the developer's own server over HTTPS, and are deleted within 90 days.
 - **Clipboard privacy:** Clipboard history is stored locally in `clipboard.sqlite` with owner-only (`0600`) permissions and excluded from Time Machine backups. Password managers and transient/concealed pasteboard types are excluded.
 - **Safe deletion:** Cleanup validates every path against allowed roots (`SafePaths`), rejects symlinks escaping roots and `..` traversals, and moves files to the Trash rather than deleting permanently (except explicit Xcode Simulator removals with confirmation).
 - **Signed IPC:** Finder right-click extension commands are HMAC-signed with a per-user secret key so untrusted processes cannot trigger file operations.

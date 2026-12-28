@@ -104,11 +104,13 @@ import os
         if case .running = status(d.id) { return }
         if let missing = d.permissions.first(where: { !PermissionCenter.shared.isGranted($0) }) {
             statuses[d.id] = .limited(String(localized: "Нет разрешения «\(missing.title)»"), fix: .grant(missing))
+            Trail.shared.add("Modules", "\(d.id): нет разрешения \(missing.rawValue)")
             log.info("\(d.id, privacy: .public): ждёт разрешения \(missing.rawValue, privacy: .public)")
             PermissionCenter.shared.wake()  // пока модуль ждёт, разрешения проверяются часто
             return
         }
         statuses[d.id] = .starting
+        Trail.shared.add("Modules", "\(d.id): запускается")
         let signpostID = Log.signposter.makeSignpostID()
         let interval = Log.signposter.beginInterval("activate", id: signpostID, "\(d.id, privacy: .public)")
         let ctx = ModuleContext(input: .shared, permissions: .shared, toasts: .shared,
@@ -125,11 +127,16 @@ import os
             switch result {
             case .running:
                 statuses[d.id] = .running
+                Trail.shared.add("Modules", "\(d.id): работает")
             case .limited(let reason):
                 statuses[d.id] = .limited(reason, fix: .retry)
+                Trail.shared.add("Modules", "\(d.id): ограничен")
             }
             log.info("\(d.id, privacy: .public): \(self.status(d.id).title, privacy: .public)")
         } catch {
+            // Текст ошибки может назвать файл — в журнал только её вид и номер.
+            let e = error as NSError
+            Trail.shared.add("Modules", "\(d.id): не запущен, \(e.domain) \(e.code)")
             m.deactivate()
             if isEnabled(d.id), generations[d.id, default: 0] == gen {
                 statuses[d.id] = .stopped(error.localizedDescription, fix: .retry)
@@ -149,6 +156,7 @@ import os
         activationTasks[id] = nil
         m.deactivate()
         statuses[id] = .off
+        Trail.shared.add("Modules", "\(id): выключен")
         log.info("\(id, privacy: .public): выключен")
     }
 

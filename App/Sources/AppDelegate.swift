@@ -37,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static var shared: AppDelegate { AppMain.delegate }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Trail.shared.begin()
+        Trail.shared.add("App", "Запуск \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
         NSApp.appearance = NSAppearance(named: .darkAqua)
         NSApp.mainMenu = makeMainMenu()
         log.notice("Запуск \(Bundle.main.bundleIdentifier ?? "?", privacy: .public) \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?", privacy: .public)")
@@ -96,14 +98,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Self.remindExternalChecks()
         #endif
 
+        watchForTrail()
+        // Отчёт о прошлом падении — до модулей и знакомства: если программа падает при каждом запуске,
+        // позже до него очередь не дойдёт.
+        Task {
+            await CrashPrompt.handle(module: launchGuard.interruptedModule)
+            startModules()
+        }
+    }
+
+    private func startModules() {
         if launchGuard.safeMode {
+            Trail.shared.add("App", "Безопасный режим")
             launchGuard.startupFinished()
         } else {
             Task { await registry.startAll(guard: launchGuard) }
         }
 
         if !UserDefaults.standard.bool(forKey: OnboardingWindowController.doneKey) {
+            Trail.shared.add("App", "Знакомство")
             OnboardingWindowController.shared.show()
+        }
+    }
+
+    /// Сон и смена экранов — частые соседи падений, поэтому они в журнале отчёта.
+    private func watchForTrail() {
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in Trail.shared.add("App", "Сон") }
+        ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in Trail.shared.add("App", "Пробуждение") }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Trail.shared.add("App", "Экранов: \(NSScreen.screens.count)") }
         }
     }
 
@@ -124,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         registry?.stopAll()
         launchGuard?.markStable()
+        Trail.shared.end()
     }
 
     /// Повторный запуск из Finder или Spotlight (и щелчок по значку в Dock, пока открыт редактор снимка)

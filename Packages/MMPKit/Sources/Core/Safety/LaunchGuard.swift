@@ -17,6 +17,8 @@ public final class LaunchGuard {
     public private(set) var safeModeReason: String?
     /// Модуль, на котором приложение дважды упало при запуске.
     public private(set) var crashedModule: String?
+    /// Модуль, на запуске которого оборвался прошлый запуск (для отчёта о падении).
+    public let interruptedModule: String?
 
     private var state: State
     private let url: URL
@@ -32,6 +34,7 @@ public final class LaunchGuard {
         url = dir.appendingPathComponent("launch.json")
         state = (try? JSONDecoder().decode(State.self, from: Data(contentsOf: url))) ?? State()
 
+        interruptedModule = state.inProgress ? state.activating : nil
         if state.inProgress {
             state.crashes += 1
             log.error("Прошлый запуск не завершился: падений подряд \(self.state.crashes), модуль \(self.state.activating ?? "—", privacy: .public)")

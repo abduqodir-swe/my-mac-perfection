@@ -1,0 +1,19 @@
+{
+  "Помочь улучшить приложение": "Help improve the app",
+  "Отправлять отчёты о падениях": "Send crash reports",
+  "Отправлять отчёты о падениях. %@": "Send crash reports. %@",
+  "Хранятся не дольше 90 дней, третьим лицам не передаются.": "Kept for up to 90 days and never shared with third parties.",
+  "В отчёте: модель Mac, версии macOS и программы, место падения, какие модули работали и что было перед ним. Буфера обмена, снимков, данных лица, названий окон и твоего имени в нём нет.": "A report includes your Mac model, the macOS and app versions, where the app crashed, which modules were running and what happened just before. It doesn't include your clipboard, screenshots, face data, window titles or name.",
+  "Программа неожиданно закрылась": "The app quit unexpectedly",
+  "Отправить отчёт разработчику, чтобы это исправить?": "Send a report to the developer so it can be fixed?",
+  "Отправить": "Send",
+  "Не отправлять": "Don't Send",
+  "Показать отчёт": "Show Report",
+  "Отправлять всегда": "Always send",
+  "Отчёт о падении": "Crash report",
+  "Отчёт отправлен, спасибо": "Report sent, thank you",
+  "Нет связи: отчёт уйдёт при следующем запуске": "You're offline. The report will be sent next time the app opens.",
+  "Спрашивать": "Ask",
+  "Никогда": "Never",
+  "Отчёт хранится не дольше 90 дней и не передаётся третьим лицам.": "The report is kept for up to 90 days and never shared with third parties."
+}

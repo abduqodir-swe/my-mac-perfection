@@ -304,6 +304,7 @@ struct DiagnosticsPage: View {
     let registry: ModuleRegistry
     let launchGuard: LaunchGuard
     @State private var hub = InputHub.shared
+    @State private var reports = CrashReports.shared
     @State private var log: [Diagnostics.LogLine] = []
 
     private var isDev: Bool { Bundle.main.bundleIdentifier?.hasSuffix(".dev") == true }
@@ -324,6 +325,16 @@ struct DiagnosticsPage: View {
                             StatusDot(l.level == String(localized: "ошибка") ? Palette.danger : Palette.warning)
                         }
                     }
+                }
+            }
+            SettingsSection(String(localized: "Помочь улучшить приложение")) {
+                Row(String(localized: "Отправлять отчёты о падениях"), subtitle: CrashPrompt.promise, info: CrashPrompt.details) {
+                    EmptyView()
+                } trailing: {
+                    Picker("", selection: $reports.consent) {
+                        ForEach(CrashConsent.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
             }
             SettingsSection(String(localized: "О приложении")) {

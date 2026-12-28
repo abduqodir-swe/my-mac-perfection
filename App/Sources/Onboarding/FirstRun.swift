@@ -274,7 +274,7 @@ struct FirstRunModule: Identifiable {
             let text = String(localized: "Жду «\(p.title)»") as NSString
             let tw = text.size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width
             return CGSize(width: max(w + 140, tw + 120), height: h + 40)
-        case .finale: return CGSize(width: 620, height: h + 256)
+        case .finale: return CGSize(width: 620, height: h + 350)
         }
     }
 
@@ -574,6 +574,7 @@ struct WaitingScene: View {
 /// Финал: что уже работает и как этим пользоваться. Перенос настроек — ссылкой.
 struct FinaleScene: View {
     let model: FirstRunModel
+    @State private var reports = CrashReports.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -590,6 +591,27 @@ struct FinaleScene: View {
                 tip(keys: "⇧⌘C", String(localized: "история буфера"))
                 tip(keys: InputHub.panicTitle, String(localized: "отключить все перехваты"))
             }
+            .padding(.top, 18)
+            // Согласие добровольное: выключено, пока человек не включит сам.
+            HStack(spacing: Spacing.m) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("Помочь улучшить приложение").font(Typo.body).foregroundStyle(Palette.textPrimary)
+                        InfoButton(CrashPrompt.details)
+                    }
+                    Text("Отправлять отчёты о падениях. \(CrashPrompt.promise)")
+                        .font(Typo.caption).foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: Spacing.s)
+                Toggle("", isOn: Binding(get: { reports.consent == .always }, set: { reports.consent = $0 ? .always : .ask }))
+                    .toggleStyle(TintedToggleStyle()).labelsHidden()
+                    .accessibilityLabel(String(localized: "Помочь улучшить приложение"))
+            }
+            .padding(.horizontal, Spacing.l)
+            .padding(.vertical, Spacing.m)
+            .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.fill))
+            .padding(.horizontal, Spacing.xxl)
             .padding(.top, 18)
             HStack(spacing: Spacing.s) {
                 Button("Импортировать настройки…") { OnboardingWindowController.shared.runDialog { Transfer.importFile() } }

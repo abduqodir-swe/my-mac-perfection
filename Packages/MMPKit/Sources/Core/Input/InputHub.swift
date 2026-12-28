@@ -131,6 +131,7 @@ public struct InputHandlerToken: Hashable, Sendable {
         guard state == .running else { return }
         log.notice("Аварийная комбинация: все перехваты отключены")
         state = .suspended
+        Trail.shared.add("Input", "Аварийная комбинация")
         destroyTap()
         onPanic?()
     }
@@ -139,6 +140,7 @@ public struct InputHandlerToken: Hashable, Sendable {
     fileprivate func noteRestart(_ type: CGEventType) {
         restarts += 1
         lastRestart = Date()
+        Trail.shared.add("Input", "Система отключила перехватчик, включён обратно")
         log.error("Система отключила перехватчик (\(type.rawValue)), включил обратно")
     }
 

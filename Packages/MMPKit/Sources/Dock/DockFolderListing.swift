@@ -5,6 +5,7 @@ import SwiftUI
 
 /// Содержимое одной папки: список, миниатюры, поиск. Пока запущено, само обновляется по событиям папки.
 @Observable final class FolderListing {
+    nonisolated deinit {}
     nonisolated struct File: Identifiable, Hashable, Sendable {
         let url: URL
         let name: String
@@ -205,6 +206,7 @@ import SwiftUI
 
 /// Прогулка проводника: любая папка, возврат, вверх по пути. Живёт, пока открыта карточка.
 @Observable final class FolderBrowser {
+    nonisolated deinit {}
     /// Один шаг. В одну папку можно прийти дважды, поэтому у шага свой номер.
     struct Step: Identifiable {
         let id: Int

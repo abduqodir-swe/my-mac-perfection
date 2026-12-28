@@ -8,6 +8,7 @@ import os
 /// Медиа-клавиши громкости и яркости проглатываются в InputHub — системный индикатор не появляется,
 /// значение меняем сами (фаза 0, 4а).
 final class HUDController {
+    nonisolated deinit {}
     static let keysKey = "module.notch.hud.keys"
     static let powerKey = "module.notch.hud.power"
     static let deviceKey = "module.notch.hud.device"

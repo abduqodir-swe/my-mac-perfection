@@ -55,6 +55,8 @@ xcodebuild -project MyMacPerfection.xcodeproj -scheme MyMacPerfection -configura
 
 APP="$OUT/$NAME.app"
 cp -R "build/DerivedData-release/Build/Products/Release/$NAME.app" "$APP"
+# Классы без явного deinit роняют приложение на macOS 15 — такую сборку не выпускаем.
+scripts/check-deinit.sh "$APP"
 
 # Вложенный код, который Xcode кладёт как ресурс (адаптер «Сейчас играет»), сам не подписывается —
 # подписываем изнутри наружу, затем заново всё приложение с его правами.

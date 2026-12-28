@@ -7,6 +7,7 @@ import SwiftUI
 /// на втором мониторе замирал.
 @objc(MMPSaverView)
 final class MMPSaverView: ScreenSaverView {
+    nonisolated deinit {}
     private let ticker = SaverTicker()
     private var host: NSHostingView<SaverTicked>?
     /// Сигнал системы «заставка закрывается»: на macOS 15 процесс остаётся жить и `stopAnimation` может не прийти.

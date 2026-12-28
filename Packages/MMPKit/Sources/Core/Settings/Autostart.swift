@@ -2,6 +2,7 @@ import ServiceManagement
 
 /// Автозапуск через `SMAppService`.
 @Observable public final class Autostart {
+    nonisolated deinit {}
     public static let shared = Autostart()
     public private(set) var lastError: String?
     /// Хранимое состояние: интерфейс перерисовывается только при изменении наблюдаемых свойств.

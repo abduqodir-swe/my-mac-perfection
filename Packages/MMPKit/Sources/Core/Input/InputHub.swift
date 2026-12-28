@@ -15,6 +15,7 @@ public struct InputHandlerToken: Hashable, Sendable {
 /// Правила: решение принимается синхронно; в обработчике нет обращений к диску, базе и SwiftUI —
 /// побочная работа уходит через `DispatchQueue.main.async`.
 @Observable public final class InputHub {
+    nonisolated deinit {}
     public static let shared = InputHub()
 
     public enum State: Equatable, Sendable {

@@ -216,6 +216,7 @@ private nonisolated struct FaceTick: TimelineSchedule {
 /// Карточка виджета над Доком: своё окно, может принимать клавиатуру (калькулятор), не активируя приложение.
 /// Закрывается щелчком мимо, Esc или повторным щелчком по виджету.
 final class DockCardController {
+    nonisolated deinit {}
     private let model: DockModel
     private var panel: NSPanel?
     private var monitors: [Any] = []
@@ -312,6 +313,7 @@ final class DockCardController {
 }
 
 @Observable final class CardState {
+    nonisolated deinit {}
     var visible = false
     var anchor = UnitPoint.bottom
 }
@@ -352,6 +354,7 @@ private struct CardView: View {
 }
 
 private final class CardPanel: NSPanel {
+    nonisolated deinit {}
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }

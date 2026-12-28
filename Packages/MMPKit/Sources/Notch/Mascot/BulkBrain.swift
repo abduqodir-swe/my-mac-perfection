@@ -203,6 +203,7 @@ func mascotRestInterval(current: Double, untilEvent r: Double) -> Double {
 /// Мозг Булька: одна пружина на канал, сценарные «удары» в очереди по тем же часам, что двигают пружины.
 /// Шагается из `TimelineView` вида; неявных анимаций SwiftUI на персонаже нет.
 @Observable final class BulkBrain: MascotBrain {
+    nonisolated deinit {}
     /// Интервал кадров: 1/60 — реакция и настоящее движение, 1/30 — ровные петли (музыка, раздумье, сон),
     /// 0,25 — покой. Вид меняет частоту по нему.
     private(set) var interval: Double = 1.0 / 60

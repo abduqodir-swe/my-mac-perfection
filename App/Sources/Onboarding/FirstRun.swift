@@ -7,6 +7,7 @@ import SwiftUI
 /// по одному своими цветами; разрешения выдаются прямо из острова, выданное отмечается вспышкой
 /// плиток модулей; в конце остров сворачивается обратно в челку.
 final class OnboardingWindowController {
+    nonisolated deinit {}
     static let shared = OnboardingWindowController()
     static let doneKey = "internal.onboardingDone"
 
@@ -131,6 +132,7 @@ final class OnboardingWindowController {
 }
 
 final class FirstRunPanel: NSPanel {
+    nonisolated deinit {}
     static let size = NSSize(width: 760, height: 520)
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -149,6 +151,7 @@ struct FirstRunModule: Identifiable {
 }
 
 @Observable final class FirstRunModel {
+    nonisolated deinit {}
     enum Scene: Equatable {
         case notch          // остров ещё в челке
         case greeting       // приветствие и лента модулей

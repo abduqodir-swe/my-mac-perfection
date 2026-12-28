@@ -21,6 +21,7 @@ struct ShelfItem: Identifiable, Codable, Equatable {
 
 /// Полка острова: список, сохранение в JSON, превью, проверка оригиналов.
 @Observable final class ShelfStore {
+    nonisolated deinit {}
     private(set) var items: [ShelfItem] = [] {
         didSet { onChange?() }
     }

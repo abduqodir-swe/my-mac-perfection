@@ -80,6 +80,7 @@ nonisolated enum FaceLock {
 /// Место поверх экрана блокировки. Закрытые вызовы SkyLight: если macOS их уберёт, `shared` будет nil —
 /// разблокировка останется, пропадёт только картинка.
 final class FaceLockSpace {
+    nonisolated deinit {}
     static let shared = FaceLockSpace()
 
     private typealias Main = @convention(c) () -> Int32

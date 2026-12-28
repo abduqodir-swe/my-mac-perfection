@@ -8,6 +8,7 @@ import os
 /// Тянуть — за любое место; щелчок без сдвига — закреп активный (Esc — закрыть, ⌘C — копировать);
 /// колесо или щипок — масштаб; ⌥ + колесо — прозрачность; крестик при наведении — закрыть.
 final class PinCenter {
+    nonisolated deinit {}
     private var pins: [PinPanel] = []
     var onCopy: (Shot) -> Void = { _ in }
     var onSave: (Shot) -> Void = { _ in }
@@ -123,6 +124,7 @@ struct PinActions {
 }
 
 final class PinPanel: NSPanel {
+    nonisolated deinit {}
     let shot: Shot
     var onClose: () -> Void = {}
     var menuActions: PinActions?
@@ -238,6 +240,7 @@ final class PinPanel: NSPanel {
 }
 
 final class PinView: NSView {
+    nonisolated deinit {}
     weak var owner: PinPanel?
     private let border = PinBorder()
     private let closeButton: PinCloseButton
@@ -397,6 +400,7 @@ final class PinView: NSView {
 
 /// Крестик закрепа: щелчок закрывает, а протяжка, начатая на нём, двигает закреп.
 private final class PinCloseButton: NSButton {
+    nonisolated deinit {}
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with e: NSEvent) {
@@ -411,6 +415,7 @@ private final class PinCloseButton: NSButton {
 
 /// Рамка поверх снимка. В покое — чёрная и белая линии по 35 % (видна на любом фоне), у активного — акцентная 2 pt.
 private final class PinBorder: NSView {
+    nonisolated deinit {}
     private let inner = CALayer()
     var active = false {
         didSet { if active != oldValue { update() } }

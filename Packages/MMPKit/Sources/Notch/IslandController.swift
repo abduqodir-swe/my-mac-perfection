@@ -5,6 +5,7 @@ import os
 
 /// Панель острова: никогда не становится ключевой, чтобы не отнимать фокус.
 final class IslandPanel: NSPanel {
+    nonisolated deinit {}
     /// Ввод с клавиатуры нужен только заметке, пока её печатают.
     var allowsKey = false
     override var canBecomeKey: Bool { allowsKey }
@@ -13,6 +14,7 @@ final class IslandPanel: NSPanel {
 
 /// Остров на одном экране: прозрачное окно фиксированного размера над вырезом.
 final class IslandWindow {
+    nonisolated deinit {}
     let id: CGDirectDisplayID
     let model: IslandModel
     let panel: IslandPanel
@@ -532,6 +534,7 @@ final class IslandWindow {
 
 /// Острова на всех экранах: заводятся и снимаются по набору экранов.
 final class IslandController: ToastPresenter, OfferPresenter {
+    nonisolated deinit {}
     /// Работающий остров — для соседнего модуля HUD. nil, пока остров выключен.
     static weak var current: IslandController?
 

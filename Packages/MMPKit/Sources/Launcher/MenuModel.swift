@@ -18,6 +18,7 @@ enum MenuStyle: String, CaseIterable, Identifiable {
 
 /// Состояние меню приложений.
 @Observable final class MenuModel {
+    nonisolated deinit {}
     static let styleKey = ModuleDefaults(moduleID: "launcher").key("style")
     var style: MenuStyle = MenuStyle(rawValue: UserDefaults.standard.string(forKey: MenuModel.styleKey) ?? "") ?? .classic
 

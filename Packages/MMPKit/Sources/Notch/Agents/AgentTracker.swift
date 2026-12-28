@@ -32,6 +32,7 @@ struct AgentNotice: Equatable {
 /// Трекер агентов: хуки кладут события файлами во «входящие» (`AgentHooks.inbox`), трекер их забирает
 /// и ведёт состояние сессий: думает → ждёт ответа → готово.
 @Observable final class AgentTracker {
+    nonisolated deinit {}
     private(set) var sessions: [AgentSession] = []
 
     @ObservationIgnored var onChange: (() -> Void)?

@@ -8,6 +8,7 @@ import Observation
 /// (блокирует обычно заставка: её таймер не слушает запрет на сон дисплея, поэтому раз в 30 с говорим системе,
 /// что пользователь здесь). Пока держит — чашка у челки.
 @Observable final class KeepAwake {
+    nonisolated deinit {}
     enum Mode: Equatable {
         case off
         /// До даты; nil — пока не выключат.

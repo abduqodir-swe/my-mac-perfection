@@ -6,6 +6,7 @@ import os
 /// «Раскладка для каждого приложения»: какую раскладку выбрал в приложении — та и включается,
 /// когда к нему возвращаешься (в Telegram — русская, в Xcode и Терминале — английская).
 @Observable final class AppLayouts {
+    nonisolated deinit {}
     static let enabledKey = ModuleDefaults(moduleID: "macfixes").key("appLayout.enabled")
     static let mapKey = ModuleDefaults(moduleID: "macfixes").key("appLayout.map")
 

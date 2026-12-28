@@ -6,6 +6,7 @@ import SwiftUI
 /// Шпаргалка по активным хоткеям: показывает только те сочетания, которые реально работают прямо сейчас
 /// (приложение + включённые модули). Закрывается по Esc или клику мимо.
 final class HotkeysSheetController {
+    nonisolated deinit {}
     static let shared = HotkeysSheetController()
 
     private var panel: FloatingPanelController?

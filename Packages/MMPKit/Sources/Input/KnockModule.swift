@@ -4,6 +4,7 @@ import SwiftUI
 /// Модуль «Стуки»: датчик вибрации чувствует стук по столу или корпусу и запускает команду.
 /// Тумблер модуля и есть тумблер функции — отдельного «Включено» внутри нет.
 public final class KnockModule: Module {
+    nonisolated deinit {}
     static let id = "knock"
 
     public let descriptor = ModuleDescriptor(

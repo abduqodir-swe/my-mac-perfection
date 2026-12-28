@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Окно очистки: одно на приложение. Пока открыто — у приложения значок в Dock.
 final class CleanerWindow: NSObject, NSWindowDelegate {
+    nonisolated deinit {}
     private var window: NSWindow?
     private var themeBinder: ThemeWindowBinder?
     let model = CleanerModel()

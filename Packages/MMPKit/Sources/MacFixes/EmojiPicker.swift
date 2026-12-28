@@ -105,6 +105,7 @@ enum EmojiIndex {
 /// «Эмодзи по имени»: набрал «:» в начале слова и пару букв — у курсора сетка 6×2 подходящих эмодзи.
 /// Стрелки выбирают, Return или Tab вставляют, Esc закрывает; «:огонь:» сразу вставляет первое совпадение.
 @Observable final class EmojiPicker {
+    nonisolated deinit {}
     /// Набранное после двоеточия; nil — сейчас не набирают имя.
     private(set) var query: String?
     private(set) var results: [EmojiEntry] = []
@@ -344,11 +345,13 @@ enum EmojiIndex {
 
 /// Панель не берёт фокус: печатать дальше можно, щелчок по эмодзи вставляет его.
 private final class EmojiNSPanel: NSPanel {
+    nonisolated deinit {}
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
 
 private final class EmojiPanel {
+    nonisolated deinit {}
     private let panel: EmojiNSPanel
     static let size = NSSize(width: 6 * 40 + 2 * 6 + 12, height: 2 * 40 + 2 + 30 + 12)
 

@@ -5,6 +5,7 @@ import os
 /// Разблокировка: экран заперт → пора искать → камера и «Точки» → хозяин смотрит и живой → пароль.
 /// Всё, что решает «можно», — в `FacePolicy`, `FaceTrigger` и `FaceGate`; здесь только порядок действий.
 final class FaceUnlocker {
+    nonisolated deinit {}
     private let store: FaceStore
     private let island: FaceIsland
     private let log: Logger

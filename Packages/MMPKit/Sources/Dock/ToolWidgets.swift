@@ -63,6 +63,7 @@ enum ToolWidgets {
 // MARK: Конвертер
 
 @Observable final class Converter {
+    nonisolated deinit {}
     enum Kind: String, CaseIterable, Identifiable {
         case length, mass, temperature, volume, speed, area, data, time
         var id: String { rawValue }
@@ -162,6 +163,7 @@ private struct ConverterCard: View {
 // MARK: QR-код
 
 @Observable final class QRState {
+    nonisolated deinit {}
     var text = ""
 
     func prefillFromClipboard() {
@@ -210,6 +212,7 @@ private struct QRCard: View {
 // MARK: Текст
 
 @Observable final class TextState {
+    nonisolated deinit {}
     var text = ""
 
     func prefillFromClipboard() {
@@ -356,6 +359,7 @@ struct FlowLayout: Layout {
 // MARK: Словарь
 
 @Observable final class DictState {
+    nonisolated deinit {}
     var query = ""
     private(set) var word = ""
     private(set) var definition: String?

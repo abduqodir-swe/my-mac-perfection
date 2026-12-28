@@ -35,6 +35,7 @@ struct DeviceCharge: Identifiable, Equatable {
 /// Показатели Mac раз в секунду, пока их кто-то смотрит (меню, остров, «Не спать» по нагрузке).
 /// Без зрителей — ничего не считает. Сводке (лицо в Доке, сводка острова) хватает замера раз в 3 с.
 @Observable final class Metrics {
+    nonisolated deinit {}
     static let historyLength = 60
 
     private(set) var cpu: Double = 0

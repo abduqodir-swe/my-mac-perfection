@@ -19,6 +19,7 @@ enum SwitcherStyle: String, CaseIterable, Identifiable {
 }
 
 @Observable final class SwitcherModel {
+    nonisolated deinit {}
     var style: SwitcherStyle = .row
     var items: [SwitcherItem] = []
     var selected = 0
@@ -52,6 +53,7 @@ enum SwitcherStyle: String, CaseIterable, Identifiable {
 /// отпустил — окно впереди. Быстрое нажатие без задержки — сразу к прошлому окну, панель не показывается.
 /// Пока открыт: стрелки, Esc — отмена, Return — выбрать, W — закрыть окно, Q — завершить приложение, мышь — навести и щёлкнуть.
 final class WindowSwitcher {
+    nonisolated deinit {}
     static let enabledKey = ModuleDefaults(moduleID: "windows").key("switcher.enabled")
     static let styleKey = ModuleDefaults(moduleID: "windows").key("switcher.style")
     static let commandTabKey = ModuleDefaults(moduleID: "windows").key("switcher.commandTab")

@@ -5,6 +5,7 @@ import SwiftUI
 /// Виджеты для Дока, которые приносят модули, не зная о нём (как `IslandExtras` для острова).
 /// Док (модуль «Док») читает их и рисует: в полосе — короткое лицо виджета, по долгому нажатию — карточка.
 @Observable public final class DockExtras {
+    nonisolated deinit {}
     public static let shared = DockExtras()
 
     /// Раздел в списке виджетов.

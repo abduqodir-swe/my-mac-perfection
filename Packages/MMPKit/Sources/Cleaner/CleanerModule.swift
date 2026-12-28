@@ -6,6 +6,7 @@ import os
 /// «Приложения»: очистка места (dev-мусор, кеши, большие файлы, дубликаты). Только в Корзину, с отменой.
 /// Позже здесь же деинсталлятор и обновления приложений.
 public final class CleanerModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "cleaner", name: String(localized: "Приложения"),
         summary: String(localized: "Очистка, удаление и обновления приложений"),

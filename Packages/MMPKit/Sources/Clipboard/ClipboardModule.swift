@@ -14,6 +14,7 @@ extension KeyboardShortcuts.Name {
 /// Модуль «Буфер»: история текста, картинок и файлов, панель по хоткею, поиск, закрепление, вставка без форматирования,
 /// чистка ссылок от трекинга.
 public final class ClipboardModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "clipboard", name: String(localized: "Буфер"),
         summary: String(localized: "История буфера: поиск, закрепление, вставка"),

@@ -48,6 +48,7 @@ public enum PermissionState: Equatable, Sendable {
 
 /// Центр разрешений: проверяет состояние на лету и сообщает об изменениях.
 @Observable public final class PermissionCenter {
+    nonisolated deinit {}
     public static let shared = PermissionCenter()
 
     public private(set) var states: [Permission: PermissionState] = [:]

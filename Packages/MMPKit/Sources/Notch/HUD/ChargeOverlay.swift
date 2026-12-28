@@ -3,6 +3,7 @@ import Core
 import SwiftUI
 
 @Observable final class ChargeToastModel {
+    nonisolated deinit {}
     var event = HUDEvent.charge(.plugged, percent: 50)
     var visible = false
     var start = Date()
@@ -14,6 +15,7 @@ import SwiftUI
 
 /// Показ зарядки: прозрачное окно на весь экран с эффектом и тостом. Живёт только во время показа.
 final class ChargeOverlay {
+    nonisolated deinit {}
     private var panel: NSPanel?
     private var effects: ChargeEffectView?
     private let model = ChargeToastModel()

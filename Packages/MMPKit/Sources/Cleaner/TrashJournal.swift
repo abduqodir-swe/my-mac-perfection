@@ -94,6 +94,7 @@ nonisolated enum TrashMover {
 
 /// Журнал очисток: последние 20, файл в Application Support. Пути — от «~», без имени пользователя.
 final class CleanJournal {
+    nonisolated deinit {}
     private(set) var records: [CleanRecord] = []
     private let file: URL
 

@@ -4,6 +4,7 @@ import SwiftUI
 /// Плавающая панель: полупрозрачный материал (по умолчанию тёмный), скругление, обводка 1 pt, тень.
 /// Окно не анимируется — анимируется содержимое внутри него. На экране одновременно не больше одной панели.
 public final class FloatingPanelController {
+    nonisolated deinit {}
     public static private(set) var current: FloatingPanelController?
 
     private let panel: KeyablePanel
@@ -185,11 +186,13 @@ public final class FloatingPanelController {
 }
 
 final class KeyablePanel: NSPanel {
+    nonisolated deinit {}
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
 
 @Observable final class PanelState {
+    nonisolated deinit {}
     var visible = false
     var growFrom: UnitPoint = .top
     /// Размер содержимого поменялся — панели пересчитать рамку.

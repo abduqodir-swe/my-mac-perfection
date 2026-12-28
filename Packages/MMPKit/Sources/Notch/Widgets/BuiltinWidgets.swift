@@ -5,6 +5,7 @@ import SwiftUI
 /// Данные виджетов, которым нужна сеть: погода (и солнце с луной по ней же), курсы валют.
 /// Одни на все экраны; качают, только пока виджет выбран.
 @Observable final class WidgetHub {
+    nonisolated deinit {}
     let weather = WeatherService()
     let rates = RatesService()
     @ObservationIgnored private var timer: Timer?

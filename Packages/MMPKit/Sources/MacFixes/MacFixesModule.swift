@@ -7,6 +7,7 @@ import os
 /// Доработки Mac — исправления неудобств macOS. Каждое исправление — раздел со своим тумблером.
 /// Модуль держит один обработчик в InputHub и раздаёт события включённым разделам по очереди.
 public final class MacFixesModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "macfixes", name: String(localized: "Доработки Mac"),
         summary: String(localized: "Finder, раскладка, эмодзи, ⌘Q и DMG"),

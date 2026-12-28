@@ -94,6 +94,7 @@ struct OpenHereApp: Identifiable, Hashable {
 
 /// Новые фиксы Finder: новый файл в папке, «открыть здесь», Delete — в корзину.
 final class FinderExtras {
+    nonisolated deinit {}
     private var defaults = ModuleDefaults(moduleID: "macfixes")
     private var log = Log.logger("macfixes")
     private var swallowUp: Int64?
@@ -273,6 +274,7 @@ final class FinderExtras {
 
 /// Цель пунктов меню (NSMenu зовёт селектор у объекта).
 final class MenuTarget: NSObject {
+    nonisolated deinit {}
     static let shared = MenuTarget()
     var onPick: ((String) -> Void)?
     @objc func pick(_ item: NSMenuItem) {

@@ -6,6 +6,7 @@ import SwiftUI
 /// полный протокол `MascotBrain`, все 30 состояний `BulkMood`, реальные события острова,
 /// живой звук, прогресс таймера/загрузки, микрофон `MicZip`, бережный покой без нагрузки на CPU.
 @Observable final class NeoMascotBrain: MascotBrain {
+    nonisolated deinit {}
     /// Интервал кадров: 1/60 — активная реакция и пружины, 1/20 — ровные петли, 1/10 — ночь, до 3 с — покой.
     private(set) var interval: Double = 1.0 / 60
     /// Спрятан и прозрачность на нуле — холст можно не рисовать.

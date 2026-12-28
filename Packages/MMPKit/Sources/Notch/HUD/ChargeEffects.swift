@@ -5,6 +5,7 @@ import SwiftUI
 /// Эффекты зарядки на весь экран: свет по краям, волна от разъёма, искры и поток в остров.
 /// Рисует и двигает их Core Animation — главный поток во время показа свободен.
 final class ChargeEffectView: NSView {
+    nonisolated deinit {}
     /// Во сколько раз мельче настоящего экрана (пример в настройках).
     var unit: CGFloat = 1
 
@@ -240,7 +241,7 @@ struct ChargeEffectStage: NSViewRepresentable {
     let source: CGPoint
     let target: ChargeEffectView.Target
 
-    final class Coordinator { var run = -1 }
+    final class Coordinator { var run = -1; nonisolated deinit {} }
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> ChargeEffectView { ChargeEffectView(frame: .zero) }
 

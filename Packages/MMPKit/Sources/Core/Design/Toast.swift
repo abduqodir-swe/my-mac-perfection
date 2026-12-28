@@ -24,6 +24,7 @@ public protocol ToastPresenter: AnyObject {
 /// Тост: пилюля-панель со значком и короткой фразой у верхнего края активного экрана.
 /// На экране с челкой тост показывает остров (если модуль «Остров» работает).
 public final class Toasts {
+    nonisolated deinit {}
     public static let shared = Toasts()
 
     /// Ставит модуль «Остров» на время своей работы.
@@ -80,6 +81,7 @@ public final class Toasts {
 }
 
 @Observable final class ToastModel {
+    nonisolated deinit {}
     var visible = false
     var text = ""
     var symbol = "checkmark.circle.fill"

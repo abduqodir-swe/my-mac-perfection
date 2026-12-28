@@ -16,6 +16,7 @@ extension KeyboardShortcuts.Name {
 /// «Снимки»: весь экран, область (пробел — окно, щелчок — окно под курсором), текст и QR с экрана.
 /// Снимок сразу в буфере; в углу миниатюра: копировать, сохранить, закрепить, править, утащить.
 public final class CaptureModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "capture", name: String(localized: "Снимки"),
         summary: String(localized: "Снимки, текст и QR, закрепы, линейка"),

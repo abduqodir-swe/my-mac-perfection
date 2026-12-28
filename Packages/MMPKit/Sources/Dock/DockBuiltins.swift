@@ -221,6 +221,7 @@ private struct BatteryCard: View {
 // MARK: Калькулятор
 
 @Observable final class Calculator {
+    nonisolated deinit {}
     private(set) var display = "0"
     private var acc: Double?
     private var op: Character?
@@ -394,6 +395,7 @@ private struct CalcKey: ButtonStyle {
 // MARK: Генератор
 
 @Observable final class Generator {
+    nonisolated deinit {}
     enum Mode: String, CaseIterable { case password, uuid, number }
 
     var mode: Mode { didSet { save(); regenerate() } }
@@ -608,6 +610,7 @@ private struct GeneratorCard: View {
 // MARK: Секундомер
 
 @Observable final class Stopwatch {
+    nonisolated deinit {}
     private(set) var started: Date?
     private(set) var stored: TimeInterval = 0
     private(set) var laps: [TimeInterval] = []
@@ -672,6 +675,7 @@ private struct StopwatchCard: View {
 // MARK: Пипетка
 
 @Observable final class ColorPick {
+    nonisolated deinit {}
     private(set) var recent: [NSColor] = []
     private static let key = "module.dock.colors"
 

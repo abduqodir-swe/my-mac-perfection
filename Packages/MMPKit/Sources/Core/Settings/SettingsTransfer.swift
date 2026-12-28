@@ -5,6 +5,7 @@ import KeyboardShortcuts
 /// В файл попадают все наши ключи UserDefaults, кроме служебных (`internal.`), системных (`NS…`, `Apple…`, `com.apple.`)
 /// и состояния обновлений (`SU…`, кроме выбора пользователя).
 @Observable public final class SettingsTransfer {
+    nonisolated deinit {}
     public static let shared = SettingsTransfer()
 
     static let format = 1

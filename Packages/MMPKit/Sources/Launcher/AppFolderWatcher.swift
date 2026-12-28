@@ -5,6 +5,7 @@ import Foundation
 /// и при открытии меню папки заново не обходятся.
 /// Правки приходят пачкой (копирование, обновление) — реагируем через секунду после последней.
 final class AppFolderWatcher {
+    nonisolated deinit {}
     private var stream: FSEventStreamRef?
     private var pending: DispatchWorkItem?
     var onChange: () -> Void = {}

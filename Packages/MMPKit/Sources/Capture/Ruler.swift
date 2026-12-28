@@ -114,6 +114,7 @@ enum Measure {
 /// Линейка: экран замирает; от курсора линии до ближайших краёв, протяжка — рамка (поджимается к содержимому,
 /// с ⌥ — нет), с ⇧ — отрезок между точками. Щелчок оставляет замер, ⌘C копирует последний, ⌫ убирает, esc — выход.
 final class RulerSession {
+    nonisolated deinit {}
     private struct Entry {
         let panel: OverlayPanel
         let screen: NSScreen
@@ -386,6 +387,7 @@ final class RulerSession {
 
 /// Подложка линейки: замороженный кадр и замеры слоями (на движение мыши перерисовывается только живой замер).
 final class RulerView: NSView {
+    nonisolated deinit {}
     var onDown: (CGPoint) -> Void = { _ in }
     var onDrag: (CGPoint) -> Void = { _ in }
     var onUp: (CGPoint) -> Void = { _ in }

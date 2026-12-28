@@ -7,6 +7,7 @@ import os
 /// в «Программы», отмонтировать образ и убрать .dmg в Корзину.
 /// Копирование через `ditto` во временную папку того же тома, проверка подписи (`codesign`, `spctl`), затем перенос.
 public final class DMGInstaller {
+    nonisolated deinit {}
     private var defaults = ModuleDefaults(moduleID: "macfixes")
     private var log = Log.logger("macfixes")
     private var observer: NSObjectProtocol?
@@ -99,6 +100,7 @@ public final class DMGInstaller {
 // MARK: - Задание установки
 
 @Observable final class DMGJob {
+    nonisolated deinit {}
     enum Phase: Equatable {
         case offer
         case working(String)
@@ -440,6 +442,7 @@ nonisolated enum Signature {
 // MARK: - Карточка
 
 final class DMGCardController {
+    nonisolated deinit {}
     let job: DMGJob
     private let panel: NSPanel
     private let model = DMGCardModel()
@@ -485,10 +488,12 @@ final class DMGCardController {
 }
 
 final class DMGCardPanel: NSPanel {
+    nonisolated deinit {}
     override var canBecomeKey: Bool { true }
 }
 
 @Observable final class DMGCardModel {
+    nonisolated deinit {}
     var visible = false
 }
 

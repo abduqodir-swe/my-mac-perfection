@@ -150,6 +150,7 @@ enum SnapPreview {
 /// Прозрачный слой поверх экрана для эффектов прилипания: неоновое свечение вокруг окна (у всех стилей),
 /// следы кометы и волна удара. Не ловит мышь.
 final class SnapEffects {
+    nonisolated deinit {}
     static let shared = SnapEffects()
 
     private var panel: NSPanel?
@@ -201,6 +202,7 @@ final class SnapEffects {
 }
 
 @Observable final class SnapEffectsModel {
+    nonisolated deinit {}
     struct Run {
         let style: SnapStyle
         let start: CGPoint

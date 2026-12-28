@@ -7,6 +7,7 @@ import os
 /// «Окна»: зелёная кнопка без отдельного стола, клик по Dock сворачивает, выход после последнего окна.
 /// Дальше (фаза 4b): раскладки хоткеями и прилипание к краям.
 public final class WindowsModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "windows", name: String(localized: "Окна"),
         summary: String(localized: "Прилипание, раскладки, переключатель окон"),

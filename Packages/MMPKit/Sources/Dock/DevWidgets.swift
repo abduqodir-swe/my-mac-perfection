@@ -98,6 +98,7 @@ nonisolated enum Shell {
 /// Опрос по таймеру, пока виджет на виду. Первый опрос — сразу, если прошлый был давнее срока:
 /// Док то прячется, то показывается, и каждый показ не должен запускать команды заново.
 final class Poller {
+    nonisolated deinit {}
     private let interval: TimeInterval
     private let work: () -> Void
     private var timer: Timer?
@@ -144,6 +145,7 @@ private struct Hint: View {
 // MARK: Git
 
 @Observable final class GitState {
+    nonisolated deinit {}
     struct File: Hashable { let code: String; let path: String }
 
     private(set) var repo: String? = UserDefaults.standard.string(forKey: "module.dock.git.repo")
@@ -251,6 +253,7 @@ private struct GitCard: View {
 // MARK: GitHub
 
 @Observable final class GitHubState {
+    nonisolated deinit {}
     enum Checks: String { case success, failure, pending, none }
     struct PR: Identifiable, Hashable {
         let id: String
@@ -376,6 +379,7 @@ private struct GitHubCard: View {
 // MARK: Docker
 
 @Observable final class DockerState {
+    nonisolated deinit {}
     struct Container: Hashable { let name: String; let image: String; let status: String }
 
     private(set) var containers: [Container] = []
@@ -447,6 +451,7 @@ private struct DockerCard: View {
 /// Расход Claude Code (токены в текущем пятичасовом окне и за день) — из того, что Claude Code хранит на этом Mac
 /// (~/.claude/projects). Читаются только счётчики токенов и время, не тексты. Codex — если в его журналах есть лимиты.
 @Observable final class AIUsage {
+    nonisolated deinit {}
     struct Block: Equatable {
         var tokens = 0
         var input = 0, output = 0, cacheWrite = 0, cacheRead = 0

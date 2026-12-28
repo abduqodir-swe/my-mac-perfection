@@ -7,6 +7,7 @@ import Observation
 /// Быстрые тумблеры в главном меню: тёмная тема, Night Shift, Bluetooth, Wi-Fi, скрытые файлы, значки на столе, Dock.
 /// Состояние читается при каждом открытии меню (могли переключить в системе).
 @Observable final class QuickToggles {
+    nonisolated deinit {}
     enum Kind: String, CaseIterable, Identifiable {
         case dark, nightShift, bluetooth, wifi, hiddenFiles, desktopIcons, dockAutohide, keepAwake, mute, mic
         var id: String { rawValue }
@@ -292,6 +293,7 @@ import CoreBluetooth
 
 /// Доступ к Bluetooth: проверка и один системный запрос.
 final class BluetoothAccess: NSObject, CBCentralManagerDelegate {
+    nonisolated deinit {}
     static var authorized: Bool { CBManager.authorization == .allowedAlways }
 
     private static var pending: BluetoothAccess?

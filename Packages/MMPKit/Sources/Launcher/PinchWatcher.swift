@@ -7,6 +7,7 @@ import Foundation
 /// (иначе пусть работает «Показать рабочий стол»). Решение — в начале жеста: знак хода уже известен.
 /// Ход идёт в меню, и оно открывается вслед за пальцами.
 final class PinchWatcher {
+    nonisolated deinit {}
     nonisolated enum Phase: Sendable { case began, changed, ended }
 
     /// Ход: > 0 — сводят (открыть), < 0 — разводят (закрыть). Скорость — в конце жеста.

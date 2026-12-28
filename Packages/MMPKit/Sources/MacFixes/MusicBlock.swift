@@ -7,6 +7,7 @@ import os
 /// macOS сама открывает «Музыку», когда ничего не играет и нажата Play. Запуск, который клавиша не объясняет
 /// (открыл сам, Siri, автоматизация), не трогаем.
 final class MusicBlock {
+    nonisolated deinit {}
     private static let musicIDs: Set<String> = ["com.apple.Music", "com.apple.iTunes"]
     /// Сколько секунд после медиа-клавиши запуск «Музыки» считаем вызванным клавишей.
     private static let window: Double = 3

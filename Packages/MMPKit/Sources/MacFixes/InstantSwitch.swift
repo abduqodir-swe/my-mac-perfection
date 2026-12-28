@@ -7,6 +7,7 @@ import os
 /// своё переключение, — и первые буквы выходят на старом языке. Здесь: нажали клавишу смены — следующие буквы
 /// сразу печатаются в новой раскладке (символами), пока система не догонит. Саму смену делает macOS, как обычно.
 final class InstantSwitch {
+    nonisolated deinit {}
     static let enabledKey = ModuleDefaults(moduleID: "macfixes").key("instantSwitch.enabled")
     /// Метка наших нажатий: перехват их пропускает.
     static let tag: Int64 = 0x4D4D_4953

@@ -5,6 +5,7 @@ import SwiftUI
 import os
 
 @Observable final class DockPreviewModel {
+    nonisolated deinit {}
     var items: [SwitcherItem] = []
     var thumbs: [CGWindowID: NSImage] = [:]
     var visible = false
@@ -18,6 +19,7 @@ import os
 /// Превью окон при наведении на иконку в Dock: над иконкой всплывают окна приложения,
 /// щелчок — окно впереди, крестик — закрыть. Уходит, когда курсор покинул и иконку, и превью.
 final class DockPreview {
+    nonisolated deinit {}
     static let enabledKey = ModuleDefaults(moduleID: "windows").key("dockPreview.enabled")
     static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
 

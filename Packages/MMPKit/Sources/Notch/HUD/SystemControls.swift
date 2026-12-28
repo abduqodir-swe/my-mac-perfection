@@ -234,6 +234,7 @@ struct PowerState: Equatable {
 
 /// Слежение за питанием: уведомление IOKit при любой смене источника или процента.
 final class PowerWatcher {
+    nonisolated deinit {}
     private var source: CFRunLoopSource?
     private var callback: (() -> Void)?
 

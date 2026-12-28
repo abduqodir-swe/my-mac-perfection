@@ -126,6 +126,7 @@ enum WindowLayout: String, CaseIterable, Identifiable {
 /// Раскладки окон: применение к окну в фокусе, история рамок для «Прежний размер»,
 /// перебор долей при повторном нажатии, перенос на соседний монитор.
 final class LayoutEngine {
+    nonisolated deinit {}
     static let shared = LayoutEngine()
     private var history: [(window: AXUIElement, frame: CGRect)] = []
     /// Последняя рамка, которую окну поставили мы (раскладка, прилипание, перенос), — фактическая,

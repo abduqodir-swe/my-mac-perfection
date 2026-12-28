@@ -48,6 +48,7 @@ enum CleanSection: Hashable {
 
 /// Состояние окна очистки.
 @Observable final class CleanerModel {
+    nonisolated deinit {}
     /// Какие разделы уже умеют искать.
     static let categories: [CleanCategory] = [.dev, .caches, .large, .duplicates]
 

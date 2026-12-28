@@ -6,6 +6,7 @@ import os
 /// Записанные лица, пароль и тумблеры защиты. На диске зашифрованы одним куском (`FaceVault`): подменить лицо,
 /// не потеряв пароль, нельзя. Открываются сами при запуске и живут в памяти, пока включён модуль.
 @Observable final class FaceStore {
+    nonisolated deinit {}
     enum State: Equatable { case empty, locked(Int), open }
 
     private(set) var state: State

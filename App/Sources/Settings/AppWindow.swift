@@ -5,6 +5,7 @@ import SwiftUI
 /// Обычное окно macOS с SwiftUI-содержимым в выбранном оформлении (тёмное, светлое, системное, стекло).
 /// Приложение-агент без иконки в Dock: при показе окна активируемся, чтобы окно получило фокус.
 final class AppWindow {
+    nonisolated deinit {}
     private var window: NSWindow?
     private let title: String
     private let size: NSSize

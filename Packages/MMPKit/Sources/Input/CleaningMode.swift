@@ -9,6 +9,7 @@ import os
 /// перехватчик InputHub, экран чёрный, чтобы были видны разводы. Выход — удержание обеих ⌘ три секунды.
 /// Страховки: авторазблокировка по таймеру и аварийная комбинация ⌃⌥⌘Esc.
 final class CleaningMode {
+    nonisolated deinit {}
     let model = CleaningModel()
     private var defaults = ModuleDefaults(moduleID: "input")
     private var log = Log.logger("input")
@@ -211,6 +212,7 @@ extension Springs {
 // MARK: - Модель экрана
 
 @Observable final class CleaningModel {
+    nonisolated deinit {}
     struct Ripple: Identifiable {
         let id = UUID()
         let point: CGPoint      // глобальные координаты AppKit (низ-лево)

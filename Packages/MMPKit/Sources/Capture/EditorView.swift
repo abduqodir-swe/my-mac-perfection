@@ -433,6 +433,7 @@ public enum EditorWindows {
 
 /// Делегат окна редактора: спрашивает перед закрытием с неотданными правками и сообщает о закрытии.
 private final class EditorWindowDelegate: NSObject, NSWindowDelegate {
+    nonisolated deinit {}
     let model: EditorModel
     /// Скопировать готовый снимок; false — не получилось.
     var copyImage: () -> Bool = { false }
@@ -476,6 +477,7 @@ private final class EditorWindowDelegate: NSObject, NSWindowDelegate {
 /// Пока открыт хоть один редактор, у приложения есть значок в Dock и меню: окно находится через ⌘Tab,
 /// а ⌘C/⌘V/⌘Z работают в надписях.
 final class EditorCenter {
+    nonisolated deinit {}
     private struct Entry {
         let window: NSWindow
         let model: EditorModel

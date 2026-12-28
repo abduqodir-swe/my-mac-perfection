@@ -28,6 +28,7 @@ nonisolated struct ClipContent: Sendable {
 /// Хранилище истории: SQLite через GRDB в Application Support. Метаданные всех записей держим в памяти —
 /// поиск по нескольким тысячам строк быстрый и без индекса; данные (картинки, RTF) читаются по запросу.
 @Observable final class ClipboardStore {
+    nonisolated deinit {}
     private(set) var items: [ClipItem] = []
     @ObservationIgnored private var db: DatabaseQueue?
     private let log = Log.logger("clipboard")

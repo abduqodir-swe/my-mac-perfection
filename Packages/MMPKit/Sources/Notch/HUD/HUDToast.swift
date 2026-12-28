@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Решает, где показать событие: в острове или тостом на экране под курсором.
 final class HUDPresenter {
+    nonisolated deinit {}
     private let toast = HUDToast()
     private let charge = ChargeOverlay()
     private var replayWork: DispatchWorkItem?
@@ -48,6 +49,7 @@ final class HUDPresenter {
 }
 
 @Observable final class HUDToastModel {
+    nonisolated deinit {}
     var visible = false
     var event = HUDEvent(kind: "", symbol: "speaker.fill", tint: .white)
     var look = HUDLook()
@@ -58,6 +60,7 @@ final class HUDPresenter {
 /// Окно тоста: прозрачное, пропускает щелчки, размер не меняется — анимируется только содержимое.
 /// Создаётся при первом показе; спрятанное ничего не рисует.
 final class HUDToast {
+    nonisolated deinit {}
     private var panel: NSPanel?
     private let model = HUDToastModel()
     private var hideWork: DispatchWorkItem?

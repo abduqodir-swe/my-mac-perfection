@@ -16,6 +16,7 @@ struct ShotActions {
 }
 
 @Observable final class CardModel {
+    nonisolated deinit {}
     enum Kind {
         case shot(Shot)
         /// Распознанный текст и QR: заголовок, текст, ссылка.
@@ -37,7 +38,9 @@ struct ShotActions {
 /// Миниатюры в углу экрана: снимок вылетает из места съёмки в правый нижний угол, стопкой.
 /// Сами уходят через 6 с; наведение курсора останавливает таймер.
 final class ThumbnailCenter {
+    nonisolated deinit {}
     private final class Entry {
+        nonisolated deinit {}
         let panel: NSPanel
         let model: CardModel
         let screen: NSScreen
@@ -497,6 +500,7 @@ nonisolated struct UncheckedAction: @unchecked Sendable {
 
 /// Картинка «заполнить с обрезкой», прижатая к верхнему краю (по ширине — по центру).
 private final class TopFillView: NSView {
+    nonisolated deinit {}
     private let picture = CALayer()
     private let pixels: CGSize
 

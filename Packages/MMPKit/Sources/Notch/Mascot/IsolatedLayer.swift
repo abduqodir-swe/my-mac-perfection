@@ -20,6 +20,7 @@ struct IsolatedLayer<Content: View>: NSViewRepresentable {
     }
 
     final class Coordinator {
+        nonisolated deinit {}
         var key: AnyHashable?
     }
 
@@ -45,6 +46,7 @@ struct IsolatedLayer<Content: View>: NSViewRepresentable {
 /// Простая обёртка над вложенным NSHostingView: его пересчёты размеров и ограничений
 /// не уходят наружу, в раскладку острова. Щелчки проходят насквозь.
 final class IsolatedHostView<Content: View>: NSView {
+    nonisolated deinit {}
     let hosting: PassThroughHostingView<Content>
 
     init(rootView: Content) {
@@ -68,6 +70,7 @@ final class IsolatedHostView<Content: View>: NSView {
 
 /// Слой только для рисования: щелчки проходят сквозь него к острову.
 final class PassThroughHostingView<Content: View>: NSHostingView<Content> {
+    nonisolated deinit {}
     required init(rootView: Content) { super.init(rootView: rootView) }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

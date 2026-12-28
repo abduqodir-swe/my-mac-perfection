@@ -26,6 +26,7 @@ public struct Download: Identifiable, Equatable {
 /// Полный размер знает только Safari (Info.plist пакета). Chromium (Vivaldi, Chrome) держит незавершённую
 /// загрузку в памяти и пишет её в историю лишь в конце (проверено 15.11.2026) — для них объём и дуга без процентов.
 @Observable public final class DownloadWatcher {
+    nonisolated deinit {}
     public private(set) var active: [Download] = []
     /// Файл скачался.
     @ObservationIgnored public var onFinish: ((URL) -> Void)?

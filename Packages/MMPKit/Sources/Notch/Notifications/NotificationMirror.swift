@@ -23,6 +23,7 @@ struct MirroredNote: Equatable, Identifiable {
 /// (по умолчанию выключено: закрытый баннер не попадает в Центр уведомлений на экране блокировки).
 /// Список уведомлений (открытый Центр уведомлений) не трогаем.
 final class NotificationMirror {
+    nonisolated deinit {}
     /// Показать уведомление в острове; true — строка действительно показана (только тогда баннер можно закрыть).
     var onNote: ((MirroredNote) -> Bool)?
 

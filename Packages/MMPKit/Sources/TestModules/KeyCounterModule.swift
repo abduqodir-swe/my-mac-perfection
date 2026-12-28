@@ -6,6 +6,7 @@ import SwiftUI
 /// Проверяет тумблер, разрешение «Универсальный доступ» на лету и аварийную комбинацию.
 /// Что нажато, не запоминает — только число.
 public final class KeyCounterModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "test.keys", name: "Тест: счётчик клавиш",
         summary: "Считает нажатия через общий перехватчик",
@@ -16,6 +17,7 @@ public final class KeyCounterModule: Module {
     private var hub: InputHub?
 
     @Observable final class Model {
+        nonisolated deinit {}
         var count = 0
     }
 

@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Раздел «Обновления»: приложения (Sparkle, App Store, программы Homebrew) и формулы Homebrew.
 @Observable final class UpdatesModel {
+    nonisolated deinit {}
     enum Status: Equatable {
         case working(String), done(String), failed(String)
     }
@@ -340,6 +341,7 @@ extension Brew {
 }
 
 @Observable final class BrewModel {
+    nonisolated deinit {}
     private(set) var installed: [BrewPackage] = []
     private(set) var loading = false
     private(set) var loaded = false

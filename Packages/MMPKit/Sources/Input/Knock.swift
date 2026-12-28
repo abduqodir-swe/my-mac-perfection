@@ -301,6 +301,7 @@ nonisolated final class KnockDetector: @unchecked Sendable {
 
 /// Что делать на 1, 2 и 3 стука. Действия — музыка и быстрые действия модулей («Не спать», «Снимок»…).
 @Observable final class Knocks {
+    nonisolated deinit {}
     static let levelKey = "module.input.knock.level"
 
     /// Чувствительность распознавания: насколько сильным должен быть стук.

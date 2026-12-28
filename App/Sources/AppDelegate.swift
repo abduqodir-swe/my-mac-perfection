@@ -28,6 +28,7 @@ enum AppMain {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    nonisolated deinit {}
     private(set) var launchGuard: LaunchGuard!
     private(set) var registry: ModuleRegistry!
     private var statusItem: StatusItemController!

@@ -12,6 +12,7 @@ import SwiftUI
 /// Запретить доступ к микрофону всем приложениям нельзя (это решает только система через «Конфиденциальность»),
 /// но тишина на всех входах даёт тот же итог.
 final class MicGuard {
+    nonisolated deinit {}
     static let shared = MicGuard()
 
     static let offKey = ModuleDefaults(moduleID: "system").key("mic.off")

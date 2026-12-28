@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Раздел «Приложения»: список установленных и хвосты выбранного.
 @Observable final class AppsModel {
+    nonisolated deinit {}
     enum Sort: String, CaseIterable { case size, name, used
         var title: String {
             switch self {

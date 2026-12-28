@@ -4,6 +4,7 @@ import SwiftUI
 /// Модуль «HUD»: свои показатели громкости, яркости, заряда и наушников вместо системных.
 /// Рисует их в острове или тостом на экране; остров для тостов не нужен.
 public final class HUDModule: Module {
+    nonisolated deinit {}
     static let id = "hud"
 
     public let descriptor = ModuleDescriptor(

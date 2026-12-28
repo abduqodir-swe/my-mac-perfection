@@ -26,6 +26,7 @@ swift test --package-path Packages/MMPKit
 
 - `Packages/MMPKit` contains `Core` and one target per module (`Notch`, `Clipboard`, `MacFixes`, `Windows`, `Capture`, `Cleaner`, `Launcher`, `MacSystem`, `Input`). Modules depend only on `Core` and never import each other.
 - `App/` wires the menu bar, Settings window, onboarding, Sparkle updater, and localization catalog.
+- Every main-actor class without its own `deinit` needs `nonisolated deinit {}`: before macOS 26.4 the implicit isolated one crashes the app ([swift#88036](https://github.com/swiftlang/swift/issues/88036)). `scripts/check-deinit.sh <path to .app>` finds the missing ones.
 - Never reference third-party competitor app names in UI copy, code comments, docs, or commit messages — describe behaviors directly.
 
 ## Translations

@@ -3,6 +3,7 @@ import Core
 
 /// Иконка в менюбаре. Клик открывает главное меню — плавающую панель, которая выпадает из иконки.
 final class StatusItemController {
+    nonisolated deinit {}
     private let item: NSStatusItem
     private let menu: FloatingPanelController
     private let registry: ModuleRegistry

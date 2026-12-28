@@ -5,6 +5,7 @@ import SwiftUI
 /// и значок в крыльях в покое.
 /// Остров (модуль «Остров») читает это и рисует; без острова — просто ничего не видно.
 @Observable public final class IslandExtras {
+    nonisolated deinit {}
     public static let shared = IslandExtras()
 
     /// Вкладка развёрнутого острова.

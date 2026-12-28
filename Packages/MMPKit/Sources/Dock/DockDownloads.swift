@@ -6,6 +6,7 @@ import os
 /// «Загрузки» для проводника: стопка свежих файлов, полоска идущей загрузки, прыжок по окончании.
 /// Список держится готовым, пока проводник в Доке, — его показывают и значок, и карточка.
 @Observable final class DownloadsFolder {
+    nonisolated deinit {}
     let watcher: DownloadWatcher
     let listing: FolderListing
     /// Растёт, когда загрузка закончилась: плитка подпрыгивает.

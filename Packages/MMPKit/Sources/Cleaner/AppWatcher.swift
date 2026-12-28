@@ -6,6 +6,7 @@ import Core
 /// сообщает, чтобы предложить дочистить хвосты. Список приложений с их группами и значками — заранее:
 /// после удаления пакет уже не прочитать.
 final class AppWatcher {
+    nonisolated deinit {}
     struct Known {
         let app: InstalledApp
         let groups: Set<String>

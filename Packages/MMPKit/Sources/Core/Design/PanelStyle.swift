@@ -51,6 +51,7 @@ public enum PanelTone: String, CaseIterable, Identifiable, Sendable {
 
 /// Светлая ли сейчас macOS — чтобы уже созданные окна перерисовались, когда тему сменили.
 @Observable final class SystemAppearance {
+    nonisolated deinit {}
     static let shared = SystemAppearance()
     private(set) var isDark = AppTheme.systemIsDark
 

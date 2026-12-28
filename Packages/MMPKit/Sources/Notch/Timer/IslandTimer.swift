@@ -5,6 +5,7 @@ import os
 /// Таймер острова: обратный отсчёт с паузой, +1 мин, сигнал по окончании.
 /// Конец хранится датой в UserDefaults — таймер переживает перезапуск приложения.
 @Observable final class IslandTimer {
+    nonisolated deinit {}
     enum State: Equatable {
         case idle
         case running(end: Date)

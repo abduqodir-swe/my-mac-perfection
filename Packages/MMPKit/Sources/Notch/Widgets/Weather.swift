@@ -140,6 +140,7 @@ nonisolated enum WidgetTime {
 
 /// Погода: бесплатный открытый сервис прогноза, без ключа. Город — из настроек, по умолчанию — по часовому поясу Mac.
 @Observable final class WeatherService {
+    nonisolated deinit {}
     static let placeKey = "module.notch.weather.place"
     private(set) var data: WeatherData?
     private(set) var loading = false

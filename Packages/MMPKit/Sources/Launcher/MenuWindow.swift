@@ -3,6 +3,7 @@ import Core
 import SwiftUI
 
 private final class MenuPanel: NSPanel {
+    nonisolated deinit {}
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -10,6 +11,7 @@ private final class MenuPanel: NSPanel {
 /// Окно меню: на весь экран под курсором, поверх Dock; фон — размытый рабочий стол.
 /// Открывается вслед за пальцами (ход жеста) или пружиной (сочетание клавиш).
 final class MenuWindow {
+    nonisolated deinit {}
     let model = MenuModel()
     private var panel: MenuPanel?
     private var blur: NSVisualEffectView?

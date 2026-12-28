@@ -9,6 +9,7 @@ import os
 /// меняются местами), ⌘1–⌘9 — запись по номеру (с ⌥ — вставить, с ⌥⇧ — без форматирования), ⌘+буква — закреплённая,
 /// ⌥P — закрепить, ⌥⌫ — удалить, ⌥⌘⌫ — очистить историю (⇧ — вместе с закреплёнными), Esc — очистить поиск, затем закрыть.
 final class ClipboardPanelController {
+    nonisolated deinit {}
     let model: ClipPanelModel
     private let store: ClipboardStore
     private let monitor: ClipboardMonitor
@@ -210,6 +211,7 @@ final class ClipboardPanelController {
 // MARK: - Модель панели
 
 @Observable final class ClipPanelModel {
+    nonisolated deinit {}
     enum Action { case copy, paste, pastePlain }
     enum ClearScope { case unpinned, all }
 

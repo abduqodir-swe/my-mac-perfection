@@ -9,6 +9,7 @@ import os
 /// с родной отменой. В текстовом поле (переименование, поиск, «Переход к папке») клавиши не трогаем.
 /// Проверено в фазе 0 (probes/KeyProbe).
 final class FinderFix {
+    nonisolated deinit {}
     let state = CutState()
     private var defaults = ModuleDefaults(moduleID: "macfixes")
     private var log = Log.logger("macfixes")
@@ -329,6 +330,7 @@ final class FinderFix {
 
 /// Что сейчас вырезано — для интерфейса.
 @Observable final class CutState {
+    nonisolated deinit {}
     var pending = false
     var count = 0
 }

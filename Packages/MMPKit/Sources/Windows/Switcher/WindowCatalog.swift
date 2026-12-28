@@ -149,6 +149,7 @@ enum WindowCatalog {
 /// `limit` — сколько снимков держать (старые по последнему показу уходят); снимки закрытых окон и
 /// завершённых приложений убираются, при нехватке памяти кеш очищается.
 final class ThumbnailStore {
+    nonisolated deinit {}
     private struct Entry {
         let image: NSImage
         let pid: pid_t

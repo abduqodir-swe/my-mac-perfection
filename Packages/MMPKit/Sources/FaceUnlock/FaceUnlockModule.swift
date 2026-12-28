@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Модуль «Face Unlock»: узнаёт хозяина по камере и открывает Mac с экрана блокировки.
 public final class FaceUnlockModule: Module {
+    nonisolated deinit {}
     static let id = "faceunlock"
 
     public let descriptor = ModuleDescriptor(

@@ -6,6 +6,7 @@ import os
 /// «Система»: «Не спать» и мониторинг — процессор, память, сеть, батарея, заряд устройств.
 /// В главном меню — карточка с графиками, в острове — вкладка «Система» и чашка у челки, пока Mac не спит.
 public final class SystemModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "system", name: String(localized: "Система"),
         summary: String(localized: "Не спать, мониторинг, заставка, порты"),

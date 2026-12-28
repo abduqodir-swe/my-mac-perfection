@@ -7,6 +7,7 @@ import os
 /// Режимы: удержание (кольцо заполняется, по окончании — выход) или двойное нажатие.
 /// Выход — штатный `terminate()`, поэтому вопросы «Сохранить изменения?» остаются.
 final class QuitGuard {
+    nonisolated deinit {}
     enum Mode: String, CaseIterable { case hold, double }
 
     static let doubleWindow: Double = 0.6
@@ -149,6 +150,7 @@ final class QuitGuard {
 // MARK: - HUD: значок приложения, клавиша в кольце прогресса, подсказка
 
 @Observable final class QuitHUDModel {
+    nonisolated deinit {}
     enum Phase { case hidden, holding, hint, released, done }
     var phase: Phase = .hidden
     var key = "⌘Q"
@@ -159,6 +161,7 @@ final class QuitGuard {
 }
 
 final class QuitGuardHUD {
+    nonisolated deinit {}
     private let model = QuitHUDModel()
     private var panel: NSPanel?
     private var hideWork: DispatchWorkItem?

@@ -43,6 +43,7 @@ enum ScrollHint: Equatable {
 }
 
 @Observable final class ScrollHUDModel {
+    nonisolated deinit {}
     var height = 0
     var preview: CGImage?
     var auto = false
@@ -58,6 +59,7 @@ enum ScrollHint: Equatable {
 /// Прокручивать можно самому или включить автопрокрутку. Return — готово, Esc — отмена.
 /// Рамка и панель — окна приложения, в кадр не попадают.
 final class ScrollSession {
+    nonisolated deinit {}
     private let hub: InputHub
     private let rect: NSRect
     private let screen: NSScreen

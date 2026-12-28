@@ -15,6 +15,7 @@ enum SelectionStyle: String, CaseIterable, Identifiable {
 }
 
 final class OverlayModel {
+    nonisolated deinit {}
     /// Замороженный кадр экрана (в режиме «Замороженный экран»).
     var frozen: CGImage?
     var scale: CGFloat = 2
@@ -31,6 +32,7 @@ final class OverlayModel {
 /// Сеанс выделения: по окну-подложке на каждый экран. Мышь — в окнах, Esc и пробел — через перехватчик
 /// (без него — через саму подложку).
 final class SelectionSession {
+    nonisolated deinit {}
     enum Result {
         /// Область; `image` — готовый кадр (замороженный режим) или nil (снять живой экран).
         case area(NSRect, NSScreen, CGImage?)
@@ -414,6 +416,7 @@ final class SelectionSession {
 }
 
 final class OverlayPanel: NSPanel {
+    nonisolated deinit {}
     /// Клавиши без перехватчика (нет «Универсального доступа», после аварийной комбинации): код, нажата ли, повтор ли.
     /// С перехватчиком сюда ничего не доходит — он забирает клавиши раньше.
     var onKey: (UInt16, Bool, Bool) -> Void = { _, _, _ in }
@@ -427,6 +430,7 @@ final class OverlayPanel: NSPanel {
 /// Окно-подложка: ловит мышь само и рисует слоями (без SwiftUI: на каждое движение мыши
 /// перерисовывается только то, что поменялось, и лупа не отстаёт от курсора).
 final class OverlayView: NSView {
+    nonisolated deinit {}
     var onDown: (CGPoint) -> Void = { _ in }
     var onDrag: (CGPoint) -> Void = { _ in }
     var onUp: (CGPoint) -> Void = { _ in }

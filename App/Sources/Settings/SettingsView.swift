@@ -3,6 +3,7 @@ import Core
 import SwiftUI
 
 final class SettingsWindowController {
+    nonisolated deinit {}
     static let shared = SettingsWindowController()
     let nav = SettingsNavigation()
     private lazy var window = AppWindow(title: String(localized: "Настройки"), size: NSSize(width: 780, height: 640)) { [nav] in
@@ -27,6 +28,7 @@ enum SettingsPage: Hashable {
 }
 
 @Observable final class SettingsNavigation {
+    nonisolated deinit {}
     var page: SettingsPage = .overview
 }
 

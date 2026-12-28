@@ -77,6 +77,7 @@ enum SaverInstaller {
 
 /// Предпросмотр во весь экран: своё окно поверх всего; щелчок, клавиша или движение мыши — закрыть.
 final class SaverPreviewWindow {
+    nonisolated deinit {}
     static let shared = SaverPreviewWindow()
     private var windows: [NSWindow] = []
     private var monitors: [Any] = []

@@ -6,6 +6,7 @@ import os
 /// «Док»: свой Dock вместо системного. Пока модуль работает, системный Dock спрятан;
 /// выключение модуля, выход или падение приложения возвращают его как было.
 public final class DockModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "dock", name: String(localized: "Док"),
         summary: String(localized: "Свой Dock со стеклом вместо системного"),

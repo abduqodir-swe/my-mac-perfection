@@ -7,6 +7,7 @@ import os
 /// Сейчас: крылья и строка под вырезом для подтверждений других модулей.
 /// Громкость, яркость и наушники показывает соседний модуль `HUDModule`.
 public final class NotchModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "notch", name: String(localized: "Остров"),
         summary: String(localized: "Плеер, полка, таймер, календарь"),

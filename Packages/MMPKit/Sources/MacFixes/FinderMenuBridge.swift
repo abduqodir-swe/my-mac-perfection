@@ -11,6 +11,7 @@ import os
 /// Уведомление может послать любой процесс, поэтому команда подписана ключом, который есть только
 /// у приложения и в контейнере расширения (см. FinderMenuKey); без верной подписи она не исполняется.
 final class FinderMenuBridge {
+    nonisolated deinit {}
     private var log = Log.logger("macfixes")
     private var observers: [NSObjectProtocol] = []
     private var clickMonitor: Any?

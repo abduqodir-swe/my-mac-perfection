@@ -8,6 +8,7 @@ import os
 /// (половина, четверть в углу, весь экран у верхнего края), между зонами она перетекает пружиной;
 /// отпустил — окно примагничивается. С ⌥ — не прилипает.
 final class Snapping {
+    nonisolated deinit {}
     static let enabledKey = ModuleDefaults(moduleID: "windows").key("snap.enabled")
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
 
@@ -291,6 +292,7 @@ final class Snapping {
 // MARK: - Зона на экране
 
 @Observable final class SnapZoneModel {
+    nonisolated deinit {}
     /// Рамка зоны в координатах окна-подложки (SwiftUI, начало сверху слева).
     var rect: CGRect = .zero
     var visible = false
@@ -300,6 +302,7 @@ final class Snapping {
 
 /// Прозрачное окно на весь экран поверх обычных окон: рисует зону будущего места.
 final class SnapOverlay {
+    nonisolated deinit {}
     private var panel: NSPanel?
     private let model = SnapZoneModel()
     private var screenFrame: CGRect = .zero

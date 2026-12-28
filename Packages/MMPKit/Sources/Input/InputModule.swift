@@ -11,6 +11,7 @@ extension KeyboardShortcuts.Name {
 /// Модуль «Ввод»: режим чистки, дальше — Hyper key, прокрутка, кнопки мыши, сниппеты.
 /// Стуки живут в своём модуле — `KnockModule`.
 public final class InputModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "input", name: String(localized: "Ввод"),
         summary: String(localized: "Режим чистки"),

@@ -6,6 +6,7 @@ import os
 /// Зелёная кнопка разворачивает окно на весь экран (кроме менюбара и Dock), а не уводит его
 /// на отдельный полноэкранный стол. Повторный клик — прежний размер. С ⌥ — как в macOS.
 final class GreenZoom {
+    nonisolated deinit {}
     static let enabledKey = ModuleDefaults(moduleID: "windows").key("zoom.enabled")
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
 
@@ -73,6 +74,7 @@ final class GreenZoom {
 /// Клик по иконке приложения в Dock, когда оно уже на переднем плане: свернуть окна, скрыть
 /// или перебрать окна по очереди. Если видимых окон нет (всё свёрнуто) — клик обычный, macOS развернёт.
 final class DockClick {
+    nonisolated deinit {}
     enum Action: String, CaseIterable {
         case minimize, hide, cycle
         var title: String {
@@ -196,6 +198,7 @@ final class DockClick {
 /// Закрыл последнее окно — приложение завершается (как в Windows). Следим за окнами активного
 /// приложения: AXObserver на создание окон и уничтожение каждого окна. Исключения — список.
 final class QuitOnLastWindow {
+    nonisolated deinit {}
     static let enabledKey = ModuleDefaults(moduleID: "windows").key("quit.enabled")
     static let exceptionsKey = ModuleDefaults(moduleID: "windows").key("quit.exceptions")
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }

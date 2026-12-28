@@ -25,6 +25,7 @@ struct MapTile: Identifiable {
 }
 
 @Observable final class LayoutMapModel {
+    nonisolated deinit {}
     var style: LayoutMapStyle = .columns
     var open = false
     /// Окно отпустили над плиткой — она вспыхивает.
@@ -48,6 +49,7 @@ struct MapTile: Identifiable {
 /// отпускаешь — окно примагничивается. Окно карты мышь не ловит: попадание считаем сами по координатам курсора
 /// (во время перетаскивания события мыши достаются перетаскиваемому окну).
 final class LayoutMap {
+    nonisolated deinit {}
     static let shared = LayoutMap()
     static let enabledKey = ModuleDefaults(moduleID: "windows").key("map.enabled")
     static let styleKey = ModuleDefaults(moduleID: "windows").key("map.style")

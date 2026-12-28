@@ -5,6 +5,7 @@ import Observation
 /// Bluetooth на время сна: Mac засыпает — выключаем (наушники не цепляются к спящему Mac, батарея не тратится),
 /// просыпается — включаем, но только если выключали мы.
 final class BluetoothSleep {
+    nonisolated deinit {}
     static let key = ModuleDefaults(moduleID: "system").key("bluetoothSleep")
     static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? false }
 
@@ -65,6 +66,7 @@ nonisolated struct ListeningPort: Identifiable, Hashable, Sendable {
 
 /// Кто занял порт: что слушает TCP (видно свои процессы — системные без прав администратора не показываются).
 @Observable final class Ports {
+    nonisolated deinit {}
     private(set) var list: [ListeningPort] = []
     private(set) var loading = false
     var query = ""

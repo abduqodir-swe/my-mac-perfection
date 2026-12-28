@@ -176,6 +176,7 @@ struct SaverStage: View {
 /// Часы для заставки: кадры ведёт таймер самой заставки (animateOneFrame) — на каждом экране свой.
 /// TimelineView в хосте заставок на втором мониторе замирал.
 @Observable final class SaverTicker {
+    nonisolated deinit {}
     var date = Date()
 }
 

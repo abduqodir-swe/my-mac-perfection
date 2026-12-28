@@ -7,6 +7,7 @@ import Sparkle
 /// каждое обновление подписано ключом автора (SUPublicEDKey). В dev-копии выключено: её обновлять нечем.
 @Observable
 final class AppUpdater: NSObject {
+    nonisolated deinit {}
     static let shared = AppUpdater()
 
     /// Стабильная сборка: только у неё есть лента обновлений.

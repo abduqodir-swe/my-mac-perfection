@@ -6,6 +6,7 @@ import SwiftUI
 /// Состояние нашего Dock: закреплённые и запущенные приложения, корзина, увеличение под курсором,
 /// показ и автоскрытие. Геометрия считается здесь, чтобы окно и вид видели одни и те же числа.
 @Observable final class DockModel {
+    nonisolated deinit {}
     // MARK: Элементы
 
     enum Kind: Equatable {

@@ -5,6 +5,7 @@ import os
 
 /// Один сеанс камеры: запись нового облика или проверка узнавания.
 @Observable final class FaceScan: Identifiable {
+    nonisolated deinit {}
     enum Mode { case enroll, test }
     enum Phase: Equatable { case starting, running, finished, failed(String) }
 

@@ -12,6 +12,7 @@ extension KeyboardShortcuts.Name {
 /// Открывается сведением 4–5 пальцев (системное окно приложений при этом не открывается), закрывается разведением,
 /// esc или щелчком мимо.
 public final class LauncherModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "launcher", name: String(localized: "Меню приложений"),
         summary: String(localized: "Все приложения на весь экран"),

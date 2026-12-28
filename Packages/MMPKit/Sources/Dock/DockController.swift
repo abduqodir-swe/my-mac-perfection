@@ -9,6 +9,7 @@ import os
 /// Окно Dock у нижнего края главного экрана: прозрачная панель на уровне системного Dock. Мышь она ловит,
 /// только пока указатель над полосой, — остальное время щелчки проходят к окнам под ней.
 final class DockController: DockActions {
+    nonisolated deinit {}
     let model = DockModel()
     var log: Logger?
 
@@ -1067,12 +1068,14 @@ final class DockController: DockActions {
 
 /// Панель Dock: не становится главным окном и не активирует приложение.
 private final class DockPanel: NSPanel {
+    nonisolated deinit {}
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
 
 /// Первый щелчок по неактивной панели сразу срабатывает, без «щелчка для фокуса».
 private final class FirstMouseHost<V: View>: NSHostingView<V> {
+    nonisolated deinit {}
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 

@@ -3,6 +3,7 @@ import os
 
 /// Реестр модулей: тумблеры, запуск и остановка, состояние для интерфейса.
 @Observable public final class ModuleRegistry {
+    nonisolated deinit {}
     public private(set) static var shared: ModuleRegistry!
 
     public let modules: [any Module]

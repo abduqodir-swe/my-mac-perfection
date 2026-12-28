@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Состояние окна у выреза.
 @Observable final class FaceIslandModel {
+    nonisolated deinit {}
     var open = false
     var began = Date()
     /// Когда и какой пришёл ответ; nil — ещё ищет.
@@ -18,6 +19,7 @@ import SwiftUI
 /// Окно Face Unlock: растёт из выреза, показывает поиск и ответ, уходит обратно. Своё, а не «Острова»:
 /// тот может быть выключен, и на экране блокировки его нет.
 final class FaceIsland {
+    nonisolated deinit {}
     private let model = FaceIslandModel()
     private var panel: NSPanel?
     private var generation = 0

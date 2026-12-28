@@ -35,6 +35,7 @@ public protocol OfferPresenter: AnyObject {
 }
 
 public final class Offers {
+    nonisolated deinit {}
     public static let shared = Offers()
 
     /// Ставит модуль «Остров» на время своей работы.
@@ -96,6 +97,7 @@ public final class Offers {
 }
 
 @Observable final class OfferPanelModel {
+    nonisolated deinit {}
     var offer: OfferMessage?
     var visible = false
     var hovering = false

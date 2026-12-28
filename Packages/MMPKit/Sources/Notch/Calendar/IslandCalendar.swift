@@ -72,6 +72,7 @@ enum DayItem: Identifiable, Equatable {
 /// Календарь острова: доступ к EventKit, встречи на сегодня (или первая завтрашняя),
 /// видимый период (3 дня, неделя, месяц), напоминания, предупреждение за N минут до начала.
 @Observable final class IslandCalendar {
+    nonisolated deinit {}
     enum Access: Equatable { case unknown, granted, denied }
 
     /// Сколько дней видно слева.

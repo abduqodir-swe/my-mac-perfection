@@ -7,6 +7,7 @@ import os
 /// Два режима: «поднимать» (окно выходит вперёд, через AX — надёжно) и «не поднимать» (ввод идёт в окно,
 /// а оно остаётся позади, как в Linux; закрытые вызовы SkyLight — если их нет, работает как «поднимать»).
 final class FocusFollowsMouse {
+    nonisolated deinit {}
     enum Mode: String, CaseIterable, Identifiable {
         case raise, noRaise
         var id: String { rawValue }

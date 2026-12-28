@@ -79,6 +79,7 @@ enum IslandContent: Equatable {
 /// Состояние острова на одном экране. Вид рисует размер и содержимое по нему;
 /// размер считается здесь, чтобы окно знало, где у острова край (для наведения).
 @Observable final class IslandModel {
+    nonisolated deinit {}
     var geometry: IslandGeometry
     var content: IslandContent = .idle {
         // Героя «Главной» в закрытом острове не считаем — пересчитать до открытия (ещё без «курсор на острове держит героя»).

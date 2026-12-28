@@ -5,6 +5,7 @@ import AppKit
 /// (приложение упало), следующий запуск это видит. Два падения подряд на одном модуле — модуль выключается;
 /// два падения не на модуле — приложение стартует в безопасном режиме, все модули выключены.
 public final class LaunchGuard {
+    nonisolated deinit {}
     struct State: Codable {
         var inProgress = false
         var activating: String?

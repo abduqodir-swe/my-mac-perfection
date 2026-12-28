@@ -38,6 +38,7 @@ enum ClipPrefs {
 /// Следит за буфером: опрос `changeCount` раз в 0,15 с (проверка 2 фазы 0: без предупреждений на 27.3).
 /// Пока экран заблокирован или сеанс неактивен — опрос стоит, после — одна проверка сразу.
 final class ClipboardMonitor {
+    nonisolated deinit {}
     private let store: ClipboardStore
     private var task: Task<Void, Never>?
     private var running = false

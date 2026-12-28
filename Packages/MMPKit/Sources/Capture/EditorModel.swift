@@ -188,6 +188,7 @@ enum TextPlaque {
 
 /// Редактор: исходный снимок не меняется, пометки — отдельным списком, их можно двигать и удалять до сохранения.
 @Observable final class EditorModel {
+    nonisolated deinit {}
     let image: CGImage
     /// Пиксели на точку снимка.
     let scale: CGFloat

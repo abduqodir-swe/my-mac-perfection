@@ -126,6 +126,7 @@ struct AnalogClock: View {
 
 /// Курсы: открытый бесплатный набор курсов (обновляется раз в день), без ключа. Сколько стоит 1 единица в своей валюте.
 @Observable final class RatesService {
+    nonisolated deinit {}
     static let baseKey = "module.notch.rates.base"
     static let listKey = "module.notch.rates.list"
 

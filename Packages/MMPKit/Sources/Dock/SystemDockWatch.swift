@@ -9,6 +9,7 @@ import Darwin
 /// пока не уйдёт. Прежние события Универсального доступа (AXExpose…) на macOS 27 не приходят (проверено 23.12.2026).
 /// Вызовы закрытые: не нашлись — Док просто работает без этого.
 final class SystemDockWatch {
+    nonisolated deinit {}
     /// true — полоса системного Dock на экране, false — ушла.
     var onChange: ((Bool) -> Void)?
 

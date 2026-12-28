@@ -36,6 +36,7 @@ struct SpinningArc: NSViewRepresentable {
 }
 
 final class SpinningArcView: NSView {
+    nonisolated deinit {}
     private let arc = CAShapeLayer()
     private var trim: CGFloat = 0.3
     private var period: Double = 1
@@ -122,6 +123,7 @@ struct PulsingMark: NSViewRepresentable {
 }
 
 final class PulsingMarkView: NSView {
+    nonisolated deinit {}
     private let disc = CALayer()
     private let glyph = CALayer()
     private var symbol = ""
@@ -234,6 +236,7 @@ struct EqualizerBars: NSViewRepresentable {
 }
 
 final class EqualizerView: NSView {
+    nonisolated deinit {}
     private enum Mode { case paused, simulated, live }
 
     private let gradient = CAGradientLayer()
@@ -453,6 +456,7 @@ final class EqualizerView: NSView {
 /// Один таймер на все эквалайзеры: 20 раз в секунду, пока идут живые уровни; без них — раз в 0,5 с
 /// проверяет, не появились ли (имитацию крутит Core Animation сама).
 final class LevelTicker {
+    nonisolated deinit {}
     static let shared = LevelTicker()
     static let fast: TimeInterval = 1.0 / 20
     static let slow: TimeInterval = 0.5

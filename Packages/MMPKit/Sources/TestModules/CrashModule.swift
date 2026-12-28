@@ -4,6 +4,7 @@ import SwiftUI
 /// Тестовый модуль фазы 1: намеренно роняет приложение при запуске, если «взведён».
 /// Проверяет защиту от цикла падений: после двух падений подряд модуль должен выключиться сам.
 public final class CrashModule: Module {
+    nonisolated deinit {}
     public let descriptor = ModuleDescriptor(
         id: "test.crash", name: "Тест: падение при запуске",
         summary: "Роняет приложение, пока взведён",

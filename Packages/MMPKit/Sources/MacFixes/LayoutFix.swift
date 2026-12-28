@@ -152,6 +152,7 @@ struct ShiftTaps {
 /// исправляется выделенный текст. Повторный вызов возвращает как было. Третье нажатие ⇧ сразу следом
 /// исправляет и остальную строку.
 final class LayoutFix {
+    nonisolated deinit {}
     enum Trigger: String, CaseIterable, Identifiable {
         case doubleShift, hotkey
         var id: String { rawValue }

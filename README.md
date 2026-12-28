@@ -17,6 +17,7 @@ One menu-bar app for macOS that replaces a dozen small utilities. Everything liv
 | Apps | Cleanup of developer junk and caches, large files and duplicates, uninstaller with leftovers, app and Homebrew updates |
 | App Menu | A full-screen app launcher opened by a pinch or a shortcut |
 | System | Keep awake, live monitoring, quick toggles (including a microphone kill switch for all apps), busy ports, a screen saver with 13 styles |
+| Face Unlock | Opens the Mac from the lock screen when the camera recognizes you; off by default |
 | Knocks | Knock once, twice or three times to run a command, using the built-in motion sensor |
 | Input | Cleaning mode that locks keyboard and trackpad |
 
@@ -32,12 +33,15 @@ My Mac Perfection has **no analytics, no usage tracking, and no account**. Your 
 - What isn't: clipboard, screenshots, face data, song or window titles, your name, file paths. The server doesn't store IP addresses.
 - Reports go to the developer's own server, are deleted within 90 days, and are never shared with third parties.
 
+**Face Unlock is experimental and off by default.** Recognition runs on your Mac; photos and video are never saved or sent. To open the Mac the app types your password for you, so it keeps the password and the face print in a file encrypted with a key from the Secure Enclave. A regular camera has no depth sensor, so this is less safe than Touch ID: photos are turned away, but a video of you or someone who looks a lot like you may pass. If your Mac holds something important, keep it off.
+
 | Permission | Why it's needed | Optional? |
 |---|---|---|
 | Accessibility | Global shortcuts, window layouts/snapping, Finder ⌘X cut, ⌘Q protection | Asked on first launch |
 | Screen Recording | Area, window, and scrolling screenshots, OCR, ruler | Asked on first launch |
 | Full Disk Access | Scanning caches and app leftovers in Apps cleanup | Optional (only if you use cleanup) |
 | Calendar & Reminders | Showing upcoming meetings and reminders in the Island | Optional (only if enabled) |
+| Camera | Face Unlock: recording your face and recognizing it on the lock screen | Optional (only if enabled) |
 | Bluetooth | Quick Bluetooth toggle and turning Bluetooth off on sleep | Optional (only if enabled) |
 | System Audio | Live equalizer bars reacting to playing music (nothing is recorded) | Optional (only if enabled) |
 
@@ -91,13 +95,15 @@ GPL-3.0, see [LICENSE](LICENSE). `Vendor/MediaRemoteAdapter` is under its own BS
 
 ## По-русски
 
-Одно приложение в строке меню вместо десятка мелких утилит для Mac: остров в вырезе экрана, история буфера, доработки Finder, управление окнами, снимки экрана, очистка и обновление приложений, меню приложений, системные тумблеры и мониторинг, стуки по корпусу. Каждый модуль можно выключить. Интерфейс на русском и английском.
+Одно приложение в строке меню вместо десятка мелких утилит для Mac: остров в вырезе экрана, история буфера, доработки Finder, управление окнами, снимки экрана, очистка и обновление приложений, меню приложений, системные тумблеры и мониторинг, вход по лицу, стуки по корпусу. Каждый модуль можно выключить. Интерфейс на русском и английском.
 
 Работает на macOS 15 Sequoia и новее. Скачать: последний `.dmg` на странице [Releases](https://github.com/abduqodir-swe/my-mac-perfection/releases), перетащи приложение в «Программы». Сейчас это предварительная версия без нотаризации Apple, поэтому при первом запуске macOS его заблокирует: дважды щёлкни приложение и закрой предупреждение, затем «Системные настройки → Конфиденциальность и безопасность» → «Всё равно открыть» рядом с My Mac Perfection и подтверди паролем.
 
-**Приватность:** никакой аналитики, слежки и облаков — история буфера, снимки и настройки хранятся только локально (база буфера закрыта правами `0600` и исключена из Time Machine). В сеть приложение ходит только за погодой, курсами валют, проверкой обновлений и, если ты согласишься, с отчётом о падении. Доступ к диску, Календарю, Bluetooth и системному звуку запрашивается только при включении соответствующих функций.
+**Приватность:** никакой аналитики, слежки и облаков — история буфера, снимки и настройки хранятся только локально (база буфера закрыта правами `0600` и исключена из Time Machine). В сеть приложение ходит только за погодой, курсами валют, проверкой обновлений и, если ты согласишься, с отчётом о падении. Доступ к диску, Календарю, камере, Bluetooth и системному звуку запрашивается только при включении соответствующих функций.
 
 **Отчёты о падениях добровольные.** Без твоего согласия ничего не уходит: после падения программа спросит, а отчёт можно сначала прочитать. В «Настройки → Диагностика» выбирается «Всегда», «Спрашивать» или «Никогда». В отчёте: модель Mac, процессор и память, версии macOS и программы, язык, место падения, работавшие модули, короткий список событий перед падением и случайный номер установки, чтобы отличать повторы. Буфера, снимков, данных лица, названий песен и окон, имени и путей к файлам там нет, IP-адреса сервер не хранит. Отчёты лежат на сервере разработчика, удаляются в течение 90 дней и не передаются третьим лицам.
+
+**Face Unlock — экспериментальная функция, по умолчанию выключена.** Лицо распознаётся на самом Mac, фото и видео не сохраняются и никуда не отправляются. Чтобы открыть Mac, программа вводит твой пароль, поэтому хранит его вместе с отпечатком лица в файле, зашифрованном ключом из Secure Enclave. У обычной камеры нет датчика глубины, поэтому это слабее Touch ID: фотографию программа отклоняет, но видео с тобой или очень похожий человек могут пройти. Если на Mac что-то важное, не включай.
 
 Сборка из исходников: нужны macOS 27, Xcode 27 и XcodeGen (`brew install xcodegen`), затем `scripts/build.sh run`. ID команды разработчика можно положить в файл `.team`.
 

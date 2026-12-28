@@ -316,6 +316,16 @@ struct DiagnosticsPage: View {
                      subtitle: launchGuard.safeMode ? (launchGuard.safeModeReason ?? String(localized: "Безопасный режим")) : nil) {
             modulesSection
             inputSection
+            SettingsSection(String(localized: "Помочь улучшить приложение")) {
+                Row(String(localized: "Отправлять отчёты о падениях"), subtitle: CrashPrompt.promise, info: CrashPrompt.details) {
+                    EmptyView()
+                } trailing: {
+                    Picker("", selection: $reports.consent) {
+                        ForEach(CrashConsent.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
+            }
             SettingsSection(String(localized: "События за час")) {
                 if log.isEmpty {
                     Row(String(localized: "Ошибок не было")) { EmptyView() }
@@ -325,16 +335,6 @@ struct DiagnosticsPage: View {
                             StatusDot(l.level == String(localized: "ошибка") ? Palette.danger : Palette.warning)
                         }
                     }
-                }
-            }
-            SettingsSection(String(localized: "Помочь улучшить приложение")) {
-                Row(String(localized: "Отправлять отчёты о падениях"), subtitle: CrashPrompt.promise, info: CrashPrompt.details) {
-                    EmptyView()
-                } trailing: {
-                    Picker("", selection: $reports.consent) {
-                        ForEach(CrashConsent.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
             }
             SettingsSection(String(localized: "О приложении")) {

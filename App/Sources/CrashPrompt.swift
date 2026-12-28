@@ -33,12 +33,15 @@ enum CrashPrompt {
         }
     }
 
-    /// macOS дописывает файл падения через несколько секунд после него — смотрим ещё раз.
+    /// macOS пишет файл падения не сразу: на большой программе бывает и 20 с. Заглядываем, пока не появится.
     private static func lookAgain(module: String?) {
         Task {
-            try? await Task.sleep(for: .seconds(8))
-            let list = await CrashReports.shared.pending(module: module)
-            if !list.isEmpty { await handle(module: module) }
+            for _ in 0..<18 {
+                try? await Task.sleep(for: .seconds(5))
+                if await CrashReports.shared.pending(module: module).isEmpty { continue }
+                await handle(module: module)
+                return
+            }
         }
     }
 
